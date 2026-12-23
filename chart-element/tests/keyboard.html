@@ -99,6 +99,10 @@
   promise_test(async (t) => {
     await tabIntoChart(t, '<chart><data value="">A</data></chart><chart></chart>');
     assert_equals(document.activeElement.id, 'after');
+    document.querySelector('data').value = '1';
+    await rendered();
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement, document.querySelector('data'), 'once its point has a value, the chart is in the tab order');
   }, 'a chart with no drawn points is not in the tab order');
 
   promise_test(async (t) => {
@@ -120,4 +124,174 @@
     await press(RIGHT);
     assert_equals(document.activeElement.id, 'a1');
   }, 'canceling keydown stops the move');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, `${GRID}${GRID.replace(/id="/g, 'id="x-')}`);
+    assert_equals(document.activeElement.id, 'a1', 'Tab goes to the first chart');
+    await walk(RIGHT, DOWN);
+    assert_array_equals(await walk(TAB), ['x-a1'], 'then to the second one, at its own first point');
+    assert_array_equals(await walk(RIGHT, RIGHT, TAB), ['x-a2', 'x-a3', 'after'], 'and then on');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'x-a3', 'Shift+Tab goes to the second chart\'s active point');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'c2', 'then to the first chart\'s');
+  }, 'each chart has its own active point');
+
+  promise_test(async (t) => {
+    // Every series is in another order than the first one, whose names give the categories.
+    for (const type of ['bar', 'line', 'area']) {
+      const container = await tabIntoChart(t, `
+        <chart type="${type}">
+          <series><data id="a1" value="1">A</data><data id="b1" value="2">B</data><data id="c1" value="3">C</data></series>
+          <series><data id="c2" value="1">C</data><data id="b2" value="2">B</data><data id="a2" value="4">A</data></series>
+        </chart>`);
+      assert_equals(document.activeElement.id, 'a1', `${type}: Tab focuses the first drawn point`);
+      assert_array_equals(await walk(DOWN, RIGHT, RIGHT, RIGHT, UP, LEFT, DOWN, LEFT), ['a2', 'b2', 'c2', 'c2', 'c1', 'b1', 'b2', 'a2'],
+        `${type}: the keys go by category and series, not by the order in the series`);
+      container('#before').parentElement.remove();
+    }
+  }, 'the arrow keys go by category in bar, line, and area charts');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, `
+      <chart>
+        <data id="loose" value="1">A</data>
+        <series><data id="a" value="1">A</data><data id="again" value="1">A</data><data id="b" value="1">B</data><data id="missing" value="">C</data></series>
+        <series></series>
+        <series><data id="z" value="1">Z</data><data id="b3" value="1">B</data></series>
+      </chart>`);
+    assert_equals(document.activeElement.id, 'a', 'a point directly in the chart isn\'t drawn, so it isn\'t the first');
+    assert_array_equals(await walk(RIGHT, RIGHT), ['b', 'b'], 'the second point with a name is skipped, and there is nothing after the last drawn point');
+    assert_array_equals(await walk(DOWN, UP), ['b3', 'b'], 'an empty series is skipped, both ways');
+  }, 'the keys skip points that aren\'t drawn and series with no point');
+
+  promise_test(async (t) => {
+    // The second series has no value in B and C.
+    const series = (id, ...values) => `<series>${values.map((value, i) => `<data id="${id}${i + 1}" value="${value}">${'ABCD'[i]}</data>`).join('')}</series>`;
+    for (const [attributes, next, previous, down] of [['type="bar"', RIGHT, LEFT, DOWN], ['type="line"', RIGHT, LEFT, DOWN], ['type="area"', RIGHT, LEFT, DOWN], ['horizontal', DOWN, UP, RIGHT]]) {
+      const container = await tabIntoChart(t, `<chart ${attributes}>${series('a', 1, 2, 3, 4)}${series('b', 1, '', '', 4)}</chart>`);
+      assert_array_equals(await walk(down), ['b1'], `${attributes}: precondition: the second series`);
+      assert_array_equals(await walk(next), ['b4'], `${attributes}: the next category with a drawn point, two on`);
+      assert_array_equals(await walk(previous), ['b1'], `${attributes}: and back`);
+      container('#before').parentElement.remove();
+    }
+  }, 'the keys skip the categories in which the series has no drawn point');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button id="before">Before</button>${GRID}<button id="after">After</button>`);
+    $('#after').focus();
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'a1', 'Shift+Tab goes to the active point, which is the first one until the user moves');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'before', 'and then out of the chart');
+  }, 'a chart that is first entered from its end focuses its first drawn point too');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, `<div id="outer">${GRID}</div>`);
+    assert_array_equals(await walk(RIGHT), ['a2'], 'precondition: ArrowRight moves focus');
+    const cancel = (event) => event.preventDefault();
+    for (const target of [document.getElementById('outer'), document, window]) {
+      target.addEventListener('keydown', cancel);
+      const focused = await walk(RIGHT);
+      target.removeEventListener('keydown', cancel);
+      assert_array_equals(focused, ['a2'], `a listener on ${target === window ? 'the window' : target === document ? 'the document' : 'a parent'} that cancels keydown stops the move`);
+    }
+    assert_array_equals(await walk(RIGHT), ['a3'], 'and without one the key works again');
+  }, 'keydown can be canceled anywhere on its path');
+
+  promise_test(async (t) => {
+    await tabIntoChart(t, GRID);
+    assert_array_equals(await walk(RIGHT), ['a2'], 'precondition: a key that the user presses moves focus');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39, bubbles: true, cancelable: true }));
+    await rendered();
+    assert_equals(document.activeElement.id, 'a2', 'an event that script fires is not a key press');
+  }, 'a keydown event that script dispatches doesn\'t move focus');
+
+  promise_test(async (t) => {
+    const $ = await tabIntoChart(t, `<div id="box" style="display: none"><chart><data id="p" value="1">A</data></chart></div>`);
+    assert_equals(document.activeElement.id, 'after', 'a chart that isn\'t rendered is skipped');
+    $('#box').style.display = 'block';
+    await rendered();
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'p', 'and one that is rendered is not');
+  }, 'a chart that isn\'t rendered is not in the tab order');
+
+  promise_test(async (t) => {
+    for (const type of ['bar', 'line', 'area', 'pie']) {
+      const $ = await tabIntoChart(t, `<chart type="${type}"><data id="p" value="1">A</data><data id="q" value="1">B</data></chart>`);
+      const outline = (id) => {
+        const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle($(id));
+        return outlineStyle === 'none' ? 'none' : [outlineStyle, outlineWidth, outlineOffset].join(' ');
+      };
+      assert_equals(document.activeElement.id, 'p', `precondition: ${type}: the first point has focus`);
+      assert_equals(outline('#p'), 'solid 2px 2px', `${type}: it has the style sheet's outline`);
+      assert_equals(outline('#q'), 'none', `${type}: and the other has none`);
+      await press(RIGHT);
+      assert_array_equals([outline('#p'), outline('#q')], ['none', 'solid 2px 2px'], `${type}: which moves with focus`);
+      $('#before').parentElement.remove();
+    }
+  }, 'the user agent style sheet outlines the focused point');
+
+  promise_test(async (t) => {
+    // The second series is in the opposite order of the categories.
+    for (const type of ['bar', 'line', 'area']) {
+      const $ = await tabIntoChart(t, `
+        <chart type="${type}">
+          <series><data id="a1" value="1">A</data><data value="2">B</data><data value="3">C</data><data value="4">D</data></series>
+          <series><data id="missing" value="">D</data><data id="c2" value="1">C</data><data id="b2" value="2">B</data><data id="a2" value="4">A</data></series>
+        </chart>`);
+      assert_array_equals(await walk(DOWN), ['a2'], `precondition: ${type}: the second series`);
+      assert_array_equals(await walk(END, HOME), ['c2', 'a2'], `${type}: End goes to the last category with a drawn point, and Home to the first`);
+      $('#before').parentElement.remove();
+    }
+  }, 'Home and End go by category, not by the order in the series');
+
+  promise_test(async (t) => {
+    const [CONTROL, ALT, META] = ['\uE009', '\uE00A', '\uE03D'];
+    for (const html of [GRID, '<chart type="pie"><data id="a1" value="1">A</data><data id="a2" value="1">B</data><data value="1">C</data></chart>']) {
+      const $ = await tabIntoChart(t, html);
+      assert_array_equals(await walk(RIGHT, LEFT), ['a2', 'a1'], 'precondition: the arrow keys move focus');
+      for (const [name, modifier, key] of [['Shift+ArrowRight', SHIFT, RIGHT], ['Control+ArrowRight', CONTROL, RIGHT], ['Alt+ArrowDown', ALT, DOWN], ['Meta+ArrowDown', META, DOWN], ['Shift+End', SHIFT, END], ['Control+End', CONTROL, END]]) {
+        await press(key, modifier);
+        assert_equals(document.activeElement.id, 'a1', `${name} doesn't`);
+      }
+      assert_array_equals(await walk(RIGHT), ['a2'], 'and without a modifier they still do');
+      $('#before').parentElement.remove();
+    }
+  }, 'the keys do nothing while a modifier key is held');
+
+  promise_test(async (t) => {
+    for (const type of ['bar', 'line', 'area']) {
+      const $ = await tabIntoChart(t, GRID.replace('<chart>', `<chart type="${type}" dir="rtl">`));
+      assert_array_equals(await walk(LEFT, LEFT, RIGHT, RIGHT, RIGHT), ['a2', 'a3', 'a2', 'a1', 'a1'], `${type}: the next category is to the left`);
+      assert_array_equals(await walk(DOWN, UP, END, HOME), ['b1', 'a1', 'a3', 'a1'], `${type}: the other keys are the same`);
+      $('#before').parentElement.remove();
+    }
+    const $ = await tabIntoChart(t, GRID.replace('<chart>', '<chart horizontal style="direction: rtl">'));
+    assert_array_equals(await walk(DOWN, LEFT, UP, LEFT, RIGHT), ['a2', 'c2', 'c1', 'c1', 'b1'], 'horizontal: the next series is to the left, and the next category still down');
+    $('#before').parentElement.remove();
+    await tabIntoChart(t, '<chart type="pie" dir="rtl"><data id="p1" value="1">A</data><data id="p2" value="1">B</data></chart>');
+    assert_array_equals(await walk(RIGHT, LEFT), ['p2', 'p1'], 'a pie runs clockwise in every direction of text, so its keys don\'t change');
+  }, 'in right-to-left text, ArrowLeft and ArrowRight move the way they point');
+
+  promise_test(async (t) => {
+    for (const type of ['line', 'area']) {
+      const $ = await tabIntoChart(t, GRID.replace('<chart>', `<chart type="${type}" horizontal>`));
+      assert_array_equals(await walk(RIGHT, DOWN, LEFT, UP), ['a2', 'c2', 'c1', 'b1'], `${type}: ArrowRight and ArrowLeft move between categories`);
+      $('#before').parentElement.remove();
+    }
+  }, 'horizontal doesn\'t change the arrow keys of line and area charts');
+
+  promise_test(async (t) => {
+    const $ = await tabIntoChart(t, GRID);
+    assert_equals(document.activeElement.id, 'a1', 'precondition: Tab focuses the active point');
+    $('#b3').focus();
+    assert_equals(document.activeElement.id, 'b3', 'focus() focuses a drawn point');
+    assert_array_equals(await walk(TAB), ['after'], 'from which Tab leaves the chart');
+    await press(TAB, SHIFT);
+    assert_equals(document.activeElement.id, 'b3', 'and it is the active point, so Shift+Tab comes back to it');
+    assert_array_equals(await walk(LEFT), ['b1'], 'and the arrow keys start from it');
+    $('#b2').focus();
+    assert_equals(document.activeElement.id, 'b1', 'a point that isn\'t drawn can\'t be focused');
+  }, 'focus() on a point focuses it and makes it the active point');
 </script>

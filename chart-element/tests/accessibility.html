@@ -27,4 +27,89 @@
     assert_equals(await test_driver.get_computed_role($('#b2')), 'graphics-symbol', 'point role');
     assert_equals(await test_driver.get_computed_label($('#b2')), '2026, Q2, 15', 'point name');
   }, 'series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <span id="other">From elsewhere</span>
+      <chart id="chart" aria-labelledby="other"><figcaption>Revenue</figcaption><data value="1">A</data></chart>
+      <chart id="none"><data value="1">A</data></chart>`);
+    assert_equals(await test_driver.get_computed_role($('#chart')), 'graphics-document', 'precondition: the role');
+    assert_equals(await test_driver.get_computed_label($('#chart')), 'From elsewhere', 'aria-labelledby wins over the caption');
+    $('#chart').removeAttribute('aria-labelledby');
+    await rendered();
+    assert_equals(await test_driver.get_computed_label($('#chart')), 'Revenue', 'and without it the caption names the chart');
+    $('figcaption').textContent = 'Costs';
+    await rendered();
+    assert_equals(await test_driver.get_computed_label($('#chart')), 'Costs', 'also after it changes');
+    assert_equals(await test_driver.get_computed_role($('#none')), 'graphics-document', 'a chart with no caption has the role');
+    assert_equals(await test_driver.get_computed_label($('#none')), '', 'and no name');
+  }, 'the chart\'s name is its caption unless aria-labelledby names it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie">
+        <series name="2025"><data id="a" value="1">A</data><data id="zero" value="0">B</data><data id="again" value="1">A</data></series>
+        <series name="2026"><data id="other" value="1">A</data></series>
+      </chart>`);
+    assert_equals(await test_driver.get_computed_role($('#a')), 'graphics-symbol', 'precondition: a drawn point has the role');
+    for (const id of ['zero', 'again', 'other']) {
+      assert_not_equals(await test_driver.get_computed_role($(`#${id}`)), 'graphics-symbol', `${id} isn't drawn, so it hasn't`);
+    }
+  }, 'points that aren\'t drawn are not exposed as points');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><data id="p" value="-7">Some <b>long</b>
+        name</data></chart>
+      <chart type="line"><series id="s"><data id="q" value="3">B</data></series></chart>`);
+    assert_equals(await test_driver.get_computed_role($('#p')), 'graphics-symbol', 'a point directly in the chart');
+    const label = await test_driver.get_computed_label($('#p'));
+    assert_true(label.includes('Some long name'), `its name "${label}" has the point's name, with its white space collapsed`);
+    assert_true(/[-\u2212]\s?7/.test(label), `and "${label}" has the value`);
+    assert_equals(await test_driver.get_computed_role($('#s')), 'graphics-object', 'a series with no name has the role');
+    const unnamed = await test_driver.get_computed_label($('#q'));
+    assert_true(unnamed.includes('B') && unnamed.includes('3'), `a point of it still has its name and value in "${unnamed}"`);
+    $('#q').value = '4';
+    $('#s').name = '2026';
+    await rendered();
+    assert_equals(await test_driver.get_computed_label($('#s')), '2026', 'the names follow the name attribute');
+    const named = await test_driver.get_computed_label($('#q'));
+    assert_true(named.includes('2026') && named.includes('4') && !named.includes('3'), `and the value attribute: "${named}"`);
+  }, 'the names of points in a series with no name, and after changes');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><data id="p" value=" 7px">A</data></chart>');
+    assert_equals(await test_driver.get_computed_role($('#p')), 'graphics-symbol', 'precondition: the point is drawn');
+    const label = await test_driver.get_computed_label($('#p'));
+    assert_true(label.includes('A') && label.includes('7'), `precondition: its name "${label}" has the point's name and value`);
+    assert_false(label.includes('px'), 'the value is the number, not the text of the attribute (#series-and-points)');
+    for (const [value, number] of [['7.50', '7.5'], ['+1e3', '1000'], ['-.25', '-0.25'], ['5000000', '5000000'], ['-0', '0']]) {
+      $('#p').value = value;
+      await rendered();
+      assert_equals(await test_driver.get_computed_label($('#p')), `A, ${number}`, `value="${value}" is written as HTML writes a number (#a11y)`);
+    }
+  }, 'a point\'s accessible name has its value as a number');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><data id="implied" value="1">A</data><data id="nameless" value="2"></data></chart>
+      <chart>
+        <series><data id="a" value="3">A</data><data id="b" value="4"> </data></series>
+        <series name=""><data id="c" value="5">A</data></series>
+        <series name="2026"><data id="d" value="6">A</data><data id="e" value="7"></data></series>
+      </chart>`);
+    const names = { d: '2026, A, 6', e: '2026, 7', a: 'A, 3', b: '4', c: 'A, 5', implied: 'A, 1', nameless: '2' };
+    for (const [id, name] of Object.entries(names)) {
+      assert_equals(await test_driver.get_computed_role($(`#${id}`)), 'graphics-symbol', `precondition: the role of ${id}`);
+      assert_equals(await test_driver.get_computed_label($(`#${id}`)), name, `the accessible name of ${id}`);
+    }
+  }, 'a point\'s accessible name leaves out the parts that are missing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><series id="named" name="2026"><data value="1">A</data></series><series id="none"><data value="2">A</data></series></chart>');
+    for (const [id, name] of [['named', '2026'], ['none', '']]) {
+      assert_equals(await test_driver.get_computed_role($(`#${id}`)), 'graphics-object', `precondition: the role of ${id}`);
+      assert_equals(await test_driver.get_computed_label($(`#${id}`)), name, `the accessible name of ${id} is not made from its points`);
+    }
+  }, 'a series with no name has no accessible name');
 </script>

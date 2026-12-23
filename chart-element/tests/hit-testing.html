@@ -52,6 +52,9 @@
   promise_test(async (t) => {
     const $ = await fixture(t, '<chart type="area"><data id="a" value="1">A</data><data id="b" value="3">B</data></chart>');
     const a = box($('#a'));
+    assert_near(box($('#b')).left, a.right, 'precondition: the points have bands that meet');
+    assert_near(box($('#b')).height, a.height, 'precondition: and fill the plot area');
+    assert_greater_than(a.height, 100, 'precondition: which is most of the chart');
     assert_equals(hit(a.left + a.width / 2, a.bottom - 2), $('#a'), 'under the line');
     assert_equals(hit(a.left + a.width / 2, a.top + 2), $('#a'), 'above the line');
   }, 'area bands cover the plot area, so the pointer targets the nearest point');
@@ -70,4 +73,146 @@
     assert_equals(hit(x, low.top + 2), $('#low'), 'just below the halfway line');
     assert_equals(hit(x, high.bottom - 2), $('#high'), 'just above it');
   }, 'in overlapping areas the pointer targets the series whose value is nearest');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart style="row-gap: 0; column-gap: 30px">
+        <figcaption id="caption">Title</figcaption>
+        <axis id="category">Quarter</axis><axis id="value" type="value">Revenue</axis>
+        <series name="One"><data id="a" value="10">A</data></series><series name="Two"><data id="b" value="10">A</data></series>
+        <legend id="legend"></legend>
+      </chart>`);
+    const [a, b] = [box($('#a')), box($('#b'))];
+    assert_near(b.left - a.right, 30, 'precondition: the bars are 30px apart');
+    assert_equals(hit(a.right - 3, a.bottom - 3), $('#a'), 'in the corner of a bar, the bar');
+    assert_equals(hit(a.right + 15, a.bottom - 3), $('chart'), 'between two bars, the chart');
+    for (const id of ['#category', '#value', '#legend']) assert_equals(hit(...center($(id))), $(id), `over ${id}, that element`);
+  }, 'the pointer targets the axis titles and the legend, and the chart between two bars');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line">
+        <data id="m" value="3" style="inline-size: 40px; block-size: 40px">A</data><data value="5">B</data><data id="small" value="3">C</data><data value="1">D</data>
+      </chart>`);
+    const [x, y] = center($('#m'));
+    assert_equals(hit(x + 18, y), $('#m'), 'precondition: inside the edge of a round marker');
+    assert_equals(hit(x + 17, y - 17), $('chart'), 'the corner of its box, outside its rounded shape, isn\'t the marker');
+    const [sx, sy] = center($('#small'));
+    assert_equals(hit(sx, sy), $('#small'), 'the middle of a marker of the default size');
+    assert_near(sy, y, 'precondition: the two are at the same value');
+    for (const [dx, dy] of [[-12, 12], [0, -12], [0, 12]]) assert_equals(hit(sx + dx, sy + dy), $('chart'), 'a marker\'s hit area is no larger than what is drawn');
+  }, 'a marker responds in its shape, and no farther out');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart style="row-gap: 0"><data id="p" value="1" style="clip-path: circle(5px); border-radius: 40px">A</data><data id="q" value="1">B</data></chart>');
+    const p = box($('#p'));
+    assert_near(box($('#q')).left, p.right, 'precondition: the bars are side by side');
+    assert_equals(hit(p.left + 60, p.bottom - 3), $('#p'), 'clip-path is ignored on a point');
+    assert_equals(hit(p.left + 3, p.top + 3), $('chart'), 'but border-radius applies as usual, so a rounded corner is not the bar');
+  }, 'clip-path on a point is ignored, and border-radius shapes it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart type="pie" style="block-size: 400px"><data id="a" value="1">A</data><data id="b" value="2">B</data><data id="c" value="5">C</data></chart>`);
+    const pie = box($('#a'));
+    assert_near(pie.width, 400, 'precondition: the pie is drawn');
+    const at = (degrees, radius) => hit(200 + pie.left + 200 * radius * Math.sin(degrees * Math.PI / 180), 200 + pie.top - 200 * radius * Math.cos(degrees * Math.PI / 180));
+    for (const degrees of [45, 135, 225, 315]) assert_equals(at(degrees, 1.03), $('chart'), `${degrees} degrees, outside the circle`);
+    // 1, 2, and 5 of 8: A to 45 degrees, B to 135, and C to 360.
+    for (const [id, from, to] of [['a', 0, 45], ['b', 45, 135], ['c', 135, 360]]) {
+      for (const degrees of [from + 3, (from + to) / 2, to - 3]) {
+        for (const radius of [0.3, 0.97]) assert_equals(at(degrees, radius), $(`#${id}`), `${degrees} degrees, at ${radius} of the radius`);
+      }
+    }
+  }, 'each wedge\'s angle is its share of the total');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart type="pie"><data id="only" value="0.5">A</data><data value="0">B</data><data value="-3">C</data></chart>`);
+    const [x, y] = center($('#only'));
+    assert_near(box($('#only')).width, 300, 'precondition: the pie is drawn');
+    for (let degrees = 0; degrees < 360; degrees += 45) {
+      assert_equals(hit(x + 140 * Math.sin(degrees * Math.PI / 180), y - 140 * Math.cos(degrees * Math.PI / 180)), $('#only'), `at ${degrees} degrees`);
+    }
+    const square = box($('#only'));
+    assert_equals(hit(square.left + 5, square.top + 5), $('chart'), 'and the corner outside the circle is the chart\'s');
+  }, 'a pie with one drawn point is a whole circle');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line">
+        <series id="first"><data id="a1" value="1">A</data><data id="b1" value="2">B</data></series>
+        <series id="second"><data id="a2" value="2">A</data><data id="b2" value="2">B</data></series>
+      </chart>`);
+    assert_near(center($('#a2'))[1], center($('#b1'))[1], 'precondition: both series have a point at 2');
+    assert_near(center($('#b1'))[0], center($('#b2'))[0], 'precondition: at the same place');
+    assert_equals(hit(...center($('#b1'))), $('#b2'), 'the marks paint in tree order, so the later one is on top');
+    assert_equals(hit(...center($('#a1'))), $('#a1'), 'and the other is reached where it is alone');
+  }, 'where two markers overlap, the pointer targets the later one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.wide series { stroke-width: 20px; }</style>
+      <chart type="line" class="wide">
+        <series id="s"><data id="a" value="2">A</data><data id="b" value="2">B</data><data value="">C</data><data id="d" value="2">D</data><data id="e" value="2">E</data></series>
+        <series><data value="1">A</data><data value="3">B</data></series>
+      </chart>`);
+    const [[ax, y], [bx], [dx], [ex]] = ['#a', '#b', '#d', '#e'].map((id) => center($(id)));
+    assert_near((dx - bx) / 2, bx - ax, 'precondition: the points are laid out in five categories');
+    assert_equals(hit(ax + (bx - ax) * 0.3, y), $('#s'), 'the line between two points');
+    assert_equals(hit((dx + ex) / 2, y + 7), $('#s'), 'the whole of its stroke width');
+    assert_equals(hit((dx + ex) / 2, y + 16), $('chart'), 'and no more');
+    assert_equals(hit((bx + dx) / 2, y), $('chart'), 'there is no line across the gap');
+  }, 'a line targets its series across its whole width, and breaks at a missing point');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.wide series { stroke-width: 12px; }</style>
+      <chart type="line" class="wide">
+        <series><data id="a1" value="3">A</data><data value="3">B</data><data value="3">C</data></series>
+        <series id="s"><data id="c" value="1">C</data><data id="a" value="1">A</data><data id="b" value="2">B</data></series>
+      </chart>`);
+    const [[ax, ay], [bx, by], [cx, cy]] = ['#a', '#b', '#c'].map((id) => center($(id)));
+    assert_near(cx - bx, bx - ax, 'precondition: C is the third category');
+    assert_near(ay, cy, 'precondition: A and C have the same value');
+    assert_equals(hit((bx + cx) / 2, (by + cy) / 2), $('#s'), 'the line goes from B to C');
+    assert_equals(hit((ax + bx) / 2, (ay + by) / 2), $('#s'), 'and from A to B');
+    assert_equals(hit(bx, ay), $('chart'), 'and not straight from C to A, though that is the order in the series');
+  }, 'a series\' line goes through its points in category order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line" style="stroke-width: 20px"><data id="a" value="2">A</data><data id="b" value="2">B</data></chart>`);
+    const [[ax, y], [bx]] = ['#a', '#b'].map((id) => center($(id)));
+    assert_equals(hit(ax, y), $('#a'), 'precondition: a marker is the point');
+    assert_equals(hit((ax + bx) / 2, y), $('chart'), 'the line of points that are directly in the chart is the chart\'s');
+  }, 'the line of an implied series targets the chart');
+
+  promise_test(async (t) => {
+    // The filled region follows the line, while the bands are rectangles up to each point. So between a low point and
+    // a high one, the region shows above the low point's band.
+    const $ = await fixture(t, `
+      <chart type="area" stacked>
+        <series id="s"><data id="a" value="1">A</data><data id="b" value="5">B</data><data id="gap" value="">C</data><data id="d" value="1">D</data></series>
+      </chart>`);
+    const [a, b] = ['#a', '#b'].map((id) => box($(id)));
+    assert_near(b.height, 5 * a.height, 'precondition: the bands are drawn to scale');
+    const x = a.right - 4; // Near the edge of A's band, where the line is almost halfway up to B.
+    assert_equals(hit(x, a.bottom - 5), $('#a'), 'in the band, the point');
+    assert_equals(hit(x, a.top - a.height), $('#s'), 'above it but under the line, the series');
+    assert_equals(hit(x, a.top - 3 * a.height), $('chart'), 'above the line, the chart');
+    assert_equals(hit(b.right + b.width / 4, a.bottom - 5), $('chart'), 'the region ends at B, where the next category has no point');
+  }, 'a filled region targets its series where no band covers it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart type="pie"><data id="a" value="5">A</data><data id="b" value="2">B</data><data id="c" value="1">C</data></chart>');
+    for (const style of ['direction: rtl', 'writing-mode: vertical-rl', 'writing-mode: vertical-lr', 'writing-mode: vertical-rl; direction: rtl', 'writing-mode: sideways-lr']) {
+      $('chart').style.cssText = style;
+      await rendered();
+      const [x, y] = center($('#a'));
+      assert_near(box($('#a')).width, 300, `precondition: ${style}: the pie is drawn`);
+      // 5, 2, and 1 of 8: A to 225 degrees, B to 315, and C to 360.
+      for (const [degrees, id] of [[5, 'a'], [90, 'a'], [220, 'a'], [230, 'b'], [310, 'b'], [320, 'c'], [355, 'c']]) {
+        assert_equals(hit(x + 100 * Math.sin(degrees * Math.PI / 180), y - 100 * Math.cos(degrees * Math.PI / 180)), $(`#${id}`), `${style}: ${degrees} degrees clockwise from the top`);
+      }
+    }
+  }, 'the wedges run clockwise from the top in every writing mode and direction');
 </script>

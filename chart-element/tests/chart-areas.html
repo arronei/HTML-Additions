@@ -1,0 +1,316 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: the areas of a chart</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#layout">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#parts-of-a-chart">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const POINTS = '<data id="p1" value="10">A</data><data id="p2" value="20">B</data>';
+  // The two points of POINTS are laid out as bars, which proves that the chart is laid out as a chart.
+  const assert_bars = ($, description = '') => {
+    const [p1, p2] = [box($('#p1')), box($('#p2'))];
+    assert_greater_than(p1.height, 20, `precondition: a bar${description}`);
+    assert_near(p2.height, 2 * p1.height, `precondition: the points are drawn as bars${description}`);
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart>${POINTS}</chart>`);
+    const chart = $('chart');
+    const outer = copy(box(chart));
+    const before = [copy(box($('#p1'))), copy(box($('#p2')))];
+    assert_bars($);
+    for (const display of ['flow-root', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline-grid']) {
+      chart.style.display = display;
+      await rendered();
+      assert_near(box(chart).height, outer.height, `${display}: the chart keeps its size`);
+      const [dx, dy] = [box(chart).left - outer.left, box(chart).top - outer.top]; // An inline-level chart sits on a line.
+      for (const [i, id] of ['#p1', '#p2'].entries()) {
+        assert_near(box($(id)).left - dx, before[i].left, `${display}: ${id}: left`);
+        assert_near(box($(id)).top - dy, before[i].top, `${display}: ${id}: top`);
+        assert_near(box($(id)).width, before[i].width, `${display}: ${id}: width`);
+        assert_near(box($(id)).height, before[i].height, `${display}: ${id}: height`);
+      }
+    }
+  }, 'the chart layout is used whatever the chart\'s inner display type is');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div style="inline-size: 700px; font-size: 0">
+        <chart id="one" style="inline-size: 300px">${POINTS}</chart><chart id="two" style="inline-size: 300px"><data value="1">A</data></chart>
+      </div>`);
+    assert_bars($);
+    const [one, two] = [$('#one'), $('#two')];
+    assert_near(box(two).top, box(one).bottom, 'by default a chart is a block, so the second is below the first');
+    one.style.display = two.style.display = 'inline-block';
+    one.style.verticalAlign = two.style.verticalAlign = 'top'; // The spec doesn't say where a chart's baseline is.
+    await rendered();
+    assert_near(box(two).top, box(one).top, 'inline-block charts are side by side');
+    assert_near(box(two).left, box(one).right, 'on one line');
+    assert_bars($, ', still');
+  }, 'the outer display type places the chart\'s box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div id="none" style="display: none"><chart>${POINTS}</chart></div>`);
+    assert_false(isDrawn($('#p1')), 'nothing is drawn in an element with display: none');
+    $('#none').style.display = 'block';
+    await rendered();
+    assert_bars($, ' once it is shown');
+    $('chart').style.display = 'none';
+    await rendered();
+    assert_false(isDrawn($('#p1')) || isDrawn($('chart')), 'and nothing for a chart with display: none');
+  }, 'a chart is drawn when it is rendered, and not when it or its parent is display: none');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart style="padding: 10px 20px 30px 40px; border: 5px solid; box-sizing: border-box; row-gap: 0">
+        <figcaption id="caption">Title</figcaption>${POINTS}<legend id="legend"></legend>
+      </chart>`);
+    assert_bars($);
+    const [chart, caption, legend, p1, p2] = ['chart', '#caption', '#legend', '#p1', '#p2'].map((id) => box($(id)));
+    assert_near(caption.top, chart.top + 15, 'the caption starts inside the border and the padding');
+    assert_near(caption.left, chart.left + 45, 'on the left');
+    assert_near(caption.right, chart.right - 25, 'and on the right');
+    assert_near(legend.bottom, chart.bottom - 35, 'the legend ends inside them');
+    assert_near(legend.left, chart.left + 45, 'and is as wide as the caption');
+    assert_near(legend.right, chart.right - 25, 'on both sides');
+    assert_true(p1.left >= chart.left + 43.5 && p2.right <= chart.right - 23.5, 'and the marks are inside them too');
+  }, 'the parts of a chart are laid out in its content box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart style="row-gap: 0"><figcaption id="caption">Title</figcaption>${POINTS}<legend id="legend" style="caption-side: top; block-size: 30px"></legend></chart>`);
+    assert_bars($);
+    const chart = box($('chart'));
+    const [caption, legend, bar] = ['#caption', '#legend', '#p2'].map((id) => copy(box($(id))));
+    assert_near(caption.width, chart.width, 'the caption is a block as wide as the chart');
+    assert_near(legend.top, caption.bottom, 'precondition: the legend is right below it');
+    $('#caption').style.cssText = 'font-size: 32px; line-height: 40px; margin: 10px 30px 15px 20px';
+    await rendered();
+    const styled = box($('#caption'));
+    assert_near(styled.top, chart.top + 10, 'the caption\'s margin applies at the top');
+    assert_near(styled.left, chart.left + 20, 'on the left');
+    assert_near(styled.right, chart.right - 30, 'and on the right');
+    assert_near(styled.height, 40, 'its font and line height apply');
+    assert_near(box($('#legend')).top, styled.bottom + 15, 'and its margin at the bottom, before what follows');
+    assert_less_than(box($('#p2')).height, bar.height - 10, 'and the plot area gives up the space');
+    $('#caption').style.marginBottom = '0'; // The spec doesn't say whether the two margins collapse.
+    $('#legend').style.margin = '12px 0 0 25px';
+    await rendered();
+    assert_near(box($('#legend')).top, box($('#caption')).bottom + 12, 'the legend\'s margin applies too');
+    assert_near(box($('#legend')).left, chart.left + 25, 'on the left');
+  }, 'the caption and the legend are laid out with their own font and margins');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        Loose text
+        <p id="p">Paragraph</p>
+        <div id="nested"><figcaption id="deep-caption">Not the title</figcaption><legend id="deep-legend"></legend><axis id="deep-axis">Not a title</axis></div>
+        <figcaption id="caption">Title</figcaption>
+        <figcaption id="second-caption">Second</figcaption>
+        <axis id="axis">Category</axis>
+        <axis id="second-axis" type="category">Second category</axis>
+        <axis id="invalid-axis" type="x">Also a category</axis>
+        <axis id="value-axis" type="value">Value</axis>
+        <axis id="second-value-axis" type="VALUE">Second value</axis>
+        <button id="button">Button</button>
+        ${POINTS}
+        More text
+      </chart>`);
+    assert_bars($);
+    for (const id of ['caption', 'axis', 'value-axis']) assert_true(isDrawn($(`#${id}`)), `precondition: ${id} is rendered`);
+    for (const id of ['p', 'nested', 'deep-caption', 'deep-legend', 'deep-axis', 'second-caption', 'second-axis', 'invalid-axis', 'second-value-axis', 'button']) {
+      assert_false(isDrawn($(`#${id}`)), `${id} is not rendered`);
+    }
+  }, 'children that are not a part of the chart are not rendered, and only the first of each part is');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart>${POINTS}<chart id="inner"><data id="inner-point" value="1">A</data></chart></chart>`);
+    assert_bars($);
+    assert_false(isDrawn($('#inner')) || isDrawn($('#inner-point')), 'the inner chart is not rendered');
+  }, 'a chart that is a child of a chart is not rendered');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart>Loose text ${POINTS} and more</chart>`);
+    assert_bars($);
+    const text = [...$('chart').childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
+    assert_equals(text.length, 2, 'the text nodes are still in the chart');
+    for (const node of text) assert_false(isTextDrawn(node), `"${node.data.trim()}" is not rendered`);
+  }, 'text directly in a chart is not rendered');
+
+  // The distance between a box and a line, which is given as a box with no width or no height.
+  const distance = (r, line) => Math.hypot(Math.max(0, line.left - r.right, r.left - line.right), Math.max(0, line.top - r.bottom, r.top - line.bottom));
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area">
+        <axis id="category" type="category">Quarter</axis><axis id="value" type="value">Revenue</axis>
+        <data id="first" value="10">A</data><data value="12">B</data><data value="12">C</data><data id="last" value="20">D</data>
+      </chart>`);
+    const [first, last, chart, category, value] = ['#first', '#last', 'chart', '#category', '#value'].map((id) => box($(id)));
+    // One series, so the bands fill the plot area.
+    const plot = { left: first.left, right: last.right, top: first.top, bottom: first.bottom };
+    assert_near(last.left - first.right, 2 * first.width, 'precondition: the bands are side by side');
+    const [bottom, left] = [{ ...plot, top: plot.bottom }, { ...plot, right: plot.left }];
+    for (const [name, title] of Object.entries({ category, value })) {
+      assert_greater_than(title.width * title.height, 100, `the ${name} axis title is drawn`);
+      assert_true(title.left >= chart.left - 1.5 && title.right <= chart.right + 1.5 && title.top >= chart.top - 1.5 && title.bottom <= chart.bottom + 1.5, `the ${name} axis title is in the chart`);
+      assert_false(overlap(title, plot), `the ${name} axis title is not over the plot area, which leaves it its space`);
+    }
+    assert_less_than(distance(category, bottom), distance(category, left), 'the category axis title is next to the category axis, along the bottom');
+    assert_less_than(distance(value, left), distance(value, bottom), 'the value axis title is next to the value axis, on the left');
+  }, 'each axis title is next to its axis, outside the plot area');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart horizontal style="row-gap: 0">
+        <axis id="category" type="category">Quarter</axis><axis id="value" type="value">Revenue</axis>
+        <data id="first" value="10">A</data><data id="last" value="20">B</data>
+      </chart>`);
+    const [first, last, category, value] = ['#first', '#last', '#category', '#value'].map((id) => box($(id)));
+    assert_near(last.width, 2 * first.width, 'precondition: the bars are horizontal');
+    const [bottom, left] = [{ left: last.left, right: last.right, top: last.bottom, bottom: last.bottom }, { left: first.left, right: first.left, top: first.top, bottom: last.bottom }];
+    assert_less_than(distance(category, left), distance(category, bottom), 'the category axis title is next to the category axis, on the left');
+    assert_less_than(distance(value, bottom), distance(value, left), 'the value axis title is next to the value axis, along the bottom');
+    for (const title of [category, value]) assert_false(overlap(title, first) || overlap(title, last), 'and neither is over a bar');
+  }, 'in a horizontal chart the axis titles change places');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie">
+        <axis id="category" type="category">Quarter</axis><axis id="value" type="value">Revenue</axis>${POINTS}
+      </chart>`);
+    assert_near(box($('#p1')).width, 300, 'the pie takes all of the content box: there are no axes to leave space for');
+    assert_false(isDrawn($('#category')) || isDrawn($('#value')), 'and the axis titles are not drawn');
+    $('chart').type = 'bar';
+    await rendered();
+    assert_true(isDrawn($('#category')) && isDrawn($('#value')), 'a bar chart draws them');
+    assert_bars($);
+  }, 'a pie chart has no axes and no axis titles');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><figcaption id="caption" style="caption-side: bottom">Title</figcaption>${POINTS}<legend id="legend"></legend></chart>`);
+    assert_bars($);
+    assert_near(box($('#caption')).top, box($('chart')).top, 'the caption stays at the top');
+    assert_true(box($('#caption')).bottom <= box($('#p2')).top, 'above the marks');
+  }, 'caption-side on the caption doesn\'t move it');
+
+  promise_test(async (t) => {
+    const html = `<figcaption>Title</figcaption><axis>Quarter</axis><axis type="value">Revenue</axis>
+      <series name="One"><data id="p1" value="10">A</data><data id="p2" value="20">B</data></series>
+      <series name="Two"><data value="5">A</data></series><legend></legend>`;
+    for (const type of ['bar', 'line', 'area', 'pie']) {
+      const $ = await fixture(t, `<chart type="${type}">${html}</chart>`);
+      const [p1, p2] = [box($('#p1')), box($('#p2'))];
+      if (type === 'bar') assert_bars($);
+      else if (type === 'line') assert_near(p1.width, 8, 'precondition: markers');
+      else if (type === 'area') assert_near(p1.right, p2.left, 'precondition: bands');
+      else assert_greater_than(p1.width, 150, 'precondition: wedges');
+      const expected = document.createElement('div');
+      expected.innerHTML = `<chart type="${type}">${html}</chart>`;
+      const elements = (root) => [...root.querySelectorAll('*')].map((element) => element.localName).join(' ');
+      assert_equals(elements($('chart').parentElement), elements(expected), `${type}: the chart still holds exactly the author's elements`);
+      assert_equals($('chart').parentElement.textContent, expected.textContent, `${type}: and the author's text`);
+    }
+  }, 'axes, tick labels, lines, and legend entries have no element');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.inline { display: inline; vertical-align: top; }</style>
+      <div style="inline-size: 700px; font-size: 0">
+        <chart class="inline" id="one" style="inline-size: 300px">${POINTS}</chart><chart class="inline" id="two" style="inline-size: 300px"><data value="1">A</data></chart>
+      </div>`);
+    assert_bars($);
+    const [one, two] = [box($('#one')), box($('#two'))];
+    assert_near(one.width, 300, 'its sizes apply, as they do with inline-block');
+    assert_near(one.height, 300, 'both of them');
+    assert_near(two.left, one.right, 'and the next chart is beside it');
+    assert_near(two.top, one.top, 'on the same line');
+  }, 'a chart that is display: inline is laid out as with inline-block');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <div id="outer" style="border-block-start: 1px solid">
+        <chart><figcaption id="caption" style="margin: 10px 0 15px">Title</figcaption>${POINTS}<legend id="legend" style="caption-side: top; margin-block-start: 12px; block-size: 30px"></legend></chart>
+      </div>`);
+    assert_bars($);
+    const [outer, chart, caption, legend] = ['#outer', 'chart', '#caption', '#legend'].map((id) => box($(id)));
+    assert_near(caption.top - chart.top, 10, 'the caption\'s margin is inside the chart');
+    assert_near(chart.top - outer.top, 1, 'and doesn\'t move the chart');
+    assert_near(legend.top - caption.bottom, 27, 'the caption\'s 15 pixels and the legend\'s 12 add up');
+  }, 'the margins of the caption and the legend don\'t collapse');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><series>${POINTS}<b id="b">Bold</b><legend id="legend">Legend</legend><series id="inner"><data id="deep" value="1">A</data></series></series></chart>`);
+    assert_bars($);
+    for (const id of ['b', 'legend', 'inner', 'deep']) assert_false(isDrawn($(`#${id}`)), `${id} is not rendered`);
+  }, 'elements in a series that are not points are not rendered');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart><series>Loose text ${POINTS}</series></chart>`);
+    assert_bars($);
+    assert_false(isTextDrawn($('series').firstChild), 'the text is not rendered');
+  }, 'text directly in a series is not rendered');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area" dir="rtl" id="chart">
+        <axis id="category" type="category">Quarter</axis><axis id="value" type="value">Revenue</axis>
+        <data id="first" value="10">A</data><data id="last" value="20">B</data>
+      </chart>`);
+    const sides = () => {
+      const [first, last, category, value] = ['#first', '#last', '#category', '#value'].map((id) => box($(id)));
+      const plot = { left: Math.min(first.left, last.left), right: Math.max(first.right, last.right), top: Math.min(first.top, last.top), bottom: Math.max(first.bottom, last.bottom) };
+      for (const title of [category, value]) assert_false(overlap(title, plot), 'neither title is over the plot area');
+      return { category, value, bottom: { ...plot, top: plot.bottom }, right: { ...plot, left: plot.right } };
+    };
+    assert_near(box($('#last')).right, box($('#first')).left, 'precondition: the bands are side by side, from right to left');
+    let { category, value, bottom, right } = sides();
+    assert_less_than(distance(value, right), distance(value, bottom), 'the value axis title is next to the value axis, on the right');
+    assert_less_than(distance(category, bottom), distance(category, right), 'and the category axis title along the bottom');
+    $('#chart').removeAttribute('type');
+    $('#chart').horizontal = true;
+    await rendered();
+    assert_near(box($('#last')).width, 2 * box($('#first')).width, 'precondition: the bars are horizontal');
+    ({ category, value, bottom, right } = sides());
+    assert_less_than(distance(category, right), distance(category, bottom), 'in a horizontal chart, the category axis title is on the right');
+    assert_less_than(distance(value, bottom), distance(value, right), 'and the value axis title along the bottom');
+  }, 'in right-to-left text, the axis at the inline-start edge is on the right');
+
+  promise_test(async (t) => {
+    // The labels take their font from the chart, so with a larger one they need more of the chart's fixed size.
+    const $ = await fixture(t, `<chart type="area" style="font-size: 8px"><data id="a" value="1">A</data><data id="b" value="2">B</data></chart>`);
+    const small = copy(box($('#a')));
+    assert_near(box($('#b')).left, small.right, 'precondition: the bands fill the plot area');
+    assert_greater_than(small.height, 200, 'precondition: which is most of the chart');
+    $('chart').style.fontSize = '40px';
+    await rendered();
+    const large = box($('#a'));
+    assert_greater_than(large.height, 20, 'with large labels there is still a plot area');
+    assert_less_than(large.height, small.height - 5, 'but the labels below it take more of the height');
+    assert_less_than(large.width, small.width - 2.5, 'and those beside it more of the width');
+  }, 'the labels of the axes take the chart\'s font');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart><figcaption>Title</figcaption>${POINTS}</chart>`);
+    assert_bars($);
+    const { height } = box($('#p2'));
+    $('figcaption').hidden = true;
+    await rendered();
+    assert_false(isDrawn($('figcaption')), 'a caption with the hidden attribute is not rendered');
+    assert_near(box($('#p2')).height, height + 20, 'and leaves its space to the plot area');
+    $('chart').hidden = true;
+    await rendered();
+    assert_false(isDrawn($('chart')) || isDrawn($('#p2')), 'nor is a chart with it');
+  }, 'the hidden attribute hides a chart, and a caption in a chart');
+</script>

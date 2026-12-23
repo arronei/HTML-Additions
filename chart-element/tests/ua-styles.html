@@ -84,6 +84,10 @@
       <style>.author series { color: rgb(1, 2, 3); } .author { display: inline-block; block-size: 100px; }</style>
       <chart class="author"><series><data value="1">A</data></series></chart>`);
     assert_equals(style($('series')).color, 'rgb(1, 2, 3)', 'color');
+    $('chart').classList.remove('author');
+    assert_equals(style($('series')).color, PALETTE[0], 'precondition: without the author\'s styles, the default color');
+    assert_array_equals([style($('chart')).display, style($('chart')).height], ['block', '320px'], 'precondition: and the default size');
+    $('chart').classList.add('author');
     assert_array_equals([style($('chart')).display, style($('chart')).height], ['inline-block', '100px'], 'chart');
   }, 'author styles override the user agent style sheet');
 
@@ -102,4 +106,82 @@
     const $ = await fixture(t, '<chart><legend id="legend"></legend><data value="1">A</data></chart>');
     assert_equals(style($('#legend')).captionSide, 'bottom');
   }, 'a chart legend\'s caption-side is bottom by default');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><series id="s1"><data id="p1" value="1">A</data></series><series id="s2"><data id="p2" value="1">A</data></series></chart>
+      <chart type="pie" id="pie"><series><data id="w1" value="1">A</data><data id="w2" value="1">B</data></series></chart>
+      <chart type="line" id="line"><series><data id="m1" value="1">A</data></series><series><data id="m2" value="1">A</data></series></chart>`);
+    assert_equals(style($('#p1')).color, PALETTE[0], 'a point has its series\' color');
+    assert_equals(style($('#p2')).color, PALETTE[1], 'in the second series too');
+    assert_equals(style($('#p2')).backgroundColor, PALETTE[1], 'and paints its bar with it');
+    assert_equals(style($('#m2')).backgroundColor, PALETTE[1], 'or its marker');
+    assert_array_equals([style($('#w1')).color, style($('#w2')).color], [PALETTE[0], PALETTE[1]], 'in a pie each point has its own, also in a series');
+    $('#s2').style.color = 'rgb(1, 2, 3)';
+    $('#w2').style.color = 'rgb(4, 5, 6)';
+    assert_equals(style($('#p2')).backgroundColor, 'rgb(1, 2, 3)', 'an author\'s color on the series colors its marks');
+    assert_equals(style($('#w2')).backgroundColor, 'rgb(4, 5, 6)', 'and one on a point, that point');
+  }, 'marks are painted in the color of their series, or in a pie in their own');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="LINE" id="line"><series><data value="1">A</data></series></chart>
+      <chart type="area" id="area"><data value="1">A</data></chart>
+      <chart type="donut" id="invalid"><data value="1">A</data></chart>`);
+    const line = style($('#line series'));
+    assert_array_equals([line.fill, line.strokeWidth, line.strokeLinejoin, line.strokeLinecap], ['none', '2px', 'round', 'round'],
+      'a series inherits the chart\'s values, and a line chart has no fill');
+    assert_equals(style($('#area')).stroke, PALETTE[0], 'an area chart strokes its implied series too');
+    assert_equals(style($('#area data')).backgroundColor, 'rgba(0, 0, 0, 0)', 'the band of an area point has no background');
+    assert_equals(style($('#area data')).contentVisibility, 'hidden', 'and hides its text');
+    assert_equals(style($('#invalid data')).backgroundColor, PALETTE[0], 'an invalid type has the styles of a bar chart');
+    assert_array_equals([style($('#invalid')).fill, style($('#invalid')).aspectRatio], ['none', 'auto'], 'and no others');
+  }, 'the styles of a line chart, an area chart, and a chart with an invalid type');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <span id="canvas" style="box-shadow: 0 0 0 2px Canvas"></span>
+      ${['bar', 'line', 'area', 'pie'].map((type) => `<chart id="${type}" type="${type}" style="inline-size: 300px; block-size: 200px"><data value="2">A</data><data value="1">B</data></chart>`).join('')}
+      <chart id="horizontal" horizontal style="inline-size: 300px; block-size: 200px"><data value="2">A</data><data value="1">B</data></chart>`);
+    const origin = (id) => style($(`#${id} data`)).transformOrigin.split(' ').map(parseFloat);
+    // The origin as fractions of the box.
+    const expected = { bar: [0.5, 1], horizontal: [0, 0.5], line: [0.5, 0.5], area: [0.5, 1], pie: [0.5, 0.5] };
+    for (const [id, [x, y]] of Object.entries(expected)) {
+      const { width, height } = box($(`#${id} data`));
+      assert_greater_than(width, 5, `precondition: ${id}: the point has a mark`);
+      const [ox, oy] = origin(id);
+      assert_near(ox, x * width, `${id}: the transform origin, side to side`);
+      assert_near(oy, y * height, `${id}: and top to bottom`);
+    }
+    assert_equals(style($('#line data')).boxShadow, style($('#canvas')).boxShadow, 'a line marker has a ring in the page\'s background color');
+  }, 'the transform origin of each kind of mark, and the ring around a line marker');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><data value="1">A</data></chart>
+      <div id="outside" style="font-weight: normal; text-align: start">
+        <data value="1">Data</data><axis>Axis</axis><figure><figcaption>Caption</figcaption></figure><fieldset><legend>Legend</legend></fieldset>
+      </div>`);
+    assert_equals(style($('chart data')).contentVisibility, 'hidden', 'precondition: the styles apply in a chart');
+    const data = style($('#outside data'));
+    assert_array_equals([data.contentVisibility, data.display, data.backgroundColor, data.color], ['visible', 'inline', 'rgba(0, 0, 0, 0)', style($('#outside')).color], 'data');
+    assert_equals(style($('#outside axis')).display, 'inline', 'axis');
+    assert_array_equals([style($('#outside figcaption')).fontWeight, style($('#outside figcaption')).textAlign], ['400', 'start'], 'figcaption');
+    assert_equals(style($('#outside legend')).textAlign, 'start', 'legend');
+    const other = document.createElementNS('http://example.com/', 'chart');
+    $('#outside').append(other);
+    assert_equals(style(other).display, 'inline', 'a chart in another namespace');
+  }, 'the styles don\'t apply to data, figcaption, legend, and axis elements outside a chart');
+
+  promise_test(async (t) => {
+    const chart = (id, attributes) => `<chart id="${id}" ${attributes} style="inline-size: 300px; block-size: 200px"><data value="2">A</data></chart>`;
+    const $ = await fixture(t, `${chart('ltr', 'horizontal')}${chart('rtl', 'horizontal dir="rtl"')}<div dir="rtl">${chart('inherited', 'horizontal')}${chart('bar', '')}</div>`);
+    for (const [id, x, y] of [['ltr', 0, 0.5], ['rtl', 1, 0.5], ['inherited', 1, 0.5], ['bar', 0.5, 1]]) {
+      const { width, height } = box($(`#${id} data`));
+      const [ox, oy] = style($(`#${id} data`)).transformOrigin.split(' ').map(parseFloat);
+      assert_greater_than(width, 50, `precondition: ${id}: the point has a mark`);
+      assert_near(ox, x * width, `${id}: the transform origin, side to side`);
+      assert_near(oy, y * height, `${id}: and top to bottom`);
+    }
+  }, 'in right-to-left text, the transform origin of a horizontal bar is at its right end');
 </script>

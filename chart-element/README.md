@@ -30,6 +30,7 @@ element is a point: its text is the name and its `value` attribute is the number
 - A point's text is hidden in the mark by default. `content-visibility: visible` shows it.
 - The chart is one tab stop, and the arrow keys move between points.
 - A missing value (`value=""`) leaves a gap. A pie chart draws only its first series.
+- `hidden` on a series or a point takes it out of the chart, its legend, and the tab order.
 - `caption-side` on the legend moves it: `bottom` (the default), `top`, `inline-start`, or `inline-end`.
 - The default colors have a light and a dark set, chosen by `color-scheme`.
 - In an area chart that isn't stacked, the pointer targets the series whose value is nearest to it.
@@ -42,8 +43,14 @@ element is a point: its text is the name and its `value` attribute is the number
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. Its [images/](spec/images/) are screenshots of the polyfill demo. |
-| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
-| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. See [Tests](../#tests). |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 29 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 14 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | See the spec's examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: the text of a point</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#point-text">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; }
+  /* The contents are one box of a known size, so that fonts play no part. */
+  .shown data { content-visibility: visible; font-size: 0; line-height: 0; }
+  .shown i { display: inline-block; inline-size: 20px; block-size: 10px; }
+  .shown chart[type=line] data { inline-size: 8px; block-size: 8px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const label = '<i></i>';
+  const show = (chart) => `<div class="shown">${chart}</div>`;
+
+  promise_test(async (t) => {
+    for (const type of ['bar', 'line', 'area', 'pie']) {
+      const $ = await fixture(t, `<chart type="${type}"><data id="p" value="1"><b>Name</b></data><data value="1">Other</data></chart>`);
+      assert_true($('#p').checkVisibility(), `precondition: ${type}: the point is rendered`);
+      assert_false($('b').checkVisibility({ contentVisibilityAuto: true }), `${type}: its contents are not`);
+      $('#p').style.contentVisibility = 'visible';
+      await rendered();
+      assert_true($('b').checkVisibility(), `${type}: content-visibility: visible shows them`);
+    }
+  }, 'a point\'s contents are not drawn unless the author makes them visible');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, show(`<chart style="row-gap: 0"><data id="p" value="10">A${label}</data><data id="n" value="-20">B${label}</data></chart>`));
+    const [p, n] = [box($('#p')), box($('#n'))];
+    assert_near(n.height, 2 * p.height, 'precondition: the points are drawn as bars');
+    for (const id of ['#p', '#n']) {
+      const [[x, y], [cx, cy]] = [center($(`${id} i`)), center($(id))];
+      assert_near(x, cx, `${id}: the contents are in the middle of the bar, side to side`);
+      assert_near(y, cy, `${id}: and top to bottom`);
+    }
+    $('chart').horizontal = true;
+    await rendered();
+    assert_near(box($('#n')).width, 2 * box($('#p')).width, 'precondition: the bars are horizontal');
+    assert_near(center($('#n i'))[0], center($('#n'))[0], 'and in the middle of a horizontal bar');
+    assert_near(center($('#n i'))[1], center($('#n'))[1], 'both ways');
+  }, 'visible contents are centered in a bar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, show(`<chart type="pie"><data id="a" value="1">A${label}</data><data id="b" value="2">B${label}</data><data id="c" value="1">C${label}</data></chart>`));
+    const pie = box($('#a'));
+    const [cx, cy] = center($('#a'));
+    assert_near(pie.width, 300, 'precondition: the pie is drawn');
+    // The middles of the wedges, clockwise from the top: 45, 180, and 315 degrees.
+    for (const [id, degrees] of [['a', 45], ['b', 180], ['c', 315]]) {
+      const [x, y] = center($(`#${id} i`));
+      const angle = degrees * Math.PI / 180;
+      assert_near(x, cx + 100 * Math.sin(angle), `${id}: two thirds of the way from the center to the edge, in the middle of the wedge`);
+      assert_near(y, cy - 100 * Math.cos(angle), `${id}: from top to bottom too`);
+    }
+  }, 'visible contents are centered two thirds of the way out in a wedge');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie">
+        <data id="a" value="1" style="content-visibility: visible">A<b id="b" style="display: inline-block; inline-size: 280px; block-size: 20px"></b></data>
+        <data id="rest" value="1">B</data>
+      </chart>`);
+    const [cx] = center($('#a'));
+    const wide = box($('#b'));
+    assert_near(box($('#a')).width, 300, 'precondition: the pie is drawn');
+    const y = wide.top + wide.height / 2;
+    assert_less_than(wide.left, cx - 30, 'precondition: the contents reach over into the other wedge');
+    const inside = document.elementFromPoint(cx + 20, y);
+    assert_true($('#a').contains(inside), 'inside the wedge they are there');
+    assert_equals(document.elementFromPoint(cx - 20, y), $('#rest'), 'but outside it they are clipped');
+  }, 'a wedge clips its contents');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, show(`<chart type="line"><data id="a" value="1">A${label}</data><data id="b" value="2">B${label}</data><data id="c" value="1">C${label}</data></chart>`));
+    for (const id of ['a', 'b', 'c']) {
+      const [marker, text] = [box($(`#${id}`)), box($(`#${id} i`))];
+      assert_near(marker.width, 8, 'precondition: the marker is drawn');
+      assert_near(text.left + text.width / 2, marker.left + 4, `${id}: the contents are centered on the marker`);
+      assert_true(text.top + text.height / 2 <= marker.top + 1.5, `${id}: above it`);
+      assert_greater_than(text.bottom, marker.top - 24, `${id}: and not far above it`);
+    }
+  }, 'visible contents are just above a line marker');
+
+  promise_test(async (t) => {
+    // Stacked, so that the top of a band is the point's position.
+    const $ = await fixture(t, show(`<chart type="area" stacked><data id="a" value="2">A${label}</data><data id="b" value="3">B${label}</data><data value="4">C${label}</data></chart>`));
+    const [a, b] = [box($('#a')), box($('#b'))];
+    assert_greater_than(a.height, 50, 'precondition: the bands are drawn');
+    assert_near(b.height, a.height * 1.5, 'precondition: to scale');
+    for (const id of ['a', 'b']) {
+      const [band, text] = [box($(`#${id}`)), box($(`#${id} i`))];
+      assert_near(text.left + text.width / 2, band.left + band.width / 2, `${id}: the contents are centered in the category`);
+      assert_true(text.top + text.height / 2 <= band.top + 1.5, `${id}: above the point's position`);
+      assert_greater_than(text.bottom, band.top - 24, `${id}: and not far above it`);
+    }
+  }, 'visible contents are just above an area point\'s position');
+
+  promise_test(async (t) => {
+    const tall = '<i style="block-size: 60px"></i>';
+    const $ = await fixture(t, show(`
+      <chart type="line"><data id="m" value="1">A${tall}</data><data value="4">B</data></chart>
+      <chart type="area" stacked><data id="p" value="2">A${tall}</data><data value="6">B</data></chart>`));
+    assert_near(box($('#m')).width, 8, 'precondition: the marker is drawn');
+    assert_greater_than(box($('#p')).height, 50, 'precondition: the band is drawn');
+    for (const id of ['m', 'p']) {
+      const [position, text] = [box($(`#${id}`)), box($(`#${id} i`))];
+      assert_near(text.height, 60, 'precondition: the contents are tall');
+      assert_less_than_equal(text.bottom, position.top + 1.5, `${id}: their bottom edge, not their center, is above the point`);
+      assert_greater_than(text.bottom, position.top - 24, `${id}: and close to it`);
+    }
+  }, 'tall contents don\'t cover a line marker or the position of an area point');
+</script>

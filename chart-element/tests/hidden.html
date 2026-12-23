@@ -1,0 +1,216 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: hidden series and points</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#series-and-points">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#marks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#example-fallback">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; row-gap: 0; column-gap: 0; }
+  .off { display: none; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+  const [TAB, RIGHT, DOWN] = ['\uE004', '\uE014', '\uE015'];
+  const boxes = (...elements) => elements.map((element) => copy(box(element)));
+  // Each way to hide an element, and to show it again.
+  const WAYS = {
+    'the hidden attribute': (element, on) => element.toggleAttribute('hidden', on),
+    'display: none in a style sheet': (element, on) => element.classList.toggle('off', on),
+    'display: none in a style attribute': (element, on) => { element.style.display = on ? 'none' : ''; },
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const [a1, a2, b1, b2] = ['#a1', '#a2', '#b1', '#b2'].map($);
+    const before = boxes(a1, a2, b1, b2);
+    assert_near(before[1].height, 2 * before[0].height, 'precondition: the points are bars');
+    for (const [way, hide] of Object.entries(WAYS)) {
+      hide(a1, true);
+      hide(b1, true);
+      await rendered();
+      assert_false(isDrawn(a1) || isDrawn(b1), `${way}: a hidden point has no mark`);
+      assert_near(box(a2).width, 2 * before[1].width, `${way}: and its category is gone, so the other one has all of the length`);
+      assert_near(box(b2).left, box(a2).right, `${way}: for both series`);
+      hide(a1, false);
+      hide(b1, false);
+      await rendered();
+      [a1, a2, b1, b2].forEach((point, i) => assert_box_near(box(point), before[i], `${way}: ${point.id} is back`));
+    }
+  }, 'a hidden point has no mark and no category');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const [a1, a2, b1, b2] = ['#a1', '#a2', '#b1', '#b2'].map($);
+    const before = boxes(a1, a2, b1, b2);
+    assert_near(before[0].right, before[2].left, 'precondition: each series has half of the band');
+    for (const [way, hide] of Object.entries(WAYS)) {
+      hide($('series'), true);
+      await rendered();
+      assert_false(isDrawn(a1) || isDrawn(a2), `${way}: the points of a hidden series have no marks`);
+      assert_near(box(b1).left, before[0].left, `${way}: the other series has the whole band, from its start`);
+      assert_near(box(b1).width, 2 * before[2].width, `${way}: to its end`);
+      hide($('series'), false);
+      await rendered();
+      [a1, a2, b1, b2].forEach((point, i) => assert_box_near(box(point), before[i], `${way}: ${point.id} is back`));
+    }
+  }, 'a hidden series has no marks and no slot');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        <series id="s1"><data id="a" value="10">A</data></series>
+        <series id="s2"><data id="b" value="1000">A</data></series>
+        <series id="s3"><data id="c" value="5">A</data></series>
+      </chart>`);
+    const [a, b, c] = ['#a', '#b', '#c'].map($);
+    assert_near(box(b).height, 100 * box(a).height, 'precondition: the points are bars, to scale');
+    assert_less_than(box(a).height, 5, 'precondition: so the low ones are small');
+    $('#s2').hidden = true;
+    await rendered();
+    assert_greater_than(box(a).height, 100, 'the value axis no longer has to fit the value of a hidden series');
+    assert_near(box(a).height, 2 * box(c).height, 'precondition: to scale');
+    $('chart').stacked = true;
+    await rendered();
+    assert_near(box(c).bottom, box(a).top, 'in a stack, the next series starts where the last one that isn\'t hidden ended');
+    $('chart').type = 'area';
+    await rendered();
+    assert_near(box(c).bottom, box(a).top, 'also in a stacked area chart');
+    assert_greater_than(box(a).height, 100, 'whose value axis is as it was too');
+  }, 'a hidden series takes no part in the value axis and in stacks');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie">
+        <series id="s1"><data id="a" value="1">A</data><data id="b" value="1">B</data><data id="c" value="2">C</data></series>
+        <series id="s2"><data id="d" value="1">A</data></series>
+      </chart>`);
+    const [x, y] = center($('#a'));
+    const at = (degrees) => document.elementFromPoint(x + 100 * Math.sin(degrees * Math.PI / 180), y - 100 * Math.cos(degrees * Math.PI / 180))?.id;
+    assert_array_equals([at(45), at(135), at(270)], ['a', 'b', 'c'], 'precondition: three wedges, of a quarter, a quarter, and a half');
+    $('#c').hidden = true;
+    await rendered();
+    assert_array_equals([at(45), at(170), at(190), at(315)], ['a', 'a', 'b', 'b'], 'without the last point, each of the others has half');
+    $('#s1').hidden = true;
+    await rendered();
+    assert_array_equals([at(45), at(270)], ['d', 'd'], 'a pie draws the first series that isn\'t hidden');
+  }, 'hidden points and series in a pie');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart><data id="loose" value="1">A</data><series id="s"><data id="first" value="1">A</data><data id="second" value="1">A</data></series></chart>`);
+    assert_greater_than(box($('#first')).height, 100, 'precondition: the first point is a bar');
+    assert_false(isDrawn($('#second')), 'precondition: the second one with its name isn\'t drawn');
+    $('#first').hidden = true;
+    await rendered();
+    assert_greater_than(box($('#second')).height, 100, 'when the first is hidden, the second is the point for the category');
+    $('#s').hidden = true;
+    await rendered();
+    assert_false(['#loose', '#first', '#second'].some((id) => isDrawn($(id))), 'a chart whose series are all hidden draws nothing, and not its own data children');
+  }, 'a hidden point makes way for a later one with its name, and a hidden series not for the points beside it');
+
+  promise_test(async (t) => {
+    // The legend is so narrow that every entry is on a line of its own.
+    const $ = await fixture(t, `
+      <style>.narrow legend { inline-size: 1px; }</style>
+      <div class="narrow"><chart><series id="s1" name="One"><data value="1">A</data></series><series id="s2" name="Two"><data value="1">B</data></series><legend id="legend"></legend></chart></div>
+      <div class="narrow"><chart type="pie"><data id="p1" value="1">A</data><data id="p2" value="1">B</data><legend id="pie-legend"></legend></chart></div>`);
+    for (const [legend, first, second] of [['#legend', '#s1', '#s2'], ['#pie-legend', '#p1', '#p2']]) {
+      const height = () => box($(legend)).height;
+      const two = height();
+      $(first).hidden = true;
+      await rendered();
+      const one = height();
+      $(second).hidden = true;
+      await rendered();
+      const none = height();
+      assert_greater_than(one, none + 5, `${legend}: there is no entry for what is hidden: one is left`);
+      assert_greater_than(two, one + 5, `${legend}: of two`);
+    }
+  }, 'hidden series, and hidden points of a pie, have no legend entry');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><series id="s1"><data value="1">A</data></series><series id="s2"><data id="p" value="1">A</data></series></chart>');
+    assert_greater_than(box($('#p')).height, 100, 'precondition: the points are bars');
+    $('#s1').hidden = true;
+    await rendered();
+    assert_greater_than(box($('#p')).width, 200, 'precondition: the second series has the whole band');
+    assert_equals(getComputedStyle($('#p')).backgroundColor, 'rgb(235, 104, 52)', 'and still has the second color');
+  }, 'the default palette counts hidden series');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <button id="before">Before</button>
+      <chart>
+        <series><data id="a1" value="1" hidden>A</data><data id="b1" value="1">B</data><data id="c1" value="1" class="off">C</data><data id="d1" value="1">D</data></series>
+        <series hidden><data id="b2" value="1">B</data></series>
+        <series><data id="b3" value="1">B</data></series>
+      </chart><button id="after">After</button>`);
+    const walk = async (key) => { await press(key); return document.activeElement.id; };
+    $('#before').focus();
+    assert_equals(await walk(TAB), 'b1', 'Tab focuses the first point that isn\'t hidden');
+    assert_equals(await walk(RIGHT), 'd1', 'the arrow keys skip a hidden point');
+    $('#b1').focus();
+    assert_equals(await walk(DOWN), 'b3', 'the arrow keys skip a hidden series');
+    for (const series of $('chart').querySelectorAll('series')) series.hidden = true;
+    await rendered();
+    assert_equals(document.activeElement, document.body, 'with all series hidden, focus is lost');
+    $('#before').focus();
+    assert_equals(await walk(TAB), 'after', 'and the chart is not in the tab order');
+  }, 'hidden points and series are not in the tab order, and the keys skip them');
+
+  promise_test(async (t) => {
+    for (const [way, hide] of Object.entries(WAYS)) {
+      const $ = await fixture(t, `<button id="before">Before</button>${TWO_SERIES}`);
+      $('#before').focus();
+      await press(TAB);
+      await press(RIGHT);
+      assert_equals(document.activeElement.id, 'a2', 'precondition: the second point is focused');
+      hide($('#a2'), true);
+      await rendered();
+      assert_equals(document.activeElement.id, 'b1', `${way}: the point in its place gets focus`);
+    }
+  }, 'when the focused point is hidden, focus moves to the point in its place');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    assert_equals(await test_driver.get_computed_role($('#a1')), 'graphics-symbol', 'precondition: a point is exposed');
+    assert_equals(await test_driver.get_computed_role($('series')), 'graphics-object', 'precondition: and a series');
+    $('#b1').hidden = true;
+    $('series').hidden = true;
+    await rendered();
+    assert_equals(await test_driver.get_computed_role($('#b2')), 'graphics-symbol', 'precondition: a point that isn\'t hidden still is');
+    for (const id of ['#a1', '#b1', 'series']) {
+      assert_false(['graphics-symbol', 'graphics-object'].includes(await test_driver.get_computed_role($(id))), `${id} is not`);
+    }
+  }, 'hidden series and points are not in the accessibility tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>
+        /* The spec's fallback styles. */
+        :where(:is(chart, series, axis, chart data):not([hidden])) { display: block; }
+        series::before { content: attr(name); font-weight: bold; }
+        chart data::after { content: ": " attr(value); }
+      </style>
+      <chart>
+        <series name="One"><data id="a" value="1">A</data><data id="hidden" value="1" hidden>B</data><data id="off" value="1" class="off">C</data></series>
+        <series name="Two" hidden><data id="in-hidden" value="1">A</data></series>
+        <series name="Three" class="off"><data id="in-off" value="1">A</data></series>
+      </chart>`);
+    const a = box($('#a'));
+    assert_greater_than(a.height, 100, 'precondition: the point that isn\'t hidden is a bar');
+    assert_greater_than(a.width, 200, 'the only one, so it fills the plot area');
+    for (const id of ['hidden', 'off', 'in-hidden', 'in-off']) assert_false(isDrawn($(`#${id}`)), `${id} is not drawn`);
+  }, 'the fallback styles don\'t show hidden series and points');
+</script>

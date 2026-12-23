@@ -1,0 +1,202 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: the chart's data</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#data-model">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#series-and-points">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#category-list">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#drawn-points">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 700px; block-size: 400px; row-gap: 0; column-gap: 0; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Draws one bar for each value attribute beside a bar for 100, and returns the value each one is drawn with, measured
+  // against it, or null for a point that isn't drawn.
+  async function drawnValues(t, attributes) {
+    const $ = await fixture(t, '<chart><data id="reference" value="100">R</data></chart>');
+    const points = attributes.map((value, i) => {
+      const point = document.createElement('data');
+      point.setAttribute('value', value);
+      point.textContent = i;
+      return point;
+    });
+    $('chart').append(...points);
+    await rendered();
+    const reference = box($('#reference'));
+    assert_greater_than(reference.height, 100, 'precondition: the bar for 100 is drawn as a bar (#bar-marks)');
+    return points.map((point) => {
+      if (!isDrawn(point)) return null;
+      const { top, height } = box(point);
+      const negative = height > 1.5 && Math.abs(top - reference.bottom) <= 1.5;
+      return (negative ? -1 : 1) * 100 * height / reference.height;
+    });
+  }
+  const show = JSON.stringify;
+  async function assert_values(t, expected) {
+    const attributes = Object.keys(expected);
+    const values = await drawnValues(t, attributes);
+    attributes.forEach((attribute, i) => {
+      assert_not_equals(values[i], null, `value=${show(attribute)} is a number, so the point is drawn (#series-and-points)`);
+      assert_approx_equals(values[i], expected[attribute], 1.5, `value=${show(attribute)}`);
+    });
+  }
+
+  promise_test((t) => assert_values(t, {
+    '50': 50, ' \t\n\f\r50': 50, '+50': 50, '.5e2': 50, '5E1': 50, '5e+1': 50, '500e-1': 50, '50.0': 50, '0050': 50,
+    '-50': -50, '-.5e2': -50, '-0': 0,
+  }), 'a point\'s value is parsed with HTML\'s rules for floating-point numbers');
+
+  promise_test((t) => assert_values(t, {
+    '50px': 50, '50 80': 50, '50,80': 50, '50.': 50, '50.0.9': 50, '5e1e1': 50, '50-20': 50, '50e': 50, '50e+': 50, '50%': 50, '0x50': 0,
+  }), 'text after the number in a value is ignored');
+
+  promise_test((t) => assert_values(t, { '5.e1': 50, '50': 50 }),
+    'a value can have an exponent right after its decimal point');
+
+  promise_test(async (t) => {
+    const missing = ['', ' ', 'abc', 'e5', '.', '.e1', '+', '-', '--5', '+-5', '- 50', '$50', 'Infinity', '-Infinity', 'NaN',
+      '\u00a050', '\v50', '\u0665\u0660', '\u221250', '1e400', '-1e400'];
+    const values = await drawnValues(t, missing);
+    missing.forEach((attribute, i) => {
+      assert_equals(values[i], null, `value=${show(attribute)} is missing, so the point isn't drawn (#drawn-points)`);
+    });
+  }, 'a value that isn\'t a finite number is missing');
+
+  // In a stacked chart, points are over each other exactly when they are in the same category.
+  const assert_same_category = (a, b, description) => assert_near(box(a).left, box(b).left, description);
+  const assert_other_category = (a, b, description) =>
+    assert_greater_than(Math.abs(box(a).left - box(b).left), 10, description);
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked>
+        <series><data id="a1" value="1">Q1</data><data id="a2" value="1">Q2</data><data id="a3" value="1">Q 3</data></series>
+        <series>
+          <data id="b2" value="1"><b>Q</b><i>2</i></data>
+          <data id="b3" value="1">Q
+            3</data>
+          <data id="b1" value="1">
+            Q<!-- a comment -->1
+          </data>
+        </series>
+      </chart>`);
+    assert_near(box($('#a2')).left, box($('#a1')).right, 'precondition: Q1 and Q2 are categories side by side');
+    assert_same_category($('#b1'), $('#a1'), 'white space around the text is stripped, and a comment is not text');
+    assert_same_category($('#b2'), $('#a2'), 'the text of descendants counts');
+    assert_same_category($('#b3'), $('#a3'), 'white space inside is collapsed');
+  }, 'a point\'s name is its descendant text content, with ASCII white space stripped and collapsed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked>
+        <series><data id="a1" value="1">Q1</data><data id="a2" value="1">Q 2</data></series>
+        <series><data id="lower" value="1">q1</data><data id="joined" value="1">Q2</data><data id="nbsp" value="1">Q1&nbsp;</data><data id="same" value="1">Q1</data></series>
+      </chart>`);
+    assert_same_category($('#same'), $('#a1'), 'precondition: the same name is the same category');
+    assert_other_category($('#lower'), $('#a1'), 'a name in another case is another name');
+    assert_other_category($('#joined'), $('#a2'), 'white space inside a name isn\'t removed');
+    assert_other_category($('#nbsp'), $('#a1'), 'a no-break space is not ASCII white space');
+  }, 'names that differ are different categories');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked>
+        <series><data id="a" value="1">A</data><data id="empty" value="1"></data></series>
+        <series><data id="blank" value="1"> <b> </b> </data></series>
+      </chart>`);
+    assert_true(isDrawn($('#empty')), 'a point with no text is drawn');
+    assert_greater_than(box($('#empty')).width, 200, 'as a bar that fills its band');
+    assert_near(box($('#empty')).left, box($('#a')).right, 'in a category of its own');
+    assert_same_category($('#blank'), $('#empty'), 'white space alone is the same name');
+  }, 'a point with no text has the empty string as its name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        <data id="before" value="5">A</data>
+        <data id="first" value="">B</data><data id="second" value="5">B</data>
+        <data id="after" value="5">C</data>
+      </chart>`);
+    assert_near(box($('#after')).left - box($('#before')).left, 2 * box($('#before')).width, 'precondition: B is one category');
+    assert_false(isDrawn($('#first')), 'the first point named B has no value');
+    assert_false(isDrawn($('#second')), 'and only the first point with a name is the point for that category');
+  }, 'a second point with the same name isn\'t drawn in place of a first one with no value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie" style="block-size: 300px">
+        <data id="a" value="1">A</data><data id="zero" value="0">B</data><data id="late" value="1">B</data><data id="again" value="5">A</data>
+      </chart>`);
+    assert_near(box($('#a')).width, 300, 'precondition: the pie is drawn');
+    assert_false(isDrawn($('#again')), 'a second point named A');
+    assert_false(isDrawn($('#late')), 'a second point named B, after one that has no size');
+    const pie = box($('#a'));
+    assert_equals(document.elementFromPoint(pie.left + pie.width * 0.3, pie.top + pie.height / 2), $('#a'), 'they take no part of the circle');
+  }, 'a pie draws only the first point of each name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        <series>
+          <data id="child" value="5">A</data>
+          <b><data id="in-b" value="5">B</data></b>
+          <series><data id="in-series" value="5">C</data></series>
+        </series>
+        <div><data id="in-div" value="5">D</data><series><data id="in-far-series" value="5">E</data></series></div>
+      </chart>`);
+    assert_true(isDrawn($('#child')), 'a child of a series that is a child of the chart is a point');
+    assert_greater_than(box($('#child')).width, 350, 'and the only category, so its bar takes the plot area: none of the others is a point');
+    // The spec doesn't say whether other children of a series are rendered, so for those only the categories count.
+    for (const id of ['in-div', 'in-far-series']) assert_false(isDrawn($(`#${id}`)), `${id} is not a point`);
+  }, 'only data elements that are children of the chart or of its child series are points');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart id="empty-series"><series></series><data id="loose" value="5">A</data></chart>
+      <chart id="implied"><data id="point" value="5">A</data></chart>`);
+    assert_true(isDrawn($('#point')), 'precondition: without a series element the point is drawn');
+    assert_greater_than(box($('#point')).width, 350, 'precondition: as a bar');
+    assert_false(isDrawn($('#loose')), 'a series element, even an empty one, is the whole series list');
+  }, 'a chart with an empty series doesn\'t draw the points that are its own children');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked>
+        <series><data id="a1" value="1">A</data><data id="c1" value="1">C</data></series>
+        <series><data id="b2" value="1">B</data><data id="a2" value="1">A</data><data id="d2" value="">D</data><data id="c2" value="1">C</data></series>
+        <series><data id="e3" value="1">E</data><data id="b3" value="1">B</data></series>
+        <data id="loose" value="1">Loose</data>
+      </chart>`);
+    const width = box($('#a1')).width;
+    const index = (id) => (box($(`#${id}`)).left - box($('#a1')).left) / width;
+    assert_near(width * index('c1'), width, 'C is second');
+    assert_near(width * index('a2'), 0, 'A in the second series is still first');
+    assert_near(width * index('c2'), width, 'and C second');
+    assert_near(width * index('b2'), 2 * width, 'B, which only the later series have, is third');
+    assert_near(width * index('b3'), 2 * width, 'in both of them');
+    assert_near(width * index('e3'), 4 * width, 'E is fifth, after D, whose only point isn\'t drawn');
+    $('#loose').remove();
+    await rendered();
+    assert_near(box($('#a1')).width, width, 'the loose point made no sixth category, which would have narrowed the bars');
+  }, 'the categories are the names of every series\' points, series by series, drawn or not');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line" style="font-size: 20px">
+        <data id="zero" value="0">A</data><data id="negative" value="-5">B</data><data id="missing" value="">C</data><data id="ten" value="10">D</data>
+      </chart>
+      <chart type="area"><data id="area-zero" value="0">A</data><data id="area-missing" value="x">B</data><data id="area-negative" value="-5">C</data></chart>`);
+    assert_array_equals([box($('#zero')).width, box($('#negative')).width, box($('#ten')).width], [10, 10, 10], 'zero and negative values have markers');
+    assert_near((center($('#negative'))[1] - center($('#zero'))[1]) * 2, center($('#zero'))[1] - center($('#ten'))[1], 'placed to scale');
+    assert_false(isDrawn($('#missing')), 'a missing value has none');
+    assert_true(isDrawn($('#area-zero')) && isDrawn($('#area-negative')), 'zero and negative values have bands');
+    assert_near(box($('#area-negative')).left - box($('#area-zero')).left, 2 * box($('#area-zero')).width, 'in the first and third of three categories');
+    assert_false(isDrawn($('#area-missing')), 'a missing value has none in an area chart');
+  }, 'in line and area charts, every point with a value is drawn, also zero and negative ones');
+</script>

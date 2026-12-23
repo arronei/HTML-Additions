@@ -28,3 +28,20 @@ const TWO_SERIES = `
     <series name="2025"><data id="a1" value="10">Q1</data><data id="a2" value="20">Q2</data></series>
     <series name="2026"><data id="b1" value="5">Q1</data><data id="b2" value="15">Q2</data></series>
   </chart>`;
+
+// The helpers below are for the tests of 2026-12-23 and later.
+
+// The box as numbers that are easy to compare with assert_box_near(): left, top, right, and bottom.
+const assert_box_near = (actual, expected, description) => {
+  for (const edge of ['left', 'top', 'right', 'bottom']) assert_near(actual[edge], expected[edge], `${description}: ${edge}`);
+};
+// Copies a box, so that it can be compared after the chart changes.
+const copy = ({ left, top, right, bottom, width, height }) => ({ left, top, right, bottom, width, height });
+// Whether two boxes overlap by more than rounding.
+const overlap = (a, b) => a.left < b.right - 1.5 && b.left < a.right - 1.5 && a.top < b.bottom - 1.5 && b.top < a.bottom - 1.5;
+// Whether a text node is drawn. A text node has no boxes of its own to ask for, so a range around it does.
+const isTextDrawn = (node) => {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  return [...range.getClientRects()].some((rect) => rect.width > 0 && rect.height > 0);
+};

@@ -1,0 +1,178 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: the legend</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-position">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; }
+  /* Too narrow for two entries side by side, so that each entry takes at least one line. */
+  .narrow chart > legend { inline-size: 1px; overflow: visible; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const series = (name, value = 1) => `<series${name === null ? '' : ` name="${name}"`}><data value="${value}">A</data></series>`;
+  // The height of the legend of a chart whose legend is so narrow that every entry is on a line of its own.
+  async function legendHeight(t, html, attributes = '') {
+    const $ = await fixture(t, `<div class="narrow"><chart ${attributes}>${html}<legend></legend></chart></div>`);
+    return box($('legend')).height;
+  }
+  // The spec doesn't say how far apart the lines of entries are, so the height of several entries can be a little more
+  // than that many times the height of one, but not so much that there could be one more.
+  const assert_entries = (height, count, none, one, description) => {
+    assert_greater_than_equal(height - none, count * (one - none) - 1.5, `${description}: at least ${count} entries`);
+    assert_less_than(height - none, (count + 1) * (one - none) - 1.5, `${description}: and no more`);
+  };
+
+  promise_test(async (t) => {
+    const none = await legendHeight(t, series(null) + series(null));
+    const one = await legendHeight(t, series('One') + series(null));
+    const two = await legendHeight(t, series('One') + series('Two'));
+    assert_greater_than(one, none + 5, 'a series with a name has an entry, and one without has none');
+    assert_entries(two, 2, none, one, 'two series with names');
+    assert_near(await legendHeight(t, series(null) + series('One') + series(null)), one, 'wherever the series without a name are');
+  }, 'the legend has an entry for each series that has a name');
+
+  promise_test(async (t) => {
+    const none = await legendHeight(t, series(null));
+    assert_greater_than(await legendHeight(t, series('')), none, 'the name attribute is there, though it is empty, so there is an entry');
+  }, 'a series with an empty name has an entry');
+
+  promise_test(async (t) => {
+    const one = await legendHeight(t, series('One'));
+    const none = await legendHeight(t, '<data value="1">A</data>');
+    assert_greater_than(one, none + 5, 'points directly in the chart are a series with no name, so there is no entry');
+    assert_entries(await legendHeight(t, `${series('One')}<series name="One"></series>`), 2, none, one, 'a series with no points still has an entry');
+  }, 'a chart with no series element has an empty legend');
+
+  promise_test(async (t) => {
+    const pie = (html) => legendHeight(t, html, 'type="pie"');
+    const none = await pie('');
+    const one = await pie('<data value="1">A</data>');
+    const three = await pie('<data value="1">A</data><data value="2">B</data><data value="3">C</data>');
+    assert_greater_than(one, none + 5, 'a pie\'s legend has an entry for a point');
+    assert_entries(three, 3, none, one, 'for each of them');
+    assert_near(await pie('<data value="1">A</data><data value="0">Z</data><data value="-1">N</data><data value="">M</data><data value="2">A</data>'), one,
+      'that is drawn: not for one that is zero, negative, or missing, or that has the name of an earlier one');
+    assert_near(await pie('<series name="S"><data value="1">A</data></series><series name="T"><data value="1">B</data></series>'), one,
+      'and not for a series');
+  }, 'a pie\'s legend has an entry for each drawn point');
+
+  promise_test(async (t) => {
+    const names = ['A long name for a series', 'Another long name', 'And yet another long name', 'A fourth name', 'The fifth and last name'];
+    const $ = await fixture(t, `<chart id="one">${series(names[0])}<legend></legend></chart><chart id="many">${names.map((name) => series(name)).join('')}<legend></legend></chart>`);
+    const [one, many] = [box($('#one legend')), box($('#many legend'))];
+    assert_greater_than(one.height, 5, 'precondition: the legend has an entry');
+    assert_near(one.width, 400, 'the legend is a block as wide as the chart');
+    assert_greater_than(many.height, one.height * 1.5, 'five long entries don\'t fit on one line, so the row wraps');
+    assert_near(many.bottom, box($('#many')).bottom, 'and the legend still ends at the bottom');
+    const $short = await fixture(t, `<chart>${['A', 'B', 'C'].map((name) => series(name)).join('')}<legend></legend></chart>`);
+    assert_near(box($short('legend')).height, one.height, 'three short entries are in a row');
+  }, 'the entries of a legend at the bottom are in a row that wraps');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart id="plain">${series('One')}<legend></legend></chart>
+      <chart id="filled">${series('One')}<legend>Loose text <b id="b">bold</b><br><br><br><button id="button">Button</button> and more</legend></chart>`);
+    assert_greater_than(box($('#plain legend')).height, 5, 'precondition: the legend has an entry');
+    assert_false(isDrawn($('#b')) || isDrawn($('#button')), 'the elements in the legend are not rendered');
+    for (const node of $('#filled legend').childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) assert_false(isTextDrawn(node), `and neither is the text "${node.data.trim()}"`);
+    }
+    assert_near(box($('#filled legend')).height, box($('#plain legend')).height, 'so they take no space');
+  }, 'the legend\'s own children are not rendered');
+
+  // Where the legend goes.
+
+  const SIDE = (side, attributes = '') => `
+    <chart ${attributes}>
+      <figcaption id="caption">Title</figcaption>
+      <legend id="legend" style="caption-side: ${side}"></legend>
+      <series name="One"><data id="a1" value="1">A</data><data id="a2" value="2">B</data></series>
+      <series name="Two"><data value="2">A</data><data id="b2" value="2">B</data></series>
+    </chart>`;
+  const parts = ($) => ['chart', '#caption', '#legend', '#a1', '#b2'].map((id) => copy(box($(id))));
+  const assert_drawn = ($) => {
+    assert_near(box($('#a2')).height, 2 * box($('#a1')).height, 'precondition: the points are drawn as bars');
+    assert_greater_than(box($('#legend')).height, 5, 'precondition: the legend has entries');
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, SIDE('bottom'));
+    const [chart, caption, bottom, , last] = parts($);
+    assert_drawn($);
+    assert_near(bottom.bottom, chart.bottom, 'precondition: with bottom, the legend is at the bottom');
+    assert_true(bottom.top >= last.bottom, 'precondition: below the marks');
+    $('#legend').style.captionSide = 'top';
+    await rendered();
+    const [, , top, first] = parts($);
+    assert_near(top.top, caption.bottom, 'with top, it is right below the caption');
+    assert_true(top.bottom <= first.top, 'above the marks');
+    assert_box_near(box($('#caption')), caption, 'the caption stays where it was');
+  }, 'caption-side moves the legend from the bottom to the top');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, SIDE('top'));
+    assert_drawn($);
+    const top = copy(box($('#legend')));
+    $('#legend').setAttribute('style', 'caption-side: block-end');
+    await rendered();
+    const [chart, , legend, , last] = parts($);
+    assert_near(legend.bottom, chart.bottom, 'block-end is the bottom');
+    assert_true(legend.top >= last.bottom, 'below the marks');
+    $('#legend').setAttribute('style', 'caption-side: block-start');
+    await rendered();
+    assert_box_near(box($('#legend')), top, 'block-start is the same as top');
+    assert_near(box($('#legend')).top, box($('#caption')).bottom, 'right below the caption');
+  }, 'caption-side: block-start and block-end are the top and the bottom');
+
+  for (const [side, attributes, edge] of [['inline-start', '', 'left'], ['inline-end', '', 'right'], ['inline-start', 'dir="rtl"', 'right'], ['inline-end', 'dir="rtl"', 'left']]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, SIDE(side, attributes));
+      assert_drawn($);
+      const [chart, caption, legend] = parts($);
+      assert_near(legend[edge], chart[edge], `the legend is at the ${edge} edge`);
+      assert_near(legend.top, caption.bottom, 'it starts at the top of the space that the caption leaves');
+      assert_less_than(legend.width, chart.width / 2, 'it is as wide as its entries, not as the chart');
+      for (const point of $('chart').querySelectorAll('data')) assert_false(overlap(box(point), legend), 'no mark is under it');
+      const marks = [...$('chart').querySelectorAll('data')].map(box);
+      if (edge === 'left') assert_true(marks.every((mark) => mark.left >= legend.right - 1.5), 'the marks are beside it');
+      else assert_true(marks.every((mark) => mark.right <= legend.left + 1.5), 'the marks are beside it');
+    }, `caption-side: ${side} puts the legend at the ${edge} edge${attributes ? ' in right-to-left text' : ''}`);
+  }
+
+  promise_test(async (t) => {
+    const side = async (html, style = '') => {
+      const $ = await fixture(t, `<chart>${html}<legend style="caption-side: inline-end; ${style}"></legend></chart>`);
+      return copy(box($('legend')));
+    };
+    const one = await side(series('One'));
+    const three = await side(series('One') + series('One') + series('One'));
+    const long = await side(series('A somewhat longer name'));
+    assert_less_than(one.width, 200, 'precondition: the legend is a column');
+    assert_greater_than(three.height, 2 * one.height, 'three entries are on three lines');
+    assert_near(three.width, one.width, 'and no wider than one');
+    assert_greater_than(long.width, one.width + 20, 'the column is as wide as its content');
+    assert_near((await side(series('One'), 'inline-size: 150px; box-sizing: border-box')).width, 150, 'unless the author gives it a size');
+  }, 'a legend at the side is a column as wide as its entries');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, SIDE('bottom').replace('<chart ', '<chart style="caption-side: top" ').replace(' style="caption-side: bottom"', ''));
+    assert_drawn($);
+    assert_equals(getComputedStyle($('chart')).captionSide, 'top', 'precondition: the chart has caption-side: top');
+    assert_near(box($('#legend')).bottom, box($('chart')).bottom, 'the legend doesn\'t inherit it, because the user agent style sheet sets bottom');
+  }, 'caption-side on the chart doesn\'t move the legend');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart id="with" style="row-gap: 0">${series('One')}<legend></legend></chart><chart id="without" style="row-gap: 0">${series('One')}</chart>`);
+    const [legend, bar, free] = ['#with legend', '#with data', '#without data'].map((id) => box($(id)));
+    assert_greater_than(legend.height, 5, 'precondition: the legend has an entry');
+    assert_greater_than(free.height, 150, 'precondition: the bar fills the plot area');
+    assert_greater_than(free.height, bar.height + 4, 'without a legend element there is no legend, and the plot area is larger');
+  }, 'a chart with no legend element has no legend');
+</script>

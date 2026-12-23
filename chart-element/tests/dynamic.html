@@ -65,4 +65,245 @@
     await rendered();
     assert_equals(document.activeElement, $('#p1'), 'or the last drawn point, when there is no next one');
   }, 'when the focused point stops being drawn, focus moves to the point in its place');
+
+  const DOWN = '\uE015';
+  const tabInto = async ($) => {
+    $('#before').focus();
+    await press(TAB);
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const chart = $('chart');
+    const height = () => box($('#a2')).height;
+    const plain = height();
+    assert_near(plain, 2 * box($('#a1')).height, 'precondition: the points are drawn as bars');
+    const caption = document.createElement('figcaption');
+    caption.textContent = 'Title';
+    chart.append(caption);
+    await rendered();
+    assert_near(box(caption).top, box(chart).top, 'a caption added at the end goes to the top');
+    assert_less_than(height(), plain - 5, 'and the bars make room');
+    const second = document.createElement('figcaption');
+    second.textContent = 'New title';
+    chart.prepend(second);
+    await rendered();
+    assert_true(isDrawn(second) && !isDrawn(caption), 'a caption before it is now the first, so it is the title');
+    second.remove();
+    caption.remove();
+    await rendered();
+    assert_near(height(), plain, 'without a caption the bars take the space back');
+    const legend = document.createElement('legend');
+    legend.style.captionSide = 'top';
+    chart.append(legend);
+    await rendered();
+    assert_greater_than(box(legend).height, 5, 'a legend is filled when it is added');
+    assert_near(box(legend).top, box(chart).top, 'and placed');
+  }, 'adding and removing a caption and a legend redraws the chart');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart style="row-gap: 0; column-gap: 0">
+        <series id="s1"><data id="a" value="1">A</data></series>
+      </chart>`);
+    const width = box($('#a')).width;
+    assert_greater_than(width, 200, 'precondition: the only bar fills the band');
+    const series = document.createElement('series');
+    const point = document.createElement('data');
+    point.setAttribute('value', '1');
+    point.textContent = 'A';
+    series.append(point);
+    $('chart').append(series);
+    await rendered();
+    assert_near(box($('#a')).width, width / 2, 'a second series takes half of the band');
+    assert_near(box(point).left, box($('#a')).right, 'after the first');
+    $('chart').prepend(series);
+    await rendered();
+    assert_near(box($('#a')).left, box(point).right, 'moved to the front, it comes first');
+    series.remove();
+    await rendered();
+    assert_near(box($('#a')).width, width, 'and without it the first has the band again');
+    assert_false(isDrawn(point), 'the removed point isn\'t drawn');
+  }, 'adding, moving, and removing a series redraws the chart');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked style="row-gap: 0">
+        <series><data id="a" value="1">A</data><data id="b" value="1">B</data></series>
+        <series><data id="c" value="1"><b id="name">A</b></data></series>
+      </chart>`);
+    assert_near(box($('#c')).left, box($('#a')).left, 'precondition: the third point is in category A');
+    $('#name').firstChild.data = 'B';
+    await rendered();
+    assert_near(box($('#c')).left, box($('#b')).left, 'and in category B once its text node, inside another element, says so');
+    $('#name').remove();
+    await rendered();
+    assert_near(box($('#c')).left, box($('#b')).right, 'and in a third one when the text is gone');
+  }, 'changing the text inside a point moves it to another category');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.narrow > legend { inline-size: 1px; }</style>
+      <chart class="narrow"><series id="s"><data value="1">A</data></series><series name="Two"><data value="1">A</data></series><legend></legend></chart>`);
+    const one = box($('legend')).height;
+    assert_greater_than(one, 5, 'precondition: the legend has an entry for the series with a name');
+    $('#s').setAttribute('name', 'One');
+    await rendered();
+    const two = box($('legend')).height; // The browser may leave some space between the two lines.
+    assert_true(two >= 2 * one - 1.5 && two < 3 * one - 1.5, 'and a second one when the other series gets a name');
+    $('#s').removeAttribute('name');
+    await rendered();
+    assert_near(box($('legend')).height, one, 'which goes away with the name');
+  }, 'changing a series\' name updates the legend');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart type="area"><axis id="axis" type="value">Title</axis><data id="p" value="1">A</data><data value="2">B</data></chart>`);
+    assert_true(isDrawn($('#axis')), 'precondition: the title is drawn');
+    const plot = () => box($('#p'));
+    assert_true(box($('#axis')).top < plot().bottom, 'precondition: a value axis title is not below the plot area');
+    $('chart').append(Object.assign(document.createElement('axis'), { textContent: 'Added' }));
+    await rendered();
+    const added = $('axis:last-child');
+    assert_true(isDrawn(added), 'a title that is added is drawn');
+    assert_false(overlap(box(added), plot()), 'outside the plot area');
+    added.remove();
+    $('#axis').remove();
+    await rendered();
+    assert_greater_than(box($('#p')).height, 200, 'and without titles the plot area is large');
+  }, 'adding and removing axis titles redraws the chart');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><data id="a" value="1">A</data><data id="b" value="2">B</data></chart>');
+    assert_near(box($('#b')).height, 2 * box($('#a')).height, 'precondition: a bar chart');
+    const chart = $('chart');
+    chart.setAttribute('type', 'line');
+    await rendered();
+    assert_near(box($('#a')).width, 8, 'line: markers');
+    chart.setAttribute('type', 'area');
+    await rendered();
+    assert_near(box($('#a')).right, box($('#b')).left, 'area: bands that meet');
+    assert_near(box($('#a')).height, box($('#b')).height, 'as high as each other');
+    chart.toggleAttribute('stacked');
+    await rendered();
+    assert_near(box($('#b')).height, 2 * box($('#a')).height, 'stacked: as high as their values');
+    chart.removeAttribute('type');
+    await rendered();
+    assert_less_than(box($('#a')).right, box($('#b')).left - 10, 'without type, bars with a gap again');
+  }, 'setting and removing the type attribute redraws the chart');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <style>.close chart { row-gap: 0; }</style>
+      <div id="outer"><chart><data id="a" value="1">A</data><data id="b" value="2">B</data></chart></div>`);
+    assert_near(box($('#b')).height, 2 * box($('#a')).height, 'precondition: the points are drawn as bars');
+    assert_greater_than(box($('#b')).left - box($('#a')).right, 20, 'precondition: with a gap');
+    $('#outer').className = 'close';
+    await rendered();
+    assert_near(box($('#b')).left, box($('#a')).right, 'row-gap has a new used value, so the gap is gone');
+  }, 'a row-gap that changes through another element\'s class moves the bars');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div id="outer" style="inline-size: 300px"><chart style="inline-size: auto; row-gap: 0"><data id="a" value="1">A</data><data id="b" value="2">B</data></chart></div>`);
+    const before = copy(box($('#a')));
+    assert_near(box($('#b')).left, before.right, 'precondition: the bars fill the plot area');
+    $('#outer').style.inlineSize = '600px';
+    await rendered();
+    assert_near(box($('#a')).width, before.width + 150, 'each of two bars takes half of the 300 pixels that the chart grew by');
+    assert_near(box($('#a')).height, before.height, 'and is as high as before');
+  }, 'a chart that is resized lays its marks out again');
+
+  // Focus and the active point.
+
+  const THREE = '<button id="before">Before</button><chart><data id="p1" value="1">A</data><data id="p2" value="2">B</data><data id="p3" value="3">C</data></chart><button id="after">After</button>';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, THREE);
+    await tabInto($);
+    await press(RIGHT);
+    assert_equals(document.activeElement, $('#p2'), 'precondition: the second point is focused');
+    $('#p2').remove();
+    await rendered();
+    assert_equals(document.activeElement, $('#p3'), 'the next one gets focus when it is removed from the document');
+    $('#p3').remove();
+    await rendered();
+    assert_equals(document.activeElement, $('#p1'), 'and the last one when there is no next one');
+  }, 'when the focused point is removed, focus moves to the point in its place');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, THREE);
+    await tabInto($);
+    await press(RIGHT);
+    await press(TAB);
+    assert_equals(document.activeElement, $('#after'), 'precondition: focus is out of the chart');
+    $('#p2').value = '';
+    await rendered();
+    assert_equals(document.activeElement, $('#after'), 'focus stays out of the chart when the active point stops being drawn');
+    const SHIFT = '\uE008';
+    await new test_driver.Actions().keyDown(SHIFT).keyDown(TAB).keyUp(TAB).keyUp(SHIFT).send();
+    assert_equals(document.activeElement, $('#p3'), 'and Shift+Tab goes to the point that is now in its place');
+  }, 'the active point is replaced when it stops being drawn, and focus elsewhere isn\'t moved');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, THREE);
+    await tabInto($);
+    await press(RIGHT);
+    assert_equals(document.activeElement, $('#p2'), 'precondition: the second point is focused');
+    const log = [];
+    for (const type of ['focus', 'blur']) $('chart').addEventListener(type, (event) => log.push(`${type} ${event.target.id}`), true);
+    const point = document.createElement('data');
+    point.setAttribute('value', '9');
+    point.textContent = 'New';
+    $('chart').prepend(point);
+    $('#p2').value = '7';
+    await rendered();
+    assert_true(isDrawn(point), 'precondition: the chart was redrawn');
+    assert_equals(document.activeElement, $('#p2'), 'a point that is still drawn keeps focus');
+    await press(RIGHT);
+    assert_equals(document.activeElement, $('#p3'), 'and is still the active point');
+    assert_array_equals(log, ['blur p2', 'focus p3'], 'redrawing fired no focus events');
+  }, 'redrawing the chart leaves focus on a point that is still drawn');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button id="before">Before</button>${TWO_SERIES}`);
+    await tabInto($);
+    await press(DOWN);
+    assert_equals(document.activeElement, $('#b1'), 'precondition: the first point of the second series is focused');
+    $('chart').type = 'pie';
+    await rendered();
+    assert_equals(document.activeElement, $('#a2'), 'a pie draws only the first series, so the last drawn point gets focus');
+  }, 'when a change of type stops the focused point being drawn, focus moves to a drawn one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, THREE);
+    await tabInto($);
+    await press(RIGHT);
+    assert_equals(document.activeElement, $('#p2'), 'precondition: the second point is focused');
+    for (const point of $('chart').querySelectorAll('data')) point.value = '';
+    await rendered();
+    assert_equals(document.activeElement, document.body, 'with no drawn point left, focus is lost');
+    $('#p3').value = '1';
+    await rendered();
+    assert_true(isDrawn($('#p3')), 'precondition: a point is drawn again');
+    assert_equals(document.activeElement, document.body, 'which doesn\'t bring focus back');
+    await tabInto($);
+    assert_equals(document.activeElement, $('#p3'), 'but it is the active point');
+  }, 'when no drawn point is left, focus is lost');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area"><figcaption>Title</figcaption><axis id="axis" type="value">Axis</axis><data id="p" value="1">A</data><data value="2">B</data></chart>`);
+    const plot = box($('#p'));
+    assert_greater_than(plot.height, 150, 'precondition: the plot area is most of the chart');
+    assert_less_than(box($('#axis')).top, plot.bottom, 'precondition: the title of the value axis is beside it');
+    $('#axis').setAttribute('type', 'category');
+    await rendered();
+    assert_greater_than_equal(box($('#axis')).top, box($('#p')).bottom - 1.5, 'with another type it is the title of the category axis, below the plot area');
+    const { height } = box($('#p'));
+    $('figcaption').append(document.createElement('br'), 'Second line');
+    await rendered();
+    assert_near(box($('#p')).height, height - 20, 'the second line of a caption takes space from the plot area');
+    $('figcaption').setAttribute('style', 'margin-block-end: 30px');
+    await rendered();
+    assert_near(box($('#p')).height, height - 50, 'and so does a margin that its style attribute gives it');
+  }, 'changes to the axis titles and the caption update the chart');
 </script>

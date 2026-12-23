@@ -42,6 +42,7 @@
     chart data { content-visibility: hidden; }
     chart:not([type=pie i], [type=line i], [type=area i]) data { background: currentColor; transform-origin: 50% 100%; }
     chart:not([type=pie i], [type=line i], [type=area i])[horizontal] data { transform-origin: 0% 50%; }
+    chart:not([type=pie i], [type=line i], [type=area i])[horizontal]:dir(rtl) data { transform-origin: 100% 50%; }
     chart[type=pie i] data { background: currentColor; }
     chart[type=line i] data { inline-size: 0.5em; block-size: 0.5em; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px Canvas; }
     chart[type=area i] data { transform-origin: 50% 100%; }
@@ -49,11 +50,13 @@
     chart data:focus-visible { outline: 2px solid; outline-offset: 2px; }
 
     chart { position: relative; }
+    chart[hidden]:not([hidden=until-found i]), chart > [hidden]:not([hidden=until-found i]) { display: none; }
     chart > legend > :not([${GENERATED}]) { display: none !important; }
     chart[type=line i] data::before { content: ""; order: 1; flex: none; block-size: calc(100% + 0.25em); }
     chart [${GENERATED}] { pointer-events: none; }
+    chart data > * { flex-shrink: 0; }
     chart > series::before, chart > series::after { display: none !important; }
-    .chart-polyfill-tick { position: absolute; font-size: 0.75em; line-height: 1.2; white-space: nowrap; opacity: 0.7; }
+    .chart-polyfill-tick { position: absolute; font-size: 0.75em; line-height: 1.2; white-space: nowrap; unicode-bidi: plaintext; opacity: 0.7; }
     .chart-polyfill-legend-entry { display: inline-flex; align-items: center; gap: 0.4em; margin-inline: 0.5em; }
     chart > legend[data-chart-polyfill-side] { text-align: start; inline-size: max-content; }
     chart > legend[data-chart-polyfill-side] > .chart-polyfill-legend-entry { display: flex; margin-block: 0.25em; }
@@ -64,15 +67,16 @@
   // Inline styles and attributes the polyfill set, so they can be undone without touching the author's own.
   const owned = new WeakMap();
   function own(element) {
-    if (!owned.has(element)) owned.set(element, { styles: new Set(), attributes: new Set() });
+    if (!owned.has(element)) owned.set(element, { styles: new Map(), attributes: new Set() });
     return owned.get(element);
   }
+  const readStyle = (element, name) => [element.style.getPropertyValue(name), element.style.getPropertyPriority(name)];
   // TODO: arronei: the spec's chart layout ignores geometry properties; the polyfill wins over them with !important inline styles.
   function setStyles(element, styles) {
-    for (const [name, value] of Object.entries(styles)) {
-      element.style.setProperty(name, String(value), 'important');
-      own(element).styles.add(name);
-    }
+    const record = own(element).styles;
+    for (const name of Object.keys(styles)) if (!record.has(name)) record.set(name, { before: readStyle(element, name) });
+    for (const [name, value] of Object.entries(styles)) element.style.setProperty(name, String(value), 'important');
+    for (const name of Object.keys(styles)) record.get(name).set = readStyle(element, name);
   }
   function setAttribute(element, name, value) {
     const record = own(element);
@@ -83,7 +87,10 @@
   function release(element) {
     const record = owned.get(element);
     if (!record) return;
-    for (const name of record.styles) element.style.removeProperty(name);
+    for (const [name, { before, set }] of record.styles) {
+      // Another value than the polyfill's is one that the author has set since.
+      if (readStyle(element, name).join() === set.join()) element.style.setProperty(name, ...before);
+    }
     for (const name of record.attributes) element.removeAttribute(name);
     owned.delete(element);
   }
@@ -148,17 +155,21 @@
     return Number.isFinite(value) ? value + 0 : null;
   }
 
+  // Whether the author hides a series or a point. Only right before the polyfill sets its own styles in a redraw.
+  const isHidden = (element) => getComputedStyle(element).display === 'none';
+
   // §3.1–3.4 Parts, series list, categories, and drawn points.
+  const models = new WeakMap();
   function readChart(chart) {
     const kids = [...chart.children].filter((kid) => !kid.hasAttribute(GENERATED));
-    const isData = (element) => element.localName === 'data';
+    const isData = (element) => element.localName === 'data' && !isHidden(element);
     const type = chart.type;
     const axisOf = (name) => kids.find((kid) => kid.localName === 'axis' && kid.type === name) ?? null;
     const seriesElements = kids.filter((kid) => kid.localName === 'series');
 
     let seriesList;
     if (seriesElements.length) {
-      seriesList = seriesElements.map((element) => ({ element, owner: element, points: [...element.children].filter(isData) }));
+      seriesList = seriesElements.filter((element) => !isHidden(element)).map((element) => ({ element, owner: element, points: [...element.children].filter(isData) }));
     } else if (kids.some(isData)) {
       seriesList = [{ element: null, owner: chart, points: kids.filter(isData) }];
     } else {
@@ -252,11 +263,14 @@
   }
 
   const MARK = { position: 'absolute', margin: '0', float: 'none', 'box-sizing': 'border-box', right: 'auto', bottom: 'auto',
-    'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none', display: 'flex', 'flex-direction': 'column',
-    'align-items': 'center', 'justify-content': 'center', padding: '0', 'clip-path': 'none' };
+    display: 'flex', 'flex-direction': 'column',
+    'align-items': 'center', 'justify-content': 'center',
+    'padding-left': '0', 'padding-right': '0', 'padding-top': '0', 'padding-bottom': '0', 'clip-path': 'none' };
+  const NO_LIMITS = { 'min-width': '0', 'min-height': '0', 'max-width': 'none', 'max-height': 'none' }; // Line markers keep theirs.
 
   // §4 Rendering
   function render(chart) {
+    if (!(chart instanceof HTMLElement)) return;
     upgrade(chart);
     for (const kid of chart.children) upgrade(kid);
     const focused = document.activeElement; // Read first: hiding a focused point blurs it.
@@ -264,8 +278,10 @@
     release(chart);
     chart.querySelectorAll(`[${GENERATED}]`).forEach((element) => element.remove());
     if (!chart.getClientRects().length) return updateFocus(chart, [], focused);
+    if (getComputedStyle(chart).display === 'inline') setStyles(chart, { display: 'inline-block' });
 
     const model = readChart(chart);
+    models.set(chart, model);
     const { type, drawn } = model;
 
     // Everything that isn't rendered is hidden.
@@ -273,7 +289,7 @@
     for (const series of model.seriesList) if (series.element) rendered.add(series.element);
     for (const element of chart.querySelectorAll(':scope > *, :scope > series > *')) {
       if (element.localName === 'series' && rendered.has(element)) setStyles(element, { display: 'contents' });
-      else if (!rendered.has(element) && element.parentElement !== model.legend) setStyles(element, { display: 'none' });
+      else if (!rendered.has(element) && element.parentElement !== model.legend && !isHidden(element)) setStyles(element, { display: 'none' });
     }
 
     const layer = document.createElement('div');
@@ -360,9 +376,9 @@
     }
     for (const d of drawn) {
       const { center, ...box } = geometry.get(d.point);
-      setStyles(d.point, { ...MARK, ...box });
+      setStyles(d.point, { ...MARK, ...(type !== 'line' && NO_LIMITS), ...box });
       setAttribute(d.point, 'role', 'graphics-symbol');
-      setAttribute(d.point, 'aria-label', [d.series.name, d.name, d.point.getAttribute('value').trim()].filter(Boolean).join(', '));
+      setAttribute(d.point, 'aria-label', [d.series.name, d.name, String(d.value)].filter(Boolean).join(', '));
     }
     if (type === 'line') {
       // Markers keep their own size, so they're placed after it's known.
@@ -402,6 +418,15 @@
   function renderCartesian(chart, model, geometry, svg, label, style, area) {
     const { type, drawn, stacked, horizontal, categories, seriesList } = model;
 
+    // In right-to-left text the layout is the mirror image. Everything below is computed as for left-to-right text, and
+    // turned around where it is placed.
+    const rtl = style.direction === 'rtl';
+    const mirror = (left, width) => (rtl ? chart.clientWidth - left - width : left);
+    if (rtl) {
+      area = { ...area, left: mirror(area.right, 0), right: mirror(area.left, 0) };
+      svg.style.transform = 'scaleX(-1)';
+    }
+
     // Value range: every drawn value, every stacked total, and zero for bar and area charts.
     let low = type === 'line' ? Infinity : 0;
     let high = type === 'line' ? -Infinity : 0;
@@ -414,9 +439,10 @@
         let start = 0;
         let end = value;
         if (stacked) {
-          start = value >= 0 ? stack.positive : stack.negative;
+          const side = value >= 0 || type === 'area' ? 'positive' : 'negative'; // An area chart has only one stack.
+          start = stack[side];
           end = start + value;
-          stack[value >= 0 ? 'positive' : 'negative'] = end;
+          stack[side] = end;
         }
         if (!d) continue;
         d.start = start;
@@ -473,28 +499,31 @@
       const at = valueAt(tick);
       if (horizontal) {
         hairline(at, plot.top, at, plot.bottom, tick === 0 ? 0.45 : 0.12);
-        Object.assign(span.style, { left: `${at - span.offsetWidth / 2}px`, top: `${plot.bottom + spacing}px` });
+        Object.assign(span.style, { left: `${mirror(at - span.offsetWidth / 2, span.offsetWidth)}px`, top: `${plot.bottom + spacing}px` });
       } else {
         hairline(plot.left, at, plot.right, at, tick === 0 ? 0.45 : 0.12);
-        Object.assign(span.style, { left: `${plot.left - spacing - span.offsetWidth}px`, top: `${at - labelHeight / 2}px` });
+        Object.assign(span.style, { left: `${mirror(plot.left - spacing - span.offsetWidth, span.offsetWidth)}px`, top: `${at - labelHeight / 2}px` });
       }
     }
     categoryLabels.forEach((span, i) => {
       Object.assign(span.style, horizontal
-        ? { left: `${plot.left - spacing - span.offsetWidth}px`, top: `${centerOf(i) - span.offsetHeight / 2}px` }
-        : { left: `${centerOf(i) - span.offsetWidth / 2}px`, top: `${plot.bottom + spacing}px` });
+        ? { left: `${mirror(plot.left - spacing - span.offsetWidth, span.offsetWidth)}px`, top: `${centerOf(i) - span.offsetHeight / 2}px` }
+        : { left: `${mirror(centerOf(i) - span.offsetWidth / 2, span.offsetWidth)}px`, top: `${plot.bottom + spacing}px` });
     });
     if (sideTitle) {
-      setStyles(sideTitle, { top: `${(plot.top + plot.bottom) / 2 - outerHeight(sideTitle) / 2}px` });
+      setStyles(sideTitle, {
+        left: `${mirror(area.left, sideTitleWidth)}px`,
+        top: `${(plot.top + plot.bottom) / 2 - outerHeight(sideTitle) / 2}px`,
+      });
     }
     if (bottomTitle) {
       setStyles(bottomTitle, {
-        left: `${(plot.left + plot.right) / 2 - outerWidth(bottomTitle) / 2}px`,
+        left: `${mirror((plot.left + plot.right) / 2 - outerWidth(bottomTitle) / 2, outerWidth(bottomTitle))}px`,
         top: `${plot.bottom + spacing + labelHeight}px`,
       });
     }
 
-    const toPx = (box) => Object.fromEntries(Object.entries(box).map(([key, value]) => [key, `${value}px`]));
+    const toPx = (box) => Object.fromEntries(Object.entries({ ...box, left: mirror(box.left, box.width) }).map(([key, value]) => [key, `${value}px`]));
 
     if (type === 'bar') {
       // §4.2.1 Category bands, series slots, and gaps.
@@ -533,14 +562,14 @@
     for (const d of drawn) {
       const { x, y } = positionOf(d);
       if (type === 'line') {
-        geometry.set(d.point, { center: { x, y } });
+        geometry.set(d.point, { center: { x: mirror(x, 0), y } });
         continue;
       }
       const from = d.category === 0 ? plot.left : (centerOf(d.category - 1) + x) / 2;
       const to = d.category === categories.length - 1 ? plot.right : (centerOf(d.category + 1) + x) / 2;
       // §4.2.3 Not stacked: the bands in a category share the plot area by nearest value.
-      let bandTop = stacked ? valueAt(d.end) : plot.top;
-      let bandBottom = stacked ? valueAt(d.start) : plot.bottom;
+      let bandTop = stacked ? valueAt(Math.max(d.start, d.end)) : plot.top;
+      let bandBottom = stacked ? valueAt(Math.min(d.start, d.end)) : plot.bottom;
       if (!stacked) {
         const others = drawn.filter((o) => o.category === d.category && o !== d);
         const later = (o) => drawn.indexOf(o) > drawn.indexOf(d);
@@ -576,7 +605,7 @@
     drawnPoints.set(chart, points);
     activePoints.set(chart, active);
     for (const point of points) setAttribute(point, 'tabindex', point === active ? '0' : '-1');
-    if (focused?.localName === 'data' && previous.includes(focused) && document.activeElement !== focused) {
+    if (focused?.localName === 'data' && previous.includes(focused) && !(points.includes(focused) && document.activeElement === focused)) {
       // Redrawing removes and restores tabindex, which blurs the point; put focus back, or on the new active point.
       (points.includes(focused) ? focused : active)?.focus({ preventScroll: true });
     }
@@ -595,17 +624,18 @@
   }
 
   function onKeyDown(chart, event) {
-    const model = readChart(chart);
-    const current = model.drawn.find((d) => d.point === event.target);
-    if (!current || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const model = models.get(chart);
+    const current = model?.drawn.find((d) => d.point === event.target);
+    if (!current || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     let target;
     if (model.type === 'pie') {
       const index = model.drawn.indexOf(current);
       target = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: model.drawn.length - 1 }[event.key];
       target = model.drawn[target];
     } else {
-      const along = model.horizontal ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1 };
-      const across = model.horizontal ? { ArrowRight: 1, ArrowLeft: -1 } : { ArrowDown: 1, ArrowUp: -1 };
+      const vertical = { ArrowDown: 1, ArrowUp: -1 };
+      const inline = getComputedStyle(chart).direction === 'rtl' ? { ArrowLeft: 1, ArrowRight: -1 } : { ArrowRight: 1, ArrowLeft: -1 };
+      const [along, across] = model.horizontal ? [vertical, inline] : [inline, vertical];
       const inSeries = model.drawn.filter((d) => d.series === current.series).sort((a, b) => a.category - b.category);
       if (event.key === 'Home') target = inSeries[0];
       else if (event.key === 'End') target = inSeries.at(-1);
@@ -627,7 +657,7 @@
     target?.point.focus();
   }
 
-  // §5.2 Dynamic changes.
+  // §5.3 Dynamic changes.
   const dirty = new Set();
   let scheduled = false;
   const resizeObserver = new ResizeObserver((entries) => entries.forEach((entry) => invalidate(entry.target)));

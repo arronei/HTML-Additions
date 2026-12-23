@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chart element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the chart element"
+        data-native="'HTMLChartElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  code, kbd { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example + .example { margin-top: 0.75rem; }
+  .example > chart { max-inline-size: 34rem; }
+  .example > chart[type=pie] { max-inline-size: 20rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 1rem; }
+  .row > chart { flex: 1 1 15rem; }
+
+  /* The spec's fallback styles. A browser with the feature ignores them. */
+  :where(:is(chart, series, axis, chart data):not([hidden])) { display: block; }
+  series::before { content: attr(name); font-weight: bold; }
+  chart data::after { content: ": " attr(value); }
+
+  /* The spec's examples. */
+  #bars data { border-start-start-radius: 4px; border-start-end-radius: 4px; }
+  #bars data:hover { filter: brightness(1.15); }
+  #values data { content-visibility: visible; font-size: 0; }
+  #values data::after { content: attr(value); font-size: 0.75rem; color: white; }
+  #traffic series { stroke-width: 3px; fill-opacity: 0.6; }
+  #traffic .organic { color: seagreen; }
+  #traffic .paid { color: slateblue; }
+  #wedges data { transition: transform 0.15s; }
+  #wedges data:is(:hover, :focus-visible) { transform: scale(1.06); }
+  #side > legend { caption-side: inline-end; }
+
+  /* Fixtures for the automated checks: laid out, but not seen and out of the way. */
+  .scratch { position: fixed; top: 0; left: 0; width: 400px; z-index: 20; font: 16px/20px sans-serif; opacity: 0; }
+  .scratch chart:not(.plain) { inline-size: 400px; block-size: 300px; row-gap: 0; column-gap: 0; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Chart element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;chart&gt;</code>, <code>&lt;series&gt;</code>, and
+    <code>&lt;axis&gt;</code> against the <a href="../spec/index.html">Chart Element spec</a>. It loads
+    <strong>no polyfill</strong>. In a browser without the feature, every check of the feature reads
+    <strong>NOT SUPPORTED</strong>, the check of behavior the feature must not change reads <strong>UNCHANGED</strong>, the
+    checks by eye are disabled, and the charts show as text, with the spec’s fallback styles. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    The browser picks the look of the axes, the tick labels, and the legend’s entries, and the range of the value axis, so those rows are for
+    you to judge. Rows marked <strong>CHECK BY EYE</strong> are too: follow the instruction and press Pass or Fail.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="bars-heading">
+    <h2 id="bars-heading">Bars</h2>
+    <p class="spec">Each <code>data</code> element’s box is its bar. Series are side by side in each category, or on top of each other with
+      <code>stacked</code>. <code>row-gap</code> separates categories and <code>column-gap</code> series.</p>
+    <div class="example">
+      <button type="button" id="before-bars">Before the chart</button>
+      <chart id="bars" type="bar">
+        <figcaption>Revenue by quarter</figcaption>
+        <axis type="category">Quarter</axis>
+        <axis type="value">Revenue ($M)</axis>
+        <series name="2025"><data value="10">Q1</data><data value="14">Q2</data><data value="9">Q3</data></series>
+        <series name="2026"><data value="12">Q1</data><data value="18">Q2</data><data value="11">Q3</data></series>
+        <legend></legend>
+      </chart>
+      <button type="button">After the chart</button>
+    </div>
+    <div class="example">
+      <chart id="horizontal" type="bar" horizontal style="block-size: 12em; row-gap: 40%">
+        <axis type="value">Downloads (thousands)</axis>
+        <data value="82">Firefox</data>
+        <data value="64" style="color: crimson">Our browser</data>
+        <data value="51">Other</data>
+      </chart>
+    </div>
+    <div id="bars-checks"></div>
+  </section>
+
+  <section aria-labelledby="lines-heading">
+    <h2 id="lines-heading">Lines and areas</h2>
+    <p class="spec">A line chart has a marker for each point and a line for each series, which breaks at a missing value. An area chart fills
+      the region under each line, and each point’s box is a band.</p>
+    <div class="example">
+      <chart id="visitors" type="line">
+        <figcaption>Daily visitors</figcaption>
+        <axis type="value">Visitors</axis>
+        <data value="120">Mon</data><data value="135">Tue</data><data value="">Wed</data><data value="160">Thu</data><data value="150">Fri</data>
+      </chart>
+    </div>
+    <div class="example">
+      <chart id="traffic" type="area" stacked>
+        <figcaption>Traffic by source</figcaption>
+        <series class="organic" name="Organic"><data value="40">Jan</data><data value="45">Feb</data><data value="52">Mar</data></series>
+        <series class="paid" name="Paid"><data value="20">Jan</data><data value="18">Feb</data><data value="25">Mar</data></series>
+        <legend></legend>
+      </chart>
+    </div>
+    <div class="example">
+      <chart id="overlap" type="area">
+        <series name="Desktop"><data value="30">Jan</data><data value="38">Feb</data><data value="35">Mar</data></series>
+        <series name="Phone"><data value="12">Jan</data><data value="20">Feb</data><data value="48">Mar</data></series>
+        <legend></legend>
+      </chart>
+    </div>
+    <div id="lines-checks"></div>
+  </section>
+
+  <section aria-labelledby="pies-heading">
+    <h2 id="pies-heading">Pies</h2>
+    <p class="spec">Every wedge has the same square box, clipped to its own shape, so it responds to the pointer only there.</p>
+    <div class="example">
+      <chart id="wedges" type="pie">
+        <figcaption>Fruit sold</figcaption>
+        <data value="42">Apples</data><data value="30">Oranges</data><data value="0">Plums</data><data value="28">Pears</data>
+        <legend></legend>
+      </chart>
+    </div>
+    <div id="pies-checks"></div>
+  </section>
+
+  <section aria-labelledby="data-heading">
+    <h2 id="data-heading">The data</h2>
+    <p class="spec">A point’s name is its text, and its number is its <code>value</code>. Points of the same name in different series share a category.</p>
+    <div id="data-checks"></div>
+  </section>
+
+  <section aria-labelledby="parts-heading">
+    <h2 id="parts-heading">The caption, the legend, and the points’ text</h2>
+    <p class="spec">The first <code>figcaption</code> is on top. The <code>legend</code> goes where its <code>caption-side</code> says. A point’s text isn’t drawn in
+      its mark unless the page makes it visible.</p>
+    <div class="example">
+      <chart id="side">
+        <figcaption>A legend at the side</figcaption>
+        <series name="A first series"><data value="4">A</data></series><series name="Second"><data value="6">A</data></series>
+        <series name="Third"><data value="5">A</data></series><series><data value="2">A</data></series>
+        <legend></legend>
+      </chart>
+    </div>
+    <div class="example">
+      <chart id="values" type="bar">
+        <series name="2025"><data value="10">Q1</data><data value="14">Q2</data><data value="9">Q3</data></series>
+        <series name="2026"><data value="12">Q1</data><data value="18">Q2</data><data value="11">Q3</data></series>
+        <legend></legend>
+      </chart>
+    </div>
+    <div id="parts-checks"></div>
+  </section>
+
+  <section aria-labelledby="keys-heading">
+    <h2 id="keys-heading">Keyboard, tooltips, and assistive technology</h2>
+    <p class="spec">A chart is one stop in the tab order, and the arrow keys, Home, and End move between its points. A <code>title</code> on a point or a series is
+      its tooltip.</p>
+    <div class="example">
+      <chart id="titled">
+        <series name="2026" title="Financial year 2026, unaudited">
+          <data value="12" title="Q1 2026: $12M">Q1</data><data value="18" title="Q2 2026: $18M, a record quarter">Q2</data><data value="11">Q3</data>
+        </series>
+      </chart>
+    </div>
+    <div id="keys-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">Styles and script</h2>
+    <p class="spec">Marks take the <code>color</code> of their series, from a palette with a light and a dark set.</p>
+    <div class="example row">
+      <chart id="light" style="color-scheme: light; background: Canvas; color: CanvasText">
+        <series name="One"><data value="3">A</data></series><series name="Two"><data value="4">A</data></series><series name="Three"><data value="5">A</data></series><legend></legend>
+      </chart>
+      <chart id="dark" style="color-scheme: dark; background: Canvas; color: CanvasText">
+        <series name="One"><data value="3">A</data></series><series name="Two"><data value="4">A</data></series><series name="Three"><data value="5">A</data></series><legend></legend>
+      </chart>
+    </div>
+    <div id="style-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  // Lays out some markup out of sight, and hands fn a function that finds the elements in it, by id or selector.
+  async function scratch(html, fn) {
+    const div = document.createElement('div');
+    div.className = 'scratch';
+    div.innerHTML = html.replace(/id="/g, 'data-id="');
+    document.body.append(div);
+    try {
+      await frames();
+      const find = (name) => div.querySelector(`[data-id="${name}"]`) ?? div.querySelector(name);
+      return await fn(find);
+    } finally {
+      div.remove();
+    }
+  }
+  const box = (element) => element.getBoundingClientRect();
+  const near = (a, b) => Math.abs(a - b) <= 1.5;
+  const shown = (element) => element.getClientRects().length > 0;
+  const middle = (element) => [box(element).left + box(element).width / 2, box(element).top + box(element).height / 2];
+  const hit = (x, y) => { const element = document.elementFromPoint(x, y); return element?.dataset.id ?? element?.localName ?? 'nothing'; };
+  // How long one bar or band is next to another, as text, such as "2 times".
+  const ratio = (a, b, side = 'height') => (box(b)[side] < 5 ? 'no bars' : `${Math.round((box(a)[side] / box(b)[side]) * 20) / 20} times`);
+
+  // An automated check: fn returns what it saw as text, which must be the same as expected.
+  const check = (section, label, anchor, expected, fn, options = {}) =>
+    D.check(label, spec(anchor), async () => {
+      const actual = await fn();
+      return { pass: actual === expected, expected, actual };
+    }, { in: `#${section}-checks`, expected, ...options });
+
+  // Whether a chart on the page is laid out: each of its points with a value, and no other, has a box that isn't text in the page.
+  const laidOut = (id) => () => {
+    const points = [...document.querySelectorAll(`#${id} data`)];
+    const drawn = points.filter(shown);
+    const chart = box(document.getElementById(id));
+    if (!(document.getElementById(id) instanceof HTMLChartElement)) return 'The element is not an HTMLChartElement.';
+    if (getComputedStyle(points[0]).contentVisibility !== (id === 'values' ? 'visible' : 'hidden')) return 'The chart does not have the user agent style sheet.';
+    if (points.some((point) => point.getAttribute('value') === '' && shown(point))) return 'A point with no value is drawn.';
+    // Without the chart layout, each point is a block below the one before it, on the same left edge and as wide.
+    if (drawn.every((point) => near(box(point).left, box(drawn[0]).left)) && drawn.every((point) => near(box(point).height, box(drawn[0]).height) && near(box(point).width, box(drawn[0]).width)) &&
+      !near(box(drawn[0]).top, box(drawn[1]).top)) return 'The points are not laid out as a chart.';
+    return chart.height > 50 || 'The chart has no size.';
+  };
+  const look = (section, label, anchor, id, instruction) =>
+    D.look(label, spec(anchor), { in: `#${section}-checks`, instruction, precondition: laidOut(id) });
+
+  const TWO = '<series name="2025"><data id="a1" value="10">Q1</data><data id="a2" value="20">Q2</data></series><series name="2026"><data id="b1" value="5">Q1</data><data id="b2" value="15">Q2</data></series>';
+
+  // Bars.
+  check('bars', 'A bar is as long as its value, from a shared zero line', 'bar-marks', '20 against 10: 2 times; 15 against 10: 1.5 times; one base: true',
+    () => scratch(`<chart>${TWO}</chart>`, ($) => `20 against 10: ${ratio($('a2'), $('a1'))}; 15 against 10: ${ratio($('b2'), $('a1'))}; ` +
+      `one base: ${near(box($('a1')).bottom, box($('b2')).bottom) && near(box($('a1')).bottom, box($('a2')).bottom)}`));
+  check('bars', 'Series are side by side in each category', 'bar-marks', 'from the left: a1 b1 a2 b2; they touch: true',
+    () => scratch(`<chart>${TWO}</chart>`, ($) => {
+      const order = ['a1', 'a2', 'b1', 'b2'].sort((a, b) => box($(a)).left - box($(b)).left);
+      return `from the left: ${order.join(' ')}; they touch: ${near(box($('a1')).right, box($('b1')).left) && near(box($('b1')).right, box($('a2')).left)}`;
+    }));
+  check('bars', 'row-gap separates categories, and column-gap series', 'bar-marks', 'between categories: 40px; between series: 10px',
+    () => scratch(`<chart style="row-gap: 40px; column-gap: 10px">${TWO}</chart>`, ($) =>
+      `between categories: ${Math.round(box($('a2')).left - box($('b1')).right)}px; between series: ${Math.round(box($('b1')).left - box($('a1')).right)}px`));
+  check('bars', 'stacked puts each series on top of the one before it', 'bar-marks', 'starts where the first ends: true; as wide: true; 5 against 10: 0.5 times',
+    () => scratch(`<chart stacked>${TWO}</chart>`, ($) => `starts where the first ends: ${near(box($('b1')).bottom, box($('a1')).top) && !near(box($('b1')).top, box($('a1')).top)}; ` +
+      `as wide: ${near(box($('b1')).width, box($('a1')).width)}; 5 against 10: ${ratio($('b1'), $('a1'))}`));
+  check('bars', 'Negative values run the other way', 'bar-marks', 'below the line: true; -5 against 10: 0.5 times',
+    () => scratch('<chart><data id="p" value="10">A</data><data id="n" value="-5">B</data></chart>', ($) =>
+      `below the line: ${near(box($('n')).top, box($('p')).bottom)}; -5 against 10: ${ratio($('n'), $('p'))}`));
+  check('bars', 'horizontal bars grow along the line of the text', 'bar-marks', '20 against 10: 2 times; the categories run down: true',
+    () => scratch(`<chart horizontal>${TWO}</chart>`, ($) => `20 against 10: ${ratio($('a2'), $('a1'), 'width')}; the categories run down: ${box($('a2')).top > box($('b1')).top}`));
+  check('bars', 'In right-to-left text, horizontal bars grow to the left', 'layout', 'one base, on the right: true; 20 against 10: 2 times; the longer one goes farther left: true',
+    () => scratch(`<chart horizontal dir="rtl">${TWO}</chart>`, ($) => `one base, on the right: ${near(box($('a1')).right, box($('a2')).right)}; ` +
+      `20 against 10: ${ratio($('a2'), $('a1'), 'width')}; the longer one goes farther left: ${box($('a2')).left < box($('a1')).left - 20}`));
+  check('bars', 'The page can’t move or resize a bar', 'marks', 'the same box: true; still a bar: true',
+    () => scratch(`<chart>${TWO}</chart>`, async ($) => {
+      const { left, top, width, height } = box($('a1'));
+      $('a1').style.cssText = 'display: inline; position: relative; left: 50px; width: 5px; height: 5px; margin: 20px; float: right';
+      await frames();
+      const after = box($('a1'));
+      return `the same box: ${near(after.left, left) && near(after.top, top) && near(after.width, width) && near(after.height, height)}; still a bar: ${ratio($('a2'), $('a1')) === '2 times'}`;
+    }));
+  look('bars', 'The axes, their labels, and the legend', 'layout', 'bars',
+    'In “Revenue by quarter” there should be three pairs of bars, over the labels Q1, Q2, and Q3 and the title “Quarter”. Numbers on the left, from 0 to 18 or more, and the title ' +
+    '“Revenue ($M)” should let you read each bar’s value: 10 and 12, 14 and 18, and 9 and 11. Below, a legend should name the colors of 2025 and 2026.');
+  look('bars', 'A bar under the pointer', 'hit-testing', 'bars',
+    'Move the pointer over the bars: only the one under it should get lighter. Above a short bar, nothing should.');
+  look('bars', 'Horizontal bars', 'example-horizontal', 'horizontal',
+    'The second chart should have three bars that run to the right, with Firefox on top at 82, Our browser in crimson at 64, and Other at 51. The numbers and “Downloads (thousands)” should be along the bottom.');
+
+  // Lines and areas.
+  check('lines', 'A line chart’s markers are at their values, in evenly spaced categories', 'line-marks', 'evenly spaced: true; 2 is halfway between 1 and 3: true; missing value: not drawn',
+    () => scratch('<chart type="line"><data id="a" value="1">A</data><data id="b" value="2">B</data><data id="c" value="3">C</data><data id="d" value="">D</data></chart>', ($) => {
+      const [a, b, c] = ['a', 'b', 'c'].map((id) => middle($(id)));
+      return `evenly spaced: ${b[0] - a[0] > 20 && near(b[0] - a[0], c[0] - b[0])}; 2 is halfway between 1 and 3: ${a[1] - c[1] > 20 && near(a[1] - b[1], b[1] - c[1])}; ` +
+        `missing value: ${shown($('d')) ? 'drawn' : 'not drawn'}`;
+    }));
+  check('lines', 'A marker’s size is its own, and it stays centered', 'line-marks', '20 by 10, centered: true',
+    () => scratch('<chart type="line"><data id="a" value="1">A</data><data id="b" value="1" style="inline-size: 20px; block-size: 10px">B</data><data id="c" value="1">C</data></chart>', ($) => {
+      const [a, b, c] = ['a', 'b', 'c'].map((id) => middle($(id)));
+      return `${Math.round(box($('b')).width)} by ${Math.round(box($('b')).height)}, centered: ${near(b[1], a[1]) && near(b[0], (a[0] + c[0]) / 2) && c[0] - a[0] > 50}`;
+    }));
+  check('lines', 'The pointer on a line targets its series, and not across a gap', 'hit-testing', 'on the line: s; across the gap: chart; on a marker: b',
+    () => scratch(`<chart type="line"><series id="s" style="stroke-width: 16px"><data id="a" value="2">A</data><data id="b" value="2">B</data><data value="">C</data><data id="d" value="2">D</data></series>
+      <series><data value="1">A</data><data value="3">B</data></series></chart>`, ($) => {
+      const [[ax, y], [bx], [dx]] = ['a', 'b', 'd'].map((id) => middle($(id)));
+      return `on the line: ${hit(ax + (bx - ax) * 0.3, y)}; across the gap: ${hit((bx + dx) / 2, y)}; on a marker: ${bx > ax ? hit(bx, y) : 'none'}`;
+    }));
+  check('lines', 'In an area chart the pointer targets the point whose value is nearest', 'area-marks', 'low: a; middle: b; high: c',
+    () => scratch(`<chart type="area"><series><data id="a" value="1">A</data></series><series><data id="b" value="4">A</data></series><series><data id="c" value="9">A</data></series></chart>`, ($) => {
+      const [a, b, c] = ['a', 'b', 'c'].map((id) => box($(id)));
+      if (!near(a.top, b.bottom) || !near(b.top, c.bottom) || a.height < 20) return 'the bands do not share the plot area';
+      return `low: ${hit(middle($('a'))[0], a.bottom - 3)}; middle: ${hit(...middle($('b')))}; high: ${hit(middle($('c'))[0], c.top + 3)}`;
+    }));
+  check('lines', 'Stacked areas start where the one before ends', 'area-marks', 'starts where the first ends: true; 3 against 2: 1.5 times',
+    () => scratch('<chart type="area" stacked><series><data id="a" value="2">A</data></series><series><data id="b" value="3">A</data></series></chart>', ($) =>
+      `starts where the first ends: ${near(box($('b')).bottom, box($('a')).top) && !near(box($('b')).top, box($('a')).top)}; 3 against 2: ${ratio($('b'), $('a'))}`));
+  check('lines', 'Stacked areas have one stack, also for negative values', 'area-marks', '10, then -4: from 10 down to 6; then 3: from 6 up to 9',
+    () => scratch('<chart type="area" stacked><series><data id="a" value="10">A</data></series><series><data id="b" value="-4">A</data></series><series><data id="c" value="3">A</data></series></chart>', ($) => {
+      const [a, b, c] = ['a', 'b', 'c'].map((id) => box($(id)));
+      if (a.height < 50 || near(a.top, b.bottom)) return 'the bands are not one stack';
+      const at = (y) => Math.round((a.bottom - y) / a.height * 10);
+      return `10, then -4: from ${at(b.top)} down to ${at(b.bottom)}; then 3: from ${at(c.bottom)} up to ${at(c.top)}`;
+    }));
+  look('lines', 'A line with a gap', 'example-line-gap', 'visitors',
+    'In “Daily visitors” a line should join Mon to Tue, and another Thu to Fri. Wed should have a label but no marker and no line. Each marker should be round, with a thin ring around it.');
+  look('lines', 'Stacked areas', 'example-stacked-area', 'traffic',
+    'In “Traffic by source” a green region should rise from 40 to 52, and a purple one should lie on top of it, up to 60, 63, and 77, each under a line of its color.');
+  look('lines', 'Overlapping areas', 'area-marks', 'overlap',
+    'In the third chart, move the pointer up and down in one month: a light tint should jump between the two series, always to the one whose value is nearest to the pointer.');
+
+  // Pies.
+  check('pies', 'Each wedge takes its share of the circle, clockwise from the top', 'pie-marks', 'right: a; bottom: a; left: b; the corner: chart',
+    () => scratch('<chart type="pie"><data id="a" value="5">A</data><data id="b" value="3">B</data></chart>', ($) => {
+      const { left, top, width } = box($('a'));
+      const at = (x, y) => hit(left + width * x, top + width * y);
+      return `right: ${at(0.9, 0.5)}; bottom: ${at(0.5, 0.9)}; left: ${at(0.1, 0.5)}; the corner: ${at(0.02, 0.02)}`;
+    }));
+  check('pies', 'Every wedge has the pie’s square as its box, and zero has none', 'pie-marks', 'the same square: true; as high as the chart: true; zero: not drawn',
+    () => scratch('<chart type="pie"><data id="a" value="5">A</data><data id="b" value="3">B</data><data id="z" value="0">C</data></chart>', ($) => {
+      const [a, b] = [box($('a')), box($('b'))];
+      return `the same square: ${near(a.left, b.left) && near(a.top, b.top) && near(a.width, a.height) && near(b.width, b.height)}; as high as the chart: ${near(a.height, 300)}; ` +
+        `zero: ${shown($('z')) ? 'drawn' : 'not drawn'}`;
+    }));
+  look('pies', 'The pie and its legend', 'pie-marks', 'wedges',
+    'The pie should have three wedges in three colors: Apples from the top to about 5 o’clock, then Oranges, then Pears. The legend should name those three, and not Plums. ' +
+    'Point at a wedge: it should grow out a little, and only when the pointer is inside its own shape.');
+
+  // The data.
+  check('data', 'Names pair points across series, whatever their order', 'category-list', 'b2 over b1: true; a2 over a1: true; c is third: true',
+    () => scratch(`<chart stacked><series><data id="a1" value="1">A</data><data id="b1" value="1">B</data></series>
+      <series><data id="c" value="1">C</data><data id="b2" value="1"> <b>B</b> </data><data id="a2" value="1">A</data></series></chart>`, ($) =>
+      `b2 over b1: ${near(box($('b2')).left, box($('b1')).left) && near(box($('b2')).bottom, box($('b1')).top)}; a2 over a1: ${near(box($('a2')).left, box($('a1')).left)}; ` +
+      `c is third: ${near(box($('c')).left, box($('b1')).right)}`));
+  check('data', 'A value is a number as HTML parses one, and anything else is missing', 'series-and-points', '"50": 50; " 5e1px": 50; "-50": 50 the other way; "": not drawn; "abc": not drawn; none: not drawn',
+    () => scratch('<chart><data id="r" value="100">R</data><data id="v0" value="50">0</data><data id="v1" value=" 5e1px">1</data><data id="v2" value="-50">2</data><data id="v3" value="">3</data><data id="v4" value="abc">4</data><data id="v5">5</data></chart>', ($) => {
+      const read = (id) => {
+        if (!shown($(id))) return 'not drawn';
+        const amount = Math.round((box($(id)).height / box($('r')).height) * 20) * 5;
+        return box($('r')).height < 50 ? 'not a bar' : `${amount}${near(box($(id)).top, box($('r')).bottom) ? ' the other way' : ''}`;
+      };
+      return `"50": ${read('v0')}; " 5e1px": ${read('v1')}; "-50": ${read('v2')}; "": ${read('v3')}; "abc": ${read('v4')}; none: ${read('v5')}`;
+    }));
+  check('data', 'Only the first point with a name in a series is drawn, and points beside a series aren’t', 'category-list', 'first: drawn; second: not drawn; beside the series: not drawn',
+    () => scratch('<chart><data id="x" value="1">A</data><series><data id="a" value="1">A</data><data id="b" value="2">A</data></series></chart>', ($) =>
+      ['a', 'b', 'x'].map((id, i) => `${['first', 'second', 'beside the series'][i]}: ${shown($(id)) ? 'drawn' : 'not drawn'}`).join('; ')));
+  check('data', 'A hidden series or point is left out', 'series-and-points', 'at first: 0.5 times; without the second series: twice as wide; without the first point: not drawn, and 1 category',
+    () => scratch(`<chart><series id="s1"><data id="a1" value="10">Q1</data><data id="a2" value="20">Q2</data></series><series id="s2"><data id="b1" value="5">Q1</data><data id="b2" value="15">Q2</data></series></chart>`, async ($) => {
+      const [first, width] = [ratio($('b1'), $('a1')), box($('a2')).width];
+      $('s2').hidden = true;
+      await frames();
+      const second = near(box($('a2')).width, 2 * width) && !shown($('b2')) ? 'twice as wide' : 'the same';
+      $('a1').hidden = true;
+      await frames();
+      return `at first: ${first}; without the second series: ${second}; without the first point: ${shown($('a1')) ? 'drawn' : 'not drawn'}, and ` +
+        `${near(box($('a2')).width, 4 * width) ? 1 : 2} ${near(box($('a2')).width, 4 * width) ? 'category' : 'categories'}`;
+    }));
+  check('data', 'A chart follows changes to its data', 'dynamic-changes', 'at first: 2 times; after the value changes: 1 times; after a point is added: 3 times',
+    () => scratch('<chart><data id="a" value="1">A</data><data id="b" value="2">B</data></chart>', async ($) => {
+      const first = ratio($('b'), $('a'));
+      $('b').value = '1';
+      await frames();
+      const second = ratio($('b'), $('a'));
+      const point = Object.assign(document.createElement('data'), { value: '3', textContent: 'C' });
+      $('chart').append(point);
+      await frames();
+      return `at first: ${first}; after the value changes: ${second}; after a point is added: ${ratio(point, $('a'))}`;
+    }));
+
+  // The caption, the legend, and text.
+  check('parts', 'The caption is on top, and the legend below', 'layout', 'caption at the top: true; legend at the bottom: true; the bar between: true; a second caption: not drawn',
+    () => scratch('<chart><legend id="l"></legend><series name="S"><data id="p" value="1">A</data></series><figcaption id="c">Title</figcaption><figcaption id="d">Second</figcaption></chart>', ($) => {
+      const [chart, caption, legend, bar] = ['chart', 'c', 'l', 'p'].map((name) => box($(name)));
+      return `caption at the top: ${near(caption.top, chart.top)}; legend at the bottom: ${near(legend.bottom, chart.bottom) && legend.height > 5}; ` +
+        `the bar between: ${bar.height > 100 && bar.top >= caption.bottom && bar.bottom <= legend.top}; a second caption: ${shown($('d')) ? 'drawn' : 'not drawn'}`;
+    }));
+  check('parts', 'caption-side moves the legend', 'legend-position', 'top: under the caption; inline-start: on the left; inline-end: on the right',
+    () => scratch('<chart><figcaption id="c">Title</figcaption><series name="One"><data id="p" value="1">A</data></series><legend id="l"></legend></chart>', async ($) => {
+      const seen = [];
+      for (const side of ['top', 'inline-start', 'inline-end']) {
+        $('l').setAttribute('style', `caption-side: ${side}`);
+        await frames();
+        const [chart, caption, legend, bar] = ['chart', 'c', 'l', 'p'].map((name) => box($(name)));
+        const place = !near(legend.top, caption.bottom) || bar.height < 100 ? 'elsewhere' : near(legend.width, chart.width) ? 'under the caption'
+          : near(legend.left, chart.left) && bar.left >= legend.right - 1.5 ? 'on the left' : near(legend.right, chart.right) && bar.right <= legend.left + 1.5 ? 'on the right' : 'elsewhere';
+        seen.push(`${side}: ${place}`);
+      }
+      return seen.join('; ');
+    }));
+  check('parts', 'Text and elements that aren’t a part of the chart are not rendered', 'layout', 'paragraph: not drawn; legend’s own child: not drawn; the bar: drawn, with its own text hidden',
+    () => scratch('<chart><p id="p">Text</p><legend><b id="b">Text</b></legend><data id="d" value="1"><i id="i">A</i></data></chart>', ($) =>
+      `paragraph: ${shown($('p')) ? 'drawn' : 'not drawn'}; legend’s own child: ${shown($('b')) ? 'drawn' : 'not drawn'}; the bar: ${box($('d')).height > 100 ? 'drawn' : 'not drawn'}, ` +
+      `with its own text ${$('i').checkVisibility() ? 'shown' : 'hidden'}`));
+  check('parts', 'Visible contents are centered in a bar', 'point-text', 'centered: true',
+    () => scratch('<chart><data id="d" value="1" style="content-visibility: visible; font-size: 0; line-height: 0">A<i id="i" style="display: inline-block; inline-size: 20px; block-size: 10px"></i></data></chart>', ($) =>
+      `centered: ${box($('d')).height > 100 && near(middle($('i'))[0], middle($('d'))[0]) && near(middle($('i'))[1], middle($('d'))[1])}`));
+  look('parts', 'The legend at the side', 'legend-position', 'side',
+    'The legend should be a column on the right that starts right under the title, with three entries, each on its own line: A first series, Second, and Third. The last bar has no name, and no entry.');
+  look('parts', 'Values in the bars', 'example-show-values', 'values',
+    'Each bar of the second chart should hold its value in white, in its middle: 10, 12, 14, 18, 9, and 11.');
+
+  // Keyboard, tooltips, and accessibility.
+  check('keys', 'Script can focus a drawn point, and no other', 'keyboard', 'a drawn point: focused; a point with no value: not focused',
+    () => scratch('<chart><data id="a" value="1">A</data><data id="b" value="">B</data></chart>', ($) => {
+      const before = document.activeElement;
+      const seen = ['a', 'b'].map((id) => {
+        document.activeElement?.blur();
+        $(id).focus({ preventScroll: true });
+        return document.activeElement === $(id) ? 'focused' : 'not focused';
+      });
+      before?.focus({ preventScroll: true });
+      return `a drawn point: ${seen[0]}; a point with no value: ${seen[1]}`;
+    }));
+  look('keys', 'One tab stop, and the arrow keys', 'keyboard', 'bars',
+    'In the first chart of this page, click “Before the chart” and press Tab: the 2025 bar for Q1 should get a ring. Right should go to Q2, then Q3, and stop there. Down should go to the 2026 bar, and Up back. ' +
+    'Home and End should go to Q1 and Q3. Tab should leave the chart for “After the chart”, and Shift+Tab should come back to the bar you left. ' +
+    'Then click the 2026 bar for Q3 and press Left: the 2026 bar for Q2 should get the ring. With Shift held, the arrow keys should do nothing.');
+  look('keys', 'The arrow keys in a horizontal chart', 'keyboard', 'horizontal',
+    'Move into the chart about downloads with Tab. Down should go from Firefox to Our browser and to Other, and Up back. Right and Left should do nothing.');
+  look('keys', 'Tooltips', 'tooltips', 'titled',
+    'In the chart above, rest the pointer on each bar. Q1 and Q2 should show the titles “Q1 2026: $12M” and “Q2 2026: $18M, a record quarter”, and Q3 the series’ title, “Financial year 2026, unaudited”. In the other charts no bar should show a tooltip.');
+  look('keys', 'Roles and names', 'a11y', 'bars',
+    'With a screen reader or the accessibility inspector, the first chart should be a <code>graphics-document</code> named “Revenue by quarter” and described as a “chart”. It should hold two <code>graphics-object</code>s, 2025 and 2026, and ' +
+    'their points as <code>graphics-symbol</code>s named by the series, the name, and the value, in that form: “2026, Q2, 18”.');
+
+  // Styles and script.
+  check('style', 'The default palette, light and dark', 'user-agent-styles', 'light: rgb(42, 120, 214) rgb(235, 104, 52) rgb(27, 175, 122); dark: rgb(106, 169, 240) rgb(245, 138, 92) rgb(63, 207, 154)',
+    () => ['light', 'dark'].map((id) => `${id}: ${[...document.querySelectorAll(`#${id} series`)].map((series) => getComputedStyle(series).color).join(' ')}`).join('; '));
+  check('style', 'A chart is a block 20em high, and a pie is square', 'user-agent-styles', 'a bar chart: 400 by 320; a pie: 400 by 400',
+    () => scratch('<div style="inline-size: 400px"><chart id="b" class="plain"><data value="1">A</data></chart><chart id="p" type="pie" class="plain"><data value="1">A</data></chart></div>', ($) =>
+      `a bar chart: ${Math.round(box($('b')).width)} by ${Math.round(box($('b')).height)}; a pie: ${Math.round(box($('p')).width)} by ${Math.round(box($('p')).height)}`));
+  check('style', 'The interfaces, and type, stacked, horizontal, and name', 'dom-interface', 'HTMLChartElement HTMLSeriesElement HTMLAxisElement; type: bar, then pie; stacked: true; name: 2026; axis type: category',
+    () => {
+      const [chart, series, axis] = ['chart', 'series', 'axis'].map((name) => document.createElement(name));
+      const first = chart.type;
+      chart.setAttribute('type', 'PIE');
+      chart.setAttribute('stacked', '');
+      series.setAttribute('name', '2026');
+      return `${[chart, series, axis].map((element) => element.constructor.name).join(' ')}; type: ${first}, then ${chart.type}; stacked: ${chart.stacked}; name: ${series.name}; axis type: ${axis.type}`;
+    });
+  check('style', 'data and figcaption elements outside a chart are as they were', 'changes-to-existing-elements', 'data: inline, visible; figcaption: 400',
+    () => scratch('<data id="d" value="1">A</data><figure><figcaption id="c">Caption</figcaption></figure>', ($) =>
+      `data: ${getComputedStyle($('d')).display}, ${getComputedStyle($('d')).contentVisibility}; figcaption: ${getComputedStyle($('c')).fontWeight}`), { unchanged: true });
+  look('style', 'The colors on a light and a dark background', 'user-agent-styles', 'dark',
+    'Side by side above: the same three colors, blue, orange, and green, should be lighter in the dark chart, where the labels, the axes, and the legend should be readable too.');
+</script>
+</html>

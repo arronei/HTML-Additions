@@ -72,4 +72,114 @@
     series.name = '2026';
     assert_equals(series.getAttribute('name'), '2026', 'name set');
   }, 'stacked, horizontal, and name reflect their content attributes');
+
+  test(() => {
+    const members = { HTMLChartElement: ['type', 'stacked', 'horizontal'], HTMLSeriesElement: ['name'], HTMLAxisElement: ['type'] };
+    for (const [name, attributes] of Object.entries(members)) {
+      const { prototype } = window[name];
+      assert_equals(Object.getPrototypeOf(prototype), HTMLElement.prototype, `${name} inherits from HTMLElement directly`);
+      assert_equals(Object.getPrototypeOf(window[name]), HTMLElement, `and so does the ${name} object`);
+      assert_array_equals(Object.getOwnPropertyNames(prototype).sort(), [...attributes, 'constructor'].sort(), `${name} has the members in the IDL, and no others`);
+      for (const attribute of attributes) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, attribute);
+        assert_equals(typeof descriptor.get, 'function', `${name}.${attribute} has a getter`);
+        assert_equals(typeof descriptor.set, 'function', `${name}.${attribute} has a setter`);
+        assert_true(descriptor.enumerable && descriptor.configurable, `${name}.${attribute} is enumerable and configurable`);
+        assert_throws_js(TypeError, () => descriptor.get.call({}), `${name}.${attribute} works only on its own elements`);
+      }
+    }
+  }, 'the members of the three interfaces');
+
+  test(() => {
+    const chart = document.createElement('chart');
+    chart.setAttribute('stacked', 'false');
+    chart.setAttribute('horizontal', 'no');
+    assert_true(chart.stacked && chart.horizontal, 'a boolean attribute is true whatever its value is');
+    chart.stacked = 0;
+    chart.horizontal = '';
+    assert_false(chart.hasAttribute('stacked') || chart.hasAttribute('horizontal'), 'setting converts to a boolean');
+    chart.stacked = 'x';
+    assert_equals(chart.getAttribute('stacked'), '', 'and sets the attribute to the empty string');
+    chart.type = null;
+    assert_equals(chart.getAttribute('type'), 'null', 'type is a string, so null is converted');
+    assert_equals(chart.type, 'bar', 'to an invalid value');
+    const series = document.createElement('series');
+    series.name = undefined;
+    assert_equals(series.getAttribute('name'), 'undefined', 'and so is name');
+    series.setAttribute('name', ' Two  words ');
+    assert_equals(series.name, ' Two  words ', 'which reflects without changing the value');
+  }, 'the IDL attributes convert as Web IDL says');
+
+  test(() => {
+    const chart = document.createElement('chart');
+    chart.setAttribute('type', 'LINE');
+    assert_equals(chart.type, 'line', 'precondition: any ASCII case');
+    for (const type of ['l\u0131ne', 'line ', 'chart', 'bars']) {
+      chart.setAttribute('type', type);
+      assert_equals(chart.type, 'bar', `"${type}" is not a keyword`);
+    }
+    const axis = document.createElement('axis');
+    axis.setAttribute('type', 'Value');
+    assert_equals(axis.type, 'value', 'precondition: any ASCII case');
+    for (const type of ['', 'y', 'value ']) {
+      axis.setAttribute('type', type);
+      assert_equals(axis.type, 'category', `"${type}" is not a keyword`);
+    }
+  }, 'type matches keywords exactly, but for ASCII case');
+
+  test(() => {
+    const container = document.createElement('div');
+    const markup = '<div>Before<chart type="line"><figcaption>T</figcaption><axis>X</axis><series name="S"><data value="1">A</data></series><legend></legend></chart>after</div>';
+    container.innerHTML = markup;
+    const chart = container.querySelector('div > chart');
+    assert_true(chart instanceof HTMLChartElement, 'precondition: a chart is parsed as one');
+    assert_true(chart.querySelector(':scope > axis') instanceof HTMLAxisElement, 'an axis is its child');
+    assert_true(chart.querySelector(':scope > series') instanceof HTMLSeriesElement, 'and so is a series');
+    assert_true(chart.querySelector(':scope > series > data') instanceof HTMLDataElement, 'with its points');
+    assert_equals(container.innerHTML, markup, 'and everything is where it was written');
+    container.innerHTML = '<p>Before<chart><data value="1">A</data></chart>after</p>';
+    assert_true(container.querySelector('p > chart') instanceof HTMLChartElement, 'a chart start tag doesn\'t end a paragraph');
+  }, 'the HTML parser needs no changes');
+
+  test(() => {
+    for (const [localName, name] of Object.entries(INTERFACES)) {
+      assert_true(document.createElement(localName.toUpperCase()) instanceof window[name], `precondition: ${localName} is an HTML element`);
+      for (const namespace of ['http://www.w3.org/2000/svg', 'http://example.com/', null]) {
+        assert_false(document.createElementNS(namespace, localName) instanceof window[name], `${localName} in the namespace ${namespace} is not`);
+      }
+    }
+  }, 'only elements in the HTML namespace have the interfaces');
+
+  test(() => {
+    class CustomChart extends HTMLChartElement {
+      static observedAttributes = ['type', 'stacked', 'horizontal'];
+      log = [];
+      attributeChangedCallback(...change) { this.log.push(change.slice(0, 3).join(' ')); }
+    }
+    customElements.define('custom-chart', CustomChart, { extends: 'chart' });
+    const chart = new CustomChart();
+    assert_equals(chart.localName, 'chart', 'an author\'s subclass can be constructed');
+    chart.type = 'pie';
+    assert_array_equals(chart.log.splice(0), ['type  pie'], 'setting type runs custom element reactions before it returns');
+    chart.stacked = true;
+    chart.horizontal = true;
+    chart.stacked = false;
+    assert_array_equals(chart.log.splice(0), ['stacked  ', 'horizontal  ', 'stacked  '], 'and so does setting stacked and horizontal');
+    class CustomSeries extends HTMLSeriesElement {
+      static observedAttributes = ['name'];
+      attributeChangedCallback(name, oldValue, newValue) { this.last = newValue; }
+    }
+    customElements.define('custom-series', CustomSeries, { extends: 'series' });
+    const series = new CustomSeries();
+    series.name = '2026';
+    assert_equals(series.last, '2026', 'and name');
+    class CustomAxis extends HTMLAxisElement {
+      static observedAttributes = ['type'];
+      attributeChangedCallback(name, oldValue, newValue) { this.last = newValue; }
+    }
+    customElements.define('custom-axis', CustomAxis, { extends: 'axis' });
+    const axis = new CustomAxis();
+    axis.type = 'value';
+    assert_equals(axis.last, 'value', 'and an axis\'s type');
+  }, 'the interfaces can be extended as customized built-in elements, and setters run custom element reactions');
 </script>

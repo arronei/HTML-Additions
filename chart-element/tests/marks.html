@@ -1,0 +1,517 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: the position and size of each mark</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#marks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#bar-marks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#line-marks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#area-marks">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#pie-marks">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Bars: bands, slots, and gaps.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const without = ['#a1', '#b1', '#a2', '#b2'].map((id) => copy(box($(id))));
+    const band = without[1].right - without[0].left;
+    assert_near(without[2].left, without[1].right, 'precondition: with no gap the bands meet');
+    $('chart').style.rowGap = '40px';
+    await rendered();
+    assert_near(box($('#a1')).left, without[0].left + 20, 'half of the gap comes before the first band');
+    assert_near(box($('#b1')).right, without[1].right - 20, 'and half after it');
+    assert_near(box($('#a2')).left - box($('#b1')).right, 40, 'so two bands are a whole gap apart');
+    assert_near(box($('#b2')).right, without[3].right - 20, 'half of the gap comes after the last band');
+    $('chart').style.rowGap = '40%';
+    await rendered();
+    assert_near(box($('#a1')).left, without[0].left + band * 0.2, 'a percentage is of the plot area\'s length divided by the number of categories');
+    assert_near(box($('#a2')).left - box($('#b1')).right, band * 0.4, 'between the bands too');
+  }, 'half of row-gap comes before the first category band and half after the last');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace('row-gap: 0; column-gap: 0', 'row-gap: 50%; column-gap: 20%'));
+    const [a1, b1, a2] = ['#a1', '#b1', '#a2'].map((id) => box($(id)));
+    const band = b1.right - a1.left;
+    assert_near(a2.left - b1.right, band, 'precondition: row-gap leaves half of the length to the bands');
+    assert_near(b1.left - a1.right, band * 0.2, 'the gap is a fifth of the band');
+    assert_near(a1.width, band * 0.4, 'and the slots share the rest');
+    assert_near(b1.width, band * 0.4, 'equally');
+  }, 'a percentage for column-gap is of the category band\'s length');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace(' style="row-gap: 0; column-gap: 0"', ''));
+    const [a1, b1, a2] = ['#a1', '#b1', '#a2'].map((id) => box($(id)));
+    const pitch = a2.left - a1.left;
+    assert_near(b1.left - a1.right, 2, 'column-gap is 2px');
+    assert_near(a2.left - b1.right, pitch * 0.25, 'row-gap is a quarter of the space for each category');
+  }, 'the default gaps between bars');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart style="row-gap: 0; column-gap: 0">
+        <series><data id="a1" value="1">A</data><data id="b1" value="1">B</data></series>
+        <series></series>
+        <series><data id="a3" value="1">A</data><data value="">B</data></series>
+        <series><data id="b4" value="1">B</data></series>
+      </chart>`);
+    const [a1, b1, a3, b4] = ['#a1', '#b1', '#a3', '#b4'].map((id) => box($(id)));
+    const slot = a1.width;
+    assert_near(b1.left - a1.left, 4 * slot, 'each band has a slot for each of the four series');
+    assert_near(a3.left - a1.left, 2 * slot, 'the slot of the series with no points is left empty');
+    assert_near(b4.left - b1.left, 3 * slot, 'and so is one whose point isn\'t drawn');
+  }, 'a series with no drawn point in a category keeps its slot');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked style="row-gap: 0; column-gap: 50px">
+        <series><data id="a1" value="10">A</data><data id="b1" value="4">B</data></series>
+        <series><data id="a2" value="5">A</data><data id="b2" value="">B</data></series>
+        <series><data id="a3" value="20">A</data><data id="b3" value="4">B</data></series>
+      </chart>`);
+    const [a1, a2, a3, b1, b3] = ['#a1', '#a2', '#a3', '#b1', '#b3'].map((id) => box($(id)));
+    assert_near(b1.left, a1.right, 'each mark fills the whole band, whatever column-gap is');
+    for (const [name, mark] of Object.entries({ a2, a3 })) assert_near(mark.width, a1.width, `${name}: so does the mark on top`);
+    assert_near(a2.bottom, a1.top, 'the second starts where the first ends');
+    assert_near(a3.bottom, a2.top, 'and the third where the second ends');
+    assert_near(a3.height, 2 * a1.height, 'each is as long as its value');
+    assert_near(b3.bottom, b1.top, 'a missing value adds nothing');
+  }, 'three stacked series');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart stacked style="row-gap: 0">
+        <series><data id="n1" value="-10">A</data></series>
+        <series><data id="p1" value="10">A</data></series>
+        <series><data id="n2" value="-5">A</data></series>
+        <series><data id="p2" value="5">A</data></series>
+      </chart>`);
+    const [n1, p1, n2, p2] = ['#n1', '#p1', '#n2', '#p2'].map((id) => box($(id)));
+    assert_near(n1.top, p1.bottom, 'the first negative and the first positive value start at zero');
+    assert_near(n2.top, n1.bottom, 'the next negative value goes on from the last negative one');
+    assert_near(p2.bottom, p1.top, 'and the next positive value from the last positive one');
+    assert_near(n2.height, n1.height / 2, 'to scale');
+  }, 'positive and negative values stack apart');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<chart><data id="a" value="100">A</data><data id="b" value="110">B</data></chart>');
+    assert_near(box($('#a')).height * 1.1, box($('#b')).height, 'the bars start at zero, not just below the lowest value');
+    assert_greater_than(box($('#a')).height, 100, 'and fill much of the chart');
+    const $area = await fixture(t, `
+      <chart type="area" stacked><series><data id="c" value="100">A</data><data id="d" value="110">B</data></series></chart>`);
+    assert_near(box($area('#c')).height * 1.1, box($area('#d')).height, 'and so do the bands of a stacked area chart');
+  }, 'the value axis of bar and area charts includes zero');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart horizontal style="row-gap: 40px; column-gap: 10px">
+        <series><data id="a1" value="10">A</data><data id="a2" value="-5">B</data></series>
+        <series><data id="b1" value="5">A</data><data id="b2" value="20">B</data></series>
+      </chart>`);
+    const [a1, a2, b1, b2] = ['#a1', '#a2', '#b1', '#b2'].map((id) => box($(id)));
+    assert_near(b1.top - a1.bottom, 10, 'column-gap separates the series, down the page');
+    assert_near(a2.top - b1.bottom, 40, 'row-gap separates the categories');
+    assert_near(a1.height, b2.height, 'equal slots');
+    assert_near(a1.left, b2.left, 'positive bars share a base');
+    assert_near(b2.width, 2 * a1.width, 'to scale');
+    assert_near(a2.right, a1.left, 'a negative bar runs the other way from it');
+    assert_near(a2.width, a1.width / 2, 'to the same scale');
+    $('chart').style.gap = '50% 20%';
+    await rendered();
+    const [top, second, next] = ['#a1', '#b1', '#a2'].map((id) => box($(id)));
+    assert_near(next.top - second.bottom, (next.top - top.top) / 2, 'a percentage for row-gap is of the length of the category axis, which runs down here');
+    assert_near(second.top - top.bottom, (second.bottom - top.top) / 5, 'and one for column-gap is of the band\'s length');
+  }, 'gaps and negative values in a horizontal chart');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart horizontal stacked style="row-gap: 0">
+        <series><data id="a1" value="10">A</data><data id="a2" value="4">B</data></series>
+        <series><data id="b1" value="5">A</data><data id="b2" value="4">B</data></series>
+      </chart>`);
+    const [a1, a2, b1] = ['#a1', '#a2', '#b1'].map((id) => box($(id)));
+    assert_near(b1.left, a1.right, 'the second series starts where the first ends');
+    assert_near(b1.width, a1.width / 2, 'to scale');
+    assert_near(b1.top, a1.top, 'in the same band');
+    assert_near(b1.height, a1.height, 'and fills it');
+    assert_near(a2.top, a1.bottom, 'the next category is below');
+  }, 'horizontal stacked bars');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace('row-gap: 0; column-gap: 0', 'row-gap: 40px; column-gap: 10px'));
+    const chart = $('chart');
+    const left = (id) => box($(id)).left;
+    assert_near(left('#a2') - box($('#b1')).right, 40, 'precondition: the categories are 40px apart');
+    assert_near(left('#b1') - box($('#a1')).right, 10, 'precondition: and the series 10px');
+    chart.style.gap = 'normal';
+    await rendered();
+    assert_near(left('#b1'), box($('#a1')).right, 'column-gap: normal is zero, so the series touch');
+    assert_near(left('#a2'), box($('#b1')).right, 'and so is row-gap: normal, so the bands do');
+  }, 'a gap of normal is zero');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart id="attribute" horizontal dir="rtl"><data id="p1" value="10">A</data><data id="p2" value="20">B</data><data id="p3" value="-5">C</data></chart>
+      <chart id="property" horizontal stacked style="direction: rtl"><series><data id="s1" value="10">A</data></series><series><data id="s2" value="5">A</data></series></chart>`);
+    const [p1, p2, p3, s1, s2] = ['#p1', '#p2', '#p3', '#s1', '#s2'].map((id) => box($(id)));
+    assert_near(p2.width, 2 * p1.width, 'precondition: the bars are horizontal, and to scale');
+    assert_near(p1.right, p2.right, 'they share a zero line on the right');
+    assert_less_than(p2.left, p1.left - 20, 'and the longer one goes farther to the left');
+    assert_near(p3.left, p1.right, 'a negative bar runs to the right from zero');
+    assert_greater_than(p2.top, p1.bottom, 'the categories still run down');
+    assert_near(s2.right, s1.left, 'stacked: the second series starts at the left end of the first, also when CSS sets the direction');
+    assert_near(s2.width, s1.width / 2, 'to scale');
+  }, 'in right-to-left text, horizontal bars grow to the left');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES.replace('<chart ', '<chart dir="rtl" '));
+    const [a1, a2, b1, b2] = ['#a1', '#a2', '#b1', '#b2'].map((id) => box($(id)));
+    assert_near(a2.height, 2 * a1.height, 'precondition: the points are bars');
+    assert_near(b1.right, a1.left, 'bar: the second series is to the left of the first');
+    assert_near(a2.right, b1.left, 'and the second category to the left of the first');
+    assert_near(b2.right, a2.left, 'where the series are in the same order');
+    const chart = $('chart');
+    chart.type = 'line';
+    await rendered();
+    assert_near(box($('#a1')).width, 8, 'precondition: the points are markers');
+    assert_less_than(center($('#a2'))[0], center($('#a1'))[0] - 50, 'line: the second category is to the left of the first');
+    chart.type = 'area';
+    await rendered();
+    assert_near(box($('#a2')).right, box($('#a1')).left, 'area: and so is its band');
+  }, 'in right-to-left text, the categories and the series in them run from right to left');
+
+  // Every mark fits.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart>
+        <figcaption id="caption">Title</figcaption><legend id="legend"></legend>
+        <series name="One"><data value="1234567">A</data><data value="-7654321">B</data><data value="0.001">C</data></series>
+        <series name="Two"><data value="7000000">A</data><data value="-7000000">B</data><data value="3">C</data></series>
+      </chart>`);
+    for (const [type, stacked, horizontal] of [['bar', false, false], ['bar', true, false], ['bar', false, true], ['bar', true, true], ['line', false, false], ['area', false, false]]) {
+      const name = `${type}${stacked ? ' stacked' : ''}${horizontal ? ' horizontal' : ''}`;
+      const chart = $('chart');
+      chart.setAttribute('type', type);
+      chart.toggleAttribute('stacked', stacked);
+      chart.toggleAttribute('horizontal', horizontal);
+      await rendered();
+      const [outer, caption, legend] = [chart, $('#caption'), $('#legend')].map(box);
+      const boxes = [...chart.querySelectorAll('data')].map(box);
+      const reach = horizontal ? Math.max(...boxes.map((r) => r.right)) - Math.min(...boxes.map((r) => r.left))
+        : Math.max(...boxes.map((r) => r.bottom)) - Math.min(...boxes.map((r) => r.top));
+      assert_greater_than(reach, 60, `precondition: ${name}: the marks use a good part of the chart`);
+      for (const [i, r] of boxes.entries()) {
+        const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+        const slack = type === 'line' ? r.width / 2 : 0; // A marker is centered on its position, so half of it can stick out.
+        assert_true(r.left >= outer.left - slack - 1.5 && r.right <= outer.right + slack + 1.5, `${name}: point ${i} is in the chart, side to side`);
+        assert_true(r.top >= caption.bottom - slack - 1.5, `${name}: point ${i} is below the caption`);
+        assert_true(r.bottom <= legend.top + slack + 1.5, `${name}: point ${i} is above the legend`);
+      }
+    }
+  }, 'the value axis has room for every value and every stacked total');
+
+  // Lines.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line">
+        <data id="a" value="1">A</data><data id="b" value="2">B</data>
+        <data id="auto" value="2" style="inline-size: auto; block-size: auto">C</data>
+        <data id="padded" value="1" style="padding: 10px; margin: 30px 0 0 30px">D</data>
+        <data id="em" value="2" style="font-size: 40px">E</data>
+      </chart>`);
+    const at = Object.fromEntries(['a', 'b', 'auto', 'padded', 'em'].map((id) => [id, center($(`#${id}`))]));
+    const step = at.b[0] - at.a[0];
+    assert_near(box($('#a')).width, 8, 'precondition: a marker is half an em wide');
+    assert_true(isDrawn($('#auto')), 'a marker with a size of auto has a box');
+    assert_array_equals([box($('#auto')).width, box($('#auto')).height], [0, 0], 'of size zero');
+    assert_near(at.auto[0], at.a[0] + 2 * step, 'at its category\'s position');
+    assert_near(at.auto[1], at.b[1], 'and its value\'s');
+    assert_near(box($('#padded')).width, 20, 'padding makes a marker bigger');
+    assert_near(at.padded[0], at.a[0] + 3 * step, 'and it is still centered on its position, whatever its margin is');
+    assert_near(at.padded[1], at.a[1], 'also from top to bottom');
+    assert_near(box($('#em')).width, 20, 'the em is the point\'s own font size');
+    assert_near(at.em[0], at.a[0] + 4 * step, 'centered too');
+    assert_near(at.em[1], at.b[1], 'and at its value');
+  }, 'a line marker is centered on its position whatever its size');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line">
+        <data id="a" value="1">A</data><data id="b" value="1">B</data>
+        <data id="min" value="1" style="min-inline-size: 20px; min-block-size: 30px">C</data>
+        <data id="max" value="1" style="inline-size: 50px; block-size: 50px; max-width: 24px; max-height: 14px">D</data>
+        <data id="auto" value="1" style="inline-size: auto; block-size: auto; min-width: 12px">E</data>
+      </chart>`);
+    const [[ax, y], [bx]] = ['#a', '#b'].map((id) => center($(id)));
+    assert_near(box($('#a')).width, 8, 'precondition: a marker is half an em wide');
+    assert_greater_than(bx - ax, 20, 'precondition: and the markers are at their categories');
+    for (const [i, [id, width, height]] of [['min', 20, 30], ['max', 24, 14], ['auto', 12, 0]].entries()) {
+      const marker = $(`#${id}`);
+      assert_near(box(marker).width, width, `${id}: the limits apply to the width`);
+      assert_near(box(marker).height, height, `${id}: and to the height`);
+      assert_near(center(marker)[0], ax + (i + 2) * (bx - ax), `${id}: the marker is centered on its category`);
+      assert_near(center(marker)[1], y, `${id}: and on its value`);
+    }
+  }, 'the minimum and maximum sizes of a line marker apply');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="line" style="row-gap: 0"><series><data value="1">A</data><data value="2">B</data></series><series><data value="3">A</data><data value="4">B</data></series></chart>`);
+    const points = [...document.querySelectorAll('chart data')];
+    const before = points.map((point) => copy(box(point)));
+    assert_near(before[0].width, 8, 'precondition: the points have markers');
+    assert_near(before[2].left, before[0].left, 'precondition: a category is one place, for every series');
+    $('chart').style.gap = '80% 50px';
+    await rendered();
+    points.forEach((point, i) => assert_box_near(box(point), before[i], `line: point ${i}`));
+    $('chart').type = 'area';
+    $('chart').style.gap = '0';
+    await rendered();
+    const bands = points.map((point) => copy(box(point)));
+    assert_near(bands[1].left, bands[0].right, 'precondition: the bands of an area chart meet');
+    $('chart').style.gap = '80% 50px';
+    await rendered();
+    points.forEach((point, i) => assert_box_near(box(point), bands[i], `area: point ${i}`));
+  }, 'row-gap and column-gap don\'t move the points of line and area charts');
+
+  // Areas.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area">
+        <series><data id="a" value="1">A</data><data id="gap" value="">B</data><data id="c" value="3">C</data><data id="d" value="3">D</data></series>
+      </chart>`);
+    const [a, c, d] = ['#a', '#c', '#d'].map((id) => box($(id)));
+    assert_false(isDrawn($('#gap')), 'precondition: B has no band');
+    assert_near(d.left, c.right, 'precondition: bands meet halfway');
+    assert_near(a.width, d.width, 'a band goes halfway to the next category, also when that has no drawn point');
+    assert_near(c.left - a.right, d.width, 'so the place of the missing point is left empty');
+  }, 'an area band ends halfway to the next category, drawn or not');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area">
+        <series><data id="first" value="2">A</data><data id="low" value="1">B</data></series>
+        <series><data id="second" value="2">A</data><data id="high" value="3">B</data></series>
+        <series><data id="third" value="2">A</data><data value="">B</data></series>
+      </chart>`);
+    const [first, second, third, low, high] = ['#first', '#second', '#third', '#low', '#high'].map((id) => box($(id)));
+    assert_near(third.top, high.top, 'the last of three points at one position has the band, up to the top of the plot area');
+    assert_near(third.bottom, low.bottom, 'and down to the bottom');
+    assert_true(isDrawn($('#first')) && isDrawn($('#second')), 'the other two are drawn');
+    assert_near(first.height, 0, 'with empty bands');
+    assert_near(second.height, 0, 'both of them');
+    assert_near(low.top, high.bottom, 'where a series has no point, the others share the plot area');
+  }, 'when points of an area chart are at the same position, the last one takes the band');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area">
+        <series><data id="low-0" value="0">0 and 2</data><data id="low-1" value="0">0 and 4</data><data id="low-2" value="1">1 and 3</data><data id="low-3" value="2">2 and 4</data></series>
+        <series><data id="high-0" value="2">0 and 2</data><data id="high-1" value="4">0 and 4</data><data id="high-2" value="3">1 and 3</data><data id="high-3" value="4">2 and 4</data></series>
+      </chart>`);
+    const lows = [0, 1, 2, 3].map((i) => box($(`#low-${i}`)));
+    const highs = [0, 1, 2, 3].map((i) => box($(`#high-${i}`)));
+    lows.forEach((low, i) => {
+      assert_near(low.top, highs[i].bottom, `category ${i}: the two bands meet`);
+      assert_near(low.bottom, lows[0].bottom, `category ${i}: the lower one reaches the bottom of the plot area`);
+      assert_near(highs[i].top, highs[0].top, `category ${i}: and the higher one the top`);
+    });
+    // The bands of 0 and 2 meet at the position of 1, those of 0 and 4 and those of 1 and 3 at 2, and those of 2 and 4 at 3.
+    const [one, two, alsoTwo, three] = lows.map((low) => low.top);
+    assert_greater_than(one - two, 10, 'they meet higher for higher values');
+    assert_near(two, alsoTwo, 'halfway between 0 and 4 is halfway between 1 and 3');
+    assert_near(two - three, one - two, 'and each meeting point is halfway between the points\' positions');
+  }, 'two area bands meet halfway between their points\' positions');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area" stacked>
+        <series><data id="a1" value="2">A</data><data id="b1" value="">B</data></series>
+        <series><data id="a2" value="1">A</data><data id="b2" value="3">B</data></series>
+        <series><data id="a3" value="3">A</data><data id="b3" value="1">B</data></series>
+      </chart>`);
+    const [a1, a2, a3, b2, b3] = ['#a1', '#a2', '#a3', '#b2', '#b3'].map((id) => box($(id)));
+    assert_near(a2.bottom, a1.top, 'the second band starts where the first ends');
+    assert_near(a3.bottom, a2.top, 'and the third where the second ends');
+    assert_near(a2.height, a1.height / 2, 'each as long as its value');
+    assert_near(a3.height, a1.height * 1.5, 'whatever is under it');
+    assert_near(b2.bottom, a1.bottom, 'a missing value counts as zero');
+    assert_near(b3.bottom, b2.top, 'for the points after it');
+    assert_near(a1.left, a3.left, 'and the bands of a category are as wide as each other');
+    assert_near(a1.right, a3.right, 'on both sides');
+  }, 'the bands of three stacked areas');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area" stacked>
+        <series><data id="a1" value="10">A</data><data id="b1" value="-5">B</data></series>
+        <series><data id="a2" value="-4">A</data><data id="b2" value="10">B</data></series>
+        <series><data id="a3" value="3">A</data><data id="b3" value="-15">B</data></series>
+      </chart>`);
+    const [a1, a2, a3, b1, b2, b3] = ['#a1', '#a2', '#a3', '#b1', '#b2', '#b3'].map((id) => box($(id)));
+    const [zero, one] = [a1.bottom, a1.height / 10];
+    assert_greater_than(one, 5, 'precondition: the bands are drawn to scale');
+    for (const [name, band, from, to] of [['10', a1, 0, 10], ['then -4', a2, 10, 6], ['then 3', a3, 6, 9], ['-5', b1, 0, -5], ['then 10', b2, -5, 5], ['then -15', b3, 5, -10]]) {
+      assert_near(band.top, zero - one * Math.max(from, to), `${name}: the band is between ${from} and ${to}: its top`);
+      assert_near(band.bottom, zero - one * Math.min(from, to), `${name}: and its bottom`);
+    }
+  }, 'stacked areas have one stack for positive and negative values');
+
+  // Pies.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie" style="inline-size: 200px; block-size: 300px; padding: 10px 20px; border: 5px solid; box-sizing: border-box">
+        <data id="p1" value="1">A</data><data id="p2" value="1">B</data>
+      </chart>`);
+    const [pie, chart] = [box($('#p1')), box($('chart'))];
+    assert_near(pie.width, 150, 'a tall chart: the square is as wide as the content box, inside the border and padding');
+    assert_near(pie.height, 150, 'and as high');
+    assert_near(pie.left, chart.left + 25, 'in the middle, side to side');
+    assert_near(pie.top - chart.top, chart.bottom - pie.bottom, 'and top to bottom');
+    assert_box_near(box($('#p2')), pie, 'every wedge has the same square');
+  }, 'the pie is the largest square in the middle of the content box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie">
+        <figcaption id="caption">Title</figcaption><legend id="legend"></legend>
+        <data id="p1" value="1">A</data><data value="1">B</data>
+      </chart>`);
+    const [pie, chart, caption, legend] = ['#p1', 'chart', '#caption', '#legend'].map((id) => box($(id)));
+    assert_greater_than(legend.height, 5, 'precondition: the legend has entries');
+    assert_near(pie.height, legend.top - caption.bottom, 'the square is as high as the space between the caption and the legend');
+    assert_near(pie.width, pie.height, 'and as wide');
+    assert_near(pie.top, caption.bottom, 'it starts below the caption');
+    assert_near(pie.left - chart.left, chart.right - pie.right, 'in the middle');
+  }, 'the caption and the legend take their space before the pie does');
+
+  // Attributes that a chart type ignores.
+
+  promise_test(async (t) => {
+    const series = `<series><data value="1">A</data><data value="3">B</data></series><series><data value="2">A</data><data value="4">B</data></series>`;
+    const $ = await fixture(t, `<chart type="bar">${series}</chart>`);
+    const chart = $('chart');
+    const points = [...chart.querySelectorAll('data')];
+    const boxes = () => points.filter(isDrawn).map((point) => copy(box(point)));
+    const bars = boxes();
+    for (const name of ['stacked', 'horizontal']) {
+      chart.setAttribute(name, '');
+      await rendered();
+      assert_greater_than(Math.abs(box(points[2]).left - bars[2].left) + Math.abs(box(points[2]).top - bars[2].top), 5,
+        `precondition: ${name} changes a bar chart`);
+      chart.removeAttribute(name);
+    }
+    for (const [type, name, count] of [['line', 'stacked', 4], ['line', 'horizontal', 4], ['area', 'horizontal', 4], ['pie', 'stacked', 2], ['pie', 'horizontal', 2]]) {
+      chart.type = type;
+      await rendered();
+      const before = boxes();
+      assert_equals(before.length, count, `precondition: the points of a ${type} chart are drawn`);
+      chart.setAttribute(name, '');
+      await rendered();
+      boxes().forEach((after, i) => assert_box_near(after, before[i], `${name} on a ${type} chart: point ${i}`));
+      chart.removeAttribute(name);
+    }
+  }, 'stacked has no effect on line and pie charts, and horizontal none on anything but bars');
+
+  // Properties that the chart layout ignores, and one that it doesn't.
+
+  const IGNORED = ['display: inline', 'display: block', 'display: inline-block', 'display: contents', 'display: grid', 'display: table',
+    'position: static', 'position: relative; left: 30px; top: 30px', 'position: absolute; inset: 7px', 'position: fixed; inset-inline-start: 7px',
+    'position: sticky; inset-block-start: 50px', 'float: left', 'float: right', 'margin: 50px', 'margin: auto', 'margin: -20px',
+    'box-sizing: content-box; padding: 3px; border: 4px solid'];
+  const SIZES = ['width: 5px; height: 5px', 'inline-size: 999px; block-size: 999px', 'min-width: 999px; min-height: 999px',
+    'max-width: 3px; max-height: 3px', 'min-inline-size: 999px; min-block-size: 999px', 'max-inline-size: 3px; max-block-size: 3px'];
+  const SERIES = '<series><data value="2">A</data><data value="1">B</data></series><series><data value="3">A</data><data value="4">B</data></series>';
+
+  for (const type of ['bar', 'line', 'area', 'pie']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<chart type="${type}">${SERIES}</chart>`);
+      const chart = $('chart');
+      const points = [...chart.querySelectorAll('data')].filter(isDrawn);
+      const before = points.map((point) => copy(box(point)));
+      assert_equals(points.length, type === 'pie' ? 2 : 4, 'precondition: the right points are drawn');
+      const [first, second] = before;
+      if (type === 'line') assert_near(first.width, 8, 'precondition: with markers');
+      else if (type === 'pie') assert_near(first.width, 300, 'precondition: as wedges');
+      else if (type === 'bar') assert_near(first.height, 2 * second.height, 'precondition: as bars');
+      else assert_near(first.right, second.left, 'precondition: as bands');
+      for (const declarations of type === 'line' ? IGNORED : [...IGNORED, ...SIZES]) {
+        for (const point of points) point.style.cssText = declarations;
+        await rendered();
+        points.forEach((point, i) => {
+          assert_true(isDrawn(point), `${declarations}: point ${i} has a box`);
+          if (type === 'line') {
+            assert_near(center(point)[0], first.left + 4 + (before[i].left - first.left), `${declarations}: point ${i} is centered on its category`);
+            assert_near(center(point)[1], (before[i].top + before[i].bottom) / 2, `${declarations}: and on its value`);
+          } else {
+            assert_box_near(box(point), before[i], `${declarations}: point ${i}`);
+          }
+        });
+        for (const point of points) point.removeAttribute('style');
+      }
+    }, `the layout of ${type === 'area' ? 'an' : 'a'} ${type} chart ignores the properties of its points that would move or size them`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<chart>${SERIES}</chart>`);
+    const chart = $('chart');
+    const points = [...chart.querySelectorAll('data')];
+    for (const type of ['bar', 'line', 'area']) {
+      chart.type = type;
+      await rendered();
+      const before = points.map((point) => copy(box(point)));
+      assert_true(type === 'line' ? Math.abs(before[0].width - 8) < 1.5 : type === 'bar' ? before[0].height > 50 : Math.abs(before[0].right - before[1].left) < 1.5,
+        `precondition: ${type}: the points have marks`);
+      for (const declarations of [...IGNORED, ...SIZES, 'display: flex']) {
+        for (const series of chart.querySelectorAll('series')) series.style.cssText = declarations;
+        await rendered();
+        points.forEach((point, i) => assert_box_near(box(point), before[i], `${type}: ${declarations}: point ${i}`));
+        for (const series of chart.querySelectorAll('series')) series.removeAttribute('style');
+      }
+    }
+  }, 'the chart layout ignores the same properties of a series');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>#styled series::before, #styled series::after { content: "Extra"; display: block; position: static; width: 100px; height: 100px; padding: 20px; }</style>
+      ${TWO_SERIES}<div id="styled">${TWO_SERIES.replaceAll('id="', 'id="x')}</div>`);
+    const [plain, styled] = document.querySelectorAll('chart');
+    for (const id of ['a1', 'a2', 'b1', 'b2']) {
+      const [one, other] = [box($(`#${id}`)), box($(`#x${id}`))];
+      assert_near(other.left - box(styled).left, one.left - box(plain).left, `${id}: left`);
+      assert_near(other.top - box(styled).top, one.top - box(plain).top, `${id}: top`);
+      assert_near(other.width, one.width, `${id}: width`);
+      assert_near(other.height, one.height, `${id}: height`);
+    }
+    assert_near(box($('#xa2')).height, 2 * box($('#xa1')).height, 'precondition: the points are bars');
+  }, 'the ::before and ::after of a series take no space');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const others = ['#a2', '#b1', '#b2'];
+    const before = others.map((id) => copy(box($(id))));
+    const own = copy(box($('#a1')));
+    assert_near(before[0].height, 2 * own.height, 'precondition: the points are bars');
+    $('#a1').style.transform = 'translate(30px, -20px)';
+    await rendered();
+    assert_near(box($('#a1')).left, own.left + 30, 'a transform moves the mark from the place that the layout gives it');
+    assert_near(box($('#a1')).top, own.top - 20, 'both ways');
+    others.forEach((id, i) => assert_box_near(box($(id)), before[i], `${id} stays`));
+    $('#a1').style.transform = '';
+    $('#a1').style.border = '6px solid';
+    await rendered();
+    assert_box_near(box($('#a1')), own, 'a border goes inside the mark\'s box');
+    assert_equals($('#a1').clientLeft, 6, 'and is there');
+  }, 'transform and border apply to a mark as usual');
+</script>

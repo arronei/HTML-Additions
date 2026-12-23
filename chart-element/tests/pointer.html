@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chart element: a mouse over the marks</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#hit-testing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  body { font: 16px/1.25 sans-serif; margin: 0; }
+  chart { inline-size: 400px; block-size: 300px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const moveTo = (x, y) => new test_driver.Actions().pointerMove(Math.round(x), Math.round(y)).send().then(rendered);
+  const click = (x, y) => new test_driver.Actions().pointerMove(Math.round(x), Math.round(y)).pointerDown().pointerUp().send();
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO_SERIES);
+    const log = [];
+    for (const type of ['pointerenter', 'pointerleave']) {
+      for (const id of ['a2', 'b2']) $(`#${id}`).addEventListener(type, () => log.push(`${type} ${id}`));
+    }
+    $('chart').addEventListener('click', (event) => log.push(`click ${event.target.id || event.target.localName}`));
+    const [a2, b2] = [box($('#a2')), box($('#b2'))];
+    assert_near(b2.height, a2.height * 0.75, 'precondition: the points are drawn as bars');
+    await moveTo(a2.left + 5, a2.top + 5);
+    assert_true($('#a2').matches(':hover'), ':hover matches the bar under the pointer');
+    assert_false($('#b2').matches(':hover'), 'and not the one beside it');
+    await click(a2.left + 5, a2.top + 5);
+    await click(b2.left + 5, b2.top - 5);
+    await click(b2.left + 5, b2.top + 5);
+    assert_array_equals(log, ['pointerenter a2', 'click a2', 'pointerleave a2', 'click chart', 'pointerenter b2', 'click b2'],
+      'events fire at the bar under the pointer, and at the chart above a shorter one');
+  }, 'pointer events and :hover work on a bar as on any element');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="pie"><data id="p1" value="1">A</data><data id="p2" value="3">B</data></chart>`);
+    const targets = [];
+    $('chart').addEventListener('click', (event) => targets.push(event.target.id || event.target.localName));
+    const pie = box($('#p1'));
+    assert_near(pie.width, 300, 'precondition: the pie is drawn');
+    await click(pie.left + 200, pie.top + 100);
+    await click(pie.left + 100, pie.top + 200);
+    await click(pie.left + 5, pie.top + 5);
+    assert_array_equals(targets, ['p1', 'p2', 'chart'], 'the first wedge, the second, and the corner outside the circle');
+  }, 'a click on a wedge targets its point');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <chart type="area"><data id="a" value="1">A</data><data id="b" value="2">B</data></chart>
+      <div id="mixed" style="color: rgb(42, 120, 214); background-color: color-mix(in srgb, currentColor 15%, transparent)"></div>`);
+    const background = (id) => getComputedStyle($(id)).backgroundColor;
+    const a = box($('#a'));
+    assert_near(box($('#b')).left, a.right, 'precondition: the points have bands that meet');
+    await moveTo(a.right + 100, a.top + 40);
+    assert_equals(background('#a'), 'rgba(0, 0, 0, 0)', 'a band has no background of its own');
+    assert_equals(background('#b'), background('#mixed'), 'the one under the pointer has 15% of its color');
+    await moveTo(a.left + 20, a.top + 40);
+    assert_equals(background('#a'), background('#mixed'), 'which follows the pointer');
+    assert_equals(background('#b'), 'rgba(0, 0, 0, 0)', 'and leaves the other band');
+  }, 'the band under the pointer in an area chart is tinted');
+
+  promise_test(async (t) => {
+    const [TAB, SHIFT, RIGHT] = ['\uE004', '\uE008', '\uE014'];
+    const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+    for (const type of ['bar', 'line', 'area', 'pie']) {
+      const $ = await fixture(t, `
+        <chart type="${type}" style="font-size: 32px"><data id="p1" value="4">A</data><data id="p2" value="4">B</data><data id="p3" value="4">C</data></chart><button id="after">After</button>`);
+      const second = center($('#p2'));
+      if (type === 'pie') second[1] += 100; // The wedges share a box. The second one is at the bottom.
+      assert_equals(document.elementFromPoint(...second), $('#p2'), `precondition: ${type}: the second point is there`);
+      await click(...second);
+      assert_equals(document.activeElement, $('#p2'), `${type}: a click focuses the point`);
+      await press(RIGHT);
+      assert_equals(document.activeElement, $('#p3'), `${type}: the arrow keys start from it`);
+      await click(...second);
+      await press(TAB);
+      assert_equals(document.activeElement, $('#after'), `${type}: Tab leaves the chart`);
+      await new test_driver.Actions().keyDown(SHIFT).keyDown(TAB).keyUp(TAB).keyUp(SHIFT).send();
+      assert_equals(document.activeElement, $('#p2'), `${type}: and Shift+Tab comes back to the point, which is the active one`);
+      $('#after').parentElement.remove();
+    }
+  }, 'a click on a point focuses it and makes it the active point');
+</script>

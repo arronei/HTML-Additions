@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Toggle buttons: toggling</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toggle.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const events = recordEvents($('#a').parentNode);
+    await test_driver.click($('#a'));
+    assert_equals($('#a').getAttribute('pressed'), '', 'after one click');
+    await test_driver.click($('#a'));
+    assert_false($('#a').hasAttribute('pressed'), 'after two clicks');
+    assert_array_equals(events, ['input a true', 'change a true', 'input a false', 'change a false']);
+  }, 'a click changes the state, then fires input and change, which bubble');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    for (const [key, expected] of [[' ', 'true'], ['\uE007', 'false']]) {
+      $('#a').focus();
+      await test_driver.send_keys($('#a'), key);
+      assert_equals($('#a').pressed, expected);
+    }
+  }, 'Space and Enter toggle');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle pressed="mixed" id="a">Bold</button>');
+    $('#a').click();
+    assert_equals($('#a').getAttribute('pressed'), '');
+  }, 'activating a mixed button presses it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const events = recordEvents($('#a'));
+    let during;
+    $('#a').addEventListener('click', () => { during = $('#a').pressed; });
+    $('#a').click();
+    assert_equals(during, 'false', 'the old state in the click listener');
+    assert_equals($('#a').pressed, 'true', 'the new state after it');
+    $('#a').addEventListener('click', (event) => event.preventDefault());
+    events.length = 0;
+    $('#a').click();
+    assert_equals($('#a').pressed, 'true', 'a canceled click');
+    assert_array_equals(events, []);
+  }, 'the state changes after click, and canceling the click keeps it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    $('#a').addEventListener('click', (event) => event.stopPropagation());
+    $('#a').click();
+    assert_equals($('#a').pressed, 'true');
+  }, 'stopping the click\'s propagation does not stop the toggle');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const events = recordEvents($('#a'));
+    $('#a').pressed = 'true';
+    $('#a').setAttribute('pressed', 'mixed');
+    $('#a').removeAttribute('pressed');
+    await new Promise((resolve) => t.step_timeout(resolve, 0));
+    assert_array_equals(events, []);
+    $('#a').click();
+    assert_array_equals(events, ['input a true', 'change a true'], 'an activation does fire them');
+  }, 'no events fire when the page sets the state');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle disabled id="a">A</button>
+      <fieldset disabled><button type="button" toggle id="b">B</button></fieldset>
+      <button type="button" toggle id="c">C</button>`);
+    for (const id of ['#a', '#b', '#c']) $(id).click();
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'false', 'true']);
+  }, 'a disabled button does not toggle, and an enabled one beside it does');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button toggle id="a">No type</button><button type="nonsense" toggle id="b">Unknown type</button>
+      <button type="submit" toggle id="c">Submit</button><button type="reset" toggle id="d">Reset</button>`);
+    for (const id of ['#a', '#b', '#c', '#d']) $(id).click();
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'true', 'false', 'false']);
+  }, 'toggle works on every type but submit and reset');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle commandfor="target" command="--bold" id="a">Bold</button><div id="target"></div>`);
+    const seen = [];
+    $('#target').addEventListener('command', (event) => seen.push(event.command, event.source.pressed));
+    $('#a').click();
+    assert_array_equals(seen, ['--bold', 'true']);
+  }, 'a custom command fires after the state has changed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle popovertarget="target" id="a">A</button>
+      <button type="button" toggle commandfor="target" command="toggle-popover" id="b">B</button>
+      <button type="button" toggle commandfor="target" command="nonsense" id="c">C</button><div id="target" popover>P</div>`);
+    $('#a').click();
+    assert_true($('#target').matches(':popover-open'), 'popovertarget still works');
+    $('#b').click();
+    assert_false($('#target').matches(':popover-open'), 'command still works');
+    $('#c').click();
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'false', 'true'], 'only the button with an unknown command toggles');
+  }, 'a button that controls a built-in target leaves pressed alone');
+</script>

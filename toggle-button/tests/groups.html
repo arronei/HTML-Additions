@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Toggle buttons: groups</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toggle-button/spec/#groups">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/toggle.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const group = (attributes = ['', '', '']) =>
+    attributes.map((more, i) => `<button type="button" toggle togglegroup="align" id="${'abc'[i]}" ${more}>${i}</button>`).join('');
+  const all = ($) => states($('#a'), $('#b'), $('#c'));
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['pressed', '', '']));
+    const events = recordEvents($('#a').parentNode);
+    $('#b').click();
+    assert_array_equals(all($), ['false', 'true', 'false'], 'pressing b releases a');
+    assert_array_equals(events, ['input b true', 'change b true'], 'only b fires events');
+    $('#b').click();
+    assert_array_equals(all($), ['false', 'false', 'false'], 'the pressed button can be released');
+  }, 'pressing a button releases the others in its group, which fire no events');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['pressed', '', '']));
+    $('#c').pressed = 'true';
+    assert_array_equals(all($), ['false', 'false', 'true']);
+  }, 'setting the pressed IDL attribute releases the others');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['pressed', '', '']));
+    $('#c').setAttribute('pressed', '');
+    assert_array_equals(all($), ['false', 'false', 'true']);
+  }, 'setting the content attribute releases the others at once');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['pressed', '', '']));
+    $('#b').setAttribute('pressed', '');
+    $('#c').setAttribute('pressed', '');
+    await Promise.resolve();
+    assert_array_equals(all($), ['false', 'false', 'true']);
+  }, 'the button whose attribute was set last stays pressed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['', 'pressed', 'pressed']));
+    assert_array_equals(all($), ['false', 'true', 'false']);
+  }, 'with two pressed buttons in the markup, the first stays pressed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['', '', 'pressed']));
+    $('#a').insertAdjacentHTML('beforebegin', '<button type="button" toggle togglegroup="align" pressed id="d">new</button>');
+    $('#a').insertAdjacentHTML('beforebegin', '<button type="button" toggle togglegroup="other" pressed id="e">other</button>');
+    await Promise.resolve();
+    assert_array_equals(states($('#d'), $('#c'), $('#e')), ['false', 'true', 'true'], 'inserted');
+    $('#e').toggleGroupName = 'align';
+    await Promise.resolve();
+    assert_array_equals(states($('#e'), $('#c')), ['false', 'true'], 'moved to the group');
+  }, 'a pressed button that joins a group gives way to the one already pressed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['pressed="mixed"', 'pressed="mixed"', '']));
+    assert_array_equals(all($), ['mixed', 'mixed', 'false'], 'several can be mixed');
+    $('#c').click();
+    assert_array_equals(all($), ['false', 'false', 'true'], 'pressing one releases them');
+    $('#a').pressed = 'mixed';
+    await Promise.resolve();
+    assert_array_equals(all($), ['mixed', 'false', 'true'], 'a mixed button releases nothing');
+  }, 'mixed buttons in a group');
+
+  promise_test(async (t) => {
+    const button = (id, group, more = '') => `<button type="button" toggle ${group} ${more} id="${id}">x</button>`;
+    const $ = await fixture(t, `<form id="f">${button('a', 'togglegroup="g"', 'pressed')}</form>${button('b', 'togglegroup="g"')}
+      ${button('c', 'togglegroup="G"')}${button('d', 'togglegroup=""')}${button('e', 'togglegroup=""')}${button('g', '')}
+      ${button('h', 'togglegroup="g"', 'form="f"')}`);
+    for (const id of ['#b', '#c', '#d', '#e', '#g']) $(id).click();
+    assert_array_equals(states(...['#a', '#b', '#c', '#d', '#e', '#g'].map($)), Array(6).fill('true'));
+    $('#h').click();
+    assert_array_equals(states($('#a'), $('#h'), $('#b')), ['false', 'true', 'true'], 'the form attribute counts');
+  }, 'a group is one form owner and one exact, non-empty name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, group(['pressed', '', '']));
+    assert_array_equals(['#a', '#b', '#c'].map((id) => $(id).tabIndex), [0, 0, 0]);
+    $('#b').click();
+    assert_array_equals(['#a', '#b', '#c'].map((id) => $(id).tabIndex), [0, 0, 0]);
+    assert_array_equals(all($), ['false', 'true', 'false']);
+  }, 'every button in a group is a tab stop');
+</script>

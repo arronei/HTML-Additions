@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Toggle buttons polyfill: tests</title>
+<script src="toggle-button.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  // The polyfill sees new markup and attribute changes a microtask late.
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await Promise.resolve();
+    return (id) => document.getElementById(id);
+  }
+
+  const aria = (el) => el.getAttribute('aria-pressed');
+
+  test('aria-pressed follows the state', async () => {
+    const $ = await fixture('<button type="button" toggle id="a">A</button><button type="button" toggle pressed="mixed" id="b">B</button><button type="button" id="c">C</button>');
+    assertEqual([aria($('a')), aria($('b')), aria($('c'))], ['false', 'mixed', null], 'at first');
+    $('a').click();
+    $('b').click();
+    assertEqual([aria($('a')), aria($('b'))], ['true', 'true'], 'after a click');
+    $('a').removeAttribute('pressed');
+    await Promise.resolve();
+    assertEqual(aria($('a')), 'false', 'after the page removes pressed');
+  });
+
+  test("an author's aria-pressed is replaced", async () => {
+    const $ = await fixture('<button type="button" toggle pressed aria-pressed="false" id="a">A</button>');
+    assertEqual(aria($('a')), 'true', 'in the markup');
+    $('a').setAttribute('aria-pressed', 'false');
+    await Promise.resolve();
+    assertEqual(aria($('a')), 'true', 'set later');
+  });
+
+  test('aria-pressed goes away with toggle, and is left alone on other buttons', async () => {
+    const $ = await fixture('<button type="button" toggle id="a">A</button><button type="button" aria-pressed="true" id="b">B</button>');
+    $('a').isToggle = false;
+    await Promise.resolve();
+    assertEqual([aria($('a')), aria($('b'))], [null, 'true'], 'aria-pressed');
+  });
+
+  test('a released button in a group is exposed as released', async () => {
+    const $ = await fixture('<button type="button" toggle togglegroup="g" pressed id="a">A</button><button type="button" toggle togglegroup="g" id="b">B</button>');
+    $('b').click();
+    assertEqual([aria($('a')), aria($('b'))], ['false', 'true'], 'aria-pressed');
+  });
+
+  test('buttons in markup that is added later work', async () => {
+    const $ = await fixture('<p id="p"></p>');
+    $('p').innerHTML = '<span><button type="button" toggle id="a"><b id="inside">A</b></button></span>';
+    $('inside').click();
+    assertEqual($('a').pressed, 'true', 'clicked at once, on an element inside it');
+    await Promise.resolve();
+    assertEqual(aria($('a')), 'true', 'exposed');
+  });
+
+  test('the default style is easy to override', async () => {
+    const $ = await fixture('<style>button { background-color: rgb(1, 2, 3); }</style><button type="button" toggle pressed id="a">A</button>');
+    assertEqual(getComputedStyle($('a')).backgroundColor, 'rgb(1, 2, 3)', 'background');
+    assertEqual(getComputedStyle($('a')).borderStyle, 'inset', 'border');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

@@ -9,7 +9,8 @@ Editor: Arron Eicholz
 Abstract: This specification adds a <code>toggle</code> attribute to the <{button}> element, for a
     button that stays pressed until it is activated again, such as Bold in an editor or Mute in a
     call. A <code>pressed</code> attribute holds its state, the user agent changes the state and
-    exposes it to assistive technology, and a <code>change</code> event reports it. On/off switches
+    exposes it to assistive technology. A pressed button with a name is submitted with its form,
+    and a <code>togglegroup</code> attribute lets only one button in a group be pressed. On/off switches
     are not part of this specification, because the <code>switch</code> attribute proposed for
     HTML checkboxes already covers them.
 Markup Shorthands: markdown yes, css no
@@ -40,11 +41,27 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         type: dfn
             text: button activation behavior; url: #the-button-element:activation-behaviour
             text: submit button; url: #concept-submit-button
-            text: custom command keyword; url: #custom-command-keyword
     urlPrefix: popover.html
         type: element-attr
             for: button
                 text: popovertarget; url: #attr-popovertarget
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: form owner; url: #form-owner
+            text: construct the entry list; url: #constructing-the-form-data-set
+            text: create an entry; url: #create-an-entry
+            text: entry list; url: #entry-list
+            text: resettable; url: #category-reset
+            text: reset algorithm; url: #concept-form-reset-control
+            text: barred from constraint validation; url: #barred-from-constraint-validation
+    urlPrefix: form-elements.html
+        type: element-attr
+            for: button
+                text: value; url: #attr-button-value
+    urlPrefix: form-control-infrastructure.html
+        type: element-attr
+            for: button
+                text: name; url: #attr-fe-name
 </pre>
 
 
@@ -98,7 +115,7 @@ Three controls have two states, and they are easy to confuse:
         <tr><td>Toggle button
             <td>An action or a mode that stays in effect, often in a toolbar
             <td>A button, with any content, that stays pressed
-            <td>No
+            <td>Yes, if it has a name
             <td>This specification
 </table>
 
@@ -110,7 +127,7 @@ As of December 2026:
     request 9546</a> adds a <code>switch</code> attribute to checkboxes, and Open UI has
     <a href="https://open-ui.org/components/switch.attribute.explainer/">an explainer</a> for it.
     Safari has shipped it since version 17.4, and Chrome has it behind a flag. Its styling is the
-    main thing still being discussed. This specification leaves switches alone.
+    main thing still being discussed. This specification leaves switches alone; see [[#alt-switch]].
 * **Toggle buttons are not.** Open UI has
     <a href="https://open-ui.org/components/press-button.explainer/">an explainer for press
     buttons</a>, <code>&lt;button type="press"></code>, listed among its non-active proposals. It
@@ -179,10 +196,16 @@ is not pressed, leave the attribute out.
 <div algorithm="toggle a button">
     To <dfn export>toggle a button</dfn> given a [=toggle button=] |button|:
 
+    1. [=Remember the reset state=] of |button| and of every other button in its [=toggle group=],
+        if it has one.
+
     1. If |button|'s <{button/pressed}> attribute is in the [=button/pressed/Pressed=] state,
         remove the attribute from |button|.
 
     1. Otherwise, set |button|'s <{button/pressed}> attribute to the empty string.
+
+    1. [=Fire an event=] named <dfn event for=HTMLButtonElement><code>input</code></dfn> at
+        |button|, with its {{Event/bubbles}} and {{Event/composed}} attributes initialized to true.
 
     1. [=Fire an event=] named <dfn event for=HTMLButtonElement><code>change</code></dfn> at
         |button|, with its {{Event/bubbles}} attribute initialized to true.
@@ -190,6 +213,9 @@ is not pressed, leave the attribute out.
 
 A mixed button therefore becomes pressed, as an indeterminate checkbox that isn't checked becomes
 checked.
+
+These are the events a checkbox fires, in the same order. When the first one fires,
+<{button/pressed}> already has the new state.
 
 In the [=button activation behavior=], after the step that returns if the element is disabled and
 before the steps for the element's form owner, add this step:
@@ -207,7 +233,7 @@ before the steps for the element's form owner, add this step:
 
 A [=toggle button=] <dfn>controls a built-in target</dfn> if it has a <{button/popovertarget}>
 attribute, or if it has a <{button/commandfor}> attribute and its <{button/command}> attribute is
-not a [=custom command keyword=]. What such a button does has a state of its own: a popover is
+in a state other than Custom and Unknown. What such a button does has a state of its own: a popover is
 showing or it isn't, a video is muted or it isn't. Toggling the button separately could leave the
 two saying different things, so the user agent leaves <{button/pressed}> to the page. See
 [[#later-follow]].
@@ -216,8 +242,8 @@ Notes:
 
 * The change happens after the <code>click</code> event. In a <code>click</code> listener
     <{button/pressed}> still has the old state, and <code>preventDefault()</code> keeps it.
-* <code>change</code> fires only for an activation, by the user or by <code>click()</code>. It does
-    not fire when the page sets the attribute, as with other controls.
+* <code>input</code> and <code>change</code> fire only for an activation, by the user or by
+    <code>click()</code>. They do not fire when the page sets the attribute, as with other controls.
 * The keyboard works as on every button: <kbd>Enter</kbd> and <kbd>Space</kbd> activate it.
 
 <div class=example id=example-command>
@@ -235,10 +261,119 @@ Notes:
     </xmp>
 </div>
 
+<h3 id=groups>Groups</h3>
+
+Align left, Center, and Align right belong together: pressing one releases the others. The
+<dfn element-attr for=button>togglegroup</dfn> content attribute names the group a toggle button is
+in. Its value is any text.
+
+<div class=example id=example-groups>
+    <xmp highlight=html>
+    <button type="button" toggle togglegroup="align" pressed>Left</button>
+    <button type="button" toggle togglegroup="align">Center</button>
+    <button type="button" toggle togglegroup="align">Right</button>
+    </xmp>
+
+    Activating Center presses it and releases Left. Activating Center again releases it, and then no
+    button in the group is pressed.
+</div>
+
+The <dfn export>toggle group</dfn> of a [=toggle button=] |a| whose <{button/togglegroup}> attribute
+is present and not empty contains |a| and every other [=toggle button=] |b| for which all of these
+are true:
+
+* |a| and |b| are in the same tree;
+* |a| and |b| have the same [=form owner=], or neither has one;
+* |b| has a <{button/togglegroup}> attribute whose value is identical to that of |a|'s.
+
+A [=toggle button=] with no <{button/togglegroup}> attribute, or an empty one, is in no group.
+
+At most one button in a [=toggle group=] is in the [=button/pressed/Pressed=] state:
+
+* When the <{button/pressed}> attribute of a button in a [=toggle group=] is set, by the user agent
+    or by the page, so that the button is in the [=button/pressed/Pressed=] state, the user agent
+    must remove the <{button/pressed}> attribute from every other button in the group.
+* When a button in the [=button/pressed/Pressed=] state joins a [=toggle group=], because it is
+    inserted or because an attribute or its [=form owner=] changes, and another button in the group
+    is in that state, the user agent must remove the <{button/pressed}> attribute from the button
+    that joined. In markup with two pressed buttons in a group, the first one stays pressed.
+
+Notes:
+
+* Several buttons in a group can be [=button/pressed/Mixed=], such as Left and Center when the
+    selected text has a paragraph of each. Pressing one of them releases the rest.
+* <code>input</code> and <code>change</code> fire at the button the user activated, and not at the
+    one that was released, as with radio buttons.
+* Every button in a group is its own tab stop, and the arrow keys do nothing. The buttons are
+    exposed as separate toggle buttons, and users of assistive technology expect to reach each one
+    with <kbd>Tab</kbd>. See [[#alt-group-keys]].
+
+<div class=example id=example-group-one-stays>
+    A page that always needs one button pressed can cancel the click that would release it:
+
+    <xmp highlight=js>
+    toolbar.addEventListener("click", (event) => {
+      const button = event.target.closest("[togglegroup=align]");
+      if (button?.pressed === "true") event.preventDefault();
+    });
+    </xmp>
+</div>
+
 <h3 id=forms>Forms</h3>
 
-A toggle button's state is not submitted with a form, and resetting the form doesn't change it. A
-control whose state is data to send is a checkbox or a switch.
+A pressed toggle button with a <{button/name}> attribute is submitted with its form, like a checked
+checkbox.
+
+<div class=example id=example-forms>
+    <xmp highlight=html>
+    <form action="/search">
+      <input type="search" name="q" value="lamp">
+      <button type="button" toggle pressed name="stock">In stock</button>
+      <button type="button" toggle togglegroup="view" name="view" value="list" pressed>List</button>
+      <button type="button" toggle togglegroup="view" name="view" value="grid">Grid</button>
+      <button>Search</button>
+    </form>
+    </xmp>
+
+    This form submits <code>q=lamp&amp;stock=on&amp;view=list</code>.
+</div>
+
+When [=construct the entry list|constructing the entry list=], the user agent must not skip a
+[=toggle button=] for being a button that isn't the submitter. It does this for one instead, in
+[=tree order=] with the other controls:
+
+<div algorithm="submit a toggle button">
+    1. If the [=toggle button=] |button| is disabled, has a <code>datalist</code> element ancestor,
+        has no <{button/name}> attribute or an empty one, or is not in the
+        [=button/pressed/Pressed=] state, skip it.
+
+    1. Let |value| be the value of |button|'s <{button/value}> attribute, if it has one, and
+        "<code>on</code>" otherwise.
+
+    1. [=Create an entry=] with |button|'s <{button/name}> and |value|, and append it to the
+        [=entry list=].
+</div>
+
+A [=button/pressed/Mixed=] button is not submitted, as an indeterminate checkbox that isn't checked
+is not.
+
+A [=toggle button=] is [=barred from constraint validation=], like every button that isn't a [=submit
+button=].
+
+<h4 id=reset>Resetting</h4>
+
+A [=toggle button=] is a [=resettable=] element. It has a <dfn>reset state</dfn>, which is null or
+one of the states of the <{button/pressed}> attribute, and is initially null.
+
+To <dfn>remember the reset state</dfn> of a [=toggle button=]: if its [=reset state=] is null, set
+it to the current state of its <{button/pressed}> attribute.
+
+The [=reset algorithm=] of a [=toggle button=] is: if its [=reset state=] is not null, set its
+<{button/pressed}> attribute to match the [=reset state=], removing it for
+[=button/pressed/Not Pressed=], and then set the [=reset state=] to null.
+
+Note: A reset therefore brings back the state from before the user's first change. A state the page
+sets before then, such as a saved setting, counts as the starting state.
 
 <h3 id=idl>IDL attributes</h3>
 
@@ -246,18 +381,22 @@ control whose state is data to send is a checkbox or a switch.
 partial interface HTMLButtonElement {
   [CEReactions] attribute boolean isToggle;
   [CEReactions] attribute DOMString pressed;
+  [CEReactions] attribute DOMString toggleGroupName;
 };
 </xmp>
 
 The <dfn attribute for=HTMLButtonElement>isToggle</dfn> IDL attribute must [=reflect=] the
-<{button/toggle}> content attribute.
+<{button/toggle}> content attribute. The
+<dfn attribute for=HTMLButtonElement>toggleGroupName</dfn> IDL attribute must [=reflect=] the
+<{button/togglegroup}> content attribute.
 
 <div class=note>
-    The IDL attribute can't be named <code>toggle</code>. An inline event handler looks names up on
+    The first IDL attribute can't be named <code>toggle</code>. An inline event handler looks names up on
     its element first, so in the many pages that have <code>&lt;button onclick="toggle()"></code>
     and a <code>toggle()</code> function of their own, the name would find the new attribute and the
     handler would throw. <code>isMap</code>, for the <code>ismap</code> attribute, has the same
-    shape of name.
+    shape of name. <code>toggleGroup</code> is as likely a name for a page's own function, so the
+    other one is <code>toggleGroupName</code>.
 </div>
 
 The <dfn attribute for=HTMLButtonElement>pressed</dfn> IDL attribute's getter returns
@@ -293,6 +432,11 @@ and nothing new is needed in CSS. This is a sketch of the default style sheet:
     </xmp>
 </div>
 
+<figure>
+    <img src="images/states.png" width=430 height=70 alt="Three buttons named Bold. The first is plain. The second is darker and looks pushed in. The third has a dashed border.">
+    <figcaption>One possible rendering of the not pressed, pressed, and mixed states.</figcaption>
+</figure>
+
 A user agent must make the pressed, mixed, and not pressed states look different from each other
 without relying on color alone, including in forced colors mode.
 
@@ -323,11 +467,15 @@ says so twice, and the two disagree. A button that changes its name is an ordina
 
 *This section is non-normative.*
 
-1. Add the <{button/toggle}> and <{button/pressed}> content attributes and the IDL attributes in
+1. Add the <{button/toggle}>, <{button/pressed}>, and <{button/togglegroup}> content attributes and the IDL attributes in
     [[#idl]] to the <{button}> element.
 1. Exclude a [=toggle button=] from the definition of [=submit button=].
 1. Add the step in [[#toggling]] to the [=button activation behavior=].
-1. Add {{HTMLButtonElement}} to the targets of <code>change</code> in the index of events.
+1. Add the rules in [[#groups]] next to those for the <code>name</code> attribute of
+    <code>details</code>, which are much the same.
+1. In [=construct the entry list|constructing the entry list=], add the steps in [[#forms]], and add
+    [=toggle buttons=] to the [=resettable=] elements, with the [=reset algorithm=] in [[#reset]].
+1. Add {{HTMLButtonElement}} to the targets of <code>input</code> and <code>change</code> in the index of events.
 1. Add the default style sheet rules in [[#rendering]].
 1. In the HTML Accessibility API Mappings, add the mapping in [[#accessibility]].
 
@@ -341,23 +489,6 @@ This specification exposes no new information and gives a page nothing that scri
 <h2 id=later class=no-num>For later</h2>
 
 *This section is non-normative.*
-
-<h3 id=later-groups class=no-num>Groups where one button is pressed</h3>
-
-Align left, Center, and Align right belong together: pressing one releases the others. An attribute
-could name the group, as <code>name</code> does on <code>&lt;details></code>:
-
-<div class=example id=example-later-groups>
-    <xmp highlight=html>
-    <button type="button" toggle togglegroup="align" pressed>Left</button>
-    <button type="button" toggle togglegroup="align">Center</button>
-    <button type="button" toggle togglegroup="align">Right</button>
-    </xmp>
-</div>
-
-The questions are whether the pressed button can be released, leaving none, and whether the group
-should be exposed as radio buttons with arrow keys. If it is, radio buttons that look like buttons
-may be the better answer.
 
 <h3 id=later-follow class=no-num>Following what the button controls</h3>
 
@@ -398,42 +529,62 @@ has to say so, and removing the attribute turns the button into an ordinary one.
 <h3 id=alt-default-state>An attribute for the starting state only</h3>
 
 Open UI's <code>defaultpressed</code> gives only the first state, as <code>checked</code> does on a
-checkbox, and the current state is in script alone. Resetting a form could then restore it. But the
-style sheet would need a new <code>:pressed</code> pseudo-class, which is easy to mistake for
-<code>:active</code>.
+checkbox, and the current state is in script alone. A form reset would then have an attribute to go
+back to, where [[#reset]] has the user agent remember. But the style sheet would need a new
+<code>:pressed</code> pseudo-class, which is easy to mistake for <code>:active</code>.
 
-<h3 id=alt-form-data>Submitting the state</h3>
+<h3 id=alt-form-data>Never submitting the state</h3>
 
-A pressed toggle button that has a <code>name</code> could be submitted with its form, like a
-checked checkbox. Authors do pick a control for its looks, and would expect it. It would then also
-need a starting state to reset to, <code>required</code>, and a rule for the difference between
-being pressed and being the button that submitted the form.
+A toggle button could stay out of forms, as in Open UI's explainer, and leave data to checkboxes and
+switches. The button would be simpler, with nothing to submit or reset. But authors pick a control
+for its looks, and would then copy the state into a hidden field.
+
+<h3 id=alt-groups>No groups</h3>
+
+Each toggle button could work alone, with script or radio buttons for picking one of several. Radio
+buttons that are styled as buttons do the job when one must always be picked. They can't be released,
+and they can't be mixed.
+
+<h3 id=alt-group-keys>Arrow keys in a group</h3>
+
+A group could be one tab stop, with the arrow keys moving between its buttons, as in a toolbar or a
+radio group. Then the group would need a role that tells users so. A toolbar usually holds several
+groups and other buttons too, so one tab stop is better left to the toolbar around them.
+
+<h3 id=alt-group-one-stays>A group that can't be empty</h3>
+
+Activating the pressed button of a group could leave it pressed, as with a radio button. In a group
+such as the text alignment one of the buttons is always true; in others, such as Like and Dislike,
+the user needs a way to take the answer back. The second kind can't be built if the first is the
+rule, and the first can be built with a line of script, as in [[#groups]].
 
 <h3 id=alt-events>Other events</h3>
 
 <code>beforetoggle</code> and <code>toggle</code> fire when popovers, dialogs, and
 <code>&lt;details></code> elements open and close, and their states are named "open" and "closed".
-<code>change</code> is what a checkbox fires. No event at all would also do, since
+<code>input</code> and <code>change</code> are what a checkbox fires, and forms already listen for
+them. No event at all would also do, since
 <code>click</code> fires, but a <code>click</code> listener runs before the state has changed.
 
 <h3 id=alt-switch>A switch of our own</h3>
 
 This proposal could have defined a switch. The <code>switch</code> attribute for checkboxes is
 already in one browser and being built in another, so a second design would only compete with it.
-Two things that work leaves out could be proposals of their own: words for the two states that the
+It leaves out two things: words for the two states that the
 author chooses, such as "Open" and "Closed", and a busy state while a setting is being saved.
 
 
 <h2 id=open-issues>Open issues</h2>
 
-Issue: <strong>Two attributes or one.</strong> Is <{button/toggle}> with <{button/pressed}> the
-right markup? See [[#alt-type]] and [[#alt-one-attribute]].
+Issue: <strong>A group that always has one pressed.</strong> Is a line of script good enough for
+this, or should the group have a way to say it, such as <code>required</code>? See
+[[#alt-group-one-stays]].
 
-Issue: <strong>Forms.</strong> Should a toggle button with a <code>name</code> be submitted? See
-[[#alt-form-data]].
+Issue: <strong>Arrow keys.</strong> Is leaving them out of a group right? See [[#alt-group-keys]].
 
-Issue: <strong>Groups and commands.</strong> Do the two ideas in [[#later]] belong in the first
-version?
+Issue: <strong>Restoring state.</strong> User agents bring back what the user typed after a reload
+or going back. Should they bring back a toggle button's state too, and does that count as the user's
+first change for [[#reset]]?
 
 Issue: <strong><code>pressed="false"</code>.</strong> Authors who know <code>aria-pressed</code>
 will write it and get a pressed button. Should <code>false</code> be a keyword for the
@@ -445,7 +596,3 @@ Issue: <strong>Existing names.</strong> Pages may already use <code>toggle</code
 
 Issue: <strong>The default look.</strong> Are the inset border and the tint in [[#rendering]] clear
 enough, and what replaces them when the author has restyled the border and background?
-
-Issue: <strong><code>change</code> in a form.</strong> The event bubbles, so a <code>change</code>
-listener on a <{form}> also hears toggle buttons, which aren't part of the form's data. Is that a
-problem for existing listeners?

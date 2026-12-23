@@ -1,7 +1,6 @@
 # Toggle buttons
 
-**Stage 0: Proposal.** [What the stages mean](../process/) First draft: the spec is written, and the polyfill, demo,
-and tests come after the open design choices are settled.
+**Stage 0: Proposal.** [What the stages mean](../process/)
 
 `toggle` on a `<button>` makes it stay pressed until it is activated again, such as Bold in an editor or Mute in a
 call. `pressed` holds the state.
@@ -15,8 +14,13 @@ call. `pressed` holds the state.
   it, and exposes it to assistive technology.
 - `pressed` is the current state, like `open` on `<details>`, so `button[pressed]` styles it. `pressed="mixed"` is for a
   button that is partly on, such as Bold when only some of the selected text is bold.
-- A `change` event fires after each activation. Calling `preventDefault()` on the `click` keeps the state as it was.
-- It is not submitted with a form. Use a checkbox or a switch for that.
+- `input` and `change` fire after each activation, as on a checkbox. Calling `preventDefault()` on the `click` keeps the state as it was.
+- `togglegroup="align"` on several buttons makes a group where pressing one releases the others. Activating the pressed
+  one releases it too, so a group can be empty. Each button is its own tab stop.
+- With a `name`, a pressed button is submitted with its form, like a checked checkbox: `name=value`, or `name=on` without
+  a `value`. Resetting the form brings back the state from before the user's first change.
+- A button with a built-in command, such as one that opens a popover, doesn't toggle by itself. Having it follow what it
+  controls is described for later.
 - Write `type="button"` in a form: a browser without support would otherwise submit the form.
 
 ## What about switches?
@@ -29,6 +33,9 @@ behind a flag in Chrome. Toggle buttons have only
 ## Files
 
 - [`spec/`](spec/): the spec. Build it with `bikeshed spec spec/index.bs spec/index.html`.
+- [`polyfill/`](polyfill/): a working polyfill, a [demo](polyfill/demo.html), and its own
+  [tests](polyfill/test.html).
+- [`tests/`](tests/): conformance tests for browsers.
 
 ## License
 

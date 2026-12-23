@@ -8,9 +8,10 @@
  * element at the start of each note, and moves footnotes into their notes area. Those differences are listed in
  * README.md and marked `TODO: arronei:` here.
  *
- * Sidenotes and popover notes are a second document (../../note-presentations/). Their half of the polyfill is in
- * this file, switched off: load ../../note-presentations/polyfill/note-presentations.js in place of this script
- * to turn it on. Without it `float: sidenote` and `float: popover` are dropped, as in a browser that has only the
+ * Sidenotes and popover notes are a second document, Note presentations, a CSS proposal in CSS-Additions
+ * (https://github.com/arronei/CSS-Additions/tree/main/note-presentations), which has a polyfill of its own. The code
+ * for them is still in this file, switched off: set window.notePresentationsPolyfill = true before this script
+ * loads to turn it on. Without it `float: sidenote` and `float: popover` are dropped, as in a browser that has only the
  * note element, and the note stays a footnote.
  */
 (() => {

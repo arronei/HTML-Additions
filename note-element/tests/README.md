@@ -15,8 +15,8 @@ trusted input or read the accessibility tree.
 
 `resources/` has helpers that the tests share.
 
-Sidenotes and popover notes are tested with the second document, in
-[note-presentations/tests](../../note-presentations/tests/).
+Sidenotes and popover notes are tested with the second document, Note presentations, in
+[CSS-Additions](https://github.com/arronei/CSS-Additions/tree/main/note-presentations/tests).
 
 | Test | What it checks |
 | --- | --- |

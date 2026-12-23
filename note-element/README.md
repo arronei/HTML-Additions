@@ -31,7 +31,8 @@ reference mark where it was written, and links the mark and the note both ways:
 - Left for later, with a sketch in the spec: citing one note from two places.
 
 Sidenotes, notes that open as popovers, and footnotes at the foot of a printed page need layout no browser has yet.
-They are a second document, [Note presentations](../note-presentations/), which adds `float: sidenote` and
+They are a second document, [Note presentations](https://github.com/arronei/CSS-Additions/tree/main/note-presentations), a CSS proposal in
+CSS-Additions, which adds `float: sidenote` and
 `float: popover` on top of this one; the spec's [For later](spec/#later) section says what it holds. A browser
 with only this document drops `float: sidenote` and shows a footnote.
 

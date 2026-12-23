@@ -21,10 +21,10 @@ behavior can be built and is useful. It isn't meant as a production library.
 
 The script watches the document, so notes added later, and changes to classes and styles, work without any setup.
 
-Sidenotes and popover notes are a second document, [Note presentations](../../note-presentations/). Its half of
-the polyfill is in this file too, switched off. Load
-[note-presentations.js](../../note-presentations/polyfill/note-presentations.js) in place of this script to turn it
-on. Without it, `float: sidenote` and `float: popover` are dropped and the note stays a footnote.
+Sidenotes and popover notes are a second document, [Note presentations](https://github.com/arronei/CSS-Additions/tree/main/note-presentations), a CSS
+proposal in CSS-Additions, which has a polyfill of its own. The code for them is still in this file, switched off:
+setting `window.notePresentationsPolyfill = true` before this script loads turns it on. Without that,
+`float: sidenote` and `float: popover` are dropped and the note stays a footnote.
 
 ## Run the tests
 
@@ -50,7 +50,7 @@ pass: `node tools/run-tests.mjs --polyfill note-element`.
 | 4.2 Selecting and copying | not polyfilled as such: the call and marker are real elements with generated text, which browsers don't copy (see the differences) |
 | 4.3 Dynamic changes | the `MutationObserver`, and the `resize` and print listeners |
 | 7 Accessibility | the `role` and `aria-labelledby` attributes set in `update` |
-| [Note presentations](../../note-presentations/spec/) | everything behind `LEVEL2`: the `sidenote` and `popover` values in `MOVED`, `sidenoteStyle`, and the popover code in `activateCall`, `activateMarker`, and `update` |
+| [Note presentations](https://arronei.github.io/CSS-Additions/note-presentations/spec/) | everything behind `LEVEL2`: the `sidenote` and `popover` values in `MOVED`, `sidenoteStyle`, and the popover code in `activateCall`, `activateMarker`, and `update` |
 
 ## Where the polyfill differs from the spec
 

@@ -1,0 +1,719 @@
+<pre class=metadata>
+Title: Toasts
+Shortname: toasts
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/toasts/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification adds a <code>toast</code> keyword to the HTML <code>popover</code>
+    attribute, for short messages such as "Message sent" that appear, stay long enough to be read,
+    and go away by themselves. The user agent stacks the toasts of a page, announces them to
+    assistive technologies, never moves focus to them, and decides how long they stay, so that the
+    user's own settings can decide instead. A toast with a button in it stays until the user is
+    done with it, and a message that has gone can still be read afterwards.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:button
+spec:html; type:element; text:dialog
+spec:html; type:element; text:output
+spec:html; type:element; text:template
+spec:dom; type:dfn; text:tree order
+spec:dom; type:dfn; text:shadow-including descendant
+spec:dom; type:dfn; for:Node; text:node document
+spec:infra; type:dfn; text:list
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: popover.html
+        type: element-attr
+            for: html-global; text: popover; url: #attr-popover
+            for: button; text: popovertarget; url: #attr-popovertarget
+        type: method
+            for: HTMLElement; text: showPopover(); url: #dom-showpopover
+            for: HTMLElement; text: hidePopover(); url: #dom-hidepopover
+        type: dfn
+            text: Manual; for: popover; url: #attr-popover-manual-state
+            text: Auto; for: popover; url: #attr-popover-auto-state
+            text: showing; for: popover; url: #popover-showing-state
+            text: show popover; url: #show-popover
+            text: hide popover algorithm; url: #hide-popover-algorithm
+            text: popover focusing steps; url: #popover-focusing-steps
+            text: light dismiss; url: #popover-light-dismiss
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: enumerated attribute; url: #enumerated-attribute
+            text: invalid value default; url: #invalid-value-default
+    urlPrefix: interaction.html
+        type: dfn
+            text: focusable area; url: #focusable-area
+            text: inert; url: #inert
+            text: blocked by a modal dialog; url: #blocked-by-a-modal-dialog
+            text: close request; url: #close-request
+            text: page visibility; url: #page-visibility
+    urlPrefix: webappapis.html
+        type: dfn
+            text: update the rendering; url: #update-the-rendering
+spec: wai-aria; urlPrefix: https://w3c.github.io/aria/
+    type: role
+        text: status; url: #status
+        text: alert; url: #alert
+        text: generic; url: #generic
+</pre>
+
+<pre class=biblio>
+{
+    "WCAG-TIMING": {
+        "title": "Understanding SC 2.2.1: Timing Adjustable",
+        "href": "https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html",
+        "publisher": "W3C"
+    },
+    "STD-TOAST": {
+        "title": "Standard Toast UI Element",
+        "href": "https://github.com/jackbsteinberg/std-toast",
+        "authors": ["Jack Steinberg"]
+    },
+    "TAG-385": {
+        "title": "TAG design review 385: A toast UI element",
+        "href": "https://github.com/w3ctag/design-reviews/issues/385",
+        "publisher": "W3C TAG"
+    },
+    "OPENUI-TOAST": {
+        "title": "Toast (Research)",
+        "href": "https://open-ui.org/components/toast.research",
+        "publisher": "Open UI"
+    },
+    "ROSELLI": {
+        "title": "Defining 'Toast' Messages",
+        "href": "https://adrianroselli.com/2020/01/defining-toast-messages.html",
+        "authors": ["Adrian Roselli"]
+    },
+    "OHARA": {
+        "title": "A toast to an accessible toast",
+        "href": "https://www.scottohara.me/blog/2019/07/08/a-toast-to-a11y-toasts.html",
+        "authors": ["Scott O'Hara"]
+    },
+    "PRIMER-TOASTS": {
+        "title": "Accessible notifications and messages",
+        "href": "https://primer.style/accessibility/toasts/",
+        "publisher": "GitHub Primer"
+    }
+}
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A toast is a short message that tells the user something has happened, such as "Message sent" or
+"3 files moved". It appears at the edge of the page, doesn't interrupt what the user is doing, and
+goes away by itself. Most component libraries have one.
+
+They are easy to build and hard to build well. The page has to stack them, time them, stop the
+clock while the user is reading or pointing, announce them without moving focus, let a keyboard
+reach the Undo button before it disappears, and keep them above a modal dialog. Most pages miss
+some of these, and some can't be done by a page at all: a page doesn't know how long this user
+needs to read a sentence. For these reasons some design systems now advise against toasts
+[[PRIMER-TOASTS]].
+
+This specification makes a toast a kind of popover, and gives those jobs to the user agent.
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <div id="sent" popover="toast">Message sent</div>
+
+    <div id="moved" popover="toast">
+      3 files moved to Trash
+      <button id="undo">Undo</button>
+      <button command="hide-popover" commandfor="moved">Close</button>
+    </div>
+    </xmp>
+    <xmp highlight=js>
+    sent.showPopover();
+    moved.showPopover();
+    </xmp>
+
+    Both appear in a stack at the edge of the page, and a screen reader says each one when it can.
+    "Message sent" goes away once the user has had time to read it. "3 files moved to Trash" has
+    buttons, so it stays until the user presses Close, or until the page hides it after an Undo.
+
+    <figure>
+        <img src="images/intro.png" width=560 height=300 alt="A page with two small dark boxes stacked in its bottom right corner. The upper one says Message sent. The lower one says 3 files moved to Trash, followed by two buttons, Undo and Close.">
+        <figcaption>A mock-up of one possible rendering. The colors, the corner, and the order are the user agent's defaults, and authors can restyle them.</figcaption>
+    </figure>
+</div>
+
+Everything else about popovers still works: <code>popovertarget</code> and
+<code>command="show-popover"</code> buttons, {{HTMLElement/showPopover()}} and
+{{HTMLElement/hidePopover()}}, the <code>beforetoggle</code> and <code>toggle</code> events, and
+<code>:popover-open</code>.
+
+<h3 id=fallback>In user agents without this specification</h3>
+
+An unknown <{html-global/popover}> value is treated as <code>manual</code>. So where
+<code>toast</code> isn't supported the message still appears, in the top layer, and stays until
+the page hides it. Nothing is lost: a message that should have gone away stays instead. A page can
+test for support and add its own timer and announcement:
+
+<div class=example id=example-detect>
+    <xmp highlight=js>
+    const probe = document.createElement("div");
+    probe.popover = "toast";
+    const supported = probe.popover === "toast";   // "manual" where it isn't supported
+    </xmp>
+</div>
+
+<h3 id=when-to-use>When to use a toast</h3>
+
+A toast suits a message the user can miss without harm, because the page shows the same thing some
+other way: the message is in the Sent folder, the files are gone from the list. It doesn't suit:
+
+* an error the user must fix, which belongs beside the thing that is wrong;
+* a question, which belongs in a <{dialog}>;
+* a message that should reach the user when the page isn't open, which is what the Notifications
+    API is for;
+* the only place an action can be taken. If a toast offers Undo, offer it somewhere else too.
+
+
+<h2 id=the-toast-state>The <code>toast</code> keyword</h2>
+
+The <{html-global/popover}> attribute, an [=enumerated attribute=], gains this keyword and state:
+
+<table class=data>
+    <thead>
+        <tr><th>Keyword<th>State<th>Brief description
+    <tbody>
+        <tr>
+            <td><dfn attr-value for="html-global/popover"><code>toast</code></dfn>
+            <td><dfn dfn for=popover export>Toast</dfn>
+            <td>A short message. Doesn't close other popovers, isn't light dismissed, never takes
+                focus when it is shown, is stacked with other toasts, and is hidden by the user
+                agent after a time.
+</table>
+
+A <dfn export>toast</dfn> is an [=HTML element=] whose <{html-global/popover}> attribute is in the
+[=popover/Toast=] state.
+
+The <code>popover</code> IDL attribute, which is limited to only known values, returns
+"<code>toast</code>" in this state.
+
+A toast's contents should be a short text, with at most a couple of buttons or links. Authors
+should not put form fields, or anything that takes more than a moment to use, in a toast.
+
+As with a [=popover/Manual=] popover:
+
+* showing a toast doesn't hide any other popover, and showing another popover doesn't hide a toast;
+* a toast isn't hidden by [=light dismiss=]: a click elsewhere on the page leaves it alone.
+
+This specification doesn't change what an element is. A toast can be a <code>div</code>, a
+<code>p</code>, an <{output}>, or any other HTML element.
+
+
+<h2 id=showing>Showing toasts</h2>
+
+<h3 id=toast-list>The toast list</h3>
+
+Each {{Document}} has a <dfn export for=Document>toast list</dfn>, a [=list=] of [=toasts=],
+initially empty. It holds the document's toasts that are [=popover/showing=], in the order they
+were shown.
+
+Each toast in the list is either <dfn export for=toast>waiting</dfn> or
+<dfn export for=toast>displayed</dfn>.
+
+The [=show popover=] algorithm is changed as follows, for an element whose
+<{html-global/popover}> attribute is in the [=popover/Toast=] state:
+
+1. The steps for [=popover/Auto=] popovers, which hide other popovers, don't run.
+1. The [=popover focusing steps=] don't run. Showing a toast must not move focus, even if the toast
+    or something in it has the <code>autofocus</code> attribute.
+1. When the element's state becomes [=popover/showing=], [=list/append=] it to its [=Node/node
+    document=]'s [=Document/toast list=], as [=toast/waiting=].
+
+When a [=toast=] stops [=popover/showing=] for any reason, including being removed from the
+document or its <{html-global/popover}> attribute changing state, [=list/remove=] it from the
+[=Document/toast list=].
+
+<h3 id=waiting>Waiting for room</h3>
+
+As part of [=update the rendering=], for each [=toast/waiting=] toast in the [=Document/toast
+list=], in order, the user agent must make the toast [=toast/displayed=] if either:
+
+* no toast in the list is [=toast/displayed=]; or
+* the toast fits in the viewport together with the toasts that are already [=toast/displayed=],
+    without covering them.
+
+If a toast can't be displayed yet, the ones after it wait too, so toasts always appear in the
+order they were shown.
+
+A [=toast/waiting=] toast is not rendered and not announced, and its time hasn't started. It
+matches <code>:popover-open</code>, its events have fired, and hiding it works: the user then never
+sees it.
+
+Note: There is no fixed number of toasts that can be displayed. A tall window has room for more
+than a phone does.
+
+<div class=example id=example-many>
+    A page finishes ten uploads at once and shows ten toasts. A phone in landscape has room for
+    three. The first three appear, and each time one goes the next takes its place. Nothing covers
+    anything, and every message gets its full time. A page that knows it has ten of something
+    should still prefer one toast: "10 files uploaded".
+</div>
+
+<h3 id=placement>Where toasts appear</h3>
+
+The [=toast/displayed=] toasts of a document form one stack at an edge of the viewport. By default:
+
+* the stack is at the block-end, inline-end corner of the viewport;
+* the newest toast is nearest the edge, and older ones move away from it to make room;
+* when a toast goes, the ones beyond it move back to close the gap.
+
+[=toast/Displayed=] toasts are painted above everything else in the document's top layer, including
+modal dialogs and popovers that were shown after them.
+
+<h3 id=modal>Toasts and modal dialogs</h3>
+
+A toast is about the page as a whole, and an action inside a modal dialog can be the reason for it.
+So while a document is [=blocked by a modal dialog=], its [=toast/displayed=] toasts are not made
+[=inert=] by that dialog. They can be read, pointed at, and focused.
+
+A toast made inert by an <code>inert</code> attribute is still inert.
+
+<h3 id=announcing>Announcing</h3>
+
+When a toast becomes [=toast/displayed=], and when its text changes while it is
+[=toast/displayed=], the user agent must announce it to assistive technologies as a status message:
+
+* The announcement is the toast's text, without its controls, followed by a phrase in the user's
+    language that says so when there are controls.
+* It waits for what is being said to finish. If the toast has the role <code>alert</code>, it is
+    announced at once instead.
+* It doesn't move focus or the reading position.
+
+An element that is a toast, and would otherwise have the role <code>generic</code> or no role, has
+the default role <code>status</code>. Any other role, whether the element's own or from the
+<code>role</code> attribute, is kept.
+
+Note: A page doesn't need a live region, or a call to <code>ariaNotify()</code>, for a toast. With
+either one the message would be said twice.
+
+
+<h2 id=going-away>Going away</h2>
+
+<h3 id=display-time>The display time</h3>
+
+A toast's <dfn export for=toast>display time</dfn> is how long the user agent leaves it
+[=toast/displayed=]. The user agent chooses it, and:
+
+* it must be long enough for a slow reader to notice the toast and read all of its text, so a
+    longer text gets a longer time;
+* it must follow the user's setting, if the platform has one for how long messages stay;
+* the user agent must let the user make it longer, including as long as they like.
+
+There is deliberately no way for the page to set a time in milliseconds. A number that suits the
+author is a guess about someone else's reading speed.
+
+Note: Libraries that use one number for everything mostly use 3 to 5 seconds. Windows and Android
+have a setting for how long messages stay, which web pages can't read.
+
+<h3 id=clock>The clock</h3>
+
+A [=toast/displayed=] toast is <dfn export for=toast>held</dfn> while any of these is true:
+
+* it [=toast/has controls=];
+* a pointing device is over, or a finger is touching, any [=toast/displayed=] toast of the
+    document;
+* focus is in any [=toast/displayed=] toast of the document;
+* an assistive technology is reading the toast, or has its announcement still to say, as far as the
+    user agent can tell;
+* the document isn't visible, or its window isn't the one the user is working in.
+
+Note: Pointing at one toast holds them all. Otherwise the stack could move, and put a different
+toast under the pointer just as the user clicks.
+
+A toast's clock starts when it becomes [=toast/displayed=]. When the toast stops being
+[=toast/held=], and when its text changes, the clock starts again from the beginning. When a toast
+that is not [=toast/held=] has been [=toast/displayed=] for its [=toast/display time=] on this
+clock, it <dfn export for=toast lt="time out|times out|timed out">times out</dfn>: the user agent runs the
+[=hide popover algorithm=] on it, which fires <code>beforetoggle</code> and <code>toggle</code>.
+
+<h3 id=controls>Toasts with something to press</h3>
+
+A toast <dfn export for=toast lt="has controls">has controls</dfn> if any of its
+[=shadow-including descendants=] is a [=focusable area=], other than one that is focusable only
+because it scrolls.
+
+A toast that [=toast/has controls=] never [=toast/times out=]. A button that disappears while the
+user is on the way to it is the worst thing a toast can do, and it fails people who use a keyboard,
+a switch, or a screen magnifier most of all.
+
+So such a toast needs a way to close it, and authors must include one. This is also how to make any
+message stay:
+
+<div class=example id=example-stays>
+    <xmp highlight=html>
+    <div id="offline" popover="toast" role="alert">
+      You're offline. Changes are saved on this device.
+      <button command="hide-popover" commandfor="offline">Close</button>
+    </div>
+    </xmp>
+
+    It stays because it has a button. <code>role="alert"</code> only makes a screen reader say it at
+    once.
+</div>
+
+A toast doesn't close when one of its buttons is pressed, unless the button hides it. A page that
+handles Undo calls {{HTMLElement/hidePopover()}} when it is done.
+
+<h3 id=keyboard>Keyboard</h3>
+
+* The user agent must provide a way to move focus to the document's newest [=toast/displayed=] toast
+    from anywhere in the page, and back again. In user agents that have a key to move between
+    areas of the window, such as <kbd>F6</kbd>, the toasts should be one of those areas.
+* A toast's controls are also in the page's normal focus order, at the place of the toast in the
+    document, as for any popover shown without a trigger.
+* A [=close request=], such as pressing <kbd>Escape</kbd>, hides a toast only if focus is in that
+    toast. Otherwise it goes to whatever it would have gone to without the toast.
+* When a toast that contains the focus is hidden, focus moves to the next newer
+    [=toast/displayed=] toast that [=toast/has controls=], or else the next older one. If there is
+    none, it returns to the element that had focus before the user moved to the toasts.
+
+<h3 id=missed>Messages the user missed</h3>
+
+Each {{Document}} has a list of <dfn export for=Document>past toasts</dfn>. When a toast [=toast/times
+out=], the user agent adds the toast's text and the current time to it.
+
+The user agent must let the user read the document's [=Document/past toasts=], in its own interface.
+It may drop old entries, and must drop the list with the document.
+
+The list holds text only. It can't bring back a control, which is one more reason a toast that has
+one doesn't time out. It is not exposed to the page. A toast that the user closed, or that the page
+hid, isn't added.
+
+
+<h2 id=default-style-sheet>The default style sheet, and the CSS it needs</h2>
+
+*This section is non-normative.*
+
+Every element is a box, and what a user agent draws for this feature should be something its default
+style sheet can say. CSS comes after the HTML is settled, so this is only a first list of what
+exists and what would be new.
+
+<table class=data>
+    <thead>
+        <tr><th>Behavior<th>What the default style sheet says<th>Exists or new
+    <tbody>
+        <tr>
+            <td>A toast is a small box that isn't in the middle of the page, as other popovers are
+            <td><code>[popover=toast i]:popover-open { position: fixed; margin: 0; inset: auto; width: fit-content; max-width: min(30em, 100%); }</code>
+            <td>Exists.
+        <tr>
+            <td>Toasts form one stack, and move when one comes or goes
+            <td>A box in the top layer that contains the displayed toasts and lays them out, such as
+                <code>::toasts { position: fixed; inset-block-end: 1em; inset-inline-end: 1em; display: flex; flex-direction: column; gap: .5em; }</code>
+            <td>New. Each element in the top layer is laid out alone, and nothing contains several
+                of them. Authors would move the stack by styling this box.
+        <tr>
+            <td>Toasts are above later dialogs and popovers
+            <td>An order for the top layer
+            <td>New. The top layer paints in the order things were added.
+        <tr>
+            <td>A waiting toast isn't rendered
+            <td>A pseudo-class such as <code>:waiting</code>, with <code>display: none</code>
+            <td>New, and could stay internal.
+        <tr>
+            <td>A toast fades in and out
+            <td><code>transition</code> with <code>@starting-style</code> and
+                <code>transition-behavior: allow-discrete</code>, inside
+                <code>@media (prefers-reduced-motion: no-preference)</code>
+            <td>Exists.
+        <tr>
+            <td>A toast goes away after a time that depends on its text and the user
+            <td>Nothing
+            <td>Not style. This is behavior, as light dismiss is.
+        <tr>
+            <td>A toast isn't inert behind a modal dialog
+            <td><code>interactivity: auto</code> on the toast
+            <td>Partly. The property can't undo the inertness a modal dialog causes.
+</table>
+
+
+<h2 id=changes-to-html>Changes to the HTML Standard</h2>
+
+To integrate this specification into the HTML Standard [[!HTML]], make these changes:
+
+1. In <a href="https://html.spec.whatwg.org/multipage/popover.html">the <code>popover</code>
+    attribute</a>, add the [=popover/Toast=] state from [[#the-toast-state]], make the changes in
+    [[#toast-list]] to the [=show popover=] and [=hide popover algorithm|hide popover=]
+    algorithms, and add the rest of [[#showing]] and [[#going-away]].
+1. In [=update the rendering=], add a step that displays waiting toasts ([[#waiting]]) and one that
+    hides toasts that have timed out ([[#clock]]).
+1. In the definition of [=blocked by a modal dialog=], except the document's displayed toasts and
+    their descendants.
+1. In the Rendering section, add the rules in [[#default-style-sheet]].
+
+In HTML Accessibility API Mappings, give toasts the default role in [[#announcing]].
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+Toasts have a poor record with accessibility, and it was one of the first questions asked about an
+earlier proposal for a toast element [[TAG-385]]. This is each known problem [[ROSELLI]] [[OHARA]] [[PRIMER-TOASTS]] and
+what this specification does about it.
+
+<table class=data>
+    <thead>
+        <tr><th>Problem<th>WCAG<th>Here
+    <tbody>
+        <tr>
+            <td>It goes before the user has read it
+            <td>2.2.1
+            <td>The time follows the text and the user's setting, and can be turned off. The clock
+                stops while the user points, focuses, listens, or is in another window.
+                [[#display-time]], [[#clock]]
+        <tr>
+            <td>It goes before the user can reach its button
+            <td>2.1.1, 2.2.1
+            <td>A toast with a control doesn't time out. [[#controls]]
+        <tr>
+            <td>A keyboard can't find it
+            <td>2.1.1, 2.4.3
+            <td>A key moves focus to the toasts and back. [[#keyboard]]
+        <tr>
+            <td>A screen reader doesn't say it, or interrupts to say it
+            <td>4.1.3
+            <td>Always announced, politely unless it is an <code>alert</code>. [[#announcing]]
+        <tr>
+            <td>It takes the focus
+            <td>2.4.3, 3.2.1
+            <td>Showing one never moves focus. [[#toast-list]]
+        <tr>
+            <td>The user was looking elsewhere, or had the page magnified
+            <td>None directly
+            <td>The user agent keeps the text of messages that timed out. [[#missed]]
+        <tr>
+            <td>It is behind a modal dialog, unreadable
+            <td>4.1.3
+            <td>Above the dialog and not inert. [[#modal]]
+        <tr>
+            <td>Escape closes the wrong thing
+            <td>None directly
+            <td>Escape closes a toast only when focus is in it. [[#keyboard]]
+        <tr>
+            <td>It covers content or a button
+            <td>2.4.11
+            <td>Not solved. The stack still covers a corner of the page. See
+                [[#open-issues]].
+        <tr>
+            <td>It is far from what it is about
+            <td>1.3.2
+            <td>Not solved, and part of what a toast is. See [[#when-to-use]].
+</table>
+
+WCAG's own explanation of 2.2.1 says a message that disappears doesn't set a time limit when the user
+can get the information another way, as with a toast for new mail that is also in the inbox
+[[WCAG-TIMING]]. The list of past toasts gives every toast such a way, but only for its text.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* <strong>The display time can reveal a setting.</strong> A page can measure how long a toast stays,
+    from its <code>toggle</code> event, and so learn that the user has asked for longer times or
+    uses an assistive technology. This is a real cost of letting the user's setting decide. User
+    agents should use few distinct times, and see [[#open-issues]].
+* <strong>Not the browser speaking.</strong> A toast is page content, inside the page's viewport.
+    It can't cover the browser's own interface. The interface for past toasts must make clear that
+    the messages came from the page.
+* <strong>Frames.</strong> A frame's toasts are stacked in the frame's own viewport, so an embedded
+    page can't put a message over the page that embeds it.
+* <strong>Past toasts are kept in memory</strong>, with the document, and are not stored. A message
+    can hold something private, so they must not outlive the document.
+* <strong>Flooding.</strong> A page can show toasts without end, as it can fill itself with any other
+    content. The waiting list keeps them from covering the page, and user agents should limit how
+    fast they are announced.
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.* These ideas are not part of this specification yet. They are kept
+here so that they are not lost.
+
+<h3 id=later-script class=no-num>A script shortcut</h3>
+
+Most toasts are made by script, with a text that isn't known in advance. Today that takes several lines:
+
+<div class=example id=example-script>
+    <xmp highlight=js>
+    const toast = document.createElement("div");
+    toast.popover = "toast";
+    toast.textContent = `${count} files moved`;
+    toast.addEventListener("toggle", e => { if (e.newState === "closed") toast.remove(); });
+    document.body.append(toast);
+    toast.showPopover();
+    </xmp>
+
+    One call could do it, and remove the element afterwards:
+
+    <xmp highlight=js>
+    document.showToast(`${count} files moved`);
+    </xmp>
+</div>
+
+<h3 id=later-on-load class=no-num>Toasts on page load</h3>
+
+After a form is submitted, the next page often says "Your changes were saved". The server knows the
+message when it writes the page, but a popover can only be shown by the user or by script. An
+attribute could show a toast when it is parsed, with no script.
+
+<h3 id=later-updating class=no-num>Progress and replacing</h3>
+
+A toast that says "Uploading…" and becomes "Uploaded" works now, by changing its text. A toast that
+holds a <code>progress</code> element should perhaps stay until it is done. A name shared by several
+toasts could make a new one replace the old one, as <code>tag</code> does for system notifications.
+
+<h3 id=later-why class=no-num>Why a toast went</h3>
+
+The <code>toggle</code> event could say whether the user closed the toast, the page hid it, or it
+timed out. A page that deletes files once Undo is no longer possible would want this. But see the
+privacy note about time in [[#security-privacy]].
+
+<h3 id=later-several-stacks class=no-num>More than one stack</h3>
+
+An application with several panes may want the messages of each pane in that pane.
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-prior-art>What came before</h3>
+
+<code>&lt;std-toast&gt;</code> [[STD-TOAST]] was a 2019 proposal for an element with
+<code>open</code>, <code>type</code>, <code>position</code>, and <code>closebutton</code> attributes,
+and a <code>showToast()</code> function with a default of 3 seconds. The clock paused on hover and
+focus. In its TAG review [[TAG-385]] and on public lists, people questioned its accessibility, its
+overlap with <{dialog}>, its styling choices, the word "toast", and its <code>std-</code> prefix and
+import. The review was closed in December 2019. There was no <code>popover</code> attribute then, so
+an element had to bring its own top layer behavior, methods, and events. Open UI has a short
+research page of names and examples [[OPENUI-TOAST]].
+
+<h3 id=alt-element>An element</h3>
+
+<code>&lt;toast&gt;Message sent&lt;/toast&gt;</code>, with its own interface. It could have a role of
+its own and be easier to find in a list of elements. But it would repeat what popovers have, and
+where it isn't supported it would show its message in the page all the time, instead of hiding it.
+
+<h3 id=alt-timer>A timer on any popover</h3>
+
+An attribute that hides any popover after a time, such as
+<code>&lt;div popover="manual" hideafter="5s"&gt;</code>. It is smaller and more general. But
+stacking, announcing, and not taking focus are then left to the page, and they are the hard part.
+
+<h3 id=alt-names>Other names</h3>
+
+"Toast" is best known from Android and Windows, and says nothing to someone who hasn't met it. It is also the
+word most libraries use and authors search for. Others:
+
+* <code>popover="status"</code>: plain, and matches the ARIA role. It suggests something that
+    stays, such as a status bar.
+* <code>popover="message"</code>: plain, but could be a chat message or a <{dialog}>.
+* <code>popover="notice"</code>: plain and short, and not used for anything else in HTML.
+* <code>popover="notification"</code>: confusable with system notifications.
+* <code>popover="snackbar"</code>: Material Design's word, no clearer than toast.
+
+<h3 id=alt-author-time>The page sets the time</h3>
+
+* An exact time, such as <code>duration="5000"</code>, as nearly every library has. Easy to
+    understand, and wrong for some users every time.
+* A least time: the user agent can go longer, never shorter. The page still can't make a toast too
+    short, but gains little over the user agent's own choice.
+* A hint, <code>short</code> or <code>long</code>, as Android has.
+
+<h3 id=alt-controls-time>Other rules for toasts with controls</h3>
+
+* They time out, but after a longer time. The screen clears itself, and some people will still miss
+    the button.
+* They time out like any other toast, and the page must offer the action elsewhere. This is how
+    most toasts work today.
+* Controls aren't allowed in a toast. It is the simplest rule, and it is what some accessibility
+    specialists advise, but Undo is the reason many toasts exist.
+
+<h3 id=alt-close-button>A close button from the user agent</h3>
+
+The user agent could draw a close button in every toast, or in those with controls, so that no toast
+is ever stuck. It would need a style, a pseudo-element, and a place among the author's own content.
+
+<h3 id=alt-many>Other rules for many toasts</h3>
+
+* Show them all at once, and let the oldest go off the screen. No waiting, but messages are lost.
+* One at a time, as Material Design does for its snackbars. Tidy, but slow when there are several.
+* A new toast replaces the last one. The user sees the latest news and may miss the rest.
+* Collapse them into a pile that opens when pointed at, as some libraries do. This is a style that
+    the box in [[#default-style-sheet]] could allow.
+
+<h3 id=alt-modal>Waiting for a modal dialog to close</h3>
+
+Toasts could wait while a modal dialog is open. The user isn't distracted from the dialog, but a
+message about something done inside it, such as "Copied", comes much too late.
+
+<h3 id=alt-no-past>No list of past toasts</h3>
+
+Authors could keep a log in the page themselves, which few will do, or the list could wait until
+later. It is the largest thing here for a user agent to build. Without it a message that has gone is
+gone.
+
+<h3 id=alt-aria-notify>Only an announcement</h3>
+
+<code>ariaNotify()</code> says a message to assistive technologies and shows nothing. It solves one
+of the problems here and is a good base for that part.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Shape and name.</strong> Is a popover state right, or should a toast be an element, and
+is <code>toast</code> the word? See [[#alt-element]], [[#alt-timer]], and [[#alt-names]].
+
+Issue: <strong>Who sets the time.</strong> The user agent alone, as specified, or the page too? See
+[[#alt-author-time]].
+
+Issue: <strong>Toasts with controls.</strong> Should they stay until closed, as specified? What about
+a page that forgets a close button: should the user agent add one? See [[#alt-controls-time]] and
+[[#alt-close-button]].
+
+Issue: <strong>Many toasts.</strong> Should toasts wait for room, as specified? A stack full of toasts
+with controls that nobody closes blocks every later message. Should one place be kept free? See
+[[#alt-many]].
+
+Issue: <strong>Modal dialogs.</strong> Should toasts be above a modal dialog and usable, as specified?
+A page that relies on nothing outside the dialog being usable would notice. See [[#alt-modal]].
+
+Issue: <strong>Past toasts.</strong> Is a list kept by the user agent worth its cost, and where would
+its interface be? See [[#alt-no-past]].
+
+Issue: <strong>Links and the clock.</strong> A toast with a link has a control, so it stays. Is that
+wanted for a link that only gives more information?
+
+Issue: <strong>Roles.</strong> Should an attribute give an element a default role? Popovers have none
+today. Is it right that <code>role="alert"</code> changes how the user agent announces a toast, when
+ARIA is meant to describe and not to change behavior? Live regions are the exception this relies on.
+
+Issue: <strong>Covering the page.</strong> The stack can cover a button at the bottom of the page, or
+the field that has focus. Should it move away from the focused element, or should
+<code>scroll-padding</code> follow it?
+
+Issue: <strong>Toasts inside other popovers.</strong> A toast inside an <code>auto</code> popover or a
+<{dialog}> stops being rendered when that closes. Should it stay until its time is up?
+
+Issue: <strong>Privacy of the time.</strong> Is it acceptable for a page to be able to measure the
+user's setting? Could the <code>toggle</code> event fire at a time that doesn't depend on it?
+
+Issue: <strong>Fullscreen.</strong> Should toasts appear over a fullscreen element, as specified, or
+wait? A film and a game may want different answers.
+
+Issue: <strong>Moving the stack.</strong> Authors will want it at another edge. That needs a box that
+CSS doesn't have yet. See [[#default-style-sheet]].

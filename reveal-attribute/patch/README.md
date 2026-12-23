@@ -49,6 +49,7 @@ Adds the `reveal` attribute to `<input>`. On a password field it gives the field
 - masked.html "a masked text field is drawn with the masking character of a password field" will likely fail: it compares `scrollWidth` of a text field with `reveal` against a password field without it, and Blink's `HTMLInputElement::scrollWidth()` adds the width of everything beside the inner editor (here the reveal button) to the text's width. The characters are the same; the test isn't changed.
 - `webexposed` global interface listings and the CSS property listings will need new baselines for `reveal`, `revealed`, `onbeforereveal`, `onreveal` and `masked-character`.
 - Not built or run while writing: compiles and behavior are verified by reading only.
+- Known clash: hidden-visually also defines `:revealed` (an until-focus element that is shown). Each patch works alone, but with Enable HTML Additions on, hidden-visually's `:revealed` wins and `input:revealed` stops matching a shown field. Waiting on a spec decision (one shared `:revealed` or a rename).
 
 ## Before you start
 

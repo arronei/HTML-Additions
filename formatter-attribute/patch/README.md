@@ -30,13 +30,16 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `formatter` attribute to `<input>` and `<select>` behind the FormatterAttribute runtime feature (implied by the Enable HTML Additions switch). When the form's entry list is built (form submission, `new FormData(form)` and the `formdata` event), the value of a `<select>` and of every `<input>` type whose value mode is "value" is passed through the template. `{value}` stands for the value, `{{` and `}}` are literal braces, any other `{identifier}` becomes nothing, and an unmatched brace is kept as literal text. An empty value, or an empty or missing attribute, leaves the value unchanged. Each selected option of a `<select multiple>` is formatted on its own. The displayed value, `.value`, constraint validation and the `dirname` entry are unchanged. `formatter` reflects the content attribute on HTMLInputElement and HTMLSelectElement.
+Adds the `formatter` attribute behind the FormatterAttribute runtime feature (implied by the Enable HTML Additions switch). When the form's entry list is built (form submission, `new FormData(form)` and the `formdata` event), the value of every formattable element is passed through the template: an `<input>` whose type's value mode is "value", a hidden `<input>` (a hidden `_charset_` input still submits the plain encoding name), each selected, enabled option of a `<select>`, the whole value of a `<textarea>` (with the line breaks `wrap=hard` adds), and the string submission value of a form-associated custom element whose class has a truthy static `formattable` property. `customElements.define()` reads `formattable` once, right after `formAssociated` and only for a form-associated class, and keeps it on the definition. `{value}` stands for the value, and a placeholder can carry the transformations `upper`, `lower` (Unicode default case conversion with no language tailoring), `trim` (ASCII whitespace) and `pad(n[,fill])` (code points, at the start, fill `0` by default), applied in order: `{value:trim:pad(6)}`. `{{` and `}}` are literal braces, an unmatched brace is literal text, and any other placeholder, including a malformed transformation, is an unknown placeholder replaced with nothing; each one is reported once per attribute value as a console warning that names the element and the placeholder. An empty value, or an empty or missing attribute, leaves the value unchanged. `formatter` reflects the content attribute, and the read-only `formattedValue` returns the formatted value (empty for input types the attribute doesn't apply to), on HTMLInputElement, HTMLSelectElement and HTMLTextAreaElement. The displayed value, `.value`, constraint validation, form state restore and the `dirname` entry are unchanged. The parser and transformations live in the new `core/html/forms/formatter_template.{h,cc}`.
 
 ### Not implemented yet
 
-- The IDL attribute is declared directly on HTMLInputElement and HTMLSelectElement, not through a `FormatterAttribute` interface mixin as the spec writes it. Script can't tell the difference.
-- The browser-side form data that autofill and the password manager see (`WebFormControlElement` and form extraction) still carries the plain value, as the spec's autofill note intends. Nothing there was changed or checked.
-- No use counter, and no console warning for invalid templates.
+- The IDL attributes are declared directly on HTMLInputElement, HTMLSelectElement and HTMLTextAreaElement, not through a `FormatterAttribute` interface mixin as the spec writes it. Script can't tell the difference.
+- A `pad` length above 1024 is treated as an unknown placeholder, which the spec allows; the number is ours (`TODO: arronei:` in formatter_template.cc).
+- The console warning is deduplicated by remembering, per element, the last template that was formatted. A template set to A, then B, then A again with no formatting in between is not reported again for the second A. The warning is only checked by the manual test.
+- The browser-side form data that autofill and the password manager see (`WebFormControlElement` and form extraction) still carries the plain value, as the spec's form history section requires. Nothing there was changed or checked; the manual autofill test covers it.
+- `form-submission.html`'s multipart subtest registers a service worker from a non-`.https` test file. If content_shell's wpt_internal origin isn't a secure context, that subtest fails for an environment reason, not the patch; it wasn't changed.
+- No use counter.
 - Not compiled or run while writing: the code was checked by reading only.
 
 ## Before you start
@@ -79,17 +82,43 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/bindings/core/v8/script_custom_element_definition.cc`
+- `third_party/blink/renderer/bindings/core/v8/script_custom_element_definition_builder.cc`
+- `third_party/blink/renderer/bindings/core/v8/script_custom_element_definition_data.h`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/custom/custom_element_definition.h`
+- `third_party/blink/renderer/core/html/custom/element_internals.cc`
+- `third_party/blink/renderer/core/html/custom/element_internals.h`
+- `third_party/blink/renderer/core/html/forms/formatter_template.cc`
+- `third_party/blink/renderer/core/html/forms/formatter_template.h`
 - `third_party/blink/renderer/core/html/forms/html_form_control_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_control_element.h`
+- `third_party/blink/renderer/core/html/forms/html_input_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_select_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_select_element.h`
 - `third_party/blink/renderer/core/html/forms/html_select_element.idl`
+- `third_party/blink/renderer/core/html/forms/html_text_area_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_text_area_element.h`
+- `third_party/blink/renderer/core/html/forms/html_text_area_element.idl`
 - `third_party/blink/renderer/core/html/forms/input_type.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/form-submission.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/manual/autofill-manual.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/manual/console-warning-manual.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/other-features.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/resources/blank.html`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/resources/echo-worker.js`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/formatter-attribute/resources/restore-form.html`
 - `third_party/blink/web_tests/wpt_internal/formatter-attribute/template-parsing.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -140,7 +169,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Brought up to the reviewed spec and tests (240 subtests): hidden inputs, `<textarea>` and form-associated custom elements that opt in with static `formattable` are now formattable; the `upper`, `lower`, `trim` and `pad(n[,fill])` transformations; `formattedValue` on input, select and textarea; `formatter` on HTMLTextAreaElement; a console warning for each unknown placeholder, once per attribute value. The template code moved from HTMLFormControlElement into the new formatter_template.{h,cc} so custom elements share it. The wpt_internal copies were resynced from the proposal's tests (now with other-features.html, resources/, manual/ and the README, REQUIREMENTS and baseline files), and edge-cases.html was updated (hidden is now formatted, the textarea test removed) and extended for pad limits, repeated unknown placeholders, define() exceptions, upgrades, non-form-associated classes and textarea.formattedValue.
 
 ## Feedback
 

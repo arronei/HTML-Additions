@@ -1,0 +1,124 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: DOMContentLoaded and the window's load event</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#load-event">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#when-to-load">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Each subtest loads a page (resources/sw/host.html) whose include asks a service worker for a fragment that the
+  // worker holds back until the test releases it. The page records its DOMContentLoaded, its window's load event and
+  // its includes' events, in order. A service worker needs a secure context, which is why this file's name has .https.
+  const DELAYS = '(#load-event: "While it fetches, an include element delays the load event of its document, as an image does")';
+
+  async function requested(t, worker, url) {
+    for (let i = 0; i < 100; i++) {
+      if ((await worker.requestsFor(url)).length) return true;
+      await new Promise((resolve) => t.step_timeout(resolve, 20));
+    }
+    return false;
+  }
+  const wait = (t, ms) => new Promise((resolve) => t.step_timeout(resolve, ms));
+  const before = (log, first, second) => log.includes(first) && log.includes(second) && log.indexOf(first) < log.indexOf(second);
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+    // hostPage() resolves when the page has fired DOMContentLoaded.
+    const host = await hostPage(t, `<include id="a" src="${url}">fallback</include><p id="last">The end of the page's own markup</p>`);
+    assert_host_supports_include(host);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    assert_true(host.log().includes('DOMContentLoaded'), 'DOMContentLoaded should fire when the page\'s own markup has been parsed, while the include is still fetching (#load-event: "Includes don\'t delay DOMContentLoaded")');
+    assert_false(host.log().includes('load a'), 'precondition: the include has not loaded yet');
+    assert_equals(host.$('#a').textContent, 'fallback', 'precondition: the include still shows its fallback');
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'the include should load once its response arrives (#updating-the-include)');
+    assert_true(before(host.log(), 'DOMContentLoaded', 'load a'), `DOMContentLoaded should have fired before the include loaded; the page recorded ${host.log().join(', ')} (#load-event)`);
+  }, 'DOMContentLoaded doesn\'t wait for an include');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+    const host = await hostPage(t, `<include id="a" src="${url}">fallback</include>`);
+    assert_host_supports_include(host);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    await wait(t, 500);
+    assert_false(host.log().includes('window load'), `the window's load event should not fire while an include is fetching ${DELAYS}`);
+    assert_not_equals(host.doc.readyState, 'complete', `and the document should not be complete yet ${DELAYS}`);
+    await worker.release('a');
+    assert_true(await host.logged('window load'), 'the window\'s load event should fire once the include has loaded (#load-event: "the load event fires at the window once every eager include ... has loaded or failed")');
+    assert_true(before(host.log(), 'load a', 'window load'), `the include's load event should come before the window's; the page recorded ${host.log().join(', ')} (#updating-the-include: "Finish the include", then "Fire an event named load at element")`);
+    assert_equals(host.$('#a').textContent, 'Included', 'and the fragment should be in the page by then (#load-event)');
+  }, 'an include delays the window\'s load event until it has loaded');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p>Not found</p>', { hold: 'a', status: 404 });
+    const host = await hostPage(t, `<include id="a" src="${url}">fallback</include>`);
+    assert_host_supports_include(host);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    await wait(t, 500);
+    assert_false(host.log().includes('window load'), `the window's load event should not fire while an include is fetching ${DELAYS}`);
+    await worker.release('a');
+    assert_true(await host.logged('window load'), 'the window\'s load event should fire once the include has failed (#updating-the-include: to fail the include, "Finish the include of element", which stops it delaying the load event)');
+    assert_true(before(host.log(), 'error a', 'window load'), `the include's error event should come before the window's load event; the page recorded ${host.log().join(', ')} (#updating-the-include)`);
+  }, 'an include that fails stops delaying the window\'s load event');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const inner = swFragment('<p id="innermost">Inner</p>', { hold: 'inner' }, 'inner');
+    const outer = swFragment(`<p>Outer</p><include id="inner" src="${inner}">inner fallback</include>`, {}, 'outer');
+    const host = await hostPage(t, `<include id="outer" src="${outer}">fallback</include>`);
+    assert_host_supports_include(host);
+    assert_true(await host.logged('load outer'), 'precondition: the outer include loads (#updating-the-include)');
+    assert_true(await requested(t, worker, inner), 'precondition: the include inside its fragment requests its own fragment (#include-sanitizer-configuration)');
+    await wait(t, 500);
+    assert_false(host.log().includes('window load'), 'the window\'s load event should not fire while an include inside included content is fetching (#load-event: "Includes inside included content delay it too")');
+    await worker.release('inner');
+    assert_true(await host.logged('window load'), 'the window\'s load event should fire once the nested include has loaded (#load-event: "however deeply nested")');
+    assert_true(before(host.log(), 'load inner', 'window load'), `the nested include's load event should come before the window's; the page recorded ${host.log().join(', ')} (#load-event)`);
+  }, 'an include inside included content delays the window\'s load event too');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const lazy = swFragment('<p>Lazy</p>', {}, 'lazy');
+    const eager = swFragment('<p>Eager</p>', {}, 'eager');
+    const host = await hostPage(t, `<include id="e" src="${eager}"></include><div style="height: 20000px"></div><include id="l" loading="lazy" src="${lazy}"><p style="height: 5em">placeholder</p></include>`);
+    assert_host_supports_include(host);
+    assert_true(await host.logged('load e'), 'precondition: an eager include in the same page loads (#updating-the-include)');
+    assert_true(await host.logged('window load'), 'the window\'s load event should fire while a lazy include is still waiting to be near the viewport (#load-event: "A lazy include doesn\'t delay it until it starts fetching")');
+    assert_false(host.log().includes('load l'), 'precondition: the lazy include has not loaded (#lazy-loading)');
+    assert_equals((await worker.requestsFor(lazy)).length, 0, 'precondition: and has not requested its fragment (#lazy-loading)');
+  }, 'a lazy include that is waiting doesn\'t delay the window\'s load event');
+
+  for (const [what, cancel, why] of [
+    ['is removed from the page', (include) => include.remove(), '(#when-to-load: when an include becomes disconnected, the user agent must "stop it from delaying the load event")'],
+    ['loses its src', (include) => include.removeAttribute('src'), '(#updating-the-include, step 2: without a src attribute, "finish the include of element", which stops it delaying the load event)'],
+  ]) {
+    promise_test(async (t) => {
+      const worker = await serviceWorker(t);
+      const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+      const host = await hostPage(t, `<include id="a" src="${url}">fallback</include>`);
+      assert_host_supports_include(host);
+      assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+      await wait(t, 500);
+      assert_false(host.log().includes('window load'), `precondition: the window's load event waits while the include is fetching ${DELAYS}`);
+      // The host page only sees events at includes that are in it, so listen on the element itself: one of the two
+      // includes here is removed.
+      const include = host.$('#a');
+      const events = record_events(include);
+      cancel(include);
+      assert_true(await host.logged('window load'), `the window's load event should fire, with the response still held back, once the include ${what} ${why}`);
+      await settle();
+      assert_false(host.log().some((entry) => entry.endsWith(' a')), 'and no event should have fired at the include (#when-to-load)');
+      assert_array_equals(events, [], 'neither load nor error should have fired at the include, in the page or out of it (#when-to-load; #updating-the-include, step 2)');
+    }, `an include that ${what} while it is fetching stops delaying the window's load event`);
+  }
+</script>

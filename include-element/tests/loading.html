@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>include element: loading</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#loading">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -64,8 +65,10 @@
   promise_test(async (t) => {
     const $ = fixture(t, '<section><include src="resources/header.html"></include></section><aside></aside>');
     const include = $('include');
-    await loaded(include);
+    // Precondition: without it, a browser with no include element passes this subtest, because nothing ever loads.
+    assert_equals(await loaded(include), 'load', 'precondition: the include loads its fragment before it is moved (#when-to-load)');
     const header = include.firstElementChild;
+    assert_equals(header?.localName, 'style', 'precondition: the fragment is in the include before it is moved (#inserting)');
     const events = [];
     include.addEventListener('load', () => events.push('load'));
     $('aside').append(include);
@@ -94,6 +97,9 @@
     include.addEventListener('load', () => events.push('load'));
     include.addEventListener('error', () => events.push('error'));
     include.removeAttribute('src');
+    // Precondition: without it, a browser with no include element passes this subtest, because nothing ever loads.
+    // The control include starts after this one, for the same file, so by the time it has loaded, this one would have.
+    await control_include_loads(t);
     await new Promise((resolve) => t.step_timeout(resolve, 500));
     assert_array_equals(events, [], 'no events');
     assert_equals(include.textContent, 'fallback', 'children stay');
@@ -105,6 +111,8 @@
     const events = [];
     include.addEventListener('load', () => events.push('load'));
     include.remove();
+    // Precondition: without it, a browser with no include element passes this subtest, because nothing ever loads.
+    await control_include_loads(t);
     await new Promise((resolve) => t.step_timeout(resolve, 500));
     assert_array_equals(events, [], 'no events');
     assert_equals(include.textContent, 'fallback', 'children stay');
@@ -112,7 +120,7 @@
 
   promise_test(async (t) => {
     const $ = fixture(t, `
-      <div style="height: 300vh"></div>
+      <div style="height: 20000px"></div>
       <include src="resources/header.html" loading="lazy"><p style="height: 5em">placeholder</p></include>`);
     const include = $('include');
     t.add_cleanup(() => scrollTo(0, 0));
@@ -127,4 +135,170 @@
     const $ = fixture(t, '<div style="height: 300vh"></div><include src="resources/header.html" loading="lazy"></include>');
     assert_equals(await loaded($('include')), 'load');
   }, 'a lazy include with no fallback loads at once');
+  // --- Added subtests. Each message says what the spec expects and where. ---
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<section><include id="ok" src="resources/header.html?event">fallback</include><include id="bad" src="resources/missing.html?event">fallback</include></section>');
+    // Read during dispatch: an event's target is only sure to be set while it is being dispatched.
+    const seen = {};
+    for (const id of ['ok', 'bad']) {
+      for (const type of ['load', 'error']) {
+        $(`#${id}`).addEventListener(type, (event) => {
+          seen[id] = { type: event.type, target: event.target, prototype: Object.getPrototypeOf(event), bubbles: event.bubbles, cancelable: event.cancelable, composed: event.composed };
+        });
+      }
+    }
+    let reachedParent = false;
+    for (const type of ['load', 'error']) $('section').addEventListener(type, () => { reachedParent = true; });
+    assert_equals(await loaded($('#ok')), 'load', 'load should fire at an include whose fragment loads (#updating-the-include)');
+    await until(t, () => seen.bad);
+    assert_equals(seen.bad?.type, 'error', 'error should fire at an include whose fragment is a 404 (#updating-the-include)');
+    for (const [id, type] of [['ok', 'load'], ['bad', 'error']]) {
+      const event = seen[id];
+      assert_equals(event.type, type);
+      assert_equals(event.target, $(`#${id}`), `${type} should be fired at the include element itself (#updating-the-include: "Fire an event named ${type} at element")`);
+      assert_equals(event.prototype, Event.prototype, `${type} should be a plain Event, as "fire an event" creates by default (#updating-the-include)`);
+      assert_false(event.bubbles, `${type} should not bubble: "fire an event" leaves bubbles false (#updating-the-include)`);
+      assert_false(event.cancelable, `${type} should not be cancelable: "fire an event" leaves cancelable false (#updating-the-include)`);
+      assert_false(event.composed, `${type} should not be composed: "fire an event" leaves composed false (#updating-the-include)`);
+    }
+    assert_false(reachedParent, 'neither event should reach the include\'s parent, since neither bubbles (#updating-the-include)');
+  }, 'load and error are plain events fired at the include: they don\'t bubble and can\'t be canceled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="ok" src="resources/header.html?trusted"></include><include id="bad" src="resources/missing.html?trusted"></include>');
+    const trusted = {};
+    $('#ok').addEventListener('load', (event) => { trusted.load = event.isTrusted; });
+    $('#bad').addEventListener('error', (event) => { trusted.error = event.isTrusted; });
+    assert_true(await until(t, () => 'load' in trusted && 'error' in trusted), 'precondition: load and error fire (#updating-the-include)');
+    assert_true(trusted.load, 'load should be a trusted event: the user agent fires it (#updating-the-include)');
+    assert_true(trusted.error, 'error should be a trusted event: the user agent fires it (#updating-the-include)');
+  }, 'load and error are trusted events');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html?once">fallback</include>');
+    const include = $('include');
+    const events = record_events(include);
+    let atLoad = null;
+    include.addEventListener('load', () => {
+      atLoad = { header: include.querySelector('header')?.textContent, fallback: include.textContent.includes('fallback') };
+    });
+    assert_equals(await loaded(include), 'load', 'the include should load its fragment (#updating-the-include)');
+    assert_equals(atLoad.header, 'Included header', 'the fragment should already be in the include when load fires: it is inserted, then load is fired (#updating-the-include)');
+    assert_false(atLoad.fallback, 'the fallback should already be gone when load fires: "Replace all with fragment within element" comes first (#inserting)');
+    await settle();
+    await settle();
+    assert_array_equals(events, ['load'], 'exactly one load, and no error, should fire for one fetch (#updating-the-include; #streaming: "load fires once, when everything is in")');
+  }, 'load fires once, after the fragment has replaced the fallback');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<section><include src="resources/missing.html?again">fallback</include></section><aside></aside>');
+    const include = $('include');
+    assert_equals(await loaded(include), 'error', 'precondition: the include fails for a 404 (#updating-the-include)');
+    const second = loaded(include);
+    $('aside').append(include);
+    assert_equals(await second, 'error', 'an include that failed should try again when it becomes connected again: its include URL is still null, so it doesn\'t equal the src URL (#when-to-load)');
+    assert_equals(include.textContent, 'fallback', 'the fallback should stay after both failures (#updating-the-include)');
+  }, 'an include that failed loads again when it is connected again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="none">fallback</include>');
+    const include = $('#none');
+    const events = record_events(include);
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, [], 'an include with no src attribute should fire neither load nor error: update the include finishes and returns (#updating-the-include, step 2)');
+    assert_equals(include.textContent, 'fallback', 'its children should stay (#updating-the-include)');
+    include.src = 'resources/header.html?added-later';
+    assert_equals(await loaded(include), 'load', 'setting src on a connected include that had none should load the fragment (#when-to-load: "src attribute is set")');
+    assert_equals(include.querySelector('header')?.textContent, 'Included header', 'the fragment should replace the children (#inserting)');
+  }, 'an include without src loads nothing and fires nothing, until src is set');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html?same">fallback</include>');
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the include loads (#updating-the-include)');
+    const firstHeader = include.querySelector('header');
+    const again = loaded(include);
+    include.setAttribute('src', include.getAttribute('src'));
+    assert_equals(await again, 'load', 'setting src to the value it already has should load the fragment again: the user agent updates the include "when the src attribute is set, changed, or removed" (#when-to-load)');
+    assert_not_equals(include.querySelector('header'), firstHeader, 'the children should be the nodes of the new fetch, not the earlier ones (#inserting: "Replace all")');
+    assert_equals(include.querySelectorAll('header').length, 1, 'the earlier fragment should be replaced, not added to (#inserting)');
+  }, 'setting src to the same URL again loads the fragment again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html?first">fallback</include>');
+    const include = $('include');
+    const events = record_events(include);
+    include.setAttribute('src', 'resources/page.html?second#main-nav');
+    include.setAttribute('src', 'resources/page.html?third#site-footer');
+    assert_equals(await loaded(include), 'load', 'the include should load the last URL (#when-to-load)');
+    assert_equals(include.textContent, 'Footer', 'the content should be the last URL\'s: each change of src aborts the fetch before it (#updating-the-include, step 1)');
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, ['load'], 'only the last fetch should fire an event: the aborted ones fire neither load nor error (#updating-the-include, step 1)');
+    assert_equals(include.textContent, 'Footer', 'no aborted fetch should insert its content later (#updating-the-include, step 1)');
+  }, 'when src changes while a fetch is in progress, only the last URL loads');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html?kept">fallback</include>');
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the include loads (#updating-the-include)');
+    const header = include.querySelector('header');
+    const events = record_events(include);
+    include.removeAttribute('src');
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, [], 'removing src from a loaded include should fire nothing (#updating-the-include, step 2)');
+    assert_equals(include.querySelector('header'), header, 'the included content should stay when src is removed (#other-features, "Removing src": "the current children stay")');
+    include.setAttribute('src', 'resources/header.html?kept');
+    assert_equals(await loaded(include), 'load', 'setting src again should load the fragment again (#when-to-load)');
+  }, 'removing src from a loaded include keeps its content, and setting it again loads again');
+
+  promise_test(async (t) => {
+    const include = document.createElement('include');
+    const events = record_events(include);
+    include.src = 'resources/header.html?detached';
+    include.src = 'resources/missing.html?detached';
+    include.removeAttribute('src');
+    include.src = 'resources/header.html?detached-last';
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, [], 'setting, changing and removing src on an include that isn\'t connected should load nothing (#when-to-load: "if element is connected")');
+    document.body.append(include);
+    t.add_cleanup(() => include.remove());
+    assert_equals(await loaded(include), 'load', 'it should load when it becomes connected (#when-to-load)');
+  }, 'changing src on an include that isn\'t connected loads nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<section><include src="resources/header.html?before-it-left">fallback</include></section><aside></aside>');
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the include loads its first URL (#updating-the-include)');
+    const events = record_events(include);
+    include.remove();
+    include.setAttribute('src', 'resources/page.html?while-it-was-away#site-footer');
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, [], 'precondition: changing src on a loaded include that isn\'t connected loads nothing (#when-to-load: "if element is connected")');
+    assert_equals(include.querySelector('header')?.textContent, 'Included header', 'precondition: it still holds the first fragment');
+    $('aside').append(include);
+    assert_true(await until(t, () => events.length), 'an include that has loaded before should load again when it becomes connected with another src: the URL its src names no longer equals its include URL, the URL it last inserted (#when-to-load: "unless the result of encoding-parsing a URL given its src attribute ... equals its include URL")');
+    assert_array_equals(events, ['load'], 'and it should fire load for the new URL (#updating-the-include)');
+    assert_equals(include.textContent, 'Footer', 'the new URL\'s content should replace the first fragment (#inserting)');
+  }, 'an include whose src changed while it was disconnected loads the new URL when it is connected again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<section></section><aside></aside>');
+    const include = document.createElement('include');
+    include.src = 'resources/header.html?moved-early';
+    const events = record_events(include);
+    $('section').append(include);
+    $('aside').append(include);
+    assert_equals(await loaded(include), 'load', 'an include moved while its fetch is in progress should still load: disconnecting aborts the fetch, and connecting starts it again (#when-to-load)');
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, ['load'], 'it should fire load once, for the fetch that connecting started (#when-to-load)');
+    assert_equals(include.parentNode, $('aside'), 'it should stay where it was moved to');
+    assert_equals(include.querySelectorAll('header').length, 1, 'the fragment should be inserted once (#inserting)');
+  }, 'an include moved while it is loading loads once, in its new place');
 </script>

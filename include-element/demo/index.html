@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The include element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the include element"
+        data-native="'HTMLIncludeElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"
+        data-banner-note="The checks of the window&#x2019;s load event and of blocking=&quot;render&quot; need a fragment that arrives slowly, which a service worker on this page provides. They read CAN&#x2019;T RUN HERE where the page has no service worker: over plain http, or from a file."></script>
+<script>
+  // Listen from the start: the includes written in this page begin loading as the parser reaches them, and neither
+  // event bubbles, so they are caught on their way down.
+  window.demoPageEvents = [];
+  for (const type of ['load', 'error']) {
+    document.addEventListener(type, (event) => {
+      if (event.target.localName === 'include' && event.target.id) demoPageEvents.push(`${type} ${event.target.id}`);
+    }, true);
+  }
+</script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .placeholder { height: 96px; margin: 0; display: grid; place-items: center; background: #8882; }
+  output.log { display: block; margin-top: 0.5rem; padding: 0.4rem 0.75rem; border-radius: 0.375rem; background: #8881;
+               font: 0.875rem/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+  /* Where the automated checks build their own includes and frames. It is on screen, so its frames are rendered and
+     count as near the viewport, and nothing in it can be seen, clicked, or reached by Tab or a screen reader. */
+  .scratch { position: fixed; inset: auto 0 0 auto; inline-size: 400px; block-size: 300px; overflow: hidden; opacity: 0;
+             pointer-events: none; z-index: -1; }
+  .scratch iframe { inline-size: 400px; block-size: 300px; border: 0; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The include element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>&lt;include&gt;</code> element against the
+    <a href="../spec/index.html">Include Element spec</a>. It loads <strong>no polyfill</strong>. In a browser without
+    the feature, every include below shows its fallback, every check of the feature reads <strong>NOT
+    SUPPORTED</strong> (or <strong>CAN’T RUN HERE</strong>), the checks of behavior the feature must not change read
+    <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on includes the script makes for itself;
+    <strong>Run the checks again</strong> repeats them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is
+    a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the instruction, compare with the
+    reference, and press Pass or Fail. The fragments are the files in <a href="partials/">partials/</a>. Serve this
+    folder over http or https; opened from a file, nothing can be fetched.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="header-heading">
+    <h2 id="header-heading">A shared header</h2>
+    <p class="spec">An include fetches a fragment of HTML and puts it in the page in place of its children, the
+      fallback. The element stays, with <code>display: contents</code>, so the fragment is laid out as if it were
+      written where the include is. <code>load</code> fires at the include when the fragment is in.</p>
+    <div class="example" id="header-example">
+      <include id="page-header" src="partials/header.html"><a href="#header-heading">Fallback: Home</a></include>
+    </div>
+    <div id="header-checks"></div>
+  </section>
+
+  <section aria-labelledby="part-heading">
+    <h2 id="part-heading">Part of a page, and a fragment that can’t be loaded</h2>
+    <p class="spec"><code>src="partials/site.html#main-nav"</code> includes only the element with that ID. A fragment
+      that is missing, isn’t served as <code>text/html</code>, or has no element with the ID, fires <code>error</code>,
+      and the fallback stays. Fragments are always decoded as UTF-8.</p>
+    <div class="example">
+      <include id="page-nav" src="partials/site.html#main-nav"><a href="#part-heading">Fallback: site map</a></include>
+      <hr>
+      <include id="page-missing" src="partials/missing.html"><p>Fallback: this fragment doesn’t exist, so this text stays.</p></include>
+    </div>
+    <div id="part-checks"></div>
+  </section>
+
+  <section aria-labelledby="src-heading">
+    <h2 id="src-heading">Changing <code>src</code></h2>
+    <p class="spec">Setting <code>src</code> loads the new fragment. The one before it stays until the new one
+      arrives. Moving a loaded include in the page doesn’t load it again.</p>
+    <div class="example">
+      <include id="page-promo" src="partials/site.html#promo-spring">Fallback: no promotion</include>
+      <p><button type="button" id="swap">Show the summer promotion</button></p>
+      <output class="log" id="promo-log">No load event yet.</output>
+    </div>
+    <div id="src-checks"></div>
+  </section>
+
+  <section aria-labelledby="sanitize-heading">
+    <h2 id="sanitize-heading">Sanitized by default, and <code>unsafe</code></h2>
+    <p class="spec">Both boxes include <code>partials/widget.html</code>, which has a style sheet, a script, an
+      <code>onclick</code> attribute and a <code>javascript:</code> link. The first is sanitized as
+      <code>setHTML()</code> sanitizes: the script, the handler and the link’s URL are removed, and the style is kept.
+      The second has <code>unsafe</code>: it is inserted as written, and its script runs.</p>
+    <div class="example">
+      <include id="page-safe" src="partials/widget.html">Fallback: the widget is loading</include>
+    </div>
+    <div class="example" style="margin-top: 0.5rem">
+      <include id="page-unsafe" src="partials/widget.html" unsafe>Fallback: the widget is loading</include>
+    </div>
+    <div id="sanitize-checks"></div>
+  </section>
+
+  <section aria-labelledby="nested-heading">
+    <h2 id="nested-heading">Fragments that include fragments</h2>
+    <p class="spec">An include inside a fragment loads too. A fragment that includes its own URL stops at the second
+      level, with <code>error</code> at the inner include.</p>
+    <div class="example">
+      <include id="page-loop" src="partials/loop.html">Fallback: the loop fragment is loading</include>
+    </div>
+    <div id="nested-checks"></div>
+  </section>
+
+  <section aria-labelledby="scoped-heading">
+    <h2 id="scoped-heading">Styles from another origin</h2>
+    <p class="spec">A style sheet in a sanitized fragment from another origin applies only inside its include, as if
+      it were wrapped in <code>@scope</code>. One from the page’s own origin applies to the whole page. The fragment
+      below comes from a <code>data:</code> URL, which is another origin; its rule is
+      <code>p { font-style: italic }</code>.</p>
+    <div class="example">
+      <p id="scoped-outside">A paragraph of this page, outside the include. It should not be italic.</p>
+      <include id="page-scoped" src="data:text/html,%3Cstyle%3Ep%20%7B%20font-style%3A%20italic%3B%20%7D%3C%2Fstyle%3E%3Cp%3EA%20paragraph%20from%20the%20other%20origin%2C%20inside%20the%20include.%20It%20should%20be%20italic.%3C%2Fp%3E">Fallback: the fragment is loading</include>
+    </div>
+    <div id="scoped-checks"></div>
+  </section>
+
+  <section aria-labelledby="page-load-heading">
+    <h2 id="page-load-heading">While the page loads</h2>
+    <p class="spec">The fetch doesn’t block the parser, and <code>DOMContentLoaded</code> doesn’t wait for it. The
+      window’s <code>load</code> event does. With <code>blocking="render"</code>, an include that is in the page’s
+      markup holds the first rendering until its fragment is in. <code>loading="lazy"</code> waits until the fallback
+      is near the viewport. Under a Content Security Policy, an <code>unsafe</code> include’s scripts are judged as if
+      written in the page.</p>
+    <p id="server-status" class="spec">Starting the service worker that makes a fragment slow…</p>
+    <div id="page-load-checks"></div>
+  </section>
+
+  <section aria-labelledby="unchanged-heading">
+    <h2 id="unchanged-heading">The interface, and what doesn’t change</h2>
+    <p class="spec">The element’s interface is <code>HTMLIncludeElement</code>. The HTML parser treats
+      <code>&lt;include&gt;</code> as an ordinary element, as it did before, and <code>setHTML()</code> still removes
+      it by default.</p>
+    <div id="unchanged-checks"></div>
+  </section>
+
+  <section aria-labelledby="lazy-heading">
+    <h2 id="lazy-heading">A lazy footer</h2>
+    <p class="spec">The include at the very end of this page has <code>loading="lazy"</code> and a placeholder for a
+      fallback. Its fragment includes <code>partials/legal.html</code> in turn.</p>
+    <div id="lazy-checks"></div>
+    <div style="height: 6000px; display: grid; place-items: center; background: #8881" aria-hidden="true">6000 pixels of page, so that the footer starts far from the viewport</div>
+    <include id="page-footer" src="partials/footer.html" loading="lazy"><p class="placeholder">Placeholder: the footer loads when this is near the viewport</p></include>
+  </section>
+</main>
+
+<div class="scratch" id="scratch" aria-hidden="true" inert></div>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const $ = (id) => document.getElementById(id);
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const supported = D.supported;
+  const RED = 'rgb(255, 0, 0)';
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Resolves with 'load' or 'error', whichever the include fires first, or 'no event'. A browser without the feature
+  // fires neither, so there it doesn't wait.
+  const settled = (include, ms = 4000) => new Promise((resolve) => {
+    if (!supported) { resolve('no event'); return; }
+    include.addEventListener('load', () => resolve('load'), { once: true });
+    include.addEventListener('error', () => resolve('error'), { once: true });
+    setTimeout(() => resolve('no event'), ms);
+  });
+  // Puts this markup in the scratch area for one check, and removes it afterward.
+  async function scratch(html, run) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    $('scratch').append(box);
+    try { return await run((selector) => box.querySelector(selector), box); } finally { box.remove(); }
+  }
+  // Waits for an include written in this page: its event may have fired before the checks start.
+  async function pageInclude(id, ms = 4000) {
+    for (const start = performance.now(); supported && performance.now() - start < ms; await pause(25)) {
+      const entry = demoPageEvents.find((event) => event.endsWith(` ${id}`));
+      if (entry) return entry.split(' ')[0];
+    }
+    return 'no event';
+  }
+  const dataUrl = (html) => `data:text/html,${encodeURIComponent(html)}`;
+  const blobUrl = (html) => URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+
+  // The service worker that delays a fragment (sw.js). Without it the three checks that need a slow fragment can't run.
+  const server = (async () => {
+    if (!isSecureContext || !('serviceWorker' in navigator)) {
+      throw new Error('This page has no service worker here: it needs https, or localhost.');
+    }
+    const registration = await navigator.serviceWorker.register('sw.js');
+    const worker = registration.installing ?? registration.waiting ?? registration.active;
+    if (worker.state !== 'activated') {
+      await new Promise((resolve) => worker.addEventListener('statechange', () => worker.state === 'activated' && resolve()));
+    }
+  })();
+  let serverReady = false;
+  server.then(() => {
+    serverReady = true;
+    $('server-status').textContent = 'The service worker is ready: it answers partials/legal.html?delay=600 after 600 milliseconds.';
+  }, (error) => {
+    $('server-status').textContent = `${error.message} The checks that need a slow fragment read CAN’T RUN HERE.`;
+  });
+  // Loads frame.html?case=… (or another page) in the scratch area, runs the check on it, and removes it.
+  async function framed(page, run) {
+    const frame = document.createElement('iframe');
+    frame.title = 'A page for one check';
+    frame.src = page;
+    $('scratch').append(frame);
+    const log = () => { try { return [...(frame.contentWindow.demoLog ?? [])]; } catch { return []; } };
+    const logged = async (entry, ms = 4000) => {
+      for (const start = performance.now(); performance.now() - start < ms; await pause(25)) if (log().includes(entry)) return true;
+      return log().includes(entry);
+    };
+    try { return await run({ frame, log, logged, doc: () => frame.contentDocument, win: () => frame.contentWindow }); } finally { frame.remove(); }
+  }
+  const needsServer = async () => {
+    try { await server; return null; } catch (error) { return { skip: error.message }; }
+  };
+
+  // ---------- A shared header ----------
+  D.check('The fragment replaces the fallback, and load fires at the include', spec('updating-the-include'), async () => {
+    const event = await pageInclude('page-header');
+    const include = $('page-header');
+    const header = include.querySelector('header');
+    return {
+      pass: event === 'load' && !!header && !include.textContent.includes('Fallback') && include instanceof (window.HTMLIncludeElement ?? Array),
+      expected: 'load fired; the include holds the fragment’s <header> and not the fallback',
+      actual: `${event === 'no event' ? 'no event fired' : `${event} fired`}; the include holds ${header ? 'a <header>' : 'no <header>'}${include.textContent.includes('Fallback') ? ' and the fallback' : ''}`,
+    };
+  }, { in: '#header-checks' });
+
+  D.check('The include has no box: the fragment’s header is laid out in the include’s parent', spec('rendering'), async () => {
+    await pageInclude('page-header');
+    const include = $('page-header');
+    const header = include.querySelector('header');
+    const display = getComputedStyle(include).display;
+    const links = header ? [...header.querySelectorAll('a')].map((a) => `${a.offsetWidth}×${a.offsetHeight}`) : [];
+    const fills = header ? header.offsetWidth === $('header-example').clientWidth - 32 : false;
+    return {
+      pass: display === 'contents' && include.getClientRects().length === 0 && fills && links.join() === '80×24,80×24,80×24',
+      expected: 'display: contents, no box; the header fills its parent; three links of 80×24',
+      actual: `display: ${display}, ${include.getClientRects().length ? 'a box' : 'no box'}; the header ${header ? (fills ? 'fills its parent' : 'doesn’t fill its parent') : 'is missing'}; links ${links.join(', ') || 'none'}`,
+    };
+  }, { in: '#header-checks' });
+
+  D.look('The header looks like the reference', spec('rendering'), {
+    in: '#header-checks',
+    precondition: () => !!$('page-header').querySelector('header') || 'The include hasn’t loaded its fragment in this browser, so there is no header to look at.',
+    instruction: '<p>Look at the first box on this page, under “A shared header”. It should show a dark blue bar with three links, Home, Blog and About, side by side, as in the reference. It should not show “Fallback: Home”.</p>',
+    reference: '<header style="display: flex; gap: 16px; padding: 8px 16px; background: rgb(0, 80, 120)"><a href="#" style="display: block; width: 80px; height: 24px; line-height: 24px; color: white; text-align: center">Home</a><a href="#" style="display: block; width: 80px; height: 24px; line-height: 24px; color: white; text-align: center">Blog</a><a href="#" style="display: block; width: 80px; height: 24px; line-height: 24px; color: white; text-align: center">About</a></header>',
+  });
+
+  // ---------- Part of a page, and failures ----------
+  D.check('#id includes only the element with that ID, with its subtree', spec('inserting'), async () => {
+    const event = await pageInclude('page-nav');
+    const children = [...$('page-nav').children].map((child) => `<${child.localName}${child.id ? ` id="${child.id}"` : ''}>`);
+    return {
+      pass: event === 'load' && children.join() === '<nav id="main-nav">' && $('page-nav').querySelectorAll('a').length === 3,
+      expected: 'load fired; the include holds one <nav id="main-nav"> with its three links',
+      actual: `${event === 'no event' ? 'no event fired' : `${event} fired`}; the include holds ${children.join(', ') || 'no elements'} with ${$('page-nav').querySelectorAll('a').length} links`,
+    };
+  }, { in: '#part-checks' });
+
+  D.check('A fragment that can’t be loaded fires error, and the fallback stays', spec('updating-the-include'), async () => {
+    const missing = await pageInclude('page-missing');
+    const results = await scratch(`
+      <include id="s-type" src="data:text/plain,${encodeURIComponent('<p>Text, not HTML</p>')}">fallback</include>
+      <include id="s-id" src="partials/site.html#no-such-id">fallback</include>`, async (q) => {
+      const events = [settled(q('#s-type')), settled(q('#s-id'))];
+      const [type, id] = await Promise.all(events);
+      return { type, id, kept: q('#s-type').textContent === 'fallback' && q('#s-id').textContent === 'fallback' };
+    });
+    const kept = $('page-missing').textContent.includes('Fallback') && results.kept;
+    return {
+      pass: missing === 'error' && results.type === 'error' && results.id === 'error' && kept,
+      expected: 'a missing file: error; a response that isn’t text/html: error; no element with the ID: error; every fallback kept',
+      actual: `a missing file: ${missing}; a response that isn’t text/html: ${results.type}; no element with the ID: ${results.id}; ${kept ? 'every fallback kept' : 'a fallback was replaced'}`,
+    };
+  }, { in: '#part-checks' });
+
+  D.check('A fragment is decoded as UTF-8, whatever charset its Content-Type names', spec('updating-the-include'), () =>
+    scratch('<include src="data:text/html;charset=windows-1252,%3Cp%3Ecaf%C3%A9%3C/p%3E">fallback</include>', async (q) => {
+      const event = await settled(q('include'));
+      return { pass: event === 'load' && q('include').textContent === 'caf\u00E9', expected: 'load fired; the text is “café”', actual: `${event === 'no event' ? 'no event fired' : `${event} fired`}; the text is “${q('include').textContent}”` };
+    }), { in: '#part-checks' });
+
+  D.check('Relative URLs in a fragment resolve against the page, not the fragment', spec('attributes'), () =>
+    scratch('<include src="partials/items.html?base">fallback</include><include id="s-nested" src="partials/footer.html?base">fallback</include>', async (q) => {
+      const event = await settled(q('#s-nested'));
+      // footer.html, in partials/, includes "partials/legal.html": that only exists relative to this page.
+      const inner = q('#s-nested include');
+      const innerEvent = inner ? await settled(inner) : 'no nested include';
+      return {
+        pass: event === 'load' && innerEvent === 'load',
+        expected: 'the footer fragment loads, and so does the include inside it, whose src “partials/legal.html” is relative to this page',
+        actual: `the footer fragment: ${event}; the include inside it: ${innerEvent}`,
+      };
+    }), { in: '#part-checks' });
+
+  // ---------- Changing src ----------
+  $('page-promo').addEventListener('load', () => { $('promo-log').value = `load fired: ${$('page-promo').src}`; });
+  $('swap').addEventListener('click', () => { $('page-promo').setAttribute('src', 'partials/site.html#promo-summer'); });
+
+  D.check('Setting src loads the new fragment, and moving a loaded include doesn’t load it again', spec('when-to-load'), () =>
+    scratch('<section><include src="partials/site.html?src#promo-spring">fallback</include></section><aside></aside>', async (q) => {
+      const include = q('include');
+      const first = await settled(include);
+      const spring = include.textContent;
+      const second = settled(include);
+      include.setAttribute('src', 'partials/site.html?src#promo-summer');
+      const during = include.textContent;
+      const after = await second;
+      const summer = include.textContent;
+      let moved = 0;
+      include.addEventListener('load', () => moved++);
+      include.addEventListener('error', () => moved++);
+      q('aside').append(include);
+      await pause(300);
+      return {
+        pass: first === 'load' && spring.startsWith('Spring') && during === spring && after === 'load' && summer.startsWith('Summer') && moved === 0 && supported,
+        expected: 'load, with the spring promotion; it stays while the new fragment loads; load again, with the summer promotion; no event after the include is moved',
+        actual: `${first}, with “${spring.slice(0, 16)}”; ${during === spring ? 'it stays' : 'it changed'} while the new fragment loads; ${after}, with “${summer.slice(0, 16)}”; ${moved} events after the include is moved`,
+      };
+    }), { in: '#src-checks' });
+
+  D.look('The button swaps the promotion, and the old one stays until the new one arrives', spec('example-src-change'), {
+    in: '#src-checks',
+    precondition: () => $('page-promo').textContent.includes('promotion:') || 'The include hasn’t loaded its fragment in this browser, so there is nothing to swap.',
+    instruction: '<p>Under “Changing src”, the box should read “Spring promotion: plant something.” Press <strong>Show the summer promotion</strong>. The text should change to the summer promotion without the box ever being empty, and the line under the button should say that <code>load</code> fired, with a URL that ends in <code>#promo-summer</code>.</p>',
+    reference: '<p style="margin: 0">Summer promotion: water it.</p>',
+    referenceCaption: 'Reference: the box after you press the button',
+  });
+
+  // ---------- Sanitizing ----------
+  D.check('By default the script, the event handler and the javascript: URL are removed, and the style is kept', spec('include-sanitizer-configuration'), () =>
+    scratch('<include src="partials/widget.html?safe">fallback</include>', async (q) => {
+      const before = window.demoWidgetScriptRuns ?? 0;
+      const event = await settled(q('include'));
+      await pause(100);
+      const text = q('.demo-widget');
+      const found = {
+        script: !!q('include script'),
+        handler: !!q('.demo-widget-handler')?.hasAttribute('onclick'),
+        url: !!q('.demo-widget-link')?.hasAttribute('href'),
+        ran: (window.demoWidgetScriptRuns ?? 0) - before,
+        style: !!q('include style') && !!text && getComputedStyle(text).color === 'rgb(0, 100, 0)',
+      };
+      return {
+        pass: event === 'load' && !found.script && !found.handler && !found.url && found.ran === 0 && found.style,
+        expected: 'load fired; no script element, no onclick, no href on the javascript: link, the script ran 0 times, the style sheet applies',
+        actual: `${event === 'no event' ? 'no event fired' : `${event} fired`}; ${found.script ? 'a script element' : 'no script element'}, ${found.handler ? 'onclick kept' : 'no onclick'}, ${found.url ? 'href kept' : 'no href'}, the script ran ${found.ran} times, the style sheet ${found.style ? 'applies' : 'doesn’t apply'}`,
+      };
+    }), { in: '#sanitize-checks' });
+
+  D.check('Sanitized content is what setHTML() gives with the include sanitizer configuration', spec('include-sanitizer-configuration'), async () => {
+    const html = '<!-- comment --><p id="i" class="c" style="margin: 0" title="t" data-x="1" onclick="void 0">Text <a href="/about">link</a> <a href="javascript:void 0">script link</a></p><img src="partials/none.png" alt=""><form action="/search"><button>Search</button></form><style media="print">p { color: red; }</style><link rel="stylesheet" href="partials/none.css" as="style"><include src="partials/legal.html" unsafe loading="lazy">nested</include><script>window.demoSampleRan = true;<\/script><iframe></iframe><svg class="c" width="8" height="8"><circle r="4"/></svg>';
+    const url = blobUrl(html);
+    try {
+      return await scratch(`<include src="${url}">fallback</include>`, async (q) => {
+        const event = await settled(q('include'));
+        const actual = q('include').innerHTML;
+        if (event !== 'load') return { pass: false, expected: 'load fired', actual: event === 'no event' ? 'no event fired' : `${event} fired` };
+        if (!('Sanitizer' in window) || !('setHTML' in Element.prototype)) {
+          return { skip: 'This browser doesn’t expose the Sanitizer API, which says what the safe default configuration is, so there is nothing to compare with.' };
+        }
+        // The built-in safe default configuration, plus what the spec's table adds.
+        const HTML = 'http://www.w3.org/1999/xhtml';
+        const extra = { include: ['src', 'loading', 'blocking'], style: ['media', 'blocking'], link: ['rel', 'href', 'media', 'crossorigin', 'integrity', 'blocking'] };
+        const config = new Sanitizer().get();
+        for (const name of Object.keys(extra)) {
+          if (!config.elements.some((element) => element.name === name && element.namespace === HTML)) config.elements.push({ name, namespace: HTML, attributes: [] });
+        }
+        const globals = new Set((config.attributes ?? []).map((attribute) => attribute.name));
+        for (const element of config.elements) {
+          if (element.namespace !== HTML) continue;
+          const have = new Set((element.attributes ??= []).map((attribute) => attribute.name));
+          for (const name of [...(extra[element.name] ?? []), 'style', 'id', 'class']) {
+            if (!have.has(name) && !globals.has(name)) element.attributes.push({ name, namespace: null });
+          }
+        }
+        const reference = document.createElement('include');
+        reference.setHTML(html, { sanitizer: new Sanitizer(config) });
+        return { pass: actual === reference.innerHTML, expected: reference.innerHTML, actual };
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, { in: '#sanitize-checks' });
+
+  D.check('With unsafe the fragment is inserted as written, and its script runs once', spec('attributes'), () =>
+    scratch('<include unsafe src="partials/widget.html?unsafe">fallback</include>', async (q) => {
+      const before = window.demoWidgetScriptRuns ?? 0;
+      const event = await settled(q('include'));
+      await pause(100);
+      const ran = (window.demoWidgetScriptRuns ?? 0) - before;
+      const kept = !!q('include script') && !!q('.demo-widget-handler')?.hasAttribute('onclick') && !!q('.demo-widget-link')?.hasAttribute('href');
+      const says = q('.demo-widget-says')?.textContent ?? '';
+      return {
+        pass: event === 'load' && ran === 1 && kept && says.startsWith('hello'),
+        expected: 'load fired; the script, onclick and href are kept; the script ran 1 time and wrote “hello, the script ran”',
+        actual: `${event === 'no event' ? 'no event fired' : `${event} fired`}; the script, onclick and href are ${kept ? 'kept' : 'not all kept'}; the script ran ${ran} times and the text says “${says}”`,
+      };
+    }), { in: '#sanitize-checks' });
+
+  D.look('The sanitized widget is green and its script didn’t run; the unsafe one’s did', spec('example-unsafe'), {
+    in: '#sanitize-checks',
+    precondition: () => (!!$('page-safe').querySelector('.demo-widget') && !!$('page-unsafe').querySelector('.demo-widget')) || 'The includes haven’t loaded their fragments in this browser, so there are no widgets to look at.',
+    instruction: '<p>Under “Sanitized by default”, both boxes should show the widget in green. The first box’s first line should end with “nothing, the script didn’t run”, and the second box’s with “hello, the script ran”. In the first box, selecting the <code>onclick</code> paragraph or the <code>javascript:</code> link should do nothing.</p>',
+    reference: '<p style="color: rgb(0, 100, 0); margin: 0">A widget from <code>partials/widget.html</code>. Script says: nothing, the script didn’t run.</p><hr><p style="color: rgb(0, 100, 0); margin: 0">A widget from <code>partials/widget.html</code>. Script says: hello, the script ran.</p>',
+    referenceCaption: 'Reference: the first line of each box',
+  });
+
+  // ---------- Nested ----------
+  D.check('An include inside a sanitized fragment loads, without the unsafe it was written with', spec('include-sanitizer-configuration'), () => {
+    const url = blobUrl('<include class="s-inner" src="partials/widget.html?nested" unsafe>inner fallback</include>');
+    return scratch(`<include id="s-outer" src="${url}">fallback</include>`, async (q) => {
+      const before = window.demoWidgetScriptRuns ?? 0;
+      const outer = await settled(q('#s-outer'));
+      const inner = q('.s-inner');
+      const hadUnsafe = !!inner?.hasAttribute('unsafe');
+      const innerEvent = inner ? await settled(inner) : 'no nested include';
+      await pause(100);
+      const ran = (window.demoWidgetScriptRuns ?? 0) - before;
+      return {
+        pass: outer === 'load' && innerEvent === 'load' && !hadUnsafe && ran === 0 && !!q('.s-inner .demo-widget'),
+        expected: 'the outer include: load; the include inside it: load, with no unsafe attribute; the widget’s script ran 0 times',
+        actual: `the outer include: ${outer}; the include inside it: ${innerEvent}, ${hadUnsafe ? 'with unsafe' : 'with no unsafe attribute'}; the widget’s script ran ${ran} times`,
+      };
+    }).finally(() => URL.revokeObjectURL(url));
+  }, { in: '#nested-checks' });
+
+  D.check('A fragment that includes itself stops at the second level', spec('updating-the-include'), async () => {
+    const outer = await pageInclude('page-loop');
+    const again = $('page-loop').querySelector('.demo-loop-again');
+    // The inner include has no id, so its event isn't in the page's record: an include made here shows the same.
+    const inner = await scratch('<include id="s-loop" src="partials/loop.html">fallback</include>', async (q) => {
+      const first = await settled(q('#s-loop'));
+      const nested = q('.demo-loop-again');
+      return { first, second: nested ? await settled(nested) : 'no nested include', copies: q('#s-loop').querySelectorAll('.demo-loop').length };
+    });
+    const copies = $('page-loop').querySelectorAll('.demo-loop').length;
+    return {
+      pass: outer === 'load' && !!again && again.textContent.startsWith('The second level') && copies === 1 && inner.first === 'load' && inner.second === 'error' && inner.copies === 1,
+      expected: 'the fragment loads once; the include inside it fires error and keeps its fallback',
+      actual: `the fragment: ${inner.first}, ${inner.copies} ${inner.copies === 1 ? 'copy' : 'copies'}; the include inside it: ${inner.second}${again && !again.textContent.startsWith('The second level') ? ', and its fallback was replaced' : ''}`,
+    };
+  }, { in: '#nested-checks' });
+
+  // ---------- Scoped styles ----------
+  D.check('A style sheet from another origin styles its include’s content, and nothing outside it', spec('scoped-styles'), () =>
+    scratch(`<p class="s-probe" id="s-out">out</p><include id="s-scoped" src="${dataUrl(`<style>.s-probe { color: ${RED}; }</style><p class="s-probe" id="s-in">in</p>`)}">fallback</include>`, async (q) => {
+      const event = await settled(q('#s-scoped'));
+      const inside = q('#s-in') ? getComputedStyle(q('#s-in')).color : 'missing';
+      const outside = getComputedStyle(q('#s-out')).color;
+      return {
+        pass: event === 'load' && inside === RED && outside !== RED,
+        expected: `load fired; the paragraph inside is ${RED}; the paragraph outside is not`,
+        actual: `${event === 'no event' ? 'no event fired' : `${event} fired`}; the paragraph inside is ${inside}; the paragraph outside is ${outside}`,
+      };
+    }), { in: '#scoped-checks' });
+
+  D.check('A style sheet from the page’s own origin, or in an unsafe fragment, applies to the whole page', spec('scoped-styles'), () => {
+    const own = blobUrl(`<style>.s-own { color: ${RED}; }</style><p>own origin</p>`);
+    const unsafe = dataUrl(`<style>.s-unsafe { color: ${RED}; }</style><p>unsafe</p>`);
+    return scratch(`<p class="s-own" id="s-own-out">out</p><p class="s-unsafe" id="s-unsafe-out">out</p><include id="s-own-inc" src="${own}">fallback</include><include id="s-unsafe-inc" unsafe src="${unsafe}">fallback</include>`, async (q) => {
+      const events = await Promise.all([settled(q('#s-own-inc')), settled(q('#s-unsafe-inc'))]);
+      const ownColor = getComputedStyle(q('#s-own-out')).color;
+      const unsafeColor = getComputedStyle(q('#s-unsafe-out')).color;
+      return {
+        pass: events.join() === 'load,load' && ownColor === RED && unsafeColor === RED,
+        expected: `both load; a paragraph outside the own-origin include is ${RED}; a paragraph outside the unsafe include is ${RED}`,
+        actual: `${events.join(', ')}; outside the own-origin include: ${ownColor}; outside the unsafe include: ${unsafeColor}`,
+      };
+    }).finally(() => URL.revokeObjectURL(own));
+  }, { in: '#scoped-checks' });
+
+  D.look('Only the paragraph inside the include is italic', spec('example-scoped-styles'), {
+    in: '#scoped-checks',
+    precondition: () => $('page-scoped').querySelector('p') ? true : 'The include hasn’t loaded its fragment in this browser, so there is nothing to compare.',
+    instruction: '<p>Under “Styles from another origin”, the box has two paragraphs. The first, which belongs to this page, should be upright. The second, from the fragment, should be italic. No other text on this page should have turned italic.</p>',
+    reference: '<p style="margin: 0 0 0.5rem">A paragraph of this page, outside the include. It should not be italic.</p><p style="margin: 0; font-style: italic">A paragraph from the other origin, inside the include. It should be italic.</p>',
+  });
+
+  // ---------- While the page loads ----------
+  D.check('DOMContentLoaded doesn’t wait for an include, and the window’s load event does', spec('load-event'), async () => {
+    const skip = await needsServer();
+    if (skip) return skip;
+    return framed('frame.html?case=slow', async ({ log, logged }) => {
+      await logged('window load', 3000);
+      await pause(supported ? 800 : 0);
+      const order = log().filter((entry) => entry !== 'first frame');
+      return {
+        pass: order.join(', ') === 'DOMContentLoaded, include load, window load',
+        expected: 'DOMContentLoaded, include load, window load',
+        actual: order.join(', ') || 'nothing was recorded',
+      };
+    });
+  }, { in: '#page-load-checks', expected: 'DOMContentLoaded, include load, window load' });
+
+  D.check('blocking="render" holds the first rendering until the fragment is in', spec('render-blocking'), async () => {
+    const skip = await needsServer();
+    if (skip) return skip;
+    return framed('frame.html?case=blocking', async ({ log, logged }) => {
+      await logged('window load', 3000);
+      await logged('first frame', 1000);
+      await pause(supported ? 800 : 0);
+      const order = log().filter((entry) => entry === 'first frame' || entry === 'include load');
+      return {
+        pass: order.join(', ') === 'include load, first frame',
+        expected: 'include load, first frame',
+        actual: order.join(', ') || 'nothing was recorded',
+      };
+    });
+  }, { in: '#page-load-checks', expected: 'include load, first frame' });
+
+  D.look('A page with a slow, render-blocking header is never shown without it', spec('render-blocking'), {
+    in: '#page-load-checks',
+    precondition: () => serverReady || 'This page’s service worker, which makes the header slow, isn’t running here, so the page would have nothing to wait for.',
+    instruction: '<p>Open <a href="blocking.html" target="_blank">the page with a render-blocking header</a>. For about two seconds the new tab should stay blank. Then the blue header and the text should appear at the same moment. The words “Fallback: Home” should never be visible. Reload that tab to see it again.</p>',
+    reference: '<header style="display: flex; gap: 16px; padding: 8px 16px; background: rgb(0, 80, 120)"><a href="#" style="display: block; width: 80px; height: 24px; line-height: 24px; color: white; text-align: center">Home</a><a href="#" style="display: block; width: 80px; height: 24px; line-height: 24px; color: white; text-align: center">Blog</a><a href="#" style="display: block; width: 80px; height: 24px; line-height: 24px; color: white; text-align: center">About</a></header><h1 style="font-size: 1.25rem; margin: 0.5rem 0 0">A page whose header blocks rendering</h1>',
+    referenceCaption: 'Reference: what first appears in the new tab',
+  });
+
+  D.check('A lazy include doesn’t load until its fallback is near the viewport', spec('lazy-loading'), () =>
+    framed('frame.html?case=lazy', async ({ log, logged, doc, win }) => {
+      await logged('window load', 3000);
+      await pause(supported ? 300 : 0);
+      const early = log().includes('include load');
+      const include = doc().getElementById('i');
+      const waiting = include.textContent.includes('Placeholder');
+      win().scrollTo(0, doc().documentElement.scrollHeight);
+      const late = supported ? await logged('include load', 3000) : false;
+      return {
+        pass: !early && waiting && late,
+        expected: 'not loaded while it is 20000px below the viewport; loaded once it is scrolled into view',
+        actual: `${early || !waiting ? 'loaded' : 'not loaded'} while it is 20000px below the viewport; ${late ? 'loaded' : 'not loaded'} once it is scrolled into view`,
+      };
+    }), { in: '#page-load-checks' });
+
+  D.check('Under a ‘strict-dynamic’ policy, only an unsafe include’s script with the nonce runs', spec('patch-csp'), () =>
+    framed('frame-csp.html', async ({ logged, win }) => {
+      const loaded = supported ? await logged('include load', 3000) : false;
+      await pause(supported ? 400 : 0);
+      const ran = { control: !!win().demoCspControlRan, external: !!win().demoCspExternalRan, inline: !!win().demoCspInlineRan, nonced: !!win().demoCspNoncedRan };
+      const say = (flag) => (flag ? 'ran' : 'didn’t run');
+      return {
+        pass: loaded && ran.control && !ran.external && !ran.inline && ran.nonced,
+        expected: 'the include loads; a script the page’s script creates ran; the fragment’s external script didn’t run; its inline script didn’t run; its script with the nonce ran',
+        actual: `the include ${loaded ? 'loads' : 'doesn’t load'}; a script the page’s script creates ${say(ran.control)}; the fragment’s external script ${say(ran.external)}; its inline script ${say(ran.inline)}; its script with the nonce ${say(ran.nonced)}`,
+      };
+    }), { in: '#page-load-checks' });
+
+  // ---------- The interface, and what doesn't change ----------
+  D.check('HTMLIncludeElement reflects src as a URL, loading as eager or lazy, blocking as a token list, and unsafe as a boolean', spec('the-idl'), () => {
+    const include = document.createElement('include');
+    include.setAttribute('src', 'partials/header.html');
+    include.setAttribute('loading', 'LAZY');
+    include.setAttribute('blocking', 'render');
+    include.setAttribute('unsafe', '');
+    const actual = [
+      `interface: ${Object.prototype.toString.call(include).slice(8, -1)}`,
+      `src: ${include.src === new URL('partials/header.html', document.baseURI).href ? 'the absolute URL' : String(include.src)}`,
+      `loading: ${include.loading}`,
+      `blocking.contains("render"): ${include.blocking?.contains?.('render')}`,
+      `blocking.supports("render"): ${include.blocking?.supports?.('render')}`,
+      `unsafe: ${include.unsafe}`,
+    ].join('; ');
+    const expected = 'interface: HTMLIncludeElement; src: the absolute URL; loading: lazy; blocking.contains("render"): true; blocking.supports("render"): true; unsafe: true';
+    return { pass: actual === expected, expected, actual };
+  }, { in: '#unchanged-checks' });
+
+  D.check('The parser still treats <include> as an ordinary element: children inside it, moved out of <head> and <table>', spec('the-include-element'), () => {
+    const doc = new DOMParser().parseFromString('<!doctype html><head><include id="h">a</include></head><body><table><include id="t">b</include><tr><td>c</td></tr></table>', 'text/html');
+    const actual = `in the head: parent <${doc.getElementById('h').parentNode.localName}>, text “${doc.getElementById('h').textContent}”; in the table: parent <${doc.getElementById('t').parentNode.localName}>, before <${doc.getElementById('t').nextSibling?.localName}>`;
+    const expected = 'in the head: parent <body>, text “a”; in the table: parent <body>, before <table>';
+    return { pass: actual === expected, expected, actual };
+  }, { in: '#unchanged-checks', unchanged: true });
+
+  D.check('setHTML() still removes <include> by default', spec('alt-sethtml'), () => {
+    if (!('setHTML' in Element.prototype)) return { skip: 'This browser has no Element.setHTML().' };
+    const div = document.createElement('div');
+    div.setHTML('<p>kept</p><include src="partials/legal.html">fallback</include>');
+    return { pass: div.innerHTML === '<p>kept</p>', expected: '<p>kept</p>', actual: div.innerHTML };
+  }, { in: '#unchanged-checks', unchanged: true });
+
+  D.look('A screen reader reads the included navigation as a navigation landmark', spec('a11y'), {
+    in: '#unchanged-checks',
+    precondition: () => !!$('page-nav').querySelector('nav') || 'The include hasn’t loaded its fragment in this browser, so there is no included navigation to listen to.',
+    instruction: '<p>Turn on a screen reader and open its list of landmarks (NVDA: Insert+F7; VoiceOver: the Landmarks rotor). Under “Part of a page”, the included <code>&lt;nav&gt;</code> should be listed as a navigation landmark with the links Home, Docs and About, as if it were written in this page. Nothing should be announced for the <code>&lt;include&gt;</code> element itself.</p>',
+    reference: '<nav><a href="#">Home</a> <a href="#">Docs</a> <a href="#">About</a></nav>',
+    referenceCaption: 'Reference: a nav written in the page, which should be announced the same way',
+  });
+
+  // ---------- A lazy footer ----------
+  D.look('The footer arrives when you scroll to the end of the page', spec('lazy-loading'), {
+    in: '#lazy-checks',
+    precondition: () => (!!$('page-footer').querySelector('.placeholder') || !!$('page-footer').querySelector('footer')) && supported,
+    instruction: '<p>Reload the page and stay at the top: the footer’s fragment should not be fetched (the Network panel shows no request for <code>footer.html</code>). Then scroll to the very end. The gray placeholder should be replaced by a footer with two lines: the legal text, which the footer fragment includes in turn, and “© 2026 Example”.</p>',
+    reference: '<footer><p style="margin: 0 0 0.5rem">Legal text, from <code>partials/legal.html</code>, included by the footer fragment.</p><p style="margin: 0">© 2026 Example</p></footer>',
+    referenceCaption: 'Reference: the end of the page after you scroll there',
+  });
+</script>
+</html>

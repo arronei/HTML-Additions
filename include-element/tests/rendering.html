@@ -17,4 +17,53 @@
     assert_equals($('header').getBoundingClientRect().top, $('div').getBoundingClientRect().top, 'laid out in the parent');
     assert_equals(getComputedStyle($('header')).color, 'rgb(0, 128, 0)', 'its style applies');
   }, 'include is display: contents, so its content takes part in the parent\'s layout');
+  // --- Added subtests. Each message says what the spec expects and where. ---
+
+  const UA_RULE = '(#rendering: "The user agent style sheet gets this rule: include { display: contents; }")';
+
+  promise_test(async (t) => {
+    assert_include_supported();
+    const $ = fixture(t, '<include id="plain">no src</include><include id="created"></include>');
+    assert_equals(getComputedStyle($('#plain')).display, 'contents', `an include with no src should be display: contents: the rule doesn't depend on src or on loading ${UA_RULE}`);
+    const created = document.createElement('include');
+    $('#created').append(created);
+    assert_equals(getComputedStyle(created).display, 'contents', `an include that script creates should be display: contents ${UA_RULE}`);
+    assert_equals($('#plain').getClientRects().length, 0, 'the element should have no box of its own (#rendering: "The element has no box of its own")');
+  }, 'every include is display: contents, with or without src');
+
+  promise_test(async (t) => {
+    assert_include_supported();
+    const $ = fixture(t, `
+      <style>#boxed { display: inline-block; width: 120px; height: 30px; }</style>
+      <include id="default">x</include><include id="boxed">x</include>`);
+    assert_equals(getComputedStyle($('#default')).display, 'contents', `precondition: an include is display: contents ${UA_RULE}`);
+    assert_equals(getComputedStyle($('#boxed')).display, 'inline-block', 'an author rule should win over the user agent rule (#rendering: "Authors can give an include a box with CSS")');
+    assert_equals($('#boxed').getBoundingClientRect().width, 120, 'and the box should be laid out with the author\'s size (#rendering)');
+    assert_equals($('#boxed').getBoundingClientRect().height, 30, 'and the box should be laid out with the author\'s size (#rendering)');
+  }, 'authors can give an include a box with CSS');
+
+  promise_test(async (t) => {
+    assert_include_supported();
+    const $ = fixture(t, `
+      <style>
+        :where(#low) { display: block; }
+        #back { display: block; display: revert; }
+      </style>
+      <include id="default">x</include><include id="low">x</include><include id="back">x</include>`);
+    assert_equals(getComputedStyle($('#default')).display, 'contents', `precondition: an include is display: contents ${UA_RULE}`);
+    assert_equals(getComputedStyle($('#low')).display, 'block', 'an author rule with no specificity should win over the rule, because the rule is in the user agent style sheet (#rendering)');
+    assert_equals(getComputedStyle($('#back')).display, 'contents', 'display: revert in an author rule should go back to the user agent rule, display: contents (#rendering)');
+  }, 'the rule is in the user agent style sheet: any author rule overrides it, and revert returns to it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<ul id="menu" style="display: flex; flex-direction: column; margin: 0; padding: 0"><li id="home">Home</li><include src="resources/items.html">fallback</include></ul>');
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const items = [...$('#menu').querySelectorAll('li')];
+    assert_equals(items.length, 3, 'precondition: the fragment\'s list items are inside the include, inside the list (#inserting)');
+    assert_equals(getComputedStyle($('include')).display, 'contents', `the include is display: contents ${UA_RULE}`);
+    const tops = items.map((item) => item.getBoundingClientRect().top);
+    assert_true(tops[0] < tops[1] && tops[1] < tops[2], 'the included items should be laid out as flex items of the list, in a column after the list\'s own item (#rendering: "the fragment\'s elements take part in the layout of the include element\'s parent")');
+    assert_equals(items[1].getBoundingClientRect().left, items[0].getBoundingClientRect().left, 'the included items should line up with the list\'s own item (#rendering)');
+    assert_equals(items[1].getBoundingClientRect().width, $('#menu').getBoundingClientRect().width, 'an included item should stretch across the list like the list\'s own item (#rendering; #example-list-items)');
+  }, 'included list items are laid out as items of the list around the include');
 </script>

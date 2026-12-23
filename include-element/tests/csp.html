@@ -32,4 +32,32 @@
     assert_false(window.cspInlineRan, 'inline script without a nonce is blocked');
     assert_true(window.cspNoncedRan, 'script with the page\'s nonce runs');
   }, 'an unsafe include\'s scripts are judged as if written in the page; \'strict-dynamic\' doesn\'t vouch for them');
+
+  promise_test(async (t) => {
+    window.cspLateRan = [];
+    const $ = fixture(t, '<include src="resources/csp-clone.html" unsafe></include>');
+    assert_equals(await loaded($('include')), 'load', 'precondition: the unsafe include loads (#updating-the-include)');
+    const original = $('#original');
+    assert_true(original instanceof HTMLScriptElement, 'precondition: the unsafe fragment\'s script element is inserted (#inserting)');
+    await settle();
+    assert_array_equals(window.cspLateRan, [], 'precondition: a script element whose type is not a script type does not run');
+
+    // The clone is not "from an include", so it is judged as a script that this (trusted) script created.
+    const clone = original.cloneNode(true);
+    clone.id = 'clone';
+    clone.removeAttribute('type');
+    const clone_done = new Promise((resolve) => { clone.onload = clone.onerror = (event) => resolve(event.type); });
+    document.body.append(clone);
+    t.add_cleanup(() => clone.remove());
+    assert_equals(await clone_done, 'load', 'a clone of an unsafe include\'s script should load under \'strict-dynamic\' when trusted script inserts it: "from an include" is not copied when the element is cloned (#patch-csp)');
+    assert_array_equals(window.cspLateRan, ['clone'], 'and the clone should have run (#patch-csp)');
+
+    // The original keeps its flag, so the policy judges it as if the parser had inserted it: it has no nonce.
+    original.remove();
+    original.removeAttribute('type');
+    const original_done = new Promise((resolve) => { original.onload = original.onerror = (event) => resolve(event.type); });
+    $('include').append(original);
+    assert_equals(await original_done, 'error', 'the script that the unsafe include inserted should be blocked when it is prepared later: it is still "from an include", so its request is "parser-inserted" and \'strict-dynamic\' doesn\'t vouch for it (#patch-csp)');
+    assert_array_equals(window.cspLateRan, ['clone'], 'and it should not have run (#patch-csp)');
+  }, 'a clone of an unsafe include\'s script is not from an include, while the original stays so');
 </script>

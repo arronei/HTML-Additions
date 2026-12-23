@@ -1,0 +1,138 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: parsing the fragment and inserting it</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#inserting">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#attributes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const CONTEXT = '(#inserting, step 2: "the HTML fragment parsing algorithm given element as the context element")';
+  const ROWS = '<tr><td>cell</td></tr><p id="after">after</p>';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include src="${blobUrl(t, ROWS)}">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(include.querySelector('tr, td, tbody, table'), null, `table rows and cells in a fragment should be dropped, as they are when parsed inside any element that isn't a table ${CONTEXT}`);
+    assert_array_equals([...include.childNodes].map((node) => node.nodeName), ['#text', 'P'], `only the cell's text and the paragraph should be left ${CONTEXT}`);
+    assert_equals(include.firstChild.nodeValue, 'cell', `the cell's text should be kept ${CONTEXT}`);
+  }, 'a sanitized fragment is parsed with the include as the context element, so table rows are dropped');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, ROWS)}">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(include.querySelector('tr, td, tbody, table'), null, `table rows and cells in a fragment should be dropped, as they are when parsed inside any element that isn't a table ${CONTEXT}`);
+    assert_array_equals([...include.childNodes].map((node) => node.nodeName), ['#text', 'P'], `only the cell's text and the paragraph should be left ${CONTEXT}`);
+  }, 'an unsafe fragment is parsed with the include as the context element, so table rows are dropped');
+
+  promise_test(async (t) => {
+    const page = '<!doctype html><html lang="en"><head><title>Page title</title></head><body class="page"><p id="para">Para</p></body></html>';
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, page)}">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(include.querySelector('html, head, body'), null, `a whole document parsed as a fragment should leave no html, head or body element ${CONTEXT}`);
+    assert_array_equals([...include.children].map((element) => element.localName), ['title', 'p'], 'the contents of its head, such as its title, should be included with the contents of its body (#inserting: "A complete document, parsed as a fragment, brings the contents of its head too, such as its title")');
+  }, 'a whole document is included as the contents of its head and body');
+
+  promise_test(async (t) => {
+    const html = '<div id="host"><template shadowrootmode="open"><p>shadow</p></template><span>light</span></div>';
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals($('#host').shadowRoot, null, 'a declarative shadow root in the fragment should not be attached: the fragment parser is run with allow declarative shadow roots false (#inserting, step 2: "given element as the context element, html, and false")');
+    assert_equals($('#host').firstElementChild?.localName, 'template', 'so the template should stay a template element (#inserting, step 2)');
+  }, 'a declarative shadow root template in the fragment stays a template');
+
+  promise_test(async (t) => {
+    const html = '<p id="keep">kept</p><script id="gone">window.includeTargetScriptRan = true;<\/script>';
+    window.includeTargetScriptRan = false;
+    const $ = fixture(t, `<include src="${htmlUrl(html)}#gone">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'when #id names an element that the sanitizer then removes, the include should still load: the element is picked first (step 4), and sanitizing what was picked (step 6) is not a failure (#inserting)');
+    assert_equals(include.childNodes.length, 0, 'the picked element should be removed by the sanitizer, and it replaces the fallback, so the include should be empty (#inserting, steps 4 to 9)');
+    await settle();
+    assert_false(window.includeTargetScriptRan, 'the script should not run (#inserting, step 6)');
+  }, 'the #id element is picked before sanitizing, so picking an element the sanitizer removes loads nothing');
+
+  promise_test(async (t) => {
+    const html = '<div><p id="dup">first</p></div><p id="dup">second</p><p id="a b">spaced</p><p id="Case">cased</p>';
+    const url = htmlUrl(html);
+    const $ = fixture(t, `<include id="first" src="${url}#dup">fallback</include><include id="space" src="${url}#a%20b">fallback</include><include id="case" src="${url}#case">fallback</include>`);
+    const events = record_events($('#case'));
+    assert_equals(await loaded($('#first')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals($('#first').textContent, 'first', 'with two elements of the same ID, the first in tree order should be included, even when it is nested deeper (#inserting, step 4: "the first element, in tree order, among nodes and their descendants")');
+    assert_equals($('#first').children.length, 1, 'only that one element should be included (#inserting, step 4: "Set nodes to « target »")');
+    assert_true(await until(t, () => $('#space').textContent !== 'fallback'), 'an ID with a percent-encoded space should be found (#inserting, step 4: "the percent-decoding of url\'s fragment")');
+    assert_equals($('#space').textContent, 'spaced', 'the element whose ID is "a b" should be included (#inserting, step 4)');
+    await until(t, () => events.length);
+    assert_array_equals(events, ['error'], 'IDs are compared case-sensitively, so #case should not find id="Case", and the include should fail (#inserting, step 4: "whose ID is id"; "If there is no such element, then return failure")');
+    assert_equals($('#case').textContent, 'fallback', 'the fallback should stay (#updating-the-include)');
+  }, '#id picks the first element in tree order with exactly that ID');
+
+  promise_test(async (t) => {
+    const html = '<template><p id="in-template">in a template</p></template><p id="outside">outside</p>';
+    const $ = fixture(t, `<include unsafe src="${htmlUrl(html)}#in-template">fallback</include>`);
+    assert_equals(await loaded($('include')), 'error', 'an element inside a template\'s contents is not a descendant of the parsed nodes, so #id should not find it (#inserting, step 4: "among nodes and their descendants")');
+    assert_equals($('include').textContent, 'fallback', 'the fallback should stay (#updating-the-include)');
+  }, '#id doesn\'t look inside template contents');
+
+  promise_test(async (t) => {
+    window.includePickedRuns = 0;
+    window.includeUnpickedRuns = 0;
+    const html = '<div id="picked">Picked<script>window.includePickedRuns++;<\/script></div><div id="unpicked"><script>window.includeUnpickedRuns++;<\/script></div>';
+    const $ = fixture(t, `<include unsafe src="${htmlUrl(html)}#picked">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    await settle();
+    assert_equals(window.includePickedRuns, 1, 'a script inside the picked element should run once (#inserting, steps 3 and 9)');
+    assert_equals(window.includeUnpickedRuns, 0, 'a script outside the picked element is never inserted, so it should not run (#inserting, step 4: "Set nodes to « target »")');
+    assert_equals($('#unpicked'), null, 'the rest of the resource should not be included (#inserting, step 4)');
+  }, 'with unsafe and #id, only the scripts inside the picked element run');
+
+  promise_test(async (t) => {
+    window.includeInlineSeen = null;
+    const html = '<p id="written">Written</p><script>window.includeInlineSeen = { connected: document.currentScript.isConnected, parent: document.currentScript.parentNode && document.currentScript.parentNode.localName, sibling: !!document.getElementById("written"), fallback: !!document.getElementById("unsafe-fallback") };<\/script>';
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, html)}"><span id="unsafe-fallback">fallback</span></include>`);
+    const include = $('include');
+    let seenAtLoad;
+    include.addEventListener('load', () => { seenAtLoad = window.includeInlineSeen; });
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_not_equals(seenAtLoad, null, 'an inline script in an unsafe fragment should have run by the time load fires: it runs when the fragment is inserted, and load is fired after that (#inserting, step 3: "so that it runs when it\'s inserted"; #updating-the-include)');
+    assert_true(seenAtLoad.connected, 'the script should run connected, as part of the page (#inserting, step 9)');
+    assert_equals(seenAtLoad.parent, 'include', 'the script should be a child of the include when it runs (#inserting, step 9: "Replace all with fragment within element")');
+    assert_true(seenAtLoad.sibling, 'the rest of the fragment should be in the page when the script runs: the whole fragment is inserted at once (#inserting, step 9)');
+    assert_false(seenAtLoad.fallback, 'the fallback should be gone when the script runs (#inserting, step 9: "Replace all")');
+  }, 'an unsafe fragment\'s inline script runs when the fragment is inserted, before load fires');
+
+  promise_test(async (t) => {
+    window.cspExternalRan = false;
+    const html = '<p>Before</p><script src="resources/csp-external.js"><\/script>';
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_true(await until(t, () => window.cspExternalRan), 'an external script in an unsafe fragment should be fetched and run, with its URL resolved against the page (#inserting, step 3; #attributes: "Relative URLs in it ... resolve against the page\'s base URL")');
+  }, 'an unsafe fragment\'s external script runs');
+
+  promise_test(async (t) => {
+    const html = '<!-- a comment --><form action="/search"><input name="q" data-kind="query"><button onclick="void 0">Search</button></form><custom-thing some-attribute="1">custom</custom-thing>';
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, html)}">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(include.innerHTML, html, 'an unsafe fragment should be inserted as written: comments, forms, event handler attributes, data attributes and unknown elements all kept (#attributes: "the fragment is inserted without sanitizing it")');
+  }, 'an unsafe fragment is inserted exactly as written');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html?nodes"><b id="old">fallback</b> text</include>');
+    const include = $('include');
+    const old = [...include.childNodes];
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    for (const node of old) assert_equals(node.parentNode, null, 'every node of the fallback should be removed from the include (#inserting, step 9: "Replace all with fragment within element")');
+    for (const node of include.childNodes) {
+      assert_equals(node.ownerDocument, document, 'the included nodes should belong to the page\'s document once inserted (#inserting, step 9)');
+    }
+    assert_equals(include.querySelector('header')?.parentNode, include, 'the fragment\'s top-level nodes should be children of the include itself: the element stays in the page (#the-include-element: "The include element represents its children")');
+    assert_true(include.isConnected, 'the include element should stay in the page; it is not replaced by its content (#alt-replace)');
+  }, 'the fragment\'s nodes replace all of the include\'s children, and the include stays');
+</script>

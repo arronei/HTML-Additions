@@ -73,4 +73,174 @@
     assert_equals(await loaded($('#inc')), 'load');
     assert_equals(getComputedStyle($('#out')).color, 'rgb(255, 0, 0)', 'the rule reaches the page');
   }, 'an unsafe fragment from another origin is not scoped');
+  // --- Added subtests. Each message says what the spec expects and where. ---
+
+  const CONFIG = '(#include-sanitizer-configuration)';
+
+  // The markup an include is given here comes from blob: URLs, which have the page's origin, so that scoping of
+  // styles from another origin (#scoped-styles) plays no part.
+  const SAMPLES = {
+    'text-level markup, lists and a table': '<h2 title="t" lang="en" dir="ltr">Heading</h2><p>Text with <a href="/about" hreflang="en">a link</a>, <em>em</em>, <b>b</b>, <code>code</code>.</p><ul><li value="3">One</li></ul><table><caption>C</caption><tr><th scope="col" colspan="2">H</th></tr><tr><td rowspan="1">D</td></tr></table>',
+    'id, class and style attributes on HTML elements': '<header id="top" class="site-header wide" style="color: rgb(1, 2, 3)"><nav id="n" class="c"><a id="l" class="c" style="margin: 0" href="/">Home</a></nav></header>',
+    'style and link elements with their allowed attributes, and others': '<style media="print" blocking="render" nonce="n" title="alt" id="sheet-1">.x { color: red; }</style><link rel="stylesheet" href="resources/sheet.css" media="screen" crossorigin="anonymous" integrity="" blocking="render" as="style" referrerpolicy="origin" type="text/css" title="alt" id="sheet-2">',
+    'a nested include with its allowed attributes, and others': '<include id="nested-sample" src="resources/header.html?sample" loading="lazy" blocking="render" unsafe data-x="1" title="t" onload="void 0">fallback <b>content</b></include>',
+    'scripts, frames, plugins, base and meta': '<p>a</p><script>window.includeSampleRan = true;<\/script><iframe src="resources/header.html"></iframe><object data="resources/header.html"></object><embed src="resources/header.html"><base href="/elsewhere/"><meta http-equiv="refresh" content="0;url=/elsewhere"><frameset><frame src="x"></frameset><p>b</p>',
+    'event handlers and javascript: URLs': '<p onclick="void 0" onmouseover="void 0" id="h">p</p><a href="javascript:void 0" id="j">j</a><a href=" JaVaScRiPt:void 0">k</a><a href="/ok" onfocus="void 0">ok</a>',
+    'elements and attributes the safe default configuration doesn\'t list': '<!-- comment --><img src="resources/none.png" alt="alt"><form action="/search"><input name="q"><button type="submit">Go</button></form><details><summary>S</summary>D</details><template><p>T</p></template><custom-thing>custom</custom-thing><nav aria-label="Main" role="navigation" data-kind="nav" hidden>n</nav><video controls></video><p contenteditable>e</p>',
+    'SVG and MathML': '<svg id="svg-1" class="icon" style="color: red" width="10" height="10" viewBox="0 0 10 10"><circle id="c" class="dot" cx="5" cy="5" r="4" fill="red" onclick="void 0"/><use href="#c"/><script>window.includeSampleRan = true;<\/script><a href="javascript:void 0"><text>t</text></a></svg><math id="m" class="k"><mi>x</mi></math>',
+    'table markup, which the include context drops': '<tr><td id="cell">cell</td></tr><li>item</li><option>o</option>',
+  };
+
+  for (const [what, html] of Object.entries(SAMPLES)) {
+    promise_test(async (t) => {
+      window.includeSampleRan = false;
+      const $ = fixture(t, `<include id="sample" src="${blobUrl(t, html)}">fallback</include>`);
+      const include = $('#sample');
+      assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+      const actual = include.innerHTML;
+      // The expected content is the same markup given to setHTML() with the include sanitizer configuration: the
+      // built-in safe default configuration plus include (src, loading, blocking), style (media, blocking), link (rel,
+      // href, media, crossorigin, integrity, blocking), and style, id and class on HTML elements. setHTML() sanitizes
+      // safely, as #inserting step 6 does: "sanitize fragment given the include sanitizer configuration and true".
+      // The browser's own Sanitizer says what the safe default configuration is. An implementation of the include
+      // element has the sanitizer; if it doesn't expose the Sanitizer API, this comparison can't be made.
+      assert_implements_optional('Sanitizer' in window && 'setHTML' in Element.prototype, 'the Sanitizer API, which gives the built-in safe default configuration to compare with');
+      assert_equals(actual, expected_sanitized(html), `the included content should be what setHTML() gives for the same markup with the include sanitizer configuration ${CONFIG}; #inserting, step 6`);
+      await settle();
+      assert_false(window.includeSampleRan, 'no script in the fragment should run (#inserting, step 6)');
+    }, `sanitized content is what setHTML() gives with the include sanitizer configuration: ${what}`);
+  }
+
+  // The comparisons above take the built-in safe default configuration from the browser's own Sanitizer. This subtest
+  // doesn't: its expectations are written out from the HTML Standard, where the safe default configuration allows
+  // only the elements whose definitions say "Sanitization: Default" (p and b are; img, form, input, button, details,
+  // summary and video are not) and the attributes dir, lang and title on every element, with comments and data-*
+  // attributes off. The include sanitizer configuration adds none of what is removed here.
+  promise_test(async (t) => {
+    const html = '<p id="default-kept" title="t" lang="en" data-kind="x" aria-label="l" role="note" hidden contenteditable>kept <b>bold</b></p><!-- a comment --><img src="resources/none.png" alt="image"><form action="/search">form <input name="q"><button type="submit">button</button></form><details><summary>summary</summary>details</details><custom-thing>custom</custom-thing><video controls>video</video>';
+    const $ = fixture(t, `<include id="default-case" src="${blobUrl(t, html)}">fallback</include>`);
+    const include = $('#default-case');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const kept = $('#default-kept');
+    assert_not_equals(kept, null, `precondition: a p element is kept, with its id ${CONFIG}`);
+    assert_equals(kept.innerHTML, 'kept <b>bold</b>', `a p element's contents, with a b element, should be kept: the safe default configuration allows both ${CONFIG}`);
+    assert_array_equals(kept.getAttributeNames().sort(), ['id', 'lang', 'title'], `only id, which the include sanitizer configuration adds, and lang and title, which the safe default configuration allows on every element, should be left on the paragraph: data-*, aria-*, role, hidden and contenteditable are in neither ${CONFIG}`);
+    for (const name of ['img', 'form', 'input', 'button', 'details', 'summary', 'custom-thing', 'video']) {
+      assert_equals(include.querySelector(name), null, `a ${name} element should be removed: the built-in safe default configuration doesn't allow it, and the include sanitizer configuration adds only include, style and link ${CONFIG}`);
+    }
+    assert_array_equals([...include.childNodes].map((node) => node.nodeName), ['P'], `nothing but the paragraph should be left: a removed element goes with its contents, and comments are removed ${CONFIG}`);
+  }, 'what the built-in safe default configuration doesn\'t allow is removed from sanitized content');
+
+  promise_test(async (t) => {
+    const html = '<include id="nested-kept" src="resources/header.html?nested-kept" loading="LAZY" blocking="render other" unsafe onload="window.includeHandlerRan = true">nested fallback</include>';
+    window.includeHandlerRan = false;
+    const $ = fixture(t, `<include id="outer" src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('#outer')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const nested = $('#nested-kept');
+    assert_not_equals(nested, null, `an include element in a sanitized fragment should be kept, with its id ${CONFIG}`);
+    assert_equals(nested.getAttribute('src'), 'resources/header.html?nested-kept', `its src should be kept as written ${CONFIG}`);
+    assert_equals(nested.getAttribute('loading'), 'LAZY', `its loading should be kept as written ${CONFIG}`);
+    assert_equals(nested.getAttribute('blocking'), 'render other', `its blocking should be kept as written ${CONFIG}`);
+    assert_false(nested.hasAttribute('unsafe'), `its unsafe attribute should be removed: the configuration allows only src, loading and blocking on include ${CONFIG}: "an unsafe attribute in sanitized content is removed, so it can't escalate"`);
+    assert_false(nested.hasAttribute('onload'), 'its event handler attribute should be removed, as on any element (#inserting, step 6)');
+    assert_equals(await loaded(nested), 'load', 'the nested include should then load its own fragment (#include-sanitizer-configuration: "A sanitized fragment ... can include other fragments")');
+    assert_false(window.includeHandlerRan, 'the removed handler should not run when the nested include loads (#inserting, step 6)');
+  }, 'an include in sanitized content keeps src, loading and blocking, and loses unsafe');
+
+  promise_test(async (t) => {
+    const html = '<style id="hidden-sheet" media="not all" blocking="render">#sheet-probe { color: rgb(255, 0, 0); }</style><style id="plain-sheet">#sheet-probe { background-color: rgb(0, 0, 255); }</style><p id="sheet-probe">probe</p>';
+    const $ = fixture(t, `<include src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_not_equals($('#hidden-sheet'), null, `a style element in a sanitized fragment should be kept ${CONFIG}`);
+    assert_equals($('#hidden-sheet').getAttribute('media'), 'not all', `a style element's media attribute should be kept ${CONFIG}`);
+    assert_equals($('#hidden-sheet').getAttribute('blocking'), 'render', `a style element's blocking attribute should be kept ${CONFIG}`);
+    assert_equals(getComputedStyle($('#sheet-probe')).backgroundColor, 'rgb(0, 0, 255)', 'precondition: a kept style element\'s rules apply (#include-sanitizer-configuration: "A sanitized fragment keeps its styles")');
+    assert_not_equals(getComputedStyle($('#sheet-probe')).color, 'rgb(255, 0, 0)', `a style sheet with media="not all" should not apply: losing the media attribute would make it apply everywhere ${CONFIG}`);
+  }, 'a style element in sanitized content keeps media and blocking');
+
+  promise_test(async (t) => {
+    const html = '<link id="kept-link" rel="stylesheet" href="resources/sheet.css?kept" media="all" crossorigin="anonymous" integrity="" blocking="render" onload="window.includeHandlerRan = true"><p id="link-probe" class="from-link-sheet">probe</p>';
+    window.includeHandlerRan = false;
+    const $ = fixture(t, `<include src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const link = $('#kept-link');
+    assert_not_equals(link, null, `a link element in a sanitized fragment should be kept ${CONFIG}`);
+    for (const [name, value] of [['rel', 'stylesheet'], ['href', 'resources/sheet.css?kept'], ['media', 'all'], ['crossorigin', 'anonymous'], ['integrity', ''], ['blocking', 'render']]) {
+      assert_equals(link.getAttribute(name), value, `a link element's ${name} attribute should be kept as written ${CONFIG}`);
+    }
+    assert_false(link.hasAttribute('onload'), 'its event handler attribute should be removed (#inserting, step 6)');
+    assert_true(await until(t, () => getComputedStyle($('#link-probe')).color === 'rgb(0, 128, 128)'), 'the linked style sheet should load, from a URL resolved against the page, and apply (#include-sanitizer-configuration: "A sanitized fragment keeps its styles"; #attributes)');
+    assert_false(window.includeHandlerRan, 'the removed handler should not run when the sheet loads (#inserting, step 6)');
+  }, 'a style sheet link in sanitized content keeps its attributes, and its sheet applies');
+
+  promise_test(async (t) => {
+    const html = '<section id="kept-id" class="kept-class other" style="margin-top: 7px"><span id="inner-id" class="kept-class">x</span></section>';
+    const $ = fixture(t, `<include src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_not_equals($('#kept-id'), null, `id attributes should be kept ${CONFIG}`);
+    assert_equals($('#kept-id').className, 'kept-class other', `class attributes should be kept ${CONFIG}`);
+    assert_equals($('#kept-id').getAttribute('style'), 'margin-top: 7px', `style attributes should be kept as written ${CONFIG}`);
+    assert_equals(getComputedStyle($('#kept-id')).marginTop, '7px', 'and should style their element (#scoped-styles: "style attributes are kept, since they only style their own element")');
+    assert_equals($('#inner-id').className, 'kept-class', `id and class should be kept on descendants too ${CONFIG}`);
+    assert_equals(document.getElementById('kept-id'), $('#kept-id'), 'the page can find included elements by ID (#include-sanitizer-configuration: "so authors can style, script and link to what they include")');
+  }, 'id, class and style attributes are kept on HTML elements in sanitized content');
+
+  promise_test(async (t) => {
+    const html = '<svg id="svg-id" class="svg-class" style="margin-top: 7px" width="10" height="10"><circle id="circle-id" class="circle-class" style="opacity: 0.5" r="4"/></svg><p id="html-id" class="html-class" style="margin-top: 7px">p</p>';
+    const $ = fixture(t, `<include id="svg-case" src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('#svg-case')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals($('#html-id')?.className, 'html-class', `precondition: id and class are kept on an HTML element ${CONFIG}`);
+    const svg = $('#svg-case svg');
+    const circle = $('#svg-case circle');
+    assert_not_equals(svg, null, 'precondition: the svg element is kept, as the safe default configuration allows it');
+    assert_not_equals(circle, null, 'precondition: the circle element is kept, as the safe default configuration allows it');
+    for (const [element, name] of [[svg, 'svg'], [circle, 'circle']]) {
+      for (const attribute of ['id', 'class', 'style']) {
+        assert_false(element.hasAttribute(attribute), `the ${attribute} attribute should be removed from an SVG ${name} element: the configuration allows style, id and class on "Any HTML element" only ${CONFIG}`);
+      }
+    }
+  }, 'id, class and style attributes are allowed on HTML elements only, not on SVG elements');
+
+  promise_test(async (t) => {
+    window.includeScriptRuns = 0;
+    const html = '<p id="named-text">kept</p><base id="named-base" href="/elsewhere/"><iframe id="named-iframe" src="resources/header.html"></iframe><object id="named-object" data="resources/header.html"></object><embed id="named-embed" src="resources/header.html"><svg><script>window.includeScriptRuns++;<\/script></svg><a id="named-link" href="javascript:window.includeScriptRuns++">link</a>';
+    const baseBefore = document.baseURI;
+    const $ = fixture(t, `<include id="named" src="${blobUrl(t, html)}">fallback</include>`);
+    assert_equals(await loaded($('#named')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals($('#named-text')?.textContent, 'kept', 'precondition: ordinary content is kept (#inserting)');
+    assert_equals($('#named base'), null, 'a base element should be removed (#other-features, "Base URL": "A base element in the fragment is removed by the sanitizer")');
+    assert_equals(document.baseURI, baseBefore, 'so the page\'s base URL should not change (#other-features, "Base URL")');
+    assert_equals($('#named iframe'), null, 'frames should be removed (#security-privacy: "no scripts, event handler attributes, frames, plugins, or javascript: URLs")');
+    assert_equals($('#named object'), null, 'plugins should be removed: object (#security-privacy)');
+    assert_equals($('#named embed'), null, 'plugins should be removed: embed (#security-privacy)');
+    assert_equals($('#named script'), null, 'an SVG script should be removed (#security-privacy)');
+    assert_false($('#named-link').hasAttribute('href'), 'a javascript: URL should be removed (#security-privacy)');
+    $('#named-link').click();
+    await settle();
+    assert_equals(window.includeScriptRuns, 0, 'nothing in the fragment should run script (#security-privacy: "it can\'t run script")');
+  }, 'base, frames, plugins and SVG scripts are removed from sanitized content');
+
+  promise_test(async (t) => {
+    window.includeScriptRuns = 0;
+    const $ = fixture(t, '<include src="resources/scripted.html?toggle"></include>');
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads, sanitized (#updating-the-include)');
+    assert_equals($('include script'), null, 'precondition: the script was removed (#inserting, step 6)');
+    const text = $('#text');
+    const events = record_events(include);
+    include.unsafe = true;
+    include.setAttribute('loading', 'lazy');
+    include.setAttribute('blocking', 'render');
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, [], 'changing unsafe, loading or blocking should not load the fragment again: only src does (#when-to-load)');
+    assert_equals($('#text'), text, 'the content already included should stay as it is (#when-to-load)');
+    assert_equals(window.includeScriptRuns, 0, 'adding unsafe afterward should not run scripts that were removed (#inserting, step 1: unsafe is read when the content is inserted)');
+    include.removeAttribute('loading');
+    const again = loaded(include);
+    include.setAttribute('src', include.getAttribute('src'));
+    assert_equals(await again, 'load', 'setting src again should load the fragment again (#when-to-load)');
+    await settle();
+    assert_equals(window.includeScriptRuns, 1, 'this time the include has unsafe when the content is inserted, so its script should run (#inserting, steps 1 and 3)');
+  }, 'changing unsafe after the fragment has loaded changes nothing until src is set again');
 </script>

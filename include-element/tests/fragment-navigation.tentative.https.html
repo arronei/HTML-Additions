@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: fragment navigation to an element in an include that loads later (tentative)</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Tentative: the statement is in the non-normative "Interaction with other features" section, and no step in the
+  // normative sections makes it happen. HTML stops trying to scroll to the fragment once the parser has stopped, which
+  // is before an include usually loads. The test checks the stated intent. It uses a service worker to hold the
+  // fragment back until the page's own markup has been parsed, which is why this file's name has .https.
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="late-target">The target</p>', { hold: 'a' });
+    const host = await hostPage(t, `<div style="height: 3000px"></div><include id="a" src="${url}">fallback</include><div style="height: 3000px"></div>`, { hash: '#late-target' });
+    assert_host_supports_include(host);
+    assert_equals(host.doc.querySelector(':target'), null, 'precondition: the page has no target element while the include has not loaded');
+    assert_equals(host.win.scrollY, 0, 'precondition: the page has not scrolled');
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'precondition: the include loads (#updating-the-include)');
+    assert_true(await until(t, () => host.doc.querySelector(':target')), 'the included element whose ID the URL\'s fragment names should become the target element when it appears (#other-features, "Fragment navigation": "If the element is in an include that hasn\'t loaded yet, the user agent scrolls when it appears")');
+    assert_equals(host.doc.querySelector(':target').id, 'late-target', 'the target should be the included element (#other-features, "Fragment navigation")');
+    assert_true(await until(t, () => host.win.scrollY > 0), 'and the page should scroll to it (#other-features, "Fragment navigation")');
+  }, 'a page whose URL names an ID inside an include scrolls there when the include loads');
+</script>

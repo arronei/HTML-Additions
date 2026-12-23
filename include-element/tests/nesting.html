@@ -33,4 +33,119 @@
     const $ = fixture(t, nest(3, '<include id="deep" src="resources/header.html">fallback</include>'));
     assert_equals(await loaded($('#deep')), 'load');
   }, 'an include with a few include ancestors loads; the depth limit is the user agent\'s own');
+  // --- Added subtests. Each message says what the spec expects and where. ---
+
+  const REPEATED = '(#updating-the-include: an include "is a repeated include" of a URL when "one of element\'s ancestors is an include element whose include URL equals url")';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="start" src="resources/cycle-a.html"></include>');
+    assert_equals(await loaded($('#start')), 'load', 'the first fragment should load (#updating-the-include)');
+    const toB = $('.to-b');
+    assert_not_equals(toB, null, 'precondition: the first fragment\'s include is in the page (#include-sanitizer-configuration)');
+    assert_equals(await loaded(toB), 'load', `the second fragment has a different URL from its ancestor, so it should load ${REPEATED}`);
+    const toA = $('.to-a');
+    assert_not_equals(toA, null, 'precondition: the second fragment\'s include is in the page');
+    assert_equals(await loaded(toA), 'error', `the include that goes back to the first URL should fail: its grandparent include inserted that URL ${REPEATED}`);
+    assert_equals(toA.textContent, 'to-a fallback', 'its fallback should stay (#updating-the-include)');
+    assert_equals($('#start').querySelectorAll('.cycle-a').length, 1, 'the first fragment should be in the page once (#security-privacy, "Recursion")');
+    assert_equals($('#start').querySelectorAll('.cycle-b').length, 1, 'the second fragment should be in the page once (#security-privacy, "Recursion")');
+  }, 'a loop through two fragments stops when it comes back to the first URL');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="start" src="resources/parts.html#one"></include>');
+    assert_equals(await loaded($('#start')), 'load', 'the first part should load (#updating-the-include)');
+    const toTwo = $('.to-two');
+    assert_not_equals(toTwo, null, 'precondition: the include of the second part is in the page');
+    assert_equals(await loaded(toTwo), 'load', `the same resource with another #fragment is another URL, so the second part should load inside the first ${REPEATED}`);
+    assert_equals(toTwo.querySelector('.part-two')?.textContent, 'Two', 'the second part\'s content should be included (#inserting)');
+    const events = { one: loaded(toTwo.querySelector('.to-one')), two: loaded(toTwo.querySelector('.to-two-again')) };
+    assert_equals(await events.one, 'error', `inside the second part, an include of the first part's URL should fail: an ancestor inserted exactly that URL, fragment and all ${REPEATED}`);
+    assert_equals(await events.two, 'error', `and an include of the second part's own URL should fail too ${REPEATED}`);
+    assert_equals($('#start').querySelectorAll('.part-one').length, 1, 'each part should be in the page once');
+    assert_equals($('#start').querySelectorAll('.part-two').length, 1, 'each part should be in the page once');
+  }, 'URLs that differ only in their #fragment are different URLs for the repeated-include check');
+
+  promise_test(async (t) => {
+    // self.html includes "resources/self.html". Here the outer include names the same URL with another spelling.
+    const $ = fixture(t, '<include id="start" src="resources/../resources/./self.html"></include>');
+    assert_equals(await loaded($('#start')), 'load', 'the fragment should load (#updating-the-include)');
+    const again = $('.again');
+    assert_not_equals(again, null, 'precondition: the fragment\'s include of itself is in the page');
+    assert_equals(await loaded(again), 'error', `the check should compare parsed URLs, not the text of src attributes, so another spelling of the same URL is still a repeat ${REPEATED}`);
+    assert_equals($('#start').querySelectorAll('.self').length, 1, 'the fragment should be in the page once');
+  }, 'the repeated-include check compares parsed URLs, not attribute text');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="one" src="resources/header.html?twins">one</include><include id="two" src="resources/header.html?twins">two</include><div><include id="three" src="resources/header.html?twins">three</include></div>');
+    const events = ['one', 'two', 'three'].map((id) => loaded($(`#${id}`)));
+    assert_array_equals(await Promise.all(events), ['load', 'load', 'load'], `includes of the same URL that aren't inside one another should all load: only ancestors count ${REPEATED}`);
+    assert_equals(document.querySelectorAll('#one header, #two header, #three header').length, 3, 'each should hold its own copy of the fragment (#inserting)');
+  }, 'the same URL can be included any number of times side by side');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="first" src="resources/header.html?already-in-the-page">first</include><section id="beside"></section>');
+    assert_equals(await loaded($('#first')), 'load', 'precondition: the first include loads and inserts the URL (#updating-the-include)');
+    // By now an include in the page has this URL as its include URL. It is not an ancestor of the two added here.
+    const sibling = document.createElement('include');
+    sibling.setAttribute('src', 'resources/header.html?already-in-the-page');
+    sibling.textContent = 'sibling fallback';
+    const nephew = sibling.cloneNode(true);
+    const events = [loaded(sibling), loaded(nephew)];
+    $('#first').after(sibling);
+    $('#beside').append(nephew);
+    assert_array_equals(await Promise.all(events), ['load', 'load'], `an include of a URL that another include in the page has already inserted should load when that include is not one of its ancestors: a repeat is decided by ancestors only, not by what the page has loaded before ${REPEATED}`);
+    assert_equals(sibling.querySelector('header')?.textContent, 'Included header', 'the later include should hold its own copy of the fragment (#inserting)');
+    assert_equals(nephew.querySelector('header')?.textContent, 'Included header', 'and so should the one elsewhere in the page (#inserting)');
+  }, 'a URL that an include elsewhere in the page has already inserted can be included again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="outer" src="resources/header.html?outer-loaded">fallback</include>');
+    const outer = $('#outer');
+    assert_equals(await loaded(outer), 'load', 'precondition: the outer include loads (#updating-the-include)');
+    const inner = document.createElement('include');
+    inner.setAttribute('src', 'resources/header.html?outer-loaded');
+    inner.textContent = 'inner fallback';
+    const events = [];
+    inner.addEventListener('error', () => events.push('error'));
+    inner.addEventListener('load', () => events.push('load'));
+    outer.append(inner);
+    assert_array_equals(events, [], 'the error for a repeated include should not be fired while the include is being inserted: failing queues a task (#updating-the-include: "To fail the include ..., queue an element task")');
+    assert_true(await until(t, () => events.length), 'an event should fire at the repeated include (#updating-the-include)');
+    assert_array_equals(events, ['error'], `an include added by script inside an include that inserted the same URL should fail ${REPEATED}`);
+    assert_equals(inner.textContent, 'inner fallback', 'its fallback should stay (#updating-the-include)');
+  }, 'the error for a repeated include is fired from a task, and its fallback stays');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="outer" src="resources/header.html?then-removed">fallback</include>');
+    const outer = $('#outer');
+    assert_equals(await loaded(outer), 'load', 'precondition: the outer include loads (#updating-the-include)');
+    outer.removeAttribute('src');
+    const inner = document.createElement('include');
+    inner.setAttribute('src', 'resources/header.html?then-removed');
+    inner.textContent = 'inner fallback';
+    outer.append(inner);
+    assert_equals(await loaded(inner), 'error', 'the check should use the URL whose content the ancestor last inserted, which removing src doesn\'t change, so the inner include is still a repeat (#include-state: the include URL "is the URL whose content the element last inserted")');
+    const other = document.createElement('include');
+    other.setAttribute('src', 'resources/header.html?another-url');
+    outer.append(other);
+    assert_equals(await loaded(other), 'load', `an include of a different URL inside the same ancestor should load ${REPEATED}`);
+  }, 'the repeated-include check uses the URL an ancestor last inserted, even after its src is removed');
+
+  promise_test(async (t) => {
+    // The outer include is lazy and far from the viewport, so it has inserted nothing and its include URL is null.
+    const $ = fixture(t, `
+      <div style="height: 20000px"></div>
+      <include id="waiting" loading="lazy" src="resources/header.html?not-inserted-yet">
+        <p style="height: 5em">placeholder</p>
+        <include id="inside" src="resources/header.html?not-inserted-yet">inside fallback</include>
+      </include>`);
+    assert_equals(await loaded($('#inside')), 'load', 'an include inside an include that names the same URL but has not inserted it should load: an ancestor counts only by the URL whose content it has inserted, not by its src attribute (#include-state: the include URL is "initially null"; #updating-the-include)');
+    assert_true($('#waiting').textContent.includes('placeholder'), 'the outer, lazy include should still be showing its fallback (#lazy-loading)');
+  }, 'an ancestor that has the same src but hasn\'t inserted it doesn\'t make an include a repeat');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, nest(6, '<include id="deep" src="resources/nested.html?deep">fallback</include>'));
+    assert_equals(await loaded($('#deep')), 'load', 'an include with six include ancestors should load: a depth limit "should be far deeper than any real site nests its fragments" (#include-state)');
+    assert_true(await until(t, () => $('#deep #inner header')), 'and the include inside its fragment, an eighth level, should load too (#include-state)');
+  }, 'eight levels of includes load');
 </script>

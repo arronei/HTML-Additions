@@ -1,0 +1,149 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: what happens while a response is on its way</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#when-to-load">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#inserting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // These tests hold a response back in a service worker until the test releases it, so "while the fetch is in
+  // progress" is a state the test controls, not a race. The includes are in a page the worker controls
+  // (resources/sw/host.html). A service worker needs a secure context, which is why this file's name has .https.
+
+  // Waits until the worker has seen the request for url, so the fetch is known to be in progress.
+  async function requested(t, worker, url) {
+    for (let i = 0; i < 100; i++) {
+      if ((await worker.requestsFor(url)).length) return true;
+      await new Promise((resolve) => t.step_timeout(resolve, 20));
+    }
+    return false;
+  }
+  const events = (host, id) => host.log().filter((entry) => entry.endsWith(` ${id}`));
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+    const host = await hostPage(t, `<include id="a" src="${url}"><a id="fallback" href="/">Home</a></include>`);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    await settle();
+    assert_array_equals(events(host, 'a'), [], 'no event should fire while the response is on its way (#updating-the-include)');
+    assert_equals(host.$('#a').textContent, 'Home', 'the fallback should show until the fragment arrives (#the-include-element: "Its children are first the author\'s fallback content")');
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'load should fire once the response has arrived (#updating-the-include)');
+    assert_equals(host.$('#a').textContent, 'Included', 'and the fragment should have replaced the fallback (#the-include-element: "replaced by the included content when the fragment ... loads")');
+  }, 'the fallback shows until the response arrives');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const slow = swFragment('<p id="slow">Slow</p>', { hold: 'slow' }, 'slow');
+    const fast = swFragment('<p id="fast">Fast</p>', {}, 'fast');
+    const host = await hostPage(t, `<include id="a" src="${slow}">fallback</include>`);
+    assert_true(await requested(t, worker, slow), 'precondition: the include requests its first URL (#updating-the-include)');
+    host.$('#a').setAttribute('src', fast);
+    assert_true(await host.logged('load a'), 'the include should load the URL that src was changed to (#when-to-load)');
+    assert_equals(host.$('#a').textContent, 'Fast', 'its content should be the new URL\'s (#inserting)');
+    await worker.release('slow');
+    await settle();
+    await settle();
+    assert_array_equals(events(host, 'a'), ['load a'], 'the first fetch was aborted when src changed, so its response should fire no event when it arrives (#updating-the-include, step 1: "If element\'s fetch controller is not null, then abort it")');
+    assert_equals(host.$('#a').textContent, 'Fast', 'and its content should not replace the newer fragment (#updating-the-include, step 1)');
+  }, 'changing src aborts the fetch in progress: its response is never inserted');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const first = swFragment('<p>First</p>', {}, 'first');
+    const second = swFragment('<p>Second</p>', { hold: 'second' }, 'second');
+    const failing = swFragment('<p>Failing</p>', { hold: 'failing', status: 500 }, 'failing');
+    const host = await hostPage(t, `<include id="a" src="${first}">fallback</include>`);
+    assert_true(await host.logged('load a'), 'precondition: the include loads its first URL (#updating-the-include)');
+    host.$('#a').setAttribute('src', second);
+    assert_true(await requested(t, worker, second), 'precondition: changing src requests the new URL (#when-to-load)');
+    await settle();
+    assert_equals(host.$('#a').textContent, 'First', 'the previous fragment should stay while the new one is on its way (#other-features, "Changing src": "Until then, and if it fails, the previous fragment stays")');
+    await worker.release('second');
+    assert_true(await until(t, () => events(host, 'a').length === 2), 'an event should fire when the new fragment arrives (#updating-the-include)');
+    assert_array_equals(events(host, 'a'), ['load a', 'load a'], 'and it should be load (#updating-the-include)');
+    assert_equals(host.$('#a').textContent, 'Second', 'and the new fragment should replace the previous one (#inserting)');
+    host.$('#a').setAttribute('src', failing);
+    assert_true(await requested(t, worker, failing), 'precondition: changing src again requests the third URL (#when-to-load)');
+    await worker.release('failing');
+    assert_true(await host.logged('error a'), 'error should fire for a 500 response (#updating-the-include)');
+    assert_equals(host.$('#a').textContent, 'Second', 'and the previous fragment should stay (#updating-the-include: "The element\'s children don\'t change, so ... the content it included before src changed, stays")');
+  }, 'the previous fragment stays while a new one is on its way, and if it fails');
+
+  for (const [startsUnsafe, what] of [[false, 'added'], [true, 'removed']]) {
+    promise_test(async (t) => {
+      const worker = await serviceWorker(t);
+      const url = swFragment('<p id="in">Included</p><script>window.includeInFlightScriptRan = true;<\/script>', { hold: 'a' });
+      const host = await hostPage(t, `<include id="a" src="${url}"${startsUnsafe ? ' unsafe' : ''}>fallback</include>`);
+      assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+      host.$('#a').toggleAttribute('unsafe', !startsUnsafe);
+      await settle();
+      assert_equals((await worker.requestsFor(url)).length, 1, 'changing unsafe should not start another fetch: only src does (#when-to-load)');
+      await worker.release('a');
+      assert_true(await host.logged('load a'), 'precondition: the fragment loads (#updating-the-include)');
+      await settle();
+      if (startsUnsafe) {
+        assert_equals(host.$('#a script'), null, 'unsafe was removed before the content was inserted, so the content should be sanitized (#inserting, step 1: "Let unsafe be true if element has an unsafe attribute", read when the content is inserted)');
+        assert_equals(host.win.includeInFlightScriptRan, undefined, 'and its script should not run (#inserting, step 6)');
+      } else {
+        assert_not_equals(host.$('#a script'), null, 'unsafe was added before the content was inserted, so the content should be inserted as written (#inserting, step 1: "Let unsafe be true if element has an unsafe attribute", read when the content is inserted)');
+        assert_true(host.win.includeInFlightScriptRan, 'and its script should run (#inserting, step 3)');
+      }
+    }, `unsafe is read when the content is inserted: ${what} while the response is on its way`);
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+    const control = swFragment('<p>Control</p>', {}, 'control');
+    const host = await hostPage(t, `<include id="a" src="${url}">fallback</include>`);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    host.$('#a').removeAttribute('src');
+    await worker.release('a');
+    const other = host.doc.createElement('include');
+    other.id = 'control';
+    other.setAttribute('src', control);
+    host.doc.body.append(other);
+    assert_true(await host.logged('load control'), 'precondition: an include added after the response was released loads (#updating-the-include)');
+    await settle();
+    assert_array_equals(events(host, 'a'), [], 'removing src should cancel the fetch: when its response arrives, neither load nor error fires (#other-features, "Removing src": "Any load in progress is canceled"; #updating-the-include, steps 1 and 2)');
+    assert_equals(host.$('#a').textContent, 'fallback', 'and the children should stay (#other-features, "Removing src")');
+  }, 'removing src cancels the fetch in progress');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+    const control = swFragment('<p>Control</p>', {}, 'control');
+    const host = await hostPage(t, `<section><include id="a" src="${url}">fallback</include></section>`);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    const include = host.$('#a');
+    include.remove();
+    await worker.release('a');
+    const other = host.doc.createElement('include');
+    other.id = 'control';
+    other.setAttribute('src', control);
+    host.doc.body.append(other);
+    assert_true(await host.logged('load control'), 'precondition: an include added after the response was released loads (#updating-the-include)');
+    await settle();
+    assert_array_equals(events(host, 'a'), [], 'disconnecting an include should abort its fetch: when the response arrives, neither load nor error fires (#when-to-load: "When an include element becomes disconnected, the user agent must abort its fetch controller")');
+    assert_equals(include.textContent, 'fallback', 'and its children should stay (#when-to-load)');
+    host.$('section').append(include);
+    let count = 0;
+    for (let i = 0; i < 100 && count < 2; i++) {
+      count = (await worker.requestsFor(url)).length;
+      if (count < 2) await new Promise((resolve) => t.step_timeout(resolve, 20));
+    }
+    assert_equals(count, 2, 'connected again, it should send a second request: the first fetch was aborted and its include URL is still null (#when-to-load)');
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'and it should load when that response arrives (#updating-the-include)');
+    assert_equals(include.textContent, 'Included', 'with the fragment in place of the fallback (#inserting)');
+  }, 'disconnecting an include aborts the fetch in progress, and connecting it again starts a new one');
+</script>

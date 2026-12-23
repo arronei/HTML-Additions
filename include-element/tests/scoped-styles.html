@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: style sheets from another origin are scoped to the include</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#scoped-styles">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#inserting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A data: URL has an opaque origin, which is never the page's, and can be fetched with CORS: a fragment from one is
+  // "from another origin". A blob: URL has the page's origin.
+  const RED = 'rgb(255, 0, 0)';
+  const SCOPED = '(#scoped-styles: "the CSS style sheet it provides is applied as if all of its contents were inside an @scope rule whose scoping root is the element\'s nearest ancestor include element")';
+  const color = (element) => getComputedStyle(element).color;
+  const RULE = 'p { color: rgb(255, 0, 0); }';
+  const STYLED = `<style id="sheet">${RULE}</style><p id="in">in</p>`;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="out">out</p><include id="inc" src="${blobUrl(t, STYLED)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(color($('#in')), RED, 'the fragment\'s rule should style its own content (#scoped-styles)');
+    assert_equals(color($('#out')), RED, 'a style sheet in a fragment from the page\'s own origin should apply to the whole page, as if written in the page (#scoped-styles: "Fragments from the page\'s own origin ... are not scoped")');
+  }, 'a style sheet in a sanitized fragment from the page\'s own origin is not scoped');
+
+  promise_test(async (t) => {
+    const html = `<style id="sheet">${RULE} body { outline: 5px solid rgb(0, 0, 255); } #out-id { text-decoration-line: underline; }</style><p id="in">in</p><div><section><p id="deep">deep</p></section></div>`;
+    const $ = fixture(t, `<p id="out">out</p><p id="out-id">out</p><include id="inc" src="${htmlUrl(html)}"></include><p id="after">after</p>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(color($('#in')), RED, 'precondition: the fragment\'s rule styles its own content (#scoped-styles)');
+    assert_equals(color($('#deep')), RED, `the rule should reach every element inside the include, however deep: there is no scoping limit ${SCOPED}`);
+    assert_not_equals(color($('#out')), RED, `the rule should not style a paragraph before the include ${SCOPED}`);
+    assert_not_equals(color($('#after')), RED, `the rule should not style a paragraph after the include ${SCOPED}`);
+    assert_not_equals(getComputedStyle(document.body).outlineStyle, 'solid', 'a rule for body should match nothing (#scoped-styles: "its body { display: none } matches nothing")');
+    assert_not_equals(getComputedStyle($('#out-id')).textDecorationLine, 'underline', `a rule that names an element outside the include by ID should not style it ${SCOPED}`);
+  }, 'a scoped style sheet styles everything inside its include and nothing outside it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include id="inc" src="${htmlUrl(STYLED)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(color($('#in')), RED, 'precondition: the fragment\'s rule styles its own content (#scoped-styles)');
+    assert_equals($('#sheet').textContent, RULE, 'the style element\'s text should be as the fragment wrote it: the sheet is applied "as if" it were inside an @scope rule, it is not rewritten (#scoped-styles)');
+    assert_array_equals($('#sheet').getAttributeNames(), ['id'], 'scoping is a flag on the element, so the style element should get no new attribute (#scoped-styles: "has a scoped to its include flag")');
+    assert_array_equals($('#inc').getAttributeNames().sort(), ['id', 'src'], 'and neither should the include (#scoped-styles)');
+  }, 'scoping doesn\'t change the style element\'s text or anyone\'s attributes');
+
+  promise_test(async (t) => {
+    const html = '<link id="scoped-link" rel="stylesheet" href="resources/sheet.css?scoped"><p id="in" class="from-link-sheet">in</p>';
+    const $ = fixture(t, `<p id="out" class="from-link-sheet">out</p><include id="inc" src="${htmlUrl(html)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_not_equals($('#scoped-link'), null, 'a style sheet link in a fragment from another origin should be kept (#include-sanitizer-configuration)');
+    assert_true(await until(t, () => color($('#in')) === 'rgb(0, 128, 128)'), 'the linked style sheet should style the content inside the include (#scoped-styles: "Each style and link element has a scoped to its include flag")');
+    assert_not_equals(color($('#out')), 'rgb(0, 128, 128)', `the linked style sheet should not style the page outside the include ${SCOPED}`);
+  }, 'a style sheet link in a sanitized fragment from another origin is scoped too');
+
+  promise_test(async (t) => {
+    const html = `<p id="outer-p">outer</p><include id="inner"><style>${RULE}</style><p id="inner-p">inner</p></include>`;
+    const $ = fixture(t, `<include id="inc" src="${htmlUrl(html)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(color($('#inner-p')), RED, 'precondition: the rule styles the content beside it, inside the nested include (#scoped-styles)');
+    assert_not_equals(color($('#outer-p')), RED, 'the scoping root should be the style element\'s nearest include ancestor, here the nested include, so a paragraph of the same fragment outside that include is not styled (#scoped-styles: "nearest ancestor include element")');
+  }, 'the scoping root is the style element\'s nearest include ancestor');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include id="inc" src="${htmlUrl(STYLED)}"></include><section id="elsewhere"><p id="other">other</p></section><include id="second"><p id="second-p">second</p></include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(color($('#in')), RED, 'precondition: the fragment\'s rule styles its own content (#scoped-styles)');
+    // A style element with the same text, made by script, has no flag: it styles the whole page. It shows that the
+    // rule could match the paragraphs outside the include, so their staying unstyled below is the flag's doing.
+    const plain = document.createElement('style');
+    plain.textContent = RULE;
+    $('#elsewhere').append(plain);
+    assert_equals(color($('#other')), RED, 'precondition: an ordinary style element with the same rule styles the paragraph (#scoped-styles: the flag is "initially unset")');
+    plain.remove();
+    const sheet = $('#sheet');
+    $('#elsewhere').append(sheet);
+    assert_not_equals(color($('#other')), RED, 'a scoped style element moved out of every include should style nothing (#scoped-styles: "If the element has no include ancestor, its style sheet applies to nothing")');
+    assert_not_equals(color($('#in')), RED, 'and it should no longer style the include it came from (#scoped-styles)');
+    $('#second').append(sheet);
+    assert_equals(color($('#second-p')), RED, 'moved into another include, it should style that include\'s content (#scoped-styles: "nearest ancestor include element")');
+    assert_not_equals(color($('#in')), RED, 'and still not the include it came from (#scoped-styles)');
+    assert_not_equals(color($('#other')), RED, 'nor the rest of the page (#scoped-styles)');
+  }, 'a scoped style element moved out of its include styles nothing, and moved into another include styles that one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include id="inc" src="${htmlUrl(STYLED)}"></include><section id="elsewhere"><p id="other">other</p></section>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(color($('#in')), RED, 'precondition: the fragment\'s rule styles its own content (#scoped-styles)');
+    const plain = document.createElement('style');
+    plain.textContent = RULE;
+    $('#elsewhere').append(plain);
+    assert_equals(color($('#other')), RED, 'precondition: an ordinary style element with the same rule styles the paragraph (#scoped-styles)');
+    plain.remove();
+    const clone = $('#sheet').cloneNode(true);
+    clone.id = 'sheet-clone';
+    $('#sheet').remove();
+    assert_not_equals(color($('#in')), RED, 'precondition: with the original style element removed, the paragraph in the include is no longer styled');
+    $('#elsewhere').append(clone);
+    assert_not_equals(color($('#other')), RED, 'a clone of a scoped style element should be scoped too, so outside every include it styles nothing (#scoped-styles: "Cloning the element copies the flag")');
+    assert_not_equals(color($('#in')), RED, 'the clone outside the include should not style the include\'s content either (#scoped-styles: "If the element has no include ancestor, its style sheet applies to nothing")');
+    $('#inc').append(clone);
+    assert_equals(color($('#in')), RED, 'the clone, put into the include, should style its content (#scoped-styles)');
+  }, 'a clone of a scoped style element is scoped too');
+
+  promise_test(async (t) => {
+    const html = `<style id="sheet">${RULE} :scope { outline: 3px solid rgb(0, 0, 255); }</style><p id="in" style="color: rgb(0, 128, 0)">in</p>`;
+    const $ = fixture(t, `<include id="inc" src="${htmlUrl(html)}"></include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(getComputedStyle($('#inc')).outlineColor, 'rgb(0, 0, 255)', 'precondition: the fragment\'s style sheet applies, and :scope is the include (#scoped-styles: ":scope matches the include element itself")');
+    assert_equals(color($('#in')), 'rgb(0, 128, 0)', 'a style attribute in a fragment from another origin should be kept, and win over the sheet\'s rule as it does anywhere (#scoped-styles: "style attributes are kept, since they only style their own element")');
+  }, 'style attributes in a fragment from another origin are kept');
+
+  promise_test(async (t) => {
+    const html = `<style>${RULE}</style><p id="in">in</p><script>window.includeScopedUnsafeRan = true;<\/script>`;
+    window.includeScopedUnsafeRan = false;
+    const $ = fixture(t, `<p id="out">out</p><include id="scoped" src="${htmlUrl(STYLED)}"></include><p id="between">between</p>`);
+    assert_equals(await loaded($('#scoped')), 'load', 'precondition: the sanitized fragment loads (#updating-the-include)');
+    assert_not_equals(color($('#out')), RED, 'precondition: a sanitized fragment from another origin is scoped (#scoped-styles)');
+    const unsafe = document.createElement('include');
+    unsafe.unsafe = true;
+    unsafe.src = htmlUrl(html);
+    document.body.append(unsafe);
+    t.add_cleanup(() => unsafe.remove());
+    assert_equals(await loaded(unsafe), 'load', 'precondition: the unsafe fragment loads (#updating-the-include)');
+    assert_true(window.includeScopedUnsafeRan, 'precondition: the fragment was inserted unsafe, so its script ran (#inserting)');
+    assert_equals(color($('#out')), RED, 'a style sheet in an unsafe fragment should apply to the whole page, from whatever origin (#scoped-styles: "unsafe fragments, are not scoped"; #inserting, step 7: "If unsafe is false and crossOrigin is true")');
+  }, 'an unsafe fragment from another origin is not scoped, while a sanitized one is');
+</script>

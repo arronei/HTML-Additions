@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: the parser is unchanged</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#the-include-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#alt-parser">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The spec "does not change the parser" (#the-include-element), so the first three subtests are no-regression
+  // guards: they pass in a browser without the feature too, and are listed in baseline-passes.json. The includes here
+  // have no src, so nothing loads. The last subtest needs the feature.
+  const parse = (html) => new DOMParser().parseFromString(html, 'text/html');
+  const WHY = '(#the-include-element: "The HTML parser treats <include> as an ordinary element; this specification does not change the parser")';
+
+  test(() => {
+    const doc = parse('<!doctype html><html><head><meta charset="utf-8"><include id="i">fallback</include><title>After</title></head><body><p>Body</p></body></html>');
+    const include = doc.getElementById('i');
+    assert_equals(include.parentNode, doc.body, `an include in the head should end the head and be put in the body ${WHY}`);
+    assert_equals(doc.body.firstChild, include, `it should be the first thing in the body ${WHY}`);
+    assert_equals(include.textContent, 'fallback', `its children should stay inside it ${WHY}`);
+    assert_equals(doc.head.querySelector('title'), null, `what follows it in the source, such as the title, should no longer be parsed into the head ${WHY}`);
+  }, 'in the head, the parser ends the head and puts the include in the body');
+
+  test(() => {
+    for (const [where, html] of [
+      ['a table', '<table id="t"><include id="i">fallback</include><tr><td>cell</td></tr></table>'],
+      ['a tbody', '<table id="t"><tbody><include id="i">fallback</include><tr><td>cell</td></tr></tbody></table>'],
+      ['a tr', '<table id="t"><tr><include id="i">fallback</include><td>cell</td></tr></table>'],
+    ]) {
+      const doc = parse(`<!doctype html><body>${html}`);
+      const include = doc.getElementById('i');
+      const table = doc.getElementById('t');
+      assert_equals(include.parentNode, doc.body, `an include directly in ${where} should be moved out of the table ${WHY}`);
+      assert_equals(include.nextSibling, table, `it should be put in front of the table ${WHY}`);
+      assert_equals(table.querySelector('td').textContent, 'cell', 'the table\'s own cells should stay in the table');
+    }
+    const doc = parse('<!doctype html><body><table><tr><td><include id="i">fallback</include></td></tr></table>');
+    assert_equals(doc.getElementById('i').parentNode.localName, 'td', `an include inside a cell should stay there ${WHY}`);
+  }, 'directly in a table, tbody, or tr, the parser moves the include out in front of the table');
+
+  test(() => {
+    const doc = parse('<!doctype html><body><include id="outer">a<include id="inner">b</include>c<p>d</p>e</include><span id="after"></span>');
+    const outer = doc.getElementById('outer');
+    const inner = doc.getElementById('inner');
+    assert_equals(inner.parentNode, outer, `a second include start tag should not close the first: neither tag is omissible ${WHY}`);
+    assert_array_equals([...outer.childNodes].map((node) => node.nodeName), ['#text', 'INCLUDE', '#text', 'P', '#text'],
+      `text, another include, and a block should all be children of the include until its end tag ${WHY}`);
+    assert_equals(doc.getElementById('after').parentNode, doc.body, 'what follows the end tag should be outside it');
+    const open = parse('<!doctype html><body><include id="open">a<div>b</div>');
+    assert_equals(open.getElementById('open').textContent, 'ab', `an include with no end tag should hold everything up to the end of its parent ${WHY}`);
+    const inP = parse('<!doctype html><body><p id="p">a<include id="i">b</include>c</p>');
+    assert_equals(inP.getElementById('i').parentNode, inP.getElementById('p'), `an include start tag should not close a p element: it is parsed where phrasing content is ${WHY}`);
+  }, 'the parser implies no start or end tag for include');
+
+  test(() => {
+    assert_include_supported();
+    const doc = parse('<!doctype html><body><include id="i">fallback</include>');
+    assert_true(doc.getElementById('i') instanceof HTMLIncludeElement, 'the element the parser creates for an <include> tag should be an HTMLIncludeElement (#the-idl)');
+    assert_equals(doc.getElementById('i').textContent, 'fallback', 'and its children should still be parsed into it (#the-include-element)');
+  }, 'the parser creates an HTMLIncludeElement, with its children inside it');
+</script>

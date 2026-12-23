@@ -1,0 +1,143 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: blocking="render"</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#render-blocking">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#attributes">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Each subtest loads a page (resources/sw/host.html) whose include asks a service worker for a fragment that the
+  // worker holds back until the test releases it. The page's first script asks for an animation frame and records
+  // "first frame" when it runs. A document whose rendering is blocked gets no animation frames, because it is left
+  // out of "update the rendering", so "first frame" is the first time the page could be rendered. A service worker
+  // needs a secure context, which is why this file's name has .https.
+  const BLOCKS = '(#attributes: "With the render token, rendering of the document waits until the fragment has been inserted or has failed"; #render-blocking)';
+
+  async function requested(t, worker, url) {
+    for (let i = 0; i < 100; i++) {
+      if ((await worker.requestsFor(url)).length) return true;
+      await new Promise((resolve) => t.step_timeout(resolve, 20));
+    }
+    return false;
+  }
+  const wait = (t, ms) => new Promise((resolve) => t.step_timeout(resolve, ms));
+  const before = (log, first, second) => log.includes(first) && log.includes(second) && log.indexOf(first) < log.indexOf(second);
+
+  // Loads a host page with this markup, whose include #a is held back, and checks that the page is not rendered
+  // while the include is fetching. Returns the host page, with the response still held under the name "a".
+  async function blocked_host(t, worker, url, attributes = 'blocking="render"') {
+    const host = await hostPage(t, `<p>Before</p><include id="a" ${attributes} src="${url}">fallback</include><p>After</p>`);
+    assert_host_supports_include(host);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    await wait(t, 500);
+    assert_false(host.log().includes('first frame'), `the page should not be rendered while a parser-created include with blocking="render" is fetching ${BLOCKS}`);
+    return host;
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+    const host = await blocked_host(t, worker, url);
+    assert_true(host.log().includes('DOMContentLoaded'), 'the parser should not be blocked: the page\'s own markup is parsed while rendering waits (#intro: "The fetch doesn\'t block the parser")');
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'precondition: the include loads once its response arrives (#updating-the-include)');
+    assert_true(await host.logged('first frame'), 'the page should be rendered once the fragment has been inserted (#updating-the-include: "Finish the include", which unblocks rendering)');
+    assert_true(before(host.log(), 'load a', 'first frame'), `the page should first be rendered after the fragment is in; the page recorded ${host.log().join(', ')} ${BLOCKS}`);
+  }, 'a parser-created include with blocking="render" holds the first rendering until its fragment is inserted');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p>Server error</p>', { hold: 'a', status: 500 });
+    const host = await blocked_host(t, worker, url, 'blocking="RENDER other"');
+    await worker.release('a');
+    assert_true(await host.logged('error a'), 'precondition: the include fails for a 500 response (#updating-the-include)');
+    assert_true(await host.logged('first frame'), 'the page should be rendered once the include has failed (#updating-the-include: to fail the include, "Finish the include of element", which unblocks rendering)');
+  }, 'a render-blocking include that fails unblocks rendering');
+
+  for (const [what, cancel, why] of [
+    ['is removed from the page', (include) => include.remove(), '(#when-to-load: when an include becomes disconnected, the user agent must "unblock rendering on it")'],
+    ['loses its src', (include) => include.removeAttribute('src'), '(#updating-the-include, step 2: without a src attribute, "finish the include of element", which unblocks rendering)'],
+  ]) {
+    promise_test(async (t) => {
+      const worker = await serviceWorker(t);
+      const url = swFragment('<p id="in">Included</p>', { hold: 'a' });
+      const host = await blocked_host(t, worker, url);
+      cancel(host.$('#a'));
+      assert_true(await host.logged('first frame'), `the page should be rendered, with the response still held back, once the include ${what} ${why}`);
+    }, `a render-blocking include that ${what} unblocks rendering`);
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    // Precondition: in this browser, a parser-created include with blocking="render" does hold the rendering.
+    const first = await blocked_host(t, worker, swFragment('<p>Blocking</p>', { hold: 'a' }));
+    await worker.release('a');
+    assert_true(await first.logged('first frame'), 'precondition: that page is rendered once its include has loaded');
+    first.frame.remove();
+
+    const url = swFragment('<p id="in">Included</p>', { hold: 'b' });
+    const host = await hostPage(t, `<p>Before</p><include id="b" blocking="other" src="${url}">fallback</include><include id="c" src="${url}">fallback</include>`);
+    assert_true(await requested(t, worker, url), 'precondition: the includes request their fragment (#updating-the-include)');
+    assert_true(await host.logged('first frame'), 'the page should be rendered while includes without the render token are fetching: one with no blocking attribute, and one whose blocking attribute has other tokens only (#render-blocking: "An include element is potentially render-blocking if its blocking attribute contains render")');
+    assert_false(host.log().includes('load b') || host.log().includes('load c'), 'precondition: those includes have not loaded, as their response is still held back');
+    await worker.release('b');
+  }, 'an include without the render token doesn\'t hold the rendering');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    // Precondition: in this browser, a parser-created include with blocking="render" does hold the rendering.
+    const first = await blocked_host(t, worker, swFragment('<p>Blocking</p>', { hold: 'a' }));
+    await worker.release('a');
+    assert_true(await first.logged('first frame'), 'precondition: that page is rendered once its include has loaded');
+    first.frame.remove();
+
+    const url = swFragment('<p id="in">Included</p>', { hold: 'b' });
+    const script = `<script>
+      const made = document.createElement('include');
+      made.id = 'b';
+      made.setAttribute('blocking', 'render');
+      made.setAttribute('src', ${JSON.stringify(url)});
+      made.textContent = 'fallback';
+      document.body.append(made);
+    <\/script>`;
+    const host = await hostPage(t, `<p>Before</p>${script}`);
+    assert_true(await requested(t, worker, url), 'precondition: the include that script made requests its fragment (#updating-the-include)');
+    assert_true(await host.logged('first frame'), 'the page should be rendered while an include that script inserted is fetching, even with blocking="render" and even before the first rendering: only an include "that the parser created" is added to the render-blocking element set (#render-blocking)');
+    assert_false(host.log().includes('load b'), 'precondition: that include has not loaded, as its response is still held back');
+    await worker.release('b');
+  }, 'an include that script inserts doesn\'t hold the rendering, even with blocking="render"');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    // Precondition: in this browser, a parser-created include with blocking="render" does hold the rendering.
+    const first = await blocked_host(t, worker, swFragment('<p>Blocking</p>', { hold: 'a' }));
+    await worker.release('a');
+    assert_true(await first.logged('first frame'), 'precondition: that page is rendered once its include has loaded');
+    first.frame.remove();
+
+    // The parser stops at a script that the worker holds back. The page is rendered meanwhile. When the script
+    // arrives, it records whether the page had been rendered, and the parser goes on to create the include.
+    const late_script = swFragment('hostLog.push(frameCount ? "rendered before the include" : "not rendered before the include");', { hold: 's', type: 'text/javascript' }, 'script');
+    const url = swFragment('<p id="in">Included</p>', { hold: 'b' });
+    const opening = hostPage(t, `<p>Before</p><script src="${late_script}"><\/script><include id="b" blocking="render" src="${url}">fallback</include><script>window.framesAtInclude = frameCount;<\/script>`);
+    assert_true(await requested(t, worker, late_script), 'precondition: the page asks for the script that holds its parser');
+    await wait(t, 500);
+    await worker.release('s');
+    const host = await opening;
+    assert_host_supports_include(host);
+    assert_true(host.log().includes('rendered before the include'), `precondition: the page had been rendered before its parser reached the include; the page recorded ${host.log().join(', ')}`);
+    assert_true(await requested(t, worker, url), 'precondition: the include requests its fragment (#updating-the-include)');
+    const frames = host.win.framesAtInclude;
+    for (let i = 0; i < 150 && host.win.frameCount < frames + 3; i++) await wait(t, 20);
+    assert_greater_than_equal(host.win.frameCount, frames + 3, 'the page should go on being rendered while an include that the parser reached after the first rendering is fetching, even with blocking="render" (#render-blocking: block rendering adds an include only if "document has not yet been rendered"; "One ... that the parser reaches after the user agent has already rendered the page, loads like any other")');
+    assert_false(host.log().includes('load b'), 'precondition: that include has not loaded, as its response is still held back');
+    await worker.release('b');
+    assert_true(await host.logged('load b'), 'and it should load once its response arrives (#updating-the-include)');
+  }, 'an include that the parser reaches after the page has been rendered doesn\'t hold the rendering');
+</script>

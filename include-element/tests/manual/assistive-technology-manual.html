@@ -1,0 +1,146 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: what a screen reader says (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; max-inline-size: 60rem; margin: 1rem auto; padding-inline: 1rem; }
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .step[data-result="pass"] { border-inline-start: 0.5em solid #1a7f37; }
+  .step[data-result="fail"] { border-inline-start: 0.5em solid #a40e26; }
+  .precondition { font-weight: bold; color: #a40e26; }
+  .example { padding: 0.5em 1em; background: #8882; }
+</style>
+<body>
+<h1>What a screen reader says</h1>
+<p>
+  The automated tests check computed roles and names. This page checks what a person hears. Turn on a screen reader
+  (NVDA, JAWS, Narrator, VoiceOver, TalkBack, or Orca) and do the steps in order. Before each step unlocks, script
+  checks that this browser has the include element and that the step's include is in the state the step needs. In a
+  browser without the feature every step fails at once and its buttons stay disabled.
+</p>
+<p><button id="start">Start here</button></p>
+
+<div class="step" data-loaded="list-include">
+  <h2>1. Included list items are read as items of the list around the include</h2>
+  <div class="example">
+    <ul aria-label="Site">
+      <li>Home</li>
+      <include id="list-include" src="../resources/items.html?manual"><li>Loading</li></include>
+    </ul>
+  </div>
+  <p>Move the screen reader's cursor into the list above. It should announce <strong>one list named "Site" with 3
+    items</strong>: Home, Blog, About. It should not announce a group, a region, or anything else for the include
+    itself, and it should not say "Loading".</p>
+</div>
+
+<div class="step" data-loaded="nav-include">
+  <h2>2. An included landmark is found among the page's landmarks</h2>
+  <div class="example">
+    <include id="nav-include" src="../resources/page.html?manual#main-nav"><a href="/">Site map</a></include>
+  </div>
+  <p>Open the screen reader's list of landmarks or regions (NVDA: Insert+F7; VoiceOver: the Landmarks rotor). It
+    should list a <strong>navigation</strong> landmark that holds the links "Home" and "About", as if the
+    <code>&lt;nav&gt;</code> were written in this page.</p>
+</div>
+
+<div class="step" data-fallback="failed-include">
+  <h2>3. When the fragment fails, the fallback is read</h2>
+  <div class="example">
+    <include id="failed-include" src="../resources/missing.html?manual"><a href="/">Fallback link to the home page</a></include>
+  </div>
+  <p>Move to the box above. The screen reader should read the link <strong>Fallback link to the home page</strong>,
+    as a link.</p>
+</div>
+
+<div class="step" data-loaded="quiet-include" data-after-click="swap-quiet">
+  <h2>4. A fragment that arrives is not announced on its own</h2>
+  <div class="example">
+    <include id="quiet-include" src="../resources/page.html?manual-quiet#main-nav"></include>
+    <p><button id="swap-quiet">Load the footer here</button></p>
+  </div>
+  <p>Move focus to "Load the footer here" and activate it. The content above the button changes to "Footer". The
+    screen reader should say <strong>nothing</strong> about the change; moving the cursor up then reads "Footer".</p>
+</div>
+
+<div class="step" data-loaded="live-include" data-after-click="swap-live">
+  <h2>5. Inside an aria-live region, the change is announced</h2>
+  <div class="example">
+    <div aria-live="polite"><include id="live-include" src="../resources/page.html?manual-live#main-nav"></include></div>
+    <p><button id="swap-live">Load the footer in the live region</button></p>
+  </div>
+  <p>Activate "Load the footer in the live region". The screen reader should announce <strong>Footer</strong>
+    without your moving the cursor, as it does for any other change in a live region.</p>
+</div>
+
+<script>
+  'use strict';
+  const supported = 'HTMLIncludeElement' in window;
+  const settled = (include) => new Promise((resolve) => {
+    if (!supported) { resolve('no event (this browser has no HTMLIncludeElement)'); return; }
+    include.addEventListener('load', () => resolve('load'), { once: true });
+    include.addEventListener('error', () => resolve('error'), { once: true });
+    setTimeout(() => resolve('no event'), 5000);
+  });
+  // Listen from the start: the includes begin loading as the parser reaches them.
+  const first = new Map([...document.querySelectorAll('include')].map((include) => [include.id, settled(include)]));
+  const swapped = new Set();
+  for (const [button, include] of [['swap-quiet', 'quiet-include'], ['swap-live', 'live-include']]) {
+    document.getElementById(button).addEventListener('click', async (event) => {
+      if (!event.isTrusted || !supported) return;
+      const element = document.getElementById(include);
+      const done = settled(element);
+      element.setAttribute('src', `../resources/page.html?manual-swapped-${button}#site-footer`);
+      if ((await done) === 'load') swapped.add(button);
+      window.dispatchEvent(new Event('include-swapped'));
+    });
+  }
+
+  for (const step of document.querySelectorAll('.step')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    const pass = document.createElement('button');
+    const fail = document.createElement('button');
+    const note = document.createElement('p');
+    pass.textContent = 'Pass';
+    fail.textContent = 'Fail';
+    pass.disabled = fail.disabled = true;
+    note.className = 'precondition';
+    step.append(pass, fail, note);
+    const answer = new Promise((resolve, reject) => {
+      pass.onclick = () => { step.dataset.result = 'pass'; pass.disabled = fail.disabled = true; resolve(); };
+      fail.onclick = () => {
+        step.dataset.result = 'fail';
+        pass.disabled = fail.disabled = true;
+        reject(new Error('the tester heard something else than the step describes'));
+      };
+    });
+    answer.catch(() => {});
+    const outcome = (async () => {
+      try {
+        assert_true(supported, 'precondition: the browser implements the include element (HTMLIncludeElement is exposed on Window, #the-idl)');
+        const id = step.dataset.loaded ?? step.dataset.fallback;
+        const include = document.getElementById(id);
+        assert_equals(await first.get(id), step.dataset.loaded ? 'load' : 'error',
+          step.dataset.loaded ? `precondition: #${id} loads its fragment (#updating-the-include)` : `precondition: #${id} fails, so its fallback stays (#updating-the-include)`);
+        assert_equals(getComputedStyle(include).display, 'contents', `precondition: #${id} has no box of its own (#rendering)`);
+      } catch (error) {
+        step.dataset.result = 'fail';
+        note.textContent = `Failed before you could check it: ${error.message}`;
+        throw error;
+      }
+      const button = step.dataset.afterClick;
+      if (button) {
+        note.textContent = 'Pass and Fail unlock once you have activated the button and the new fragment has loaded.';
+        while (!swapped.has(button)) await new Promise((resolve) => window.addEventListener('include-swapped', resolve, { once: true }));
+        note.textContent = '';
+      }
+      pass.disabled = fail.disabled = false;
+      return answer;
+    })();
+    outcome.catch(() => {});
+    promise_test(() => outcome, title);
+  }
+</script>

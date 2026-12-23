@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: interaction with other features</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#alt-sethtml">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The "Interaction with other features" section is non-normative: each statement in it follows from the normative
+  // sections, or says how the feature is meant to behave with another one. These subtests check those statements.
+
+  promise_test(async (t) => {
+    const before = document.baseURI;
+    const html = '<base href="https://base.example/dir/"><a id="relative" href="page.html">link</a>';
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, html)}">fallback</include>`);
+    const include = $('include');
+    t.add_cleanup(() => include.replaceChildren());
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const during = document.baseURI;
+    const href = $('#relative').href;
+    include.replaceChildren();
+    assert_equals(during, 'https://base.example/dir/', 'a base element in unsafe content should change the page\'s base URL, as it would anywhere else in the body (#other-features, "Base URL")');
+    assert_equals(href, 'https://base.example/dir/page.html', 'and relative URLs should then resolve against it (#other-features, "Base URL")');
+    assert_equals(document.baseURI, before, 'precondition for the tests after this one: removing the base element restores the base URL');
+  }, 'a base element in an unsafe fragment changes the page\'s base URL');
+
+  promise_test(async (t) => {
+    await control_include_loads(t);
+    assert_implements_optional('setHTML' in Element.prototype, 'Element.setHTML()');
+    const $ = fixture(t, '<div id="target"></div>');
+    const events = [];
+    $('#target').addEventListener('load', () => events.push('load'), true);
+    $('#target').setHTML('<p id="kept">kept</p><include id="made" src="resources/header.html?sethtml">fallback</include>');
+    assert_equals($('#target p')?.textContent, 'kept', 'precondition: setHTML() inserted the markup');
+    assert_equals($('#target include'), null, 'setHTML() with its default configuration should remove include elements, now that they are known elements that fetch (#other-features, "Sanitized markup": "The default configuration of setHTML() removes include elements")');
+    assert_false($('#target').textContent.includes('fallback'), 'the include\'s children should be removed with it (#other-features, "Sanitized markup")');
+    await settle();
+    assert_array_equals(events, [], 'and nothing should be fetched and included (#other-features, "Sanitized markup": "untrusted markup ... can\'t make the page fetch and show other URLs")');
+  }, 'setHTML() removes include elements by default');
+
+  promise_test(async (t) => {
+    assert_include_supported();
+    assert_implements_optional('setHTML' in Element.prototype && 'Sanitizer' in window, 'Element.setHTML() and Sanitizer');
+    const $ = fixture(t, '<div id="target"></div>');
+    $('#target').setHTML('<include id="made" src="resources/header.html?sethtml-allowed">fallback</include>',
+      { sanitizer: { elements: [{ name: 'include', attributes: ['id', 'src'] }] } });
+    const include = $('#made');
+    assert_not_equals(include, null, 'an author who allows the include element in their own sanitizer configuration should get it (#other-features, "Sanitized markup": "An author who wants that allows the element in their own sanitizer configuration")');
+    assert_equals(await loaded(include), 'load', 'and it should load when setHTML() connects it, like any include (#when-to-load)');
+    assert_true(include instanceof HTMLIncludeElement, 'and it should be an include element (#the-idl)');
+  }, 'setHTML() keeps include elements when the author\'s configuration allows them, and they load');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="dup-id">page</p><include src="${blobUrl(t, '<p id="dup-id">fragment</p><p id="new-id">new</p>')}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(document.querySelectorAll('#dup-id').length, 2, 'an included element should keep its ID even when the page already has that ID (#other-features, "IDs": "If an ID is already in the page, the page has two")');
+    assert_equals(document.getElementById('dup-id').textContent, 'page', 'getElementById() should find the first in tree order (#other-features, "IDs")');
+    assert_equals(document.getElementById('new-id')?.textContent, 'new', 'an included element should be found by its ID (#other-features, "IDs": "Included elements keep their IDs")');
+  }, 'included elements keep their IDs, and the page may then have an ID twice');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include src="resources/header.html?focus"><a id="fallback-link" href="#">Home</a></include>');
+    const link = $('#fallback-link');
+    link.focus();
+    assert_equals(document.activeElement, link, 'precondition: the link in the fallback has focus');
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_false(link.isConnected, 'the focused link should be removed with the rest of the fallback (#inserting, step 9)');
+    assert_equals(document.activeElement, document.body, 'focus should move to the body, as when script removes the focused element (#other-features, "Focus")');
+  }, 'when the fragment replaces fallback content that has focus, focus moves to the body');
+
+  promise_test(async (t) => {
+    const log = [];
+    customElements.define('include-test-element', class extends HTMLElement {
+      connectedCallback() { log.push(`connected in ${this.parentNode.localName}`); }
+    });
+    const $ = fixture(t, `<include unsafe src="${blobUrl(t, '<include-test-element id="custom">x</include-test-element>')}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_true($('#custom') instanceof customElements.get('include-test-element'), 'a custom element in included content should be upgraded (#other-features, "Custom elements")');
+    assert_array_equals(log, ['connected in include'], 'and its connectedCallback should run once, when it is inserted (#other-features, "Custom elements": "upgraded when they\'re inserted")');
+  }, 'custom elements in an unsafe fragment are upgraded when they are inserted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="host"></div><header class="included-header" id="light">light</header>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<include id="in-shadow" src="resources/header.html?shadow">fallback</include>';
+    const include = root.getElementById('in-shadow');
+    assert_equals(await loaded(include), 'load', 'an include in a shadow tree should load like any other (#other-features, "Shadow trees": "An include in a shadow tree works the same")');
+    assert_equals(include.querySelector('header')?.textContent, 'Included header', 'its fragment should replace its fallback (#inserting)');
+    assert_equals(getComputedStyle(include.querySelector('header')).color, 'rgb(0, 128, 0)', 'the fragment\'s style sheet should apply inside the shadow tree (#other-features, "Shadow trees")');
+    assert_not_equals(getComputedStyle($('#light')).color, 'rgb(0, 128, 0)', 'and not to a matching element outside it (#other-features, "Shadow trees": "its fragment\'s styles apply only in that tree")');
+  }, 'an include in a shadow tree loads, and its fragment\'s styles stay in that tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="tpl"><include id="in-template" src="resources/header.html?template">fallback</include></template><div id="target"></div>');
+    const inert = $('#tpl').content.getElementById('in-template');
+    const events = record_events(inert);
+    await control_include_loads(t);
+    await settle();
+    assert_array_equals(events, [], 'an include in a template\'s contents should not load: it isn\'t connected (#other-features, "Templates")');
+    assert_equals(inert.textContent, 'fallback', 'its children should stay (#other-features, "Templates")');
+    const copy = $('#tpl').content.cloneNode(true).firstChild;
+    const event = loaded(copy);
+    $('#target').append(copy);
+    assert_equals(await event, 'load', 'a copy inserted into the document should load (#other-features, "Templates": "it doesn\'t load until a copy of it is inserted into the document")');
+    assert_equals(inert.textContent, 'fallback', 'the include in the template should still not have loaded (#other-features, "Templates")');
+  }, 'an include in a template\'s contents loads only once a copy is in the document');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="target"></div>');
+    $('#target').insertAdjacentHTML('beforeend', '<include id="adjacent" src="resources/header.html?adjacent">fallback</include>');
+    const fragment = document.createRange().createContextualFragment('<include id="contextual" src="resources/header.html?contextual">fallback</include>');
+    const contextual = fragment.firstChild;
+    const events = [loaded($('#adjacent')), loaded(contextual)];
+    $('#target').append(fragment);
+    assert_array_equals(await Promise.all(events), ['load', 'load'], 'an include that script inserts, however it makes it, should load when it is connected (#other-features, "Script inserted into the page")');
+  }, 'includes inserted with insertAdjacentHTML() and createContextualFragment() load');
+</script>

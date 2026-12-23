@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: accessibility</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const role = (element) => test_driver.get_computed_role(element);
+  const label = (element) => test_driver.get_computed_label(element);
+  const AS_WRITTEN = '(#a11y: "Assistive technologies see the fallback content, and then the included content, as if they had been written in the page")';
+
+  promise_test(async (t) => {
+    // The include has no src at first, so its fallback stays while the fallback's role is read. Reading a role takes
+    // a round trip to the browser, and a fragment could arrive, and fire load, before it comes back.
+    const $ = fixture(t, `
+      <ul id="written"><li id="written-item">Home</li></ul>
+      <ul id="list"><li id="own-item">Home</li><include id="inc"><li id="fallback-item">Loading</li></include></ul>`);
+    assert_include_supported();
+    assert_equals(await role($('#fallback-item')), await role($('#written-item')), `a list item in the fallback should have the role it would have written straight into the list ${AS_WRITTEN}`);
+    assert_true($('#fallback-item').isConnected, 'precondition: the fallback was still in the include while its role was read');
+    const event = loaded($('#inc'));
+    $('#inc').setAttribute('src', 'resources/items.html?a11y');
+    assert_equals(await event, 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const included = $('#inc').querySelector('li');
+    assert_not_equals(included, null, 'precondition: the fragment\'s list items are in the include');
+    assert_equals(await role(included), 'listitem', `a list item in the included content should be a list item of the list around the include ${AS_WRITTEN}`);
+    assert_equals(await role($('#list')), 'list', 'and the list should still be a list (#a11y)');
+  }, 'list items in the fallback and in the included content are exposed as items of the list around the include');
+
+  promise_test(async (t) => {
+    const html = '<h3 id="included-heading">Included heading</h3><a id="included-link" href="/about">About us</a>';
+    const $ = fixture(t, `
+      <section id="region" aria-labelledby="included-heading"><include id="inc" src="${blobUrl(t, html)}"><h3 id="fallback-heading">Fallback heading</h3></include></section>
+      <h3 id="written-heading">Written heading</h3><a id="written-link" href="/about">About us</a>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(await role($('#included-heading')), await role($('#written-heading')), `an included heading should have the role of a heading written in the page ${AS_WRITTEN}`);
+    assert_equals(await label($('#included-heading')), 'Included heading', `and its own text as its name ${AS_WRITTEN}`);
+    assert_equals(await role($('#included-link')), await role($('#written-link')), `an included link should have the role of a link written in the page ${AS_WRITTEN}`);
+    assert_equals(await label($('#included-link')), 'About us', `and its own text as its name ${AS_WRITTEN}`);
+    assert_equals(await label($('#region')), 'Included heading', 'an element of the page should be able to take its name from included content by ID, as from content written in the page (#a11y; #include-sanitizer-configuration: IDs are kept "so authors can style, script and link to what they include")');
+  }, 'included content has the roles and names it would have if it were written in the page');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <span id="written-generic">generic</span>
+      <include id="inc" src="resources/header.html?role" title="A title" aria-label="A label">fallback</include>`);
+    assert_equals(await loaded($('#inc')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    const computed = await role($('#inc'));
+    assert_in_array(computed, ['', 'none', 'generic'], 'the include element itself should have no role of its own (#a11y: "The include element has no role, and isn\'t in the accessibility tree; its children are")');
+    assert_equals(await role($('#inc header')), await role(Object.assign(document.body.appendChild(document.createElement('header')), { id: 'written-banner' })), `the included header should have the role a header written at the same level has ${AS_WRITTEN}`);
+    document.getElementById('written-banner').remove();
+  }, 'the include element itself has no role');
+</script>

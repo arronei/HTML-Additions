@@ -68,4 +68,190 @@
     assert_equals(include.textContent, 'fallback');
     div.remove();
   }, 'the parser treats include as an ordinary element, with its children inside it');
+  // --- Added subtests. Each message says what the spec expects and where. ---
+
+  test(() => {
+    assert_true('HTMLIncludeElement' in window, 'the spec\'s feature detection, \'HTMLIncludeElement\' in window, should report support (#example-idl)');
+    assert_equals(typeof HTMLIncludeElement, 'function', 'HTMLIncludeElement should be an interface object (#the-idl)');
+    assert_equals(HTMLIncludeElement.name, 'HTMLIncludeElement', 'the interface object\'s name (#the-idl)');
+    assert_equals(Object.getPrototypeOf(HTMLIncludeElement), HTMLElement, 'HTMLIncludeElement should inherit from HTMLElement (#the-idl: "interface HTMLIncludeElement : HTMLElement")');
+    assert_equals(Object.getPrototypeOf(HTMLIncludeElement.prototype), HTMLElement.prototype, 'its prototype should inherit from HTMLElement.prototype (#the-idl)');
+    const include = document.createElement('include');
+    assert_equals(Object.getPrototypeOf(include), HTMLIncludeElement.prototype, 'an include element\'s prototype (#the-idl)');
+    for (const name of ['src', 'loading', 'blocking', 'unsafe']) {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLIncludeElement.prototype, name);
+      assert_not_equals(descriptor, undefined, `${name} should be an attribute of HTMLIncludeElement, on its prototype (#the-idl)`);
+      assert_equals(typeof descriptor.get, 'function', `${name} should have a getter (#the-idl)`);
+      assert_equals(typeof descriptor.set, 'function', `${name} should have a setter${name === 'blocking' ? ', from PutForwards=value' : ''} (#the-idl)`);
+      assert_false(Object.hasOwn(include, name), `${name} should not be an own property of the element (#the-idl)`);
+    }
+  }, 'HTMLIncludeElement is an interface that inherits from HTMLElement, with src, loading, blocking and unsafe on its prototype');
+
+  test(() => {
+    assert_include_supported();
+    const is = (element) => element instanceof HTMLIncludeElement;
+    assert_true(is(document.createElement('include')), 'createElement("include")');
+    assert_true(is(document.createElement('INCLUDE')), 'createElement("INCLUDE") in an HTML document, which lowercases the name');
+    assert_true(is(document.createElementNS('http://www.w3.org/1999/xhtml', 'include')), 'createElementNS() with the HTML namespace');
+    const div = document.createElement('div');
+    div.innerHTML = '<include>fallback</include>';
+    assert_true(is(div.firstChild), 'an include that innerHTML creates, before it is connected');
+    assert_true(is(div.firstChild.cloneNode(true)), 'a clone of an include');
+    const parsed = new DOMParser().parseFromString('<!doctype html><body><include>fallback</include>', 'text/html');
+    assert_true(parsed.querySelector('include') instanceof HTMLIncludeElement, 'an include the parser creates in a document from DOMParser');
+    const template = document.createElement('template');
+    template.innerHTML = '<include>fallback</include>';
+    assert_true(is(template.content.firstChild), 'an include in a template\'s contents');
+  }, 'every way of creating an HTML include element gives an HTMLIncludeElement');
+
+  test(() => {
+    assert_include_supported();
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'include');
+    assert_false(svg instanceof HTMLIncludeElement, 'an element named include in the SVG namespace should not be an HTMLIncludeElement: the spec defines an HTML element (#the-include-element)');
+    const none = document.createElementNS(null, 'include');
+    assert_false(none instanceof HTMLIncludeElement, 'an element named include in no namespace should not be an HTMLIncludeElement (#the-include-element)');
+    const other = document.createElement('includes');
+    assert_false(other instanceof HTMLIncludeElement, 'an HTML element with another name, such as <includes>, should not be an HTMLIncludeElement (#the-include-element)');
+  }, 'only the HTML element named include is an HTMLIncludeElement');
+
+  promise_test(async () => {
+    assert_true('HTMLIncludeElement' in window, 'precondition: HTMLIncludeElement is exposed on Window (#the-idl)');
+    const source = 'postMessage(typeof HTMLIncludeElement);';
+    const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+    const type = await new Promise((resolve, reject) => {
+      worker.onmessage = (event) => resolve(event.data);
+      worker.onerror = () => reject(new Error('the worker failed to run'));
+    });
+    worker.terminate();
+    assert_equals(type, 'undefined', 'HTMLIncludeElement should not exist in a worker (#the-idl: "[Exposed=Window]")');
+  }, 'HTMLIncludeElement is exposed on Window only');
+
+  test(() => {
+    assert_include_supported();
+    const include = document.createElement('include');
+    include.setAttribute('src', '');
+    assert_equals(include.src, document.baseURI, 'an empty src should reflect as the document\'s base URL, which is what the empty string parses to (#the-idl: "reflect the src content attribute, as a URL")');
+    include.setAttribute('src', '#part');
+    assert_equals(include.src, new URL('#part', document.baseURI).href, 'a src with only a fragment should resolve against the document (#the-idl)');
+    include.setAttribute('src', '\t/a b\n');
+    assert_equals(include.src, new URL('/a%20b', document.baseURI).href, 'leading and trailing whitespace should be stripped and the URL serialized (#the-idl)');
+    include.src = 'x.html';
+    assert_equals(include.getAttribute('src'), 'x.html', 'the setter should store the value as given, not the resolved URL (#the-idl)');
+    include.removeAttribute('src');
+    assert_equals(include.src, '', 'without the attribute the getter should return the empty string (#the-idl)');
+  }, 'src reflects as a URL: the empty string, a fragment only, and whitespace');
+
+  test(() => {
+    assert_include_supported();
+    const other = document.implementation.createHTMLDocument('other');
+    const base = other.createElement('base');
+    base.href = 'https://other.example/dir/';
+    other.head.append(base);
+    const include = other.createElement('include');
+    assert_true(include instanceof HTMLIncludeElement, 'precondition: an include created in another document is an HTMLIncludeElement (#the-idl)');
+    include.setAttribute('src', 'part.html');
+    assert_equals(include.src, 'https://other.example/dir/part.html', 'src should resolve against the base URL of the element\'s own node document (#the-idl: "reflect ... as a URL")');
+  }, 'src resolves against the base URL of the element\'s node document');
+
+  test(() => {
+    assert_include_supported();
+    const include = document.createElement('include');
+    include.src = 'a\uD800b';
+    assert_equals(include.getAttribute('src'), 'a\uFFFDb', 'the setter should replace a lone surrogate with U+FFFD (#the-idl: "attribute USVString src")');
+  }, 'src is a USVString');
+
+  test(() => {
+    assert_include_supported();
+    const include = document.createElement('include');
+    for (const [value, expected] of [['', 'eager'], ['eager', 'eager'], ['EAGER', 'eager'], ['Lazy', 'lazy'], [' lazy', 'eager'], ['lazy ', 'eager'], ['auto', 'eager'], ['interaction', 'eager']]) {
+      include.setAttribute('loading', value);
+      assert_equals(include.loading, expected, `loading="${value}" should reflect as "${expected}": only eager and lazy are keywords, matched ASCII case-insensitively, and both defaults are Eager (#the-idl: "limited to only known values"; #attributes)`);
+    }
+    include.loading = 'bogus';
+    assert_equals(include.getAttribute('loading'), 'bogus', 'the setter should store the given value unchanged (#the-idl)');
+    assert_equals(include.loading, 'eager', 'and the getter should then return the invalid value default (#the-idl)');
+    include.loading = 'LAZY';
+    assert_equals(include.getAttribute('loading'), 'LAZY', 'the setter should not lowercase the value (#the-idl)');
+    assert_equals(include.loading, 'lazy', 'the getter should return the canonical keyword (#the-idl)');
+    include.removeAttribute('loading');
+    assert_equals(include.loading, 'eager', 'the missing value default (#the-idl)');
+  }, 'loading returns only eager or lazy, whatever the attribute says, and the setter stores the value as given');
+
+  test(() => {
+    assert_include_supported();
+    const include = document.createElement('include');
+    assert_true(include.blocking instanceof DOMTokenList, 'blocking should be a DOMTokenList (#the-idl: "readonly attribute DOMTokenList blocking")');
+  }, 'blocking is a DOMTokenList');
+
+  test(() => {
+    assert_include_supported();
+    const include = document.createElement('include');
+    include.setAttribute('blocking', 'render  other render');
+    assert_true(include.blocking.contains('render'), 'the list should reflect the content attribute (#the-idl)');
+    assert_equals(include.blocking.length, 2, 'duplicate tokens should be listed once (#the-idl)');
+    assert_equals(include.blocking.value, 'render  other render', 'value should be the attribute\'s value (#the-idl)');
+    assert_equals(String(include.blocking), 'render  other render', 'the list should stringify as its value (#the-idl)');
+    include.blocking.remove('other');
+    assert_equals(include.getAttribute('blocking'), 'render', 'remove() should update the content attribute (#the-idl)');
+    include.blocking.value = 'x';
+    assert_equals(include.getAttribute('blocking'), 'x', 'setting value should set the content attribute (#the-idl)');
+    assert_false(include.blocking.contains('render'), 'the list should follow the attribute (#the-idl)');
+    assert_true(include.blocking.supports('RENDER'), 'supports() should match the supported token render ASCII case-insensitively, as DOMTokenList.supports() does (#the-idl: "Its supported tokens are ... render")');
+    assert_false(include.blocking.supports(''), 'supports("") should be false (#the-idl)');
+    const list = include.blocking;
+    include.removeAttribute('blocking');
+    assert_equals(include.blocking, list, 'blocking should return the same object every time (#the-idl: "[SameObject]")');
+    assert_equals(list.length, 0, 'the same list should follow the attribute\'s removal (#the-idl)');
+  }, 'blocking reflects the content attribute both ways, and supports only render');
+
+  test(() => {
+    assert_include_supported();
+    const include = document.createElement('include');
+    include.setAttribute('unsafe', 'false');
+    assert_true(include.unsafe, 'unsafe="false" should reflect as true: a boolean attribute is true whenever it is present (#attributes: "The unsafe attribute is a boolean attribute")');
+    include.unsafe = false;
+    assert_false(include.hasAttribute('unsafe'), 'setting unsafe to false should remove the content attribute (#the-idl)');
+    include.unsafe = 'yes';
+    assert_equals(include.getAttribute('unsafe'), '', 'setting unsafe to a truthy value should set the content attribute to the empty string (#the-idl)');
+  }, 'unsafe is true whenever the attribute is present');
+
+  promise_test(async (t) => {
+    assert_include_supported();
+    const $ = fixture(t, '<include src="resources/header.html?example" blocking="render">fallback</include>');
+    const header = document.querySelector('include');
+    let log = '';
+    header.addEventListener('load', () => { log = 'header is in'; });
+    assert_equals(await loaded(header), 'load', 'the include in the page should load (#example-idl)');
+    assert_true(header instanceof HTMLIncludeElement, 'document.querySelector("include") should return an HTMLIncludeElement (#the-idl)');
+    assert_equals(log, 'header is in', 'the example\'s load listener should have run (#example-idl)');
+    assert_equals(header.src, new URL('resources/header.html?example', document.baseURI).href, 'header.src should be the absolute URL (#example-idl)');
+    assert_equals(header.loading, 'eager', 'header.loading should be "eager" when the attribute is missing (#example-idl)');
+    assert_true(header.blocking.contains('render'), 'header.blocking.contains("render") should be true (#example-idl)');
+    const again = loaded(header);
+    header.src = 'resources/page.html?example#site-footer';
+    assert_equals(await again, 'load', 'assigning header.src should load the new fragment (#example-idl: "loads the new fragment")');
+    assert_equals(header.textContent, 'Footer', 'the new fragment should replace the first (#example-idl)');
+  }, 'the spec\'s IDL example gives the values its comments say');
+
+  test(() => {
+    assert_include_supported();
+    const reactions = [];
+    class WatchedInclude extends HTMLIncludeElement {
+      static get observedAttributes() { return ['src', 'loading', 'blocking', 'unsafe']; }
+      attributeChangedCallback(name, before, after) { reactions.push(`${name}=${after}`); }
+    }
+    customElements.define('watched-include', WatchedInclude, { extends: 'include' });
+    const include = new WatchedInclude();
+    assert_true(include instanceof HTMLIncludeElement, 'new on a customized built-in element that extends HTMLIncludeElement should give an HTMLIncludeElement: the interface\'s constructor is [HTMLConstructor] (#the-idl)');
+    assert_equals(include.localName, 'include', 'and the element should be an include element (#the-idl)');
+    assert_true(document.createElement('include', { is: 'watched-include' }) instanceof WatchedInclude, 'createElement("include", { is }) should give the customized element (#the-idl: [HTMLConstructor])');
+    include.src = 'a.html';
+    assert_array_equals(reactions, ['src=a.html'], 'the src setter is [CEReactions]: attributeChangedCallback should have run by the time the setter returns (#the-idl)');
+    include.loading = 'lazy';
+    assert_array_equals(reactions.slice(1), ['loading=lazy'], 'the loading setter is [CEReactions] (#the-idl)');
+    include.unsafe = true;
+    assert_array_equals(reactions.slice(2), ['unsafe='], 'the unsafe setter is [CEReactions] (#the-idl)');
+    include.blocking = 'render';
+    assert_array_equals(reactions.slice(3), ['blocking=render'], 'assigning to blocking forwards to the token list\'s value, whose setter is [CEReactions] (#the-idl: [PutForwards=value])');
+  }, 'a customized built-in element can extend HTMLIncludeElement, and the attribute setters run its reactions before they return');
 </script>

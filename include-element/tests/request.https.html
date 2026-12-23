@@ -1,0 +1,177 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: the request, and what the response's status, type and URL decide</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#security-privacy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#scoped-styles">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // These tests put the includes in a page that a service worker controls (resources/sw/host.html). The worker
+  // stands in for the server: it sees every request the page makes, with its mode, credentials mode and destination,
+  // and answers with the status, type and body the test asks for. A page needs a secure context to have a service
+  // worker, which is why this file's name has .https.
+  const REQUEST = '(#updating-the-include, step 8)';
+  const RED = 'rgb(255, 0, 0)';
+  const color = (element) => getComputedStyle(element).color;
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p><p id="part">Part</p>');
+    const host = await hostPage(t, `<include id="a" src="${url}#part">fallback</include>`);
+    assert_true(await host.logged('load a'), 'precondition: the include loads the fragment the worker serves (#updating-the-include)');
+    assert_equals(host.$('#a').textContent, 'Part', 'precondition: the #part element was included (#inserting)');
+    const requests = await worker.requestsFor(url);
+    assert_equals(requests.length, 1, `exactly one request should be sent for the fragment ${REQUEST}`);
+    assert_equals(requests[0].method, 'GET', `the request's method should be GET, the default ${REQUEST}`);
+    assert_equals(requests[0].mode, 'cors', `the request's mode should be "cors" ${REQUEST}`);
+    assert_equals(requests[0].credentials, 'same-origin', `the request's credentials mode should be "same-origin" ${REQUEST}; #security-privacy: "credentials are sent only to the page's own origin"`);
+    assert_equals(requests[0].destination, '', `the request's destination should be the empty string ${REQUEST}`);
+  }, 'the request is a CORS GET with same-origin credentials and an empty destination');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swFragment('<p id="in">Included</p>');
+    const host = await hostPage(t, `<section><include id="a" src="${url}">fallback</include></section><aside></aside>`);
+    assert_true(await host.logged('load a'), 'precondition: the include loads (#updating-the-include)');
+    assert_equals((await worker.requestsFor(url)).length, 1, 'precondition: one request was sent');
+    host.$('aside').append(host.$('#a'));
+    const inner = host.doc.createElement('include');
+    inner.id = 'repeat';
+    inner.setAttribute('src', url);
+    host.$('#a').append(inner);
+    assert_true(await host.logged('error repeat'), 'precondition: an include of the same URL inside it fails as a repeated include (#updating-the-include)');
+    const template = host.doc.createElement('template');
+    template.innerHTML = `<include id="inert" src="${url}">fallback</include>`;
+    host.doc.body.append(template);
+    const detached = host.doc.createElement('include');
+    detached.setAttribute('src', url);
+    await settle();
+    await settle();
+    assert_equals((await worker.requestsFor(url)).length, 1, 'no further request should be sent when a loaded include is moved (#when-to-load), for a repeated include, which fails before the fetch (#updating-the-include, step 4), for an include in a template\'s contents, or for one that isn\'t connected (#when-to-load)');
+  }, 'no request is sent for a moved include, a repeated include, or an include that isn\'t connected');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const lazy = swFragment('<p id="in">Lazy</p>', {}, 'lazy');
+    const eager = swFragment('<p>Eager</p>', {}, 'eager');
+    const host = await hostPage(t, `<include id="e" src="${eager}"></include><div style="height: 20000px"></div><include id="l" loading="lazy" src="${lazy}"><p style="height: 5em">placeholder</p></include>`);
+    assert_true(await host.logged('load e'), 'precondition: an eager include in the same page loads (#updating-the-include)');
+    await settle();
+    assert_equals((await worker.requestsFor(lazy)).length, 0, 'no request should be sent for a lazy include while its fallback is far from the viewport (#attributes: "whether to fetch the fragment right away, or only when the element\'s fallback content is near the viewport")');
+    host.$('#l').firstElementChild.scrollIntoView();
+    assert_true(await host.logged('load l'), 'the lazy include should load once its fallback is in the viewport (#lazy-loading)');
+    assert_equals((await worker.requestsFor(lazy)).length, 1, 'and exactly one request should have been sent for it (#updating-the-include)');
+  }, 'no request is sent for a lazy include until its fallback is near the viewport');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    // The image is inside an object element, which the sanitizer removes with its children. A fragment parsed in the
+    // page's own document would start fetching the image as soon as the parser made it, before sanitizing.
+    const fragment = '<object data="probe-object"><img src="probe-image"></object><iframe src="probe-frame"></iframe><script src="probe-script"><\/script><link rel="stylesheet" href="probe-sheet"><p id="in">Included</p>';
+    const host = await hostPage(t, `<include id="a" src="${swFragment(fragment)}">fallback</include>`);
+    assert_true(await host.logged('load a'), 'precondition: the include loads (#updating-the-include)');
+    assert_equals(host.$('#in')?.textContent, 'Included', 'precondition: the fragment was inserted (#inserting)');
+    const seen = async (name) => (await worker.requests()).some((request) => request.url.endsWith(`/resources/sw/${name}`));
+    for (let i = 0; i < 50 && !(await seen('probe-sheet')); i++) await settle();
+    assert_true(await seen('probe-sheet'), 'precondition: the style sheet link, which the sanitizer keeps, is fetched, from a URL resolved against the page (#include-sanitizer-configuration; #attributes)');
+    await settle();
+    for (const name of ['probe-script', 'probe-frame', 'probe-object', 'probe-image']) {
+      assert_false(await seen(name), `nothing should be fetched for an element the sanitizer removes (${name}): the fragment is parsed in an inert document and sanitized before it is inserted (#inserting, step 2: "nothing in them loads or runs yet")`);
+    }
+  }, 'what the sanitizer removes from a fragment is never fetched');
+
+  for (const [what, options, expected] of [
+    ['a 500 status, even with an HTML body', { status: 500 }, 'error'],
+    ['a 404 status with an HTML body', { status: 404 }, 'error'],
+    ['a 201 status', { status: 201 }, 'load'],
+    ['no Content-Type header', { type: '' }, 'error'],
+    ['Content-Type: text/plain', { type: 'text/plain' }, 'error'],
+    ['Content-Type: text/html; charset=shift_jis', { type: 'text/html; charset=shift_jis' }, 'load'],
+  ]) {
+    promise_test(async (t) => {
+      await serviceWorker(t);
+      const host = await hostPage(t, `<include id="a" src="${swFragment('<p id="in">Caf\u00E9</p>', options)}">fallback</include><include id="control" src="${swFragment('<p>control</p>')}"></include>`);
+      assert_true(await host.logged('load control'), 'precondition: an include for a 200 text/html response from the worker loads (#updating-the-include)');
+      assert_true(await host.logged(`${expected} a`), expected === 'load'
+        ? `a response with ${what} should be included: its status is an ok status and its type is an HTML MIME type (#updating-the-include)`
+        : `a response with ${what} should fail the include (#updating-the-include: "response's status is not an ok status" or "the result of extracting a MIME type ... is not an HTML MIME type")`);
+      assert_equals(host.log().filter((entry) => entry.endsWith(' a')).length, 1, 'exactly one event should fire at the include (#updating-the-include)');
+      assert_equals(host.$('#a').textContent, expected === 'load' ? 'Caf\u00E9' : 'fallback', expected === 'load'
+        ? 'the fragment should be included, decoded as UTF-8 whatever the charset parameter says (#updating-the-include)'
+        : 'the fallback should stay (#updating-the-include)');
+    }, `a response with ${what} ${expected === 'load' ? 'is included' : 'fails'}`);
+  }
+
+  promise_test(async (t) => {
+    await serviceWorker(t);
+    const html = '<p id="first-piece">First piece</p><script>window.includeBrokenScriptRan = true;<\/script>';
+    const host = await hostPage(t, `<include id="a" src="${swFragment(html, { break: '' })}">fallback</include><include id="control" src="${swFragment('<p>control</p>')}"></include>`);
+    assert_true(await host.logged('load control'), 'precondition: an include for a complete response from the worker loads (#updating-the-include)');
+    assert_true(await host.logged('error a'), 'a response that breaks off before it is complete should fail the include (#updating-the-include: fail when "bodyBytes is null or failure"; #streaming: "If the response fails after insertion has begun, what was inserted stays, and error fires")');
+    await settle();
+    assert_array_equals(host.log().filter((entry) => entry.endsWith(' a')), ['error a'], 'error should fire once, and load not at all (#updating-the-include; #streaming)');
+    // A user agent may have inserted the part that arrived (#streaming); if it did, that part was sanitized first.
+    assert_in_array(host.$('#a').textContent, ['fallback', 'First piece'], 'the include should hold its fallback, or, in a user agent that inserts as the fragment arrives, the sanitized part that arrived (#streaming)');
+    assert_equals(host.$('#a script'), null, 'nothing unsanitized should be inserted (#streaming: "nothing is inserted before it has been sanitized")');
+    assert_equals(host.win.includeBrokenScriptRan, undefined, 'and no script from the partial response should run (#streaming)');
+  }, 'a response that breaks off before it is complete fails the include');
+
+  promise_test(async (t) => {
+    await serviceWorker(t);
+    const plain = swFragment(`<style>.plain-probe { color: ${RED}; }</style><p class="plain-probe" id="plain-in">in</p>`);
+    const redirected = swFragment(`<style>.redirected-probe { color: ${RED}; }</style><p class="redirected-probe" id="redirected-in">in</p>`, { 'via-data': '' });
+    const host = await hostPage(t, `
+      <p class="plain-probe" id="plain-out">out</p><p class="redirected-probe" id="redirected-out">out</p>
+      <include id="plain" src="${plain}"></include><include id="redirected" src="${redirected}"></include>`);
+    assert_true(await host.logged('load plain'), 'precondition: the include whose response comes from the page\'s origin loads (#updating-the-include)');
+    assert_true(await host.logged('load redirected'), 'an include whose response comes from another URL than it asked for should load (#updating-the-include)');
+    assert_equals(host.win.getComputedStyle(host.$('#plain-out')).color, RED, 'precondition: a fragment whose response URL has the page\'s origin is not scoped, so its rule styles the page (#scoped-styles)');
+    assert_equals(host.win.getComputedStyle(host.$('#redirected-in')).color, RED, 'precondition: the other fragment\'s rule styles its own content (#scoped-styles)');
+    assert_not_equals(host.win.getComputedStyle(host.$('#redirected-out')).color, RED, 'a fragment requested from the page\'s origin whose response has another origin\'s URL, as after a redirect, is from another origin, so its style sheet should be scoped (#updating-the-include: "crossOrigin [is] true if response\'s URL\'s origin is not same origin with element\'s node document\'s origin")');
+  }, 'whether a fragment is from another origin is decided by the response\'s URL, not the URL requested');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swCrossOriginFragment(`<style>.cors-probe { color: ${RED}; }</style><p class="cors-probe" id="cors-in">in</p><script>window.includeCorsScriptRan = true;<\/script>`);
+    const host = await hostPage(t, `<p class="cors-probe" id="cors-out">out</p><include id="cors" src="${url}">fallback</include>`);
+    assert_true(await host.logged('load cors'), 'a fragment on another origin that CORS allows should be included (#security-privacy, "Origins": "The request uses CORS")');
+    const request = (await worker.requests()).find((entry) => entry.url === url);
+    assert_equals(request?.mode, 'cors', `the request to the other origin should have mode "cors" ${REQUEST}`);
+    assert_equals(request?.credentials, 'same-origin', `and credentials mode "same-origin", so no credentials go to the other origin ${REQUEST}`);
+    assert_equals(host.win.getComputedStyle(host.$('#cors-in')).color, RED, 'its style sheet should style its own content (#scoped-styles)');
+    assert_not_equals(host.win.getComputedStyle(host.$('#cors-out')).color, RED, 'and not the rest of the page (#scoped-styles)');
+    assert_equals(host.$('#cors script'), null, 'and it should be sanitized (#inserting, step 6)');
+    assert_equals(host.win.includeCorsScriptRan, undefined, 'so its script should not run (#inserting, step 6)');
+  }, 'a fragment from another origin that CORS allows is included, sanitized, with its styles scoped');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    // U+00E9 in a query is %E9 in a windows-1252 document and %C3%A9 in a UTF-8 one.
+    const url = swFragment('<p id="in">Included</p>') + '&q=\u00E9';
+    const host = await hostPage(t, `<include id="a" src="${url}">fallback</include>`, { page: 'host-windows-1252.html' });
+    assert_equals(host.doc.characterSet, 'windows-1252', 'precondition: the host page\'s encoding is windows-1252');
+    assert_true(await host.logged('load a'), 'precondition: the include loads (#updating-the-include)');
+    const requested = (await worker.requests()).map((request) => request.url).filter((requestUrl) => requestUrl.includes('&q='));
+    assert_equals(requested.length, 1, 'precondition: one request was sent for the fragment');
+    assert_true(requested[0].endsWith('&q=%E9'), `the src should be parsed with the document's encoding, so the query's U+00E9 is sent as %E9 in a windows-1252 document; the request was for ${requested[0]} (#updating-the-include, step 3: "encoding-parsing a URL ... relative to element's node document")`);
+  }, 'src is parsed with the document\'s encoding');
+
+  promise_test(async (t) => {
+    await serviceWorker(t);
+    const host = await hostPage(t, `<include id="a" src="${swFragment('', { status: 204, nobody: '' })}">fallback</include><include id="control" src="${swFragment('')}">fallback</include>`);
+    assert_host_supports_include(host);
+    assert_true(await host.logged('load control'), 'precondition: a 200 text/html response whose body is empty is included (#updating-the-include)');
+    assert_equals(host.$('#control').childNodes.length, 0, 'precondition: and it replaces the fallback with nothing (#inserting: "Replace all with fragment within element")');
+    assert_true(await host.logged('error a'), 'a 204 text/html response should fail the include: 204 is an ok status, but the response has no body, so bodyBytes is null (#updating-the-include: fail when "bodyBytes is null or failure")');
+    await settle();
+    assert_array_equals(host.log().filter((entry) => entry.endsWith(' a')), ['error a'], 'error should fire once, and load not at all (#updating-the-include)');
+    assert_equals(host.$('#a').textContent, 'fallback', 'the fallback should stay (#updating-the-include: "The element\'s children don\'t change")');
+  }, 'a 204 response, which has no body, fails the include, while a 200 response with an empty body is included');
+</script>

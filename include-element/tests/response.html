@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>include element: which responses are included, and how they are decoded</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#security-privacy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/include-element/spec/#alt-encoding">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A data: URL whose response has exactly this Content-Type and these bytes (written percent-encoded).
+  const dataUrl = (type, percentEncodedBody) => `data:${type},${percentEncodedBody}`;
+  const MIME = '(#updating-the-include: fail when "the result of extracting a MIME type from response\'s header list is not an HTML MIME type")';
+
+  const notHtml = {
+    'text/plain': dataUrl('text/plain', encodeURIComponent('<p>Plain</p>')),
+    'no type at all, which a data: URL makes text/plain': dataUrl('', encodeURIComponent('<p>Default</p>')),
+    'application/xhtml+xml': dataUrl('application/xhtml+xml', encodeURIComponent('<p xmlns="http://www.w3.org/1999/xhtml">XHTML</p>')),
+    'application/xml': dataUrl('application/xml', encodeURIComponent('<p>XML</p>')),
+    'image/svg+xml': dataUrl('image/svg+xml', encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"/>')),
+    'text/htmlx': dataUrl('text/htmlx', encodeURIComponent('<p>Almost</p>')),
+    'application/octet-stream': dataUrl('application/octet-stream', encodeURIComponent('<p>Bytes</p>')),
+  };
+  for (const [type, url] of Object.entries(notHtml)) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<include src="${url}">fallback</include>`);
+      assert_equals(await loaded($('include')), 'error', `a response whose type is ${type} should fail, however much its body looks like HTML: the type is never sniffed ${MIME}`);
+      assert_equals($('include').textContent, 'fallback', 'the fallback should stay (#updating-the-include)');
+    }, `error fires for a response served as ${type}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="txt" src="resources/fragment.txt">fallback</include>');
+    assert_equals(await loaded($('#txt')), 'error', `an HTML fragment in a file that the server doesn't serve as text/html should fail ${MIME}`);
+    assert_equals($('#txt').textContent, 'fallback', 'the fallback should stay (#updating-the-include)');
+  }, 'error fires for a file of HTML that the server serves with another type');
+
+  promise_test(async (t) => {
+    const url = URL.createObjectURL(new Blob(['<p>No type</p>']));
+    t.add_cleanup(() => URL.revokeObjectURL(url));
+    const $ = fixture(t, `<include src="${url}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'error', `a response with no MIME type should fail: nothing is sniffed from the body ${MIME}`);
+    assert_equals($('include').textContent, 'fallback', 'the fallback should stay (#updating-the-include)');
+  }, 'error fires for a response with no MIME type');
+
+  const html = {
+    'text/html;charset=utf-8': 'a charset parameter',
+    'TEXT/HTML': 'another case',
+    'text/html;x=y;charset=utf-8': 'other parameters',
+  };
+  for (const [type, what] of Object.entries(html)) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<include src="${dataUrl(type, encodeURIComponent('<p id="in">Included</p>'))}">fallback</include>`);
+      assert_equals(await loaded($('include')), 'load', `a response served as ${type} should be included: its MIME type's essence is text/html, an HTML MIME type (#updating-the-include)`);
+      assert_equals($('#in')?.textContent, 'Included', 'the fragment should replace the fallback (#inserting)');
+    }, `text/html with ${what} is an HTML MIME type`);
+  }
+
+  promise_test(async (t) => {
+    // The bytes C3 A9 are "é" in UTF-8 and "Ã©" in windows-1252.
+    const $ = fixture(t, `<include src="${dataUrl('text/html;charset=windows-1252', '%3Cp%20id=%22in%22%3E%C3%A9%3C/p%3E')}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals($('#in')?.textContent, '\u00E9', 'the body should be decoded as UTF-8 whatever charset the Content-Type names (#updating-the-include: "Let html be the result of running UTF-8 decode on bodyBytes ... A charset in the response\'s Content-Type is ignored")');
+  }, 'a fragment is decoded as UTF-8, and the response\'s charset is ignored');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include src="${dataUrl('text/html', '%3Cmeta%20charset=%22windows-1252%22%3E%3Cp%20id=%22in%22%3E%C3%A9%3C/p%3E')}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals($('#in')?.textContent, '\u00E9', 'a <meta charset> in the fragment should not change how it is decoded: fragments are always UTF-8 (#updating-the-include; #alt-encoding)');
+  }, 'a meta charset in the fragment doesn\'t change its decoding');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<include src="${dataUrl('text/html', '%EF%BB%BF%3Cp%20id=%22in%22%3EBOM%3C/p%3E')}">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_equals(include.firstChild?.nodeName, 'P', 'a UTF-8 byte order mark should be removed, so the first node is the paragraph and not a text node holding U+FEFF (#updating-the-include: "UTF-8 decode" strips the BOM)');
+    assert_false(include.textContent.includes('\uFEFF'), 'no U+FEFF should be in the included content (#updating-the-include)');
+  }, 'a UTF-8 byte order mark at the start of a fragment is removed');
+
+  promise_test(async (t) => {
+    // FF FE is the UTF-16LE byte order mark, then "hi" in UTF-16LE. As UTF-8, FF and FE are two invalid bytes.
+    const $ = fixture(t, `<include src="${dataUrl('text/html', '%FF%FEh%00i%00')}">fallback</include>`);
+    const include = $('include');
+    assert_equals(await loaded(include), 'load', 'precondition: the fragment loads (#updating-the-include)');
+    assert_not_equals(include.textContent, 'hi', 'a UTF-16 byte order mark should not switch the decoder to UTF-16: the bytes are always decoded as UTF-8 (#updating-the-include: "UTF-8 decode")');
+    assert_true(include.textContent.startsWith('\uFFFD\uFFFD'), 'the two bytes of a UTF-16 byte order mark are invalid UTF-8, so each should become U+FFFD (#updating-the-include)');
+    const $2 = fixture(t, `<include src="${dataUrl('text/html', '%3Cp%20id=%22bad%22%3Ea%FFb%3C/p%3E')}">fallback</include>`);
+    assert_equals(await loaded($2('include')), 'load', 'a fragment with a byte that isn\'t valid UTF-8 should still load (#updating-the-include)');
+    assert_equals($2('#bad')?.textContent, 'a\uFFFDb', 'the invalid byte should become U+FFFD (#updating-the-include: "UTF-8 decode")');
+  }, 'bytes that aren\'t valid UTF-8 become U+FFFD, and a UTF-16 byte order mark is not honored');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<include id="empty" src="resources/empty.html">fallback</include>');
+    const include = $('#empty');
+    assert_equals(await loaded(include), 'load', 'a 200 text/html response with an empty body should load: none of the failure conditions is true (#updating-the-include)');
+    assert_equals(include.childNodes.length, 0, 'the empty fragment should replace the fallback, leaving no children (#inserting: "Replace all with fragment within element")');
+    const $2 = fixture(t, `<include src="${dataUrl('text/html', 'just%20text')}"><b>fallback</b></include>`);
+    assert_equals(await loaded($2('include')), 'load', 'a fragment that is only text should load (#updating-the-include)');
+    assert_equals($2('include').childNodes.length, 1, 'the text should be the include\'s only child (#inserting)');
+    assert_equals($2('include').firstChild.nodeValue, 'just text', 'the text should be included as it is (#inserting)');
+  }, 'an empty fragment, and one that is only text, replace the fallback');
+
+  promise_test(async (t) => {
+    const url = blobUrl(t, '<p id="from-blob">Blob</p>');
+    const $ = fixture(t, `<include src="${url}">fallback</include>`);
+    assert_equals(await loaded($('include')), 'load', 'a blob: URL of type text/html should load like any other URL the page can fetch (#updating-the-include)');
+    assert_equals($('#from-blob')?.textContent, 'Blob', 'its content should be included (#inserting)');
+  }, 'a blob: URL of type text/html is included');
+</script>

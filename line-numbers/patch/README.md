@@ -1,0 +1,259 @@
+# Try Line numbers and marked lines in Chromium
+
+This folder holds a Chromium patch that implements [Line numbers and marked lines](../) natively, behind a runtime flag. Build Chromium
+with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
+Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+
+| | |
+| --- | --- |
+| Patch | [`line-numbers.patch`](line-numbers.patch) · <a href="line-numbers.patch" download>Download</a> |
+| View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=line-numbers), with the changed files listed on the left |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
+| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
+| Status | **Not built or tested yet.** Written 2026-12-23 for the revision above. Build and test results show here as they come in. |
+| Runtime flag | `LineNumbers` |
+
+## Checks
+
+Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+results as they come in, on the revision above. Its
+[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+them cover yet.
+
+| Check | Result | |
+| --- | --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+
+## What the patch implements
+
+Adds the `linenumbers`, `linestart` and `marklines` attributes with the `lineNumbers`, `lineStart` and `markLines` IDL attributes, the `::line-number`, `::marked-line` and `::marked-line(<ident>)` pseudo-elements, and links to lines (`#id:L3`, `#id:L2-L4`). The pseudo-elements are internal pseudo ids styled like scrollbar parts: `::line-number` through the element's pseudo style cache, and a mark through a style request whose identifier list is the line's kinds, cached under the kinds joined by spaces, so all the kinds' rules cascade into one box. A `pre` or `code` that shows line numbers (and has no ancestor line container that does) gets a gutter added to its inline-start padding in `CalculateInitialFragmentGeometry`, as wide as the wider of its first and last number plus the `::line-number` padding and border, taking room from the content box and adding to intrinsic sizes. `BoxFragmentPainter` paints the marks behind the children and the numbers in the foreground, from the element's line boxes, where a line box after a forced break starts a new source line. A line fragment is parsed when no element has the whole fragment as its ID; the document's line target is a supplement, the line container becomes `:target`, and the first target line is scrolled into view. The UA rules from #default-style-sheet are in html.css behind `@supports blink-feature(LineNumbers) or blink-feature(HTMLAdditions)`.
+
+### Not implemented yet
+
+- Horizontal scrolling moves the gutter with the text: the numbers are painted in the scrolled contents (numbers-scroll fails).
+- Numbers are not drawn in vertical writing modes; the gutter is still reserved (numbers-vertical fails).
+- Marks are painted only for a line container that is a block container; marks on an inline `code` (marks-inline, target-inline) aren't painted.
+- A mark's `color`, `font-weight` and other text properties don't reach the line's text: only its box (background, border, shadow, outline, opacity) is painted (marks-text-style, part of marks-cascade).
+- Author changes to `::line-number` or `::marked-line` rules alone may not relayout or repaint until something else invalidates the element.
+- Lines are collected from the element's own line boxes and in-flow block-flow children only: lines inside floats, inline blocks, positioned boxes and inner scroll containers don't get numbers or marks, and a block boundary without a line break starts no new number in the gutter count.
+- `linestart` outside the range of `long`, and mark or link numbers over 18 digits, aren't supported (the spec's integers have no limit): the first number falls back to 1 and such tokens are ignored.
+- The number's cell paints `background-color`, `border`, `opacity`, `color` and `font`; other properties (`text-align`, background images, shadows, outline) are ignored on `::line-number`, and no property filtering is done for either pseudo-element.
+- Background images of a mark are positioned against the element's box, not the mark.
+- No DevTools or accessibility exposure of the pseudo-elements.
+- Not built or run yet: checked by reading the headers at the base revision only.
+
+## Before you start
+
+You need a Chromium checkout that builds. Follow Chromium's
+[Get the code](https://www.chromium.org/developers/how-tos/get-the-code/) guide for your platform. A first build
+takes hours and needs about 100 GB of disk. These GN args keep the build smaller and faster:
+
+```
+is_debug = false
+dcheck_always_on = true
+is_component_build = true
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+```
+
+## Apply the patch
+
+In your Chromium `src` folder, start a branch at the revision the patch was made against, then apply it with `git am`,
+which keeps the patch's commit message and author:
+
+```sh
+git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git checkout -b incubator/line-numbers 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+gclient sync
+python3 path/to/apply-patches.py path/to/line-numbers.patch
+```
+
+[`apply-patches.py`](../../tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
+carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
+one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
+
+The patch may also apply to a newer Chromium. If the script stops on a conflict, run `git am --abort` and use the
+revision above.
+
+The patch changes these files:
+
+- `chrome/browser/about_flags.cc`
+- `chrome/browser/flag-metadata.json`
+- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/html_element.cc`
+- `third_party/blink/renderer/core/html/html_element.h`
+- `third_party/blink/renderer/core/html/html_element.idl`
+- `third_party/blink/renderer/core/html/line_numbers.cc`
+- `third_party/blink/renderer/core/html/line_numbers.h`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/inspector/inspector_style_resolver.cc`
+- `third_party/blink/renderer/core/layout/length_utils.cc`
+- `third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc`
+- `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
+- `third_party/blink/renderer/core/paint/build.gni`
+- `third_party/blink/renderer/core/paint/line_numbers_painter.cc`
+- `third_party/blink/renderer/core/paint/line_numbers_painter.h`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
+- `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/README.md`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/contrast.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/copy.https.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/css.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/dom.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/find-in-page.tentative.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/gutter.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/idl.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/interaction.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/lines.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/links.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/manual/links-manual.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/manual/numbers-and-marks-manual.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/manual/steps.js`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-border-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-border.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-cascade-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-cascade.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-content-box-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-content-box.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-default-kind-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-default-kind.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-dynamic-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-dynamic.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-image-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-image.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-inline-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-inline.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-kinds-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-kinds.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-line-boxes-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-line-boxes.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-lines-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-lines.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-once-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-once.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-opacity-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-opacity.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-outline-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-outline.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-scroll-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-scroll.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-shadow-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-shadow.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-text-style-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-text-style.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-tokens-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-tokens.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-and-marks-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-and-marks.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-baseline-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-baseline.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-content-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-content.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-lines-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-lines.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-linestart-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-linestart.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-nested-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-nested.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-rtl-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-rtl.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-scroll-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-scroll.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-style-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-style.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-vertical-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers-vertical.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/numbers.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-cleared-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-cleared.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-follows-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-follows.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-history-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-history.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-inline-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-inline.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-kinds-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-kinds.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target-ref.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/target.html`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/resources/links-frame.html`
+- `tools/metrics/histograms/enums.xml`
+
+## Build
+
+```sh
+autoninja -C out/Default chrome
+```
+
+To run the tests with Chromium's own runner, also build `blink_tests`.
+
+## Turn on the feature
+
+The feature is off until you turn it on. In your build of Chrome, open `chrome://flags`, search for
+**Enable HTML Additions**, set it to Enabled, and restart. That one switch turns on every HTML Additions proposal whose patch
+you applied.
+
+To turn on only this proposal, or in `content_shell`, which has no flags page, use its Blink feature from the command
+line:
+
+```sh
+out/Default/chrome --enable-blink-features=LineNumbers
+```
+
+On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
+`out/Default/Chromium.app/Contents/MacOS/Chromium`.
+
+## Try it
+
+- [Demo](../polyfill/demo.html?polyfill=off): open it in your build with the flag on. This link turns the polyfill off,
+  so what you see comes from the patch, and the badge in the corner says whether your build implements the feature.
+- [Spec](../spec/): what the feature should do.
+- [Polyfill](../polyfill/): compare your build against it in another browser.
+
+## Run the tests
+
+Run the proposal's [tests](../tests/) against your build:
+
+```sh
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=LineNumbers node tools/run-tests.mjs line-numbers
+```
+
+To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/line-numbers/` and run:
+
+```sh
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=LineNumbers wpt_internal/line-numbers
+```
+
+## Changes since the last patch
+
+First patch.
+
+## Feedback
+
+Report problems with the patch, such as a crash or a difference from the spec, in this repository's
+[issues](https://github.com/arronei/HTML-Additions/issues) with "line-numbers patch" in the title. Say which patch and revision you used. Feedback on
+the design goes in the proposal's issues too, without "patch" in the title.

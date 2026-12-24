@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`tabs-element.patch`](tabs-element.patch) · <a href="tabs-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`df21b948ef51927b0d777eb5c22d786389c0022d`](https://chromium.googlesource.com/chromium/src/+/df21b948ef51927b0d777eb5c22d786389c0022d) |
-| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
 | Runtime flag | `TabsElement` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: Not run on this version yet: moved onto Chromium df21b948ef5 on 2026-12-24 and waiting for its own build. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 184/195 proposal tests on Chromium 82d80ef58c (one-off build on Cloud, 96 minutes, 3:45 PM Pacific 2026-12-24). Fails: accessibility.html 2/8 (the open tab isn't exposed as a tabpanel; tabs with no label get no accessible name); label.html 7/9 (a tab with no label gets no visible label in the strip, and arrow keys don't move past it properly); pseudo-elements.html 10/12 (::before is laid out ahead of the tab strip; End doesn't focus the last label in a scrolling strip); keyboard.html 33/34 (arrow keys follow CSS direction); selection.html timed out (16 checks not counted). The other 9 files pass. Memory and regressions not run on Cloud. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -112,8 +112,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin df21b948ef51927b0d777eb5c22d786389c0022d
-git checkout -b incubator/tabs-element df21b948ef51927b0d777eb5c22d786389c0022d
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/tabs-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/tabs-element.patch
 ```

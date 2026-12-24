@@ -1,4 +1,4 @@
-From 8e162713751e7830a28ea7af2eb48d8042711fde Mon Sep 17 00:00:00 2001
+From 5892095dc4d1fb4343c8aae56d8172c5e3485a22 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:11:26 -0800
 Subject: [PATCH] [Project Incubator] JSON form submission
@@ -21,13 +21,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer_host/navigation_request.cc       |  49 ++
  .../blink/renderer/core/html/build.gni        |   2 +
  .../html/forms/base_checkable_input_type.cc   |  23 +
- .../renderer/core/html/forms/form_data.cc     |  19 +
- .../renderer/core/html/forms/form_data.h      |  29 +
+ .../renderer/core/html/forms/form_data.cc     |  35 ++
+ .../renderer/core/html/forms/form_data.h      |  43 ++
  .../core/html/forms/form_data_json_encoder.cc | 592 ++++++++++++++++++
  .../core/html/forms/form_data_json_encoder.h  |  31 +
  .../core/html/forms/html_form_element.cc      |   5 +-
  .../core/html/forms/html_form_element.h       |   5 +-
- .../renderer/core/html/forms/input_type.cc    |  20 +
+ .../renderer/core/html/forms/input_type.cc    |  22 +
  .../renderer/core/loader/form_submission.cc   |  94 ++-
  .../renderer/core/loader/form_submission.h    |   4 +
  .../renderer/core/loader/frame_load_request.h |   9 +
@@ -62,7 +62,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-enctype/submission.https.html        | 129 ++++
  .../json-enctype/user-input.https.html        |  87 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 47 files changed, 4399 insertions(+), 6 deletions(-)
+ 47 files changed, 4431 insertions(+), 6 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/form_data_json_encoder.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/form_data_json_encoder.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-enctype/README.md
@@ -262,10 +262,30 @@ index 322445e30d40b..9cf577a89ba07 100644
      form_data.AppendFromElement(GetElement().GetName(), GetElement().Value());
  }
 diff --git a/third_party/blink/renderer/core/html/forms/form_data.cc b/third_party/blink/renderer/core/html/forms/form_data.cc
-index 33600f14f4855..9412e7bba9400 100644
+index 33600f14f4855..5915dfa747c1a 100644
 --- a/third_party/blink/renderer/core/html/forms/form_data.cc
 +++ b/third_party/blink/renderer/core/html/forms/form_data.cc
-@@ -275,6 +275,15 @@ void FormData::AppendFromElement(const String& name, const String& value) {
+@@ -271,10 +271,35 @@ void FormData::AppendFromElement(const String& name, File* file) {
+ }
+ 
+ void FormData::AppendFromElement(const String& name, const String& value) {
++  // Project Incubator: JSON form submission. The entry gets the JSON value a
++  // Number or Range input set for it only if its value is still that input's
++  // own value.
++  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list
++  if (next_entry_json_value_) {
++    FormDataJsonValue json_value = *next_entry_json_value_;
++    String own_name = next_entry_name_;
++    String own_value = next_entry_own_value_;
++    next_entry_json_value_.reset();
++    next_entry_name_ = String();
++    next_entry_own_value_ = String();
++    if (name == own_name && value == own_value) {
++      AppendFromElementWithJsonValue(name, value, json_value);
++      return;
++    }
++  }
+   entries_.push_back(MakeGarbageCollected<Entry>(
        ReplaceUnmatchedSurrogates(name), ReplaceUnmatchedSurrogates(value)));
  }
  
@@ -281,7 +301,7 @@ index 33600f14f4855..9412e7bba9400 100644
  std::string FormData::Encode(const String& string) const {
    return encoding_.Encode(string, UnencodableHandling::kXmlCharRef);
  }
-@@ -376,6 +385,16 @@ FormData::Entry::Entry(const String& name, const String& value)
+@@ -376,6 +401,16 @@ FormData::Entry::Entry(const String& name, const String& value)
        << "'value' should be a USVString.";
  }
  
@@ -299,7 +319,7 @@ index 33600f14f4855..9412e7bba9400 100644
      : name_(name),
        file_(CreateFileFromBlob(blob, filename)),
 diff --git a/third_party/blink/renderer/core/html/forms/form_data.h b/third_party/blink/renderer/core/html/forms/form_data.h
-index 7ff92b1a1ac14..d5461cfe31758 100644
+index 7ff92b1a1ac14..3dd655ec229e4 100644
 --- a/third_party/blink/renderer/core/html/forms/form_data.h
 +++ b/third_party/blink/renderer/core/html/forms/form_data.h
 @@ -31,6 +31,8 @@
@@ -328,7 +348,7 @@ index 7ff92b1a1ac14..d5461cfe31758 100644
  class CORE_EXPORT FormData final : public ScriptWrappable,
                                     public PairSyncIterable<FormData> {
    DEFINE_WRAPPERTYPEINFO();
-@@ -95,6 +107,13 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
+@@ -95,6 +107,24 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
    void AppendFromElement(const String& name, int value);
    void AppendFromElement(const String& name, File* file);
    void AppendFromElement(const String& name, const String& value);
@@ -339,18 +359,32 @@ index 7ff92b1a1ac14..d5461cfe31758 100644
 +  // True while the entry list is constructed for a JSON submission.
 +  bool IsConstructingForJson() const { return constructing_for_json_; }
 +  void SetConstructingForJson(bool value) { constructing_for_json_ = value; }
++  // The JSON value for the next entry AppendFromElement() appends, which that
++  // entry gets only if its name is `name` and its value is `own_value` (the
++  // control's own value, not one another feature changed). Number and Range
++  // inputs set it.
++  void SetJsonValueForNextEntry(const String& name,
++                                const String& own_value,
++                                const FormDataJsonValue& json_value) {
++    next_entry_name_ = name;
++    next_entry_own_value_ = own_value;
++    next_entry_json_value_ = json_value;
++  }
  
    // This flag is true if this FormData is created with a <form>, and its
    // associated elements contain a non-empty password field.
-@@ -118,6 +137,7 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
+@@ -118,6 +148,10 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
    // Entry pointers in entries_ never be nullptr.
    HeapVector<Member<const Entry>> entries_;
    bool contains_password_data_ = false;
 +  bool constructing_for_json_ = false;
++  String next_entry_name_;
++  String next_entry_own_value_;
++  std::optional<FormDataJsonValue> next_entry_json_value_;
  };
  
  // Represents entry, which is a pair of a name and a value.
-@@ -126,6 +146,9 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
+@@ -126,6 +160,9 @@ class CORE_EXPORT FormData final : public ScriptWrappable,
  class FormData::Entry final : public GarbageCollected<FormData::Entry> {
   public:
    Entry(const String& name, const String& value);
@@ -360,7 +394,7 @@ index 7ff92b1a1ac14..d5461cfe31758 100644
    Entry(const String& name, Blob* blob, const String& filename);
    void Trace(Visitor*) const;
  
-@@ -136,12 +159,18 @@ class FormData::Entry final : public GarbageCollected<FormData::Entry> {
+@@ -136,12 +173,18 @@ class FormData::Entry final : public GarbageCollected<FormData::Entry> {
    CORE_EXPORT Blob* GetBlob() const;
    CORE_EXPORT File* GetFile() const;
    const String& Filename() const { return filename_; }
@@ -1059,7 +1093,7 @@ index 7146b3929b134..d3442146843ee 100644
    void InvalidateListedElementsForAutofill();
    void UseCountPropertyAccess(v8::Local<v8::Name>&,
 diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
-index 3b227717c6e68..753faf9df590b 100644
+index 3b227717c6e68..b0b3feac23f1f 100644
 --- a/third_party/blink/renderer/core/html/forms/input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/input_type.cc
 @@ -28,6 +28,7 @@
@@ -1070,28 +1104,30 @@ index 3b227717c6e68..753faf9df590b 100644
  #include <limits>
  #include <memory>
  #include <utility>
-@@ -280,6 +281,25 @@ bool InputType::IsFormDataAppendable() const {
+@@ -280,6 +281,27 @@ bool InputType::IsFormDataAppendable() const {
  }
  
  void InputType::AppendToFormData(FormData& form_data) const {
 +  // Project Incubator: JSON form submission. Number and Range inputs give
-+  // their entry a JSON number, or null when the value is empty.
++  // their entry a JSON number, or null when the value is empty, but only if
++  // the entry's value is still the field's own value: another feature (the
++  // formatter attribute) may change the value the entry is appended with
++  // below, and then the entry stays a string. FormData::AppendFromElement
++  // makes that check when it appends the entry.
 +  // https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list
 +  if (RuntimeEnabledFeatures::JsonEnctypeEnabled() &&
 +      (IsNumberInputType() || IsRangeInputType())) {
-+    String value = GetElement().Value();
++    String own_value = GetElement().Value();
 +    FormDataJsonValue json_value;
-+    if (!value.empty()) {
-+      double number = ParseToDoubleForNumberType(value);
++    if (!own_value.empty()) {
++      double number = ParseToDoubleForNumberType(own_value);
 +      if (std::isfinite(number)) {
 +        json_value.type = FormDataJsonValue::Type::kNumber;
 +        json_value.number = number;
 +      }
 +    }
-+    form_data.AppendFromElementWithJsonValue(GetElement().GetName(), value,
-+                                             json_value);
-+    // Number and Range inputs have no dirname entry.
-+    return;
++    form_data.SetJsonValueForNextEntry(GetElement().GetName(), own_value,
++                                       json_value);
 +  }
    if (!IsSubmitInputType()) {
      form_data.AppendFromElement(GetElement().GetName(), GetElement().Value());

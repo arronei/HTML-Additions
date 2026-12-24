@@ -413,7 +413,7 @@
   }
   if (!native) {
     window.HTMLRangeGroupElement = class HTMLRangeGroupElement {
-      constructor() { return document.createElement('rangegroup'); }
+      constructor() { throw new TypeError('Illegal constructor'); }
       static [Symbol.hasInstance](el) { return el instanceof HTMLUnknownElement && isGroup(el); }
     };
     Object.defineProperty(window, 'HTMLRangeGroupElement', { enumerable: false });

@@ -9,7 +9,7 @@ requirement holds.
 
 Summary: 82 requirements. **70 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
 
-There are 141 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
+There are 142 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -50,7 +50,7 @@ There are 141 subtests in 9 files, and two manual pages with 17 steps. None pass
 | RG-34 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | `disabled`, `name`, `min`, `max`, and `stepBetween` reflect their attributes. | idl.html: "the content attributes are reflected" | automated | covered |
 | RG-35 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | `collision` reflects its attribute, limited to only known values. | idl.html: "collision reflects its attribute, limited to only known values" | automated | covered |
 | RG-36 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | `form`, `type`, `willValidate`, and `inputs` are read-only. `type` is `rangegroup`, and `willValidate` false. | idl.html: "type, willValidate, inputs, and form are read-only"; idl.html: "the content attributes are reflected" | automated | covered |
-| RG-37 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | The members are on the interface, which has a constructor. | idl.html: "the members are on the interface"; idl.html: "the interface has a constructor" | automated | covered |
+| RG-37 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | The members are on the interface, whose constructor is `[HTMLConstructor]`. | idl.html: "the members are on the interface"; idl.html: "the interface can't be constructed directly"; idl.html: "a customized built-in element can extend the interface" | automated | covered |
 | RG-38 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | `inputs` is a live `HTMLCollection` of the thumbs, always the same object. | idl.html: "inputs is a live collection of the thumbs"; idl.html: "inputs has only the group's own thumbs" | automated | covered |
 | RG-39 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | `values` is a frozen array, the same one until a number changes. | idl.html: "values reads the numbers as a cached frozen array" | automated | covered |
 | RG-40 | [#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl) | Setting `values` sets each thumb as `value` would, and ignores numbers without a thumb and thumbs without a number. | idl.html: "values sets each thumb's value"; idl.html: "setting values sets the dirty value flag of the thumbs it sets"; idl.html: "values converts its argument before it changes anything" | automated | covered |
@@ -99,9 +99,13 @@ There are 141 subtests in 9 files, and two manual pages with 17 steps. None pass
 
 ## Changes to existing subtests
 
-None. Everything added since the first version is in new subtests.
+One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new HTMLRangeGroupElement()` to make a
+group. The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)), which
+[throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is called
+directly, as `new HTMLDivElement()` does. Two subtests replace it: "the interface can't be constructed directly" and "a customized
+built-in element can extend the interface". Everything else added since the first version is in new subtests.
 
 ## Expected failures with the polyfill
 
-12 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
+13 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
 [README](../polyfill/README.md#run-the-tests) says why each fails.

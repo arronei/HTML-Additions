@@ -30,10 +30,11 @@ Each input draws its own thumb, laid over a track that the polyfill adds after t
 node tools/run-tests.mjs --polyfill range-multiple-v2
 ```
 
-129 of the 141 subtests pass in Chrome. The other 12 are expected to fail:
+129 of the 142 subtests pass in Chrome. The other 13 are expected to fail:
 
-- **Limits of script** (9): the pseudo-elements can't be added to CSS (5 in styling.html), an unknown element can't match
-  `:enabled` and `:disabled` (3 in forms.html), and events that script fires aren't trusted (1 in pointer.html).
+- **Limits of script** (10): the pseudo-elements can't be added to CSS (5 in styling.html), an unknown element can't match
+  `:enabled` and `:disabled` (3 in forms.html), events that script fires aren't trusted (1 in pointer.html), and
+  `customElements.define()` can't extend an element that the browser doesn't know (1 in idl.html).
 - **Polyfill gaps** (3): it doesn't add the group to `form.elements` (1 in forms.html). In values.html (2), it writes `min` and `max` attributes on inputs that lack them or go past the group's,
   and it sees changes to the group's attributes only when script next reads a value or yields.
 
@@ -46,4 +47,4 @@ node tools/run-tests.mjs --polyfill range-multiple-v2
   stops that event on the way, and the page's own listeners on `window` can hear them first.
 - Assistive technology hears each input's own minimum and maximum, not the ones its neighbors set.
 - Horizontal tracks only. Thumbs are always 16 pixels wide, and the group must have no padding.
-- It doesn't draw tick marks for `list`, and `new HTMLRangeGroupElement()` returns an unknown element.
+- It doesn't draw tick marks for `list`.

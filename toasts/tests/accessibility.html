@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: roles</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#announcing">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>[popover] { transition: none !important; }</style>
+<body>
+<script>
+  'use strict';
+
+  const role = (el) => test_driver.get_computed_role(el);
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="div" popover="toast">A</div><span id="span" popover="toast">B</span>
+      <section id="section" popover="toast">C</section><output id="output" popover="toast">D</output>
+      <div id="unknown" popover="toast" role="bogus">E</div>`);
+    await show($('div'), $('span'), $('section'), $('output'), $('unknown'));
+    for (const [id, why] of [['div', 'a div is generic'], ['span', 'a span is generic'], ['section', 'a section without a name is generic'],
+      ['output', 'an output element is a status already'], ['unknown', 'a role attribute without a valid role counts for nothing']]) {
+      assert_equals(await role($(id)), 'status', `${why}, so as a toast it is a status (#announcing)`);
+    }
+  }, 'an element with no role of its own is a status when it is a toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="plain" popover="toast">A</div>
+      <p id="p" popover="toast">B</p><ul id="ul" popover="toast"><li>C</li></ul><dialog id="dialog" popover="toast">D</dialog>
+      <div id="alert" popover="toast" role="alert">E</div><div id="record" popover="toast" role="log">F</div><div id="group" popover="toast" role="group">G</div>`);
+    await show(...['plain', 'p', 'ul', 'dialog', 'alert', 'record', 'group'].map($));
+    for (const [id, expected] of [['p', 'paragraph'], ['ul', 'list'], ['dialog', 'dialog'], ['alert', 'alert'], ['record', 'log'], ['group', 'group']]) {
+      assert_equals(await role($(id)), expected, `any other role is kept, the element's own or from the attribute (#announcing): ${id}`);
+    }
+    assert_equals(await role($('plain')), 'status', 'and only an element without one becomes a status');
+  }, 'a toast keeps a role of its own');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A</div><div id="b" popover="manual">B</div>');
+    $('b').showPopover();
+    await show($('a'));
+    assert_equals(await role($('a')), 'status', 'a toast is a status (#announcing)');
+    assert_equals(await role($('b')), 'group', 'where another popover is a group (#announcing)');
+    $('a').popover = 'manual';
+    $('a').showPopover();
+    await rendered();
+    assert_equals(await role($('a')), 'group', 'the role goes by the state: once it is a manual popover, it is a group');
+  }, 'the default role is only for the toast state');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">Moved <button id="undo">Undo</button> <a id="link" href="#x">Details</a></div>
+      <dialog id="d"><button>OK</button></dialog>`);
+    await show($('a'));
+    $('d').showModal();
+    await rendered();
+    for (const [id, expected, name] of [['undo', 'button', 'Undo'], ['link', 'link', 'Details']]) {
+      assert_equals(await role($(id)), expected, `with a modal dialog open, the ${expected} in a toast is exposed: toasts "can be read" (#modal)`);
+      assert_equals(await test_driver.get_computed_label($(id)), name, 'with its name');
+    }
+  }, 'a modal dialog doesn\'t hide what is in a toast from assistive technologies');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="none" popover="toast" role="none">A</div><div id="presentation" popover="toast" role="presentation">B</div>
+      <div id="generic" popover="toast" role="generic">C</div><p id="p" popover="toast" role="none">D</p>`);
+    await show($('none'), $('presentation'), $('generic'), $('p'));
+    for (const id of ['none', 'presentation', 'generic', 'p']) {
+      assert_equals(await role($(id)), 'status', `role="${$(id).getAttribute('role')}" on a ${$(id).localName}: a message must not go unnoticed, so the toast is a status all the same (#announcing)`);
+    }
+  }, 'a toast with role="none", presentation, or generic is a status');
+</script>

@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: toasts with controls stay longer, which the spec recommends</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#controls">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>[popover] { transition: none !important; }</style>
+<body>
+<script>
+  'use strict';
+
+  // Everything here is a "should": "it should be longer still for a toast that has controls" (#display-time), and "Its display time should
+  // be longer than that of a toast with the same text and no controls, by at least 20 seconds" (#controls). A browser that fails this file can
+  // still conform. What it must do is in controls.html.
+
+  // The subtests after the first run in a frame during the first one's wait, so they add no time to it.
+  const kinds = kindsOfToasts();
+  kinds.catch(() => {});
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="b" popover="toast">Moved <button>Undo</button></div><div id="c" popover="toast">Moved <a href="#x">Details</a></div><div id="a" popover="toast">Moved</div>');
+    const events = [];
+    $('a').addEventListener('beforetoggle', (e) => events.push(e.newState));
+    await show($('b'), $('c'), $('a'));
+    const start = performance.now();
+    await wait(t, 1000);
+    assert_true(isOpen($('a')), 'nobody can notice and read a toast in a second (#display-time)');
+    assert_true(await goes(t, $('a')), 'a toast with only text times out (#clock)');
+    const time = performance.now() - start;
+    assert_array_equals(events, ['open', 'closed'], 'with the popover events');
+    await wait(t, 19_000);
+    assert_true(isOpen($('b')), 'a toast with a button gets at least 20 seconds more (#controls)');
+    assert_true(isOpen($('c')), 'and so does one with a link');
+    assert_true((await Promise.all([goes(t, $('b')), goes(t, $('c'))])).every(Boolean), `and then they go too (plain text: ${Math.round(time)} ms)`);
+  }, 'every toast goes away by itself, and one with a control stays longer');
+
+  async function kindsOfToasts() {
+    // Every toast here has the same text, "Moved" (#the-toast-state), so only what is beside the text can make a difference.
+    const t = { add_cleanup() {}, step_timeout: (...args) => setTimeout(...args) };
+    const { $ } = await framed(t, `<style>[popover] { padding: 0 !important; border: 0 !important; font: 10px/1.2 sans-serif; } button { font: inherit; padding: 0; border: 0; }</style>
+      <div id="button" popover="toast">Moved <button>Undo</button></div>
+      <div id="link" popover="toast"><a href="#x">Moved</a></div>
+      <div id="tabindex" popover="toast">Moved <span tabindex="-1"></span></div>
+      <div id="shadow" popover="toast">Moved <span id="host"></span></div>
+      <div id="gains" popover="toast">Moved <span id="gain"></span></div>
+      <div id="plain" popover="toast">Moved</div>`, { height: 500 });
+    assertWindowHasFocus();
+    // The mouse may still be where another test left it, and a toast under it would be held.
+    await new test_driver.Actions().pointerMove(1, 1).send();
+    $('host').attachShadow({ mode: 'open' }).innerHTML = '<button>Undo</button>';
+    const all = [...$('plain').parentNode.querySelectorAll('[popover]')];
+    await show(...all);
+    assert_equals(all.filter(isShown).length, all.length, 'every toast has room');
+    await wait(t, 2000);
+    assert_equals(all.filter(isOpen).length, all.length, 'nobody can notice and read a toast in 2 seconds (#display-time)');
+    $('gain').tabIndex = -1;
+    assert_true(await goes(t, $('plain')), 'a toast with only text times out (#clock)');
+    await wait(t, 1000);
+    const after = ids(all.filter(isOpen));
+    await wait(t, 18_000);
+    return { after, later: ids(all.filter(isOpen)) };
+  }
+  // The one that changes is for the last subtest.
+  const steady = (list) => list.split(' ').filter((id) => id !== 'gains').join(' ');
+
+  promise_test(async () => {
+    const { after } = await kinds;
+    assert_equals(steady(after), 'button link tabindex shadow', 'after a toast with the same text and nothing to press has gone, the ones with any focusable area in them are still there (#controls)');
+  }, 'a toast with controls stays longer than one with the same text and none');
+
+  promise_test(async () => {
+    const { later } = await kinds;
+    assert_equals(steady(later), 'button link tabindex shadow', 'and they still are 19 seconds later (#controls: "by at least 20 seconds")');
+  }, 'a toast with controls stays at least 20 seconds longer');
+
+  promise_test(async () => {
+    const { after, later } = await kinds;
+    assert_true(after.includes('gains') && later.includes('gains'), 'a toast that gets something focusable while it is displayed has controls when its time is looked at, so it stays longer too (#controls, #clock)');
+  }, 'a toast that gains its controls while it is displayed stays longer');
+</script>

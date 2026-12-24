@@ -63,4 +63,158 @@
     $('b').focus();
     assert_not_equals(document.activeElement, $('b'), 'the inert attribute still makes a toast inert (#modal)');
   }, 'the inert attribute applies to toasts');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="page">Page</button>
+      <dialog id="one"><button id="under">Under</button></dialog><dialog id="two"><button>OK</button></dialog>
+      <div id="a" popover="toast">Moved <button id="b">Undo</button> <span inert><button id="off">Off</button></span></div>`);
+    await show($('a'));
+    $('one').showModal();
+    await rendered();
+    $('two').showModal();
+    await rendered();
+    for (const id of ['page', 'under']) {
+      $(id).focus();
+      assert_not_equals(document.activeElement, $(id), `the dialog on top makes everything else inert: ${id}`);
+    }
+    assert_equals(hitTest($('b')), $('b'), 'a toast is above both dialogs, and not inert (#modal)');
+    $('b').focus();
+    assert_equals(document.activeElement, $('b'), 'and can have the focus');
+    $('off').focus();
+    assert_not_equals(document.activeElement, $('off'), 'a part of it that has the inert attribute is still inert');
+    $('two').close();
+    await rendered();
+    assert_equals(hitTest($('b')), $('b'), 'it stays so when the upper dialog closes');
+    $('page').focus();
+    assert_not_equals(document.activeElement, $('page'), 'while the page stays inert');
+  }, 'only toasts escape a modal dialog, also with a dialog over a dialog');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<dialog id="d"><button id="ok">OK</button></dialog><button id="page">Page</button>
+      <div id="outer" inert><div id="a" popover="toast">A <button id="a1">Undo</button></div></div>
+      <div id="b" popover="toast" inert>B <button id="b1">Undo</button></div><div id="c" popover="toast">C <button id="c1">Undo</button></div>`);
+    $('d').showModal();
+    await show($('a'), $('b'), $('c'));
+    $('c1').focus();
+    assert_equals(document.activeElement, $('c1'), 'a toast isn\'t inert because of the dialog (#modal)');
+    for (const id of ['a1', 'b1']) {
+      $(id).focus();
+      assert_not_equals(document.activeElement, $(id), `the inert attribute, on ${id === 'a1' ? 'an ancestor' : 'the toast itself'}, still makes a toast inert (#modal)`);
+      assert_not_equals(hitTest($(id)), $(id), 'and it can\'t be pointed at');
+    }
+    $('outer').inert = $('b').inert = false;
+    await rendered();
+    $('a1').focus();
+    assert_equals(document.activeElement, $('a1'), 'until the attribute is removed');
+    $('b1').focus();
+    assert_equals(document.activeElement, $('b1'), 'from either');
+  }, 'the inert attribute applies to toasts over a modal dialog');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="before">Before</button><dialog id="d"><button id="ok">OK</button></dialog>
+      <div id="a" popover="toast">Copied <button id="b">Undo</button></div><button id="after">After</button>`);
+    $('d').showModal();
+    await show($('a'));
+    $('ok').focus();
+    await test_driver.send_keys($('ok'), '\uE004');
+    assert_equals(document.activeElement, $('b'), 'Tab goes from the dialog to the toast, past the inert page (#modal, #keyboard)');
+    await new test_driver.Actions().keyDown('\uE008').keyDown('\uE004').keyUp('\uE004').keyUp('\uE008').send();
+    assert_equals(document.activeElement, $('ok'), 'and Shift+Tab goes back');
+  }, 'Tab reaches a toast from a modal dialog');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<dialog id="d" closedby="any" style="margin: 10px">Share</dialog>
+      <div id="a" popover="toast">Moved <b id="x">3 files</b></div><div id="b" popover="toast">Copied <b id="y">a link</b></div>`);
+    await show($('a'));
+    for (const method of ['showModal', 'show']) {
+      $('d')[method]();
+      await show($('b'));
+      for (const id of ['x', 'y']) {
+        await test_driver.click($(id));
+        await rendered();
+        assert_true($('d').open, `${method}(): a click on the text of a toast shown ${id === 'x' ? 'before' : 'after'} the dialog doesn't dismiss it (#modal)`);
+      }
+      await new test_driver.Actions().pointerMove(400, 300).pointerDown().pointerUp().send();
+      await rendered();
+      assert_false($('d').open, `${method}(): a click outside both does`);
+      assert_true(isOpen($('a')) && isOpen($('b')), 'and leaves the toasts');
+      $('b').hidePopover();
+    }
+  }, 'no click in a toast light dismisses a dialog, and one outside does');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<dialog id="d" closedby="any" style="margin: 10px"><button id="more" popovertarget="menu">More</button>
+      <div id="menu" popover style="inset: 100px auto auto 10px; margin: 0">Menu</div></dialog><div id="a" popover="toast">Copied <b id="x">a link</b></div>`);
+    $('d').showModal();
+    await show($('a'));
+    $('menu').showPopover();
+    await rendered();
+    await test_driver.click($('x'));
+    await rendered();
+    assert_false(isOpen($('menu')), 'a click in a toast dismisses the auto popover in the dialog, as a click anywhere else does (#modal)');
+    assert_true($('d').open, 'and not the dialog');
+    assert_true(isOpen($('a')), 'and not the toast');
+  }, 'a click in a toast dismisses an auto popover in a dialog, and not the dialog');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<dialog id="d"><button id="ok">OK</button></dialog><div id="a" popover="toast">Moved <button id="b">Undo</button></div>');
+    await show($('a'));
+    await wait(t, 0);
+    const events = toggleEvents($('a'));
+    $('b').focus();
+    $('d').showModal();
+    await rendered();
+    assert_true($('d').contains(document.activeElement), 'opening the dialog moves the focus into it');
+    $('b').focus();
+    $('d').close();
+    await rendered();
+    await wait(t, 0);
+    assert_true(isOpen($('a')) && isShown($('a')), 'the toast stays after the dialog closes');
+    assert_array_equals(events, [], 'a dialog that opens and closes fires no events at a toast');
+  }, 'a dialog that opens and closes doesn\'t disturb a toast');
+
+  // The mouse is pressed at one place and let go at another.
+  const drag = (from, to) => new test_driver.Actions().pointerMove(...from).pointerDown().pointerMove(...to).pointerUp().send();
+  const middle = (el) => { const { left, top, width, height } = rectOf(el); return [Math.round(left + width / 2), Math.round(top + height / 2)]; };
+
+  for (const method of ['showModal', 'show']) {
+    promise_test(async (t) => {
+      // Without a selection, because pressing the mouse on one could begin a drag and drop, which cancels the press.
+      const $ = fixture(t, '<style>* { user-select: none; }</style><dialog id="d" closedby="any" style="margin: 10px">Share</dialog><div id="a" popover="toast">Moved <b id="x">3 files</b></div>');
+      $('d')[method]();
+      await show($('a'));
+      const outside = [400, 300];
+      const seen = [];
+      for (const type of ['pointerdown', 'pointerup']) document.addEventListener(type, (e) => seen.push(`${type} ${$('a').contains(e.target) ? 'in' : 'out'}`), { capture: true, signal: t.get_signal() });
+      await drag(middle($('x')), outside);
+      await rendered();
+      assert_array_equals(seen.splice(0), ['pointerdown in', 'pointerup out'], 'the mouse was pressed in the toast and let go outside');
+      assert_true($('d').open, 'a press that begins in a toast and ends outside the dialog doesn\'t dismiss it (#modal)');
+      await drag(outside, middle($('x')));
+      await rendered();
+      assert_array_equals(seen.splice(0), ['pointerdown out', 'pointerup in'], 'and then the reverse');
+      assert_true($('d').open, 'nor does one that begins outside the dialog and ends in a toast');
+      assert_true(isOpen($('a')), 'the toast stays');
+      await drag(outside, outside);
+      await rendered();
+      assert_false($('d').open, 'one that begins and ends outside both does');
+    }, `a press that begins or ends in a toast doesn't light dismiss a dialog opened with ${method}()`);
+  }
+
+  promise_test(async (t) => {
+    // In a frame, so that an exception in a script that imitates toasts fails this subtest only.
+    const frame = await framed(t, '<div id="a" popover="toast">Moved <b id="x">3 files</b> <dialog id="d" closedby="any" style="margin: 10px auto auto 10px">Name</dialog></div>', { height: 300, at: [0, 0] });
+    const { $ } = frame;
+    await show($('a'));
+    $('d').showModal();
+    await rendered();
+    assert_true($('d').open && isShown($('d')), 'the dialog inside the toast is open');
+    await new test_driver.Actions().pointerMove(...frame.point($('d'))).pointerDown().pointerUp().send();
+    await rendered();
+    assert_true($('d').open, 'a click in it leaves it open');
+    await new test_driver.Actions().pointerMove(150, 100).pointerDown().pointerUp().send();
+    await rendered();
+    assert_false($('d').open, 'and one on its backdrop dismisses it, as usual, although the dialog is in a toast (#modal)');
+    assert_true(isOpen($('a')), 'the toast stays');
+  }, 'a dialog inside a toast is light dismissed as usual');
 </script>

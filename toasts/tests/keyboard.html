@@ -58,4 +58,295 @@
     await wait(t, 50);
     assert_equals(document.activeElement, $('out'), 'focus goes back when a button in the toast closes it (#keyboard)');
   }, 'closing a toast with its own button gives focus back');
+
+  const TAB = '\uE004';
+  const where = () => document.activeElement.id || document.activeElement.localName;
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="out">Elsewhere</button>
+      <div id="a" popover="toast">A <button id="a1">Undo</button></div><div id="b" popover="toast">B</div>
+      <div id="c" popover="toast">C <button id="c1">Undo</button></div><div id="d" popover="toast">D</div>
+      <div id="e" popover="toast">E <button id="e1">Undo</button></div>`);
+    $('out').focus();
+    await show(...['a', 'b', 'c', 'd', 'e'].map($));
+    $('c1').focus();
+    $('c').hidePopover();
+    await rendered();
+    assert_equals(where(), 'e1', 'focus moves to the control of the next newer toast that has any, past one without (#keyboard)');
+    $('e').hidePopover();
+    await rendered();
+    assert_equals(where(), 'a1', 'or else to that of the next older one, past those without controls');
+    $('a').hidePopover();
+    await rendered();
+    assert_equals(document.activeElement, $('out'), 'or else back to where it was before the user moved to the toasts');
+  }, 'focus moves to a newer toast with controls, then an older one, then back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="out">Elsewhere</button>${['a', 'b', 'c', 'd', 'e'].map((id) => `<div id="${id}" popover="toast">${id} <button id="${id}1">Undo</button></div>`).join('')}`);
+    $('out').focus();
+    await show(...['a', 'b', 'c', 'd', 'e'].map($));
+    $('b1').focus();
+    $('b').hidePopover();
+    await rendered();
+    assert_equals(where(), 'c1', 'focus moves to the next newer toast, and not to the newest or an older one (#keyboard)');
+    $('e1').focus();
+    $('e').hidePopover();
+    await rendered();
+    assert_equals(where(), 'd1', 'and from the newest one to the next older one, not to the oldest');
+  }, 'focus moves to the nearest toast in the stack');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="out">Elsewhere</button><div id="a" popover="toast" style="height: 70vh">A <button id="a1">Undo</button></div>
+      <div id="b" popover="toast" style="height: 70vh">B <button id="b1">Undo</button></div>`);
+    $('out').focus();
+    await show($('a'), $('b'));
+    assert_false(isShown($('b')), 'the newer toast waits');
+    $('a1').focus();
+    $('a').hidePopover();
+    assert_not_equals(document.activeElement, $('a1'), 'the focus leaves the toast that is hidden');
+    await rendered();
+    assert_equals(document.activeElement, $('out'), 'and only a displayed toast can get it, so it goes back (#keyboard)');
+    assert_true(isShown($('b')), 'the other toast is displayed then');
+  }, 'focus doesn\'t move to a toast that is waiting');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="out"><div id="a" popover="toast">A <button id="a1">Undo</button></div>
+      <div id="b" popover="toast">B <button id="b1">Undo</button></div><div id="c" popover="toast">C <button id="c1">Undo</button></div>`);
+    await show($('a'), $('b'), $('c'));
+    $('out').focus();
+    $('c').hidePopover();
+    await rendered();
+    assert_equals(document.activeElement, $('out'), 'hiding a toast that doesn\'t have the focus leaves the focus alone (#keyboard)');
+    $('a1').focus();
+    $('b').hidePopover();
+    await rendered();
+    assert_equals(document.activeElement, $('a1'), 'also when it is in another toast');
+    $('a').hidePopover();
+    await rendered();
+    assert_equals(document.activeElement, $('out'), 'and the toast that has it gives it back');
+  }, 'focus moves only when the toast that has it is hidden');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="first"><input id="out"><div id="a" popover="toast">A <button id="a1">Undo</button></div>
+      <div id="b" popover="toast">B <button id="b1">Undo</button><button id="b2">Close</button></div>`);
+    await show($('a'), $('b'));
+    $('first').focus();
+    $('out').focus();
+    $('b1').focus();
+    $('a1').focus();
+    $('b2').focus();
+    $('a').popover = 'manual';
+    $('b').popover = 'manual';
+    await rendered();
+    assert_equals(document.activeElement, $('out'),
+      'moving between toasts doesn\'t change where the user came from, and a toast that is hidden by its attribute gives the focus back too (#keyboard)');
+  }, 'after moving between toasts, focus goes back to the element before them');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="page">Page</button><div id="menu" popover style="inset: 10px auto auto 10px; margin: 0"><button id="item">Item</button></div>
+      <dialog id="d"><button id="ok">OK</button></dialog><div id="a" popover="toast">A <button id="a1">Undo</button></div>`);
+    await show($('a'));
+    $('menu').showPopover();
+    await test_driver.send_keys($('item'), ESCAPE);
+    assert_false(isOpen($('menu')), 'with focus elsewhere, Escape closes what it would have closed without the toast (#keyboard): an auto popover');
+    assert_true(isOpen($('a')), 'and not the toast');
+    $('d').showModal();
+    await test_driver.send_keys($('ok'), ESCAPE);
+    assert_false($('d').open, 'a dialog');
+    assert_true(isOpen($('a')), 'and not the toast');
+    await test_driver.click($('page'));
+    const watcher = new CloseWatcher();
+    t.add_cleanup(() => watcher.destroy());
+    const closed = nextEvent(watcher, 'close').then(() => true);
+    await test_driver.send_keys($('page'), ESCAPE);
+    assert_true(await Promise.race([closed, wait(t, 1000).then(() => false)]), 'and a close watcher of the page');
+    assert_true(isOpen($('a')), 'and not the toast');
+  }, 'with focus elsewhere, Escape goes where it goes without toasts');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="page">Page</button><div id="menu" popover style="inset: 10px auto auto 10px; margin: 0">Menu</div>
+      <div id="a" popover="toast">A <button id="a1">Undo</button></div><div id="b" popover="toast">B</div>`);
+    await test_driver.click($('page'));
+    const watcher = new CloseWatcher();
+    t.add_cleanup(() => watcher.destroy());
+    let closed = false;
+    watcher.addEventListener('close', () => { closed = true; });
+    $('menu').showPopover();
+    await show($('a'), $('b'));
+    await wait(t, 0);
+    const events = toggleEvents($('a'));
+    $('a1').focus();
+    await test_driver.send_keys($('a1'), ESCAPE);
+    await rendered();
+    await wait(t, 0);
+    assert_false(isOpen($('a')), 'Escape hides the toast that has the focus (#keyboard)');
+    assert_array_equals(events, HIDDEN_EVENTS, 'with its events');
+    assert_true(isOpen($('b')), 'and no other toast');
+    assert_true(isOpen($('menu')), 'and not an auto popover');
+    assert_false(closed, 'and it doesn\'t go to a close watcher');
+  }, 'Escape in a toast closes nothing but the toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A <button id="a1">Undo</button></div><div id="b" popover="toast" tabindex="-1">B</div><div id="c" popover="toast">C <span id="host"></span></div>');
+    await show($('a'), $('b'), $('c'));
+    const keep = (e) => e.preventDefault();
+    $('a').addEventListener('keydown', keep);
+    await test_driver.send_keys($('a1'), ESCAPE);
+    await rendered();
+    assert_true(isOpen($('a')), 'a page that cancels the keydown event keeps the toast, as Escape is then no close request (HTML: close request steps)');
+    $('a').removeEventListener('keydown', keep);
+    await test_driver.send_keys($('a1'), ESCAPE);
+    await rendered();
+    assert_false(isOpen($('a')), 'and without that, Escape hides it (#keyboard)');
+    await test_driver.send_keys($('b'), ESCAPE);
+    await rendered();
+    assert_false(isOpen($('b')), 'also when the toast itself has the focus');
+    const shadow = $('host').attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<button>Undo</button>';
+    shadow.firstChild.focus();
+    assert_equals(document.activeElement, $('host'), 'the focus is in a shadow tree in the toast');
+    await new test_driver.Actions().keyDown(ESCAPE).keyUp(ESCAPE).send();
+    await rendered();
+    assert_false(isOpen($('c')), 'or something in a shadow tree in it');
+  }, 'which Escape hides a toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="show" popovertarget="b">Show</button><button id="one">One</button>
+      <div id="a" popover="toast">A <button id="a1">Undo</button> <a id="a2" href="#x" tabindex="0">Details</a></div><button id="two">Two</button>
+      <div id="b" popover="toast">B <button id="b1">Undo</button></div><button id="three">Three</button>`);
+    await show($('a'));
+    await test_driver.click($('show'));
+    await rendered();
+    assert_true(isOpen($('b')) && isShown($('b')), 'the button shows the second toast');
+    const order = [];
+    for (let i = 0; i < 6; i++) {
+      await test_driver.send_keys(document.activeElement, TAB);
+      order.push(where());
+    }
+    assert_array_equals(order, ['one', 'a1', 'a2', 'two', 'b1', 'three'],
+      'the controls of a toast are in the focus order at the place of the toast in the document, not after the button that showed it (#keyboard)');
+  }, 'Tab reaches a toast\'s controls at its place in the document, also when a button showed it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ['a', 'd', 'b', 'c'].map((id) => `<div id="${id}" popover="toast">${id} <button id="${id}1">Undo</button></div>`).join(''));
+    await show($('d'), $('c'), $('b'), $('a'));
+    $('b1').focus();
+    $('b').hidePopover();
+    await rendered();
+    assert_equals(where(), 'a1', 'the next newer toast is the one that was displayed next, and not the one that comes next in the document (#keyboard)');
+    $('a').hidePopover();
+    await rendered();
+    assert_equals(where(), 'c1', 'and the next older one is the one that was displayed before it');
+  }, 'which toast is newer is the order of display, not of the document');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">A <button id="a1">Undo</button></div>
+      <div id="b" popover="toast">B <button id="off" disabled>Retry</button> <span id="b1" tabindex="-1">Details</span> <button id="b2">Undo</button> <button id="b3">Close</button></div>`);
+    await show($('a'), $('b'));
+    $('a1').focus();
+    $('a').hidePopover();
+    await rendered();
+    assert_equals(where(), 'b1', 'focus goes to the first of the next toast\'s controls: the first focusable area in it, whatever its tabindex (#keyboard, #controls)');
+  }, 'focus goes to the first control of the next toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="out">Elsewhere</button><div style="height: 300vh"></div><div id="a" popover="toast">A <button id="a1">Undo</button></div>
+      <div id="b" popover="toast">B <button id="b1">Undo</button></div>`);
+    $('out').focus();
+    await show($('a'), $('b'));
+    $('a1').focus({ preventScroll: true });
+    t.add_cleanup(() => scrollTo(0, 0));
+    scrollTo(0, 2 * innerHeight);
+    await rendered();
+    const y = scrollY;
+    assert_greater_than(y, innerHeight, 'the page is scrolled, so the button that had the focus isn\'t in view');
+    $('a').hidePopover();
+    await rendered();
+    assert_equals(where(), 'b1', 'focus moves to the other toast');
+    assert_equals(scrollY, y, 'without scrolling the page (#keyboard)');
+    $('b').hidePopover();
+    await rendered();
+    assert_equals(where(), 'out', 'and then back to the button');
+    assert_equals(scrollY, y, 'also without scrolling to it');
+  }, 'moving the focus on, or back, doesn\'t scroll the page');
+
+  promise_test(async (t) => {
+    for (const [how, change] of [['is disabled', (el) => { el.disabled = true; }], ['is hidden', (el) => { el.hidden = true; }], ['has left the document', (el) => el.remove()]]) {
+      const $ = fixture(t, '<button id="other">Other</button><button id="out">Elsewhere</button><div id="a" popover="toast">A <button id="a1">Undo</button></div>');
+      $('out').focus();
+      await show($('a'));
+      $('a1').focus();
+      change($('out'));
+      $('a').hidePopover();
+      await rendered();
+      assert_false(isOpen($('a')), 'the toast is hidden');
+      assert_equals(document.activeElement, document.body, `the element that had the focus before ${how} by now, so it can't get the focus back, and nothing else does (#keyboard)`);
+      $('a').parentNode.remove();
+    }
+  }, 'focus doesn\'t go back to an element that can\'t be focused any more');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="out">Elsewhere</button><div id="a" popover="toast">A <button id="a1">Undo</button></div>
+      <div id="b" popover="toast">B <button id="b1">Undo</button></div>`);
+    $('out').focus();
+    await show($('a'), $('b'));
+    $('a1').focus();
+    assert_equals(where(), 'a1', 'the focus is in the toast');
+    $('a').remove();
+    await rendered();
+    assert_equals(document.activeElement, document.body, 'when a toast with the focus is removed from the document, HTML\'s focus fixup applies: the focus goes neither to the next toast nor back (#keyboard)');
+    assert_true(isOpen($('b')), 'the other toast stays');
+  }, 'removing a toast that has the focus moves it nowhere');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">A <button id="more" popovertarget="menu">More</button>
+      <div id="menu" popover style="inset: 10px auto auto 10px; margin: 0"><button id="item">Item</button></div></div><div id="b" popover="toast">B</div>`);
+    await show($('a'), $('b'));
+    for (const id of ['more', 'item']) {
+      $('menu').showPopover({ source: $('more') });
+      await rendered();
+      await test_driver.send_keys($(id), ESCAPE);
+      await rendered();
+      assert_false(isOpen($('menu')), `with the focus on ${id}, Escape closes the menu that is open in the toast (#keyboard)`);
+      assert_true(isOpen($('a')), 'and not the toast, although the focus is in it');
+    }
+    await test_driver.send_keys($('more'), ESCAPE);
+    await rendered();
+    assert_false(isOpen($('a')), 'the next Escape hides the toast');
+    assert_true(isOpen($('b')), 'and no other');
+  }, 'Escape closes a menu that is open in a toast before the toast');
+
+  promise_test(async (t) => {
+    // In a frame, so that an exception in a script that imitates toasts fails this subtest only.
+    const { $ } = await framed(t, `<div id="a" popover="toast">A <button id="more">More</button>
+      <dialog id="d" style="margin: 10px auto auto 10px"><button id="ok">OK</button></dialog></div>`, { height: 300, at: [0, 0] });
+    await show($('a'));
+    $('more').focus();
+    $('d').showModal();
+    await rendered();
+    assert_true($('d').open && isShown($('d')), 'the dialog in the toast is open');
+    $('ok').focus();
+    await new test_driver.Actions().keyDown(ESCAPE).keyUp(ESCAPE).send();
+    await rendered();
+    assert_false($('d').open, 'Escape closes a dialog that is open in the toast first (#keyboard)');
+    assert_true(isOpen($('a')), 'and not the toast');
+    $('more').focus();
+    await new test_driver.Actions().keyDown(ESCAPE).keyUp(ESCAPE).send();
+    await rendered();
+    assert_false(isOpen($('a')), 'the next Escape hides the toast');
+  }, 'Escape closes a dialog that is open in a toast before the toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">A <button id="a1">More</button><div id="panel" popover="manual" style="inset: 10px auto auto 10px; margin: 0">Panel</div></div>
+      <div id="b" popover="toast">B</div><div id="menu" popover style="inset: 10px auto auto 100px; margin: 0">Menu</div>`);
+    await show($('a'), $('b'));
+    $('panel').showPopover();
+    $('menu').showPopover();
+    await rendered();
+    assert_true(isOpen($('panel')) && isOpen($('menu')), 'the popovers are open');
+    await test_driver.send_keys($('a1'), ESCAPE);
+    await rendered();
+    assert_false(isOpen($('a')), 'a manual popover in the toast can\'t be closed with Escape, and a menu elsewhere isn\'t in the toast, so Escape hides the toast (#keyboard)');
+    assert_true(isOpen($('menu')) && isOpen($('b')), 'and nothing else');
+  }, 'Escape hides a toast with a manual popover in it, or with a menu open elsewhere');
 </script>

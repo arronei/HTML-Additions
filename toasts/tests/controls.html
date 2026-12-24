@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>popover=toast: how long toasts with controls stay</title>
+<title>popover=toast: every toast goes away, with controls or without</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#controls">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
@@ -14,21 +14,71 @@
 <script>
   'use strict';
 
-  // Its own file, because it takes about 30 seconds: the time is the browser's.
-  promise_test(async (t) => {
-    const $ = fixture(t, '<div id="b" popover="toast">Moved <button>Undo</button></div><div id="c" popover="toast">Moved <a href="#x">Details</a></div><div id="a" popover="toast">Moved</div>');
-    const events = [];
-    $('a').addEventListener('beforetoggle', (e) => events.push(e.newState));
-    await show($('b'), $('c'), $('a'));
-    const start = performance.now();
+  // That a toast with controls stays longer, and by how much, is a "should": see controls.optional.html. Here are the parts that a
+  // browser must get right whatever it adds. All of it is one run in a frame. It takes as long as the toasts with controls stay.
+  // Every toast has the same text, "Moved" (#the-toast-state): a button beside it isn't part of it.
+  const run = scenario();
+  run.catch(() => {});
+
+  // web-platform-tests gives a file 60 seconds, so a toast with controls has to go within 50 to be seen going.
+  const LIMIT = 50_000;
+
+  async function scenario() {
+    const t = { add_cleanup() {}, step_timeout: (...args) => setTimeout(...args) };
+    const { $ } = await framed(t, `<style>[popover] { padding: 0 !important; border: 0 !important; font: 10px/1.2 sans-serif; } button { font: inherit; padding: 0; border: 0; }</style>
+      <div id="button" popover="toast">Moved <button>Undo</button></div>
+      <div id="link" popover="toast"><a href="#x">Moved</a></div>
+      <div id="gains" popover="toast">Moved <span id="gain"></span></div>
+      <div id="disabled" popover="toast">Moved <button disabled>Undo</button></div>
+      <div id="anchor" popover="toast"><a>Moved</a></div>
+      <div id="focusable" popover="toast" tabindex="0">Moved</div>
+      <div id="loses" popover="toast">Moved <button id="lose">Undo</button></div>
+      <div id="alert" popover="toast" role="alert">Moved</div>
+      <div id="plain" popover="toast">Moved</div>`, { height: 500 });
+    assertWindowHasFocus();
+    // The mouse may still be where another test left it, and a toast under it would be held.
+    await new test_driver.Actions().pointerMove(1, 1).send();
+    const all = [...$('plain').parentNode.querySelectorAll('[popover]')];
+    const events = all.map(toggleEvents);
+    const closed = all.map((el) => new Promise((resolve) => el.addEventListener('toggle', (e) => { if (e.newState === 'closed') resolve(); })));
+    await show(...all);
+    assert_equals(all.filter(isShown).length, all.length, 'every toast has room');
+    const limit = wait(t, LIMIT);
+    await wait(t, 2000);
+    const early = all.filter(isOpen).length;
+    $('gain').tabIndex = -1;
+    $('lose').disabled = true;
+    const went = await goes(t, $('plain'));
     await wait(t, 1000);
-    assert_true(isOpen($('a')), 'nobody can notice and read a toast in a second (#display-time)');
-    assert_true(await goes(t, $('a')), 'a toast with only text times out (#clock)');
-    const time = performance.now() - start;
-    assert_array_equals(events, ['open', 'closed'], 'with the popover events');
-    await wait(t, 19_000);
-    assert_true(isOpen($('b')), 'a toast with a button gets at least 20 seconds more (#controls)');
-    assert_true(isOpen($('c')), 'and so does one with a link');
-    assert_true((await Promise.all([goes(t, $('b')), goes(t, $('c'))])).every(Boolean), `and then they go too (plain text: ${Math.round(time)} ms)`);
-  }, 'every toast goes away by itself, and one with a control stays longer');
+    const after = ids(all.filter(isOpen)).split(' ');
+    await Promise.race([Promise.all(closed), limit]);
+    return { count: all.length, early, went, after, last: ids(all.filter(isOpen)), events };
+  }
+
+  promise_test(async () => {
+    const { count, early, went, last, events } = await run;
+    assert_equals(early, count, 'nobody can notice and read a toast in 2 seconds, so all are still there (#display-time)');
+    assert_true(went, 'a toast with only text times out (#clock)');
+    assert_equals(last, '', `and so does every other toast, also one with a button or a link (#controls: it "times out like any other"). These were still there after ${LIMIT / 1000} seconds, the longest that this test can wait:`);
+    for (const list of events) assert_array_equals(list, [...SHOWN_EVENTS, ...HIDDEN_EVENTS], 'each with the popover events (#clock)');
+  }, 'every toast goes away by itself, also one with a control');
+
+  promise_test(async () => {
+    const { early, count, went, after } = await run;
+    assert_equals(early, count, 'every toast was displayed');
+    assert_true(went, 'a toast with only text timed out (#clock)');
+    for (const [id, why] of [
+      ['disabled', 'a disabled button is no focusable area, so the toast has no controls'],
+      ['anchor', 'nor is a link without an address'],
+      ['focusable', 'a toast that is focusable itself has no controls for that, because only its descendants count'],
+      ['alert', 'the alert role doesn\'t change how long a toast stays (#example-alert)'],
+    ]) assert_false(after.includes(id), `${why}, so it doesn't stay longer than one with the same text (#controls)`);
+  }, 'what doesn\'t make a toast stay longer');
+
+  promise_test(async () => {
+    const { early, count, went, after } = await run;
+    assert_equals(early, count, 'every toast was displayed when the button was disabled');
+    assert_true(went, 'a toast with only text timed out (#clock)');
+    assert_false(after.includes('loses'), 'a toast whose only button is disabled while it is displayed has no controls when its time is looked at, so it goes with the others (#controls, #clock)');
+  }, 'a toast that loses its controls while it is displayed doesn\'t stay longer');
 </script>

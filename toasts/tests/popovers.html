@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: with other popovers and dialogs, and light dismiss</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#the-toast-state">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#modal">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>
+  [popover] { transition: none !important; }
+  /* Away from the corner, so that nothing here is near a toast. */
+  .menu { inset: 10px auto auto 10px; margin: 0; }
+  #elsewhere { position: fixed; inset: 300px auto auto 10px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div id="auto" class="menu" popover>Menu <div id="nested" class="menu" popover>Submenu</div></div>
+      <div id="hint" class="menu" popover="hint">Tip</div>
+      <div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>`);
+    for (const id of ['auto', 'nested', 'hint']) $(id).showPopover();
+    assert_true(['auto', 'nested', 'hint'].every((id) => isOpen($(id))), 'the popovers are open together');
+    const events = ['auto', 'nested', 'hint'].map((id) => toggleEvents($(id)));
+    await wait(t, 0);
+    events.forEach((list) => list.splice(0));
+    await show($('a'));
+    assert_true(['auto', 'nested', 'hint'].every((id) => isOpen($(id))), 'showing a toast hides no auto or hint popover, nested or not (#the-toast-state)');
+    assert_array_equals(events.flat(), [], 'and closes none for a moment either');
+    $('hint').hidePopover();
+    $('hint').showPopover();
+    assert_true(isOpen($('a')), 'showing a hint popover doesn\'t hide a toast (#the-toast-state)');
+    await show($('b'));
+    $('a').hidePopover();
+    assert_true(['auto', 'nested', 'hint', 'b'].every((id) => isOpen($(id))), 'and hiding a toast hides nothing else');
+  }, 'toasts, nested auto popovers, and hint popovers leave each other open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="menu" class="menu" popover>Menu</div><dialog id="d">Dialog</dialog><div id="a" popover="toast">A</div>');
+    await show($('a'));
+    for (const method of ['show', 'showModal']) {
+      $('menu').showPopover();
+      $('d')[method]();
+      assert_false(isOpen($('menu')), `${method}() hides an auto popover`);
+      assert_true(isOpen($('a')), `and not a toast (#the-toast-state)`);
+      await rendered();
+      $('d').close();
+      assert_true(isOpen($('a')) && isShown($('a')), 'closing the dialog doesn\'t either');
+    }
+  }, 'opening and closing a dialog leaves a toast open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="elsewhere">Elsewhere</button><div id="menu" class="menu" popover>Menu</div>
+      <div id="a" popover="toast">Moved <b id="text">3 files</b></div>`);
+    await show($('a'));
+    for (const id of ['text', 'elsewhere']) {
+      $('menu').showPopover();
+      await rendered();
+      await test_driver.click($(id));
+      await rendered();
+      assert_false(isOpen($('menu')), `a click ${id === 'text' ? 'in a toast' : 'elsewhere'} dismisses an auto popover (#modal)`);
+      assert_true(isOpen($('a')), 'and the toast stays: it is never light dismissed (#the-toast-state)');
+    }
+  }, 'a click in a toast light dismisses an auto popover, and no click dismisses the toast');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="menu" class="menu" popover>Menu <button id="copy" popovertarget="a">Copy</button>
+      <div id="a" popover="toast">Copied <b id="text">a link</b></div></div>`);
+    assertSupported($('a'));
+    $('menu').showPopover();
+    await test_driver.click($('copy'));
+    await rendered();
+    assert_true(isOpen($('menu')) && isOpen($('a')), 'a toast shown from inside an auto popover leaves it open (#the-toast-state)');
+    await test_driver.click($('text'));
+    await rendered();
+    assert_true(isOpen($('menu')), 'a click in a toast that is inside the popover is a click inside the popover, as in HTML');
+    assert_true(isOpen($('a')), 'and the toast stays');
+    $('menu').hidePopover();
+    assert_true(isOpen($('a')), 'the toast isn\'t hidden with the popover that it is in: only popovers in an auto or hint stack are');
+  }, 'a toast inside an auto popover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">Moved <button id="more" popovertarget="menu">More</button> <b id="text">3 files</b>
+      <div id="menu" class="menu" popover>Menu <i id="item">Item</i></div></div>`);
+    await show($('a'));
+    await test_driver.click($('more'));
+    await rendered();
+    assert_true(isOpen($('menu')) && isShown($('menu')), 'a button in a toast can open an auto popover');
+    assert_true(isOpen($('a')) && isShown($('a')), 'which doesn\'t hide the toast, although it is inside it (#the-toast-state)');
+    await test_driver.click($('item'));
+    await rendered();
+    assert_true(isOpen($('menu')), 'a click in the popover leaves it open');
+    await test_driver.click($('text'));
+    await rendered();
+    assert_false(isOpen($('menu')), 'a click in the toast is outside the popover, and dismisses it (#modal)');
+    assert_true(isOpen($('a')), 'the toast stays');
+  }, 'an auto popover inside a toast');
+</script>

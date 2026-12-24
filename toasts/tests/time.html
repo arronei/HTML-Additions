@@ -14,31 +14,45 @@
 <script>
   'use strict';
 
+  // The second subtest runs in frames of its own, beside the first one, so that the file takes about twice the time that the browser
+  // leaves a one-word toast, and not four times.
+  const held = holding();
+  held.catch(() => {});
+
   promise_test(async (t) => {
     const $ = fixture(t, `<button id="out">Elsewhere</button><div id="long" popover="toast">${'word '.repeat(40)}</div><div id="short" popover="toast">Sent</div>`);
+    assertWindowHasFocus();
     await show($('long'), $('short'));
     await wait(t, 0);
     assert_true(await goes(t, $('short')), 'the short one goes');
     assert_true(isOpen($('long')), 'the long one was shown first and is still there (#display-time)');
   }, 'a longer text stays longer');
 
-  promise_test(async (t) => {
-    const $ = fixture(t, '<button id="out">Elsewhere</button><div id="a" popover="toast">Moved <button id="u">Undo</button></div><div id="b" popover="toast">Sent</div>');
+  // Resolves to whether each toast "b" was there, or gone, at each step.
+  async function holding() {
+    const t = { add_cleanup() {}, step_timeout: (...args) => setTimeout(...args) };
+    const html = '<button id="out">Elsewhere</button><div id="a" popover="toast">Moved <button id="u">Undo</button></div><div id="b" popover="toast">Sent</div>';
+    const [free, focused, pointed] = await Promise.all([0, 1, 2].map((i) => framed(t, html, { width: 260, height: 250, at: [i * 265, 30] })));
+    assertWindowHasFocus();
     // How long the browser leaves this text when nothing holds it.
-    await show($('b'));
-    await wait(t, 0);
-    const start = performance.now();
-    assert_true(await goes(t, $('b')), 'it goes when nothing holds it');
-    const time = performance.now() - start;
-    await show($('a'), $('b'));
-    $('u').focus();
-    await wait(t, time + 1500);
-    assert_true(isOpen($('b')), 'focus in one toast holds them all (#clock)');
-    $('out').focus();
-    await new test_driver.Actions().pointerMove(0, 0, { origin: $('a') }).send();
-    await wait(t, time + 1500);
-    assert_true(isOpen($('b')), 'and so does pointing at one');
+    await show(free.$('b'), focused.$('a'), focused.$('b'), pointed.$('a'), pointed.$('b'));
+    focused.$('u').focus();
+    await new test_driver.Actions().pointerMove(...pointed.point(pointed.$('a'))).send();
+    const went = await goes(t, free.$('b'));
+    await wait(t, 1500);
+    const byFocus = isOpen(focused.$('b'));
+    const byPointer = isOpen(pointed.$('b'));
+    const last = [goes(t, focused.$('b')), goes(t, pointed.$('b'))];
+    focused.$('out').focus();
     await new test_driver.Actions().pointerMove(1, 1).send();
-    assert_true(await goes(t, $('b')), 'let go, it times out');
+    return { went, byFocus, byPointer, last: await Promise.all(last) };
+  }
+
+  promise_test(async () => {
+    const { went, byFocus, byPointer, last } = await held;
+    assert_true(went, 'it goes when nothing holds it');
+    assert_true(byFocus, 'focus in one toast holds them all (#clock)');
+    assert_true(byPointer, 'and so does pointing at one');
+    assert_true(last.every(Boolean), 'let go, it times out');
   }, 'focus or the pointer in one toast holds them all');
 </script>

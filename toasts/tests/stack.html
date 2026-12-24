@@ -58,4 +58,494 @@
     assert_true($('m').checkVisibility(), 'a message without controls passes them and takes the place kept free');
     assert_greater_than_equal(shown[0].getBoundingClientRect().top, 0, 'and all of them fit');
   }, 'toasts with controls leave one place free');
+
+  // A block of a given height that holds nothing to press.
+  const box = (id, height, content = id) => `<div id="${id}" popover="toast" style="box-sizing: border-box; height: ${height}">${content}</div>`;
+  const shownIds = (...elements) => ids(elements.filter(isShown));
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A <button id="b">Undo</button></div>');
+    assertSupported($('a'));
+    $('a').showPopover();
+    assert_true(isOpen($('a')), 'a toast is showing as soon as showPopover() returns');
+    assert_false(isShown($('a')), 'and waits for the next rendering update to be displayed, so it isn\'t rendered yet (#waiting)');
+    await rendered();
+    assert_true(isShown($('a')), 'which displays it');
+  }, 'a toast is displayed by the next rendering update, not by showPopover()');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, box('a', '70vh') + box('b', '70vh', 'b <button id="undo">Undo</button>'));
+    const events = toggleEvents($('b'));
+    await show($('a'), $('b'));
+    await wait(t, 0);
+    assert_equals(shownIds($('a'), $('b')), 'a', 'the second toast waits (#waiting)');
+    assert_true(isOpen($('b')), 'it matches :popover-open');
+    assert_array_equals(events, SHOWN_EVENTS, 'its events have fired');
+    $('undo').focus();
+    assert_not_equals(document.activeElement, $('undo'), 'nothing in it can have the focus, because it isn\'t rendered');
+    $('b').hidePopover();
+    await rendered();
+    await wait(t, 0);
+    assert_false(isOpen($('b')), 'hiding it works');
+    assert_array_equals(events, [...SHOWN_EVENTS, ...HIDDEN_EVENTS], 'and fires its events');
+    $('a').hidePopover();
+    await rendered();
+    assert_false(isShown($('b')), 'so it is never displayed');
+  }, 'a waiting toast has fired its events, isn\'t rendered, and can be hidden');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, box('a', '50vh') + box('plain', '80vh') + box('later', '1.5em') + box('control', '3em', '<button>Undo</button>'));
+    const all = ['a', 'plain', 'later', 'control'].map($);
+    await show(...all);
+    assert_equals(shownIds(...all), 'a', 'when a toast without controls waits, every toast after it waits too, also a small one, with controls or without (#waiting)');
+    $('plain').hidePopover();
+    await rendered();
+    assert_equals(shownIds(...all), 'a later control', 'and they come once it is gone');
+  }, 'every toast waits for one without controls that was shown before it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, box('a', '40vh') + box('tall', '80vh', '<button>Undo</button>') + box('small', '3em', '<button>Undo</button>') + box('text', '1.5em'));
+    const all = ['a', 'tall', 'small', 'text'].map($);
+    await show(...all);
+    assert_equals(shownIds(...all), 'a text', 'a toast without controls doesn\'t wait for one with controls, and another toast with controls does (#waiting)');
+    $('tall').hidePopover();
+    await rendered();
+    assert_equals(shownIds(...all), 'a small text', 'which comes when the one before it is gone');
+    assert_less_than_equal(rectOf($('text')).bottom, rectOf($('small')).top,
+      'and is nearest the edge: the order is the one in which toasts are displayed, not the one in which they were shown (#placement)');
+  }, 'a toast without controls passes waiting toasts with controls, and the last one displayed is nearest the edge');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, box('a', '40vh') + box('tall', '80vh', '<button>Undo</button>') + box('b', '3em', 'Moved <button id="undo">Undo</button>'));
+    await show($('a'), $('tall'), $('b'));
+    assert_equals(shownIds($('a'), $('tall'), $('b')), 'a', 'the last one has a control, so it waits for the one before it (#waiting)');
+    $('undo').remove();
+    await rendered();
+    assert_equals(shownIds($('a'), $('tall'), $('b')), 'a b', 'without it, it doesn\'t: every rendering update looks at the waiting toasts again');
+  }, 'a waiting toast that loses its controls doesn\'t wait for others with controls');
+
+  // Which descendants are controls is seen from a toast that waits: a message without controls passes it only if it has
+  // controls. That takes no time, unlike the display time.
+  async function hasControls(t, content) {
+    const container = document.createElement('div');
+    container.innerHTML = box('first', '40vh') + box('probe', '100vh', content) + box('message', '1.5em');
+    document.body.append(container);
+    try {
+      const [first, probe, message] = container.children;
+      const host = probe.querySelector('[data-shadow]');
+      if (host) host.attachShadow({ mode: host.dataset.shadow }).innerHTML = '<button>Undo</button>';
+      await show(first, probe, message);
+      assert_true(isShown(first) && !isShown(probe), 'the toast that is probed waits');
+      return isShown(message);
+    } finally {
+      container.remove();
+    }
+  }
+
+  promise_test(async (t) => {
+    const kinds = {
+      'a button': '<button>Undo</button>',
+      'a button deeper in the toast': '<p><span><button>Undo</button></span></p>',
+      'a text field': '<input>',
+      'a select': '<select><option>One</select>',
+      'a textarea': '<textarea></textarea>',
+      'a summary': '<details><summary>More</summary>Text</details>',
+      'an element with tabindex="0"': '<span tabindex="0">Undo</span>',
+      'an element with tabindex="-1", which is a focusable area too': '<span tabindex="-1">Undo</span>',
+      'an editable element': '<span contenteditable>Name</span>',
+      'a button in a shadow tree': '<span data-shadow="open"></span>',
+    };
+    const wrong = [];
+    for (const [kind, content] of Object.entries(kinds)) if (!await hasControls(t, content)) wrong.push(kind);
+    assert_array_equals(wrong, [], 'each of these is a focusable area among the shadow-including descendants, so the toast has controls (#controls)');
+  }, 'what counts as a control');
+
+  promise_test(async (t) => {
+    assert_true(await hasControls(t, '<button>Undo</button>'), 'a toast with a button has controls, and lets a message pass (#controls)');
+    // HTML leaves it to the platform whether links, frames, and media controls can be focused. Where they can, they count.
+    const wrong = [];
+    for (const [kind, content] of Object.entries({
+      'a link': '<a href="#x">Details</a>',
+      'a frame': '<iframe srcdoc="Hello" style="height: 20px"></iframe>',
+      'a media element with controls': '<audio controls></audio>',
+    })) {
+      const $ = fixture(t, `<div id="content">${content}</div>`);
+      const el = $('content').firstChild;
+      el.focus();
+      const focusable = document.activeElement === el;
+      $('content').remove();
+      if (focusable && !await hasControls(t, content)) wrong.push(kind);
+    }
+    assert_array_equals(wrong, [], 'each of these can be focused here, so it is a focusable area, and the toast has controls (#controls)');
+  }, 'links, frames, and media controls count as controls where they can be focused');
+
+  promise_test(async (t) => {
+    assert_true(await hasControls(t, '<span data-shadow="closed"></span>'), 'shadow-including descendants are those in closed shadow trees too (#controls)');
+  }, 'a button in a closed shadow tree counts as a control');
+
+  promise_test(async (t) => {
+    assert_true(await hasControls(t, '<button>Undo</button>'), 'a toast with a button has controls, and lets a message pass (#controls)');
+    const kinds = {
+      'text': 'Moved',
+      'a disabled button': '<button disabled>Undo</button>',
+      'a button in a disabled fieldset': '<fieldset disabled><button>Undo</button></fieldset>',
+      'a link without an address': '<a>Details</a>',
+      'a hidden button': '<button hidden>Undo</button>',
+      'a button in an inert part of the toast': '<span inert><button>Undo</button></span>',
+      'a hidden input': '<input type="hidden">',
+      'an element that is focusable only because it scrolls': '<div style="overflow: auto; height: 2em">Moved<br>Moved<br>Moved<br>Moved<br>Moved<br>Moved</div>',
+      'an image, a progress bar, and an output': '<img alt="Trash"><progress></progress><output>1</output>',
+    };
+    const wrong = [];
+    for (const [kind, content] of Object.entries(kinds)) if (await hasControls(t, content)) wrong.push(kind);
+    assert_array_equals(wrong, [], 'none of these is a focusable area, or it only scrolls, so the toast has no controls (#controls)');
+  }, 'what doesn\'t count as a control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast" tabindex="0" style="height: 100vh">A</div><div id="first" popover="toast" style="height: 40vh">First</div>
+      <div id="tall" popover="toast" style="height: 100vh"><button>Undo</button></div><div id="message" popover="toast">Sent</div>`);
+    await show($('first'), $('a'), $('message'));
+    assert_equals(shownIds($('first'), $('a'), $('message')), 'first', 'a toast that is focusable itself has no controls for that, because only its descendants count (#controls): the message waits');
+    $('a').hidePopover();
+    $('message').hidePopover();
+    await show($('tall'), $('message'));
+    assert_equals(shownIds($('first'), $('tall'), $('message')), 'first message', 'as it doesn\'t for a toast with a button in it');
+  }, 'a focusable toast has no controls unless something in it is focusable');
+
+  promise_test(async (t) => {
+    // The tallest toast that fits beside another is found by trying. What the browser leaves around toasts is its own.
+    const $ = fixture(t, `<div id="first" popover="toast" style="height: 30vh">First</div><div id="line" popover="toast">Sent</div>
+      <div id="text" popover="toast">Text</div><div id="control" popover="toast">Text <button style="all: unset">Undo</button></div>`);
+    await show($('first'), $('line'));
+    const line = rectOf($('line')).height;
+    const gap = rectOf($('line')).top - rectOf($('first')).bottom;
+    assert_greater_than_equal(gap, 0, 'the two toasts don\'t overlap (#placement)');
+    $('line').hidePopover();
+    const fits = async (toast, height) => {
+      toast.style.boxSizing = 'border-box';
+      toast.style.height = `${height}px`;
+      await show(toast);
+      const result = isShown(toast);
+      toast.hidePopover();
+      return result;
+    };
+    let [low, high] = [line, innerHeight];
+    assert_true(await fits($('text'), low), 'another line of text fits');
+    assert_false(await fits($('text'), high), 'and a toast as tall as the viewport doesn\'t');
+    while (high - low > 2) {
+      const middle = Math.floor((low + high) / 2);
+      if (await fits($('text'), middle)) low = middle; else high = middle;
+    }
+    assert_false(await fits($('control'), low), 'a toast that has controls waits where one without them just fits, because no room is left after it (#waiting)');
+    assert_false(await fits($('control'), low - line / 2), 'also when half a line is left');
+    assert_true(await fits($('control'), low - 2 * (line + gap)), 'and is displayed when there is still room after it for a toast with one line of text');
+  }, 'a toast with controls needs room for one more line of text');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => box(id, '40vh')).join(''));
+    const all = ['a', 'b', 'c', 'd', 'e', 'f'].map($);
+    await show(...all);
+    assert_equals(shownIds(...all), 'a b', 'two fit, and the others wait (#waiting)');
+    $('a').remove();
+    await rendered();
+    assert_equals(ids(all.slice(1).filter(isShown)), 'b c', 'a toast that is removed from the document leaves the list, and the next takes its place (#toast-list)');
+    $('b').popover = 'manual';
+    await rendered();
+    assert_equals(ids(all.slice(1).filter(isShown)), 'c d', 'and so does one that is no toast any more');
+    $('e').remove();
+    $('c').hidePopover();
+    await rendered();
+    assert_equals(ids([$('c'), $('d'), $('f')].filter(isShown)), 'd f', 'a waiting toast that is removed leaves the list too');
+  }, 'a toast that goes in any way makes room for the next');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>' + box('tall', '100vh') + box('c', '3em'));
+    await show($('a'), $('b'));
+    assert_less_than_equal(rectOf($('a')).bottom, rectOf($('b')).top, 'the toast displayed last is nearest the edge (#placement)');
+    $('a').hidePopover();
+    await show($('a'));
+    assert_less_than_equal(rectOf($('b')).bottom, rectOf($('a')).top, 'one that is shown again is the last one');
+    await show($('tall'), $('c'));
+    $('tall').hidePopover();
+    $('tall').showPopover();
+    await rendered();
+    assert_equals(shownIds($('a'), $('b'), $('tall'), $('c')), 'a b c', 'and a waiting one that is hidden and shown again goes to the end of the list (#toast-list)');
+  }, 'a toast that is shown again is the last in the list');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="one"><div id="a" popover="toast">A</div><div id="b" popover="toast">B</div></div><div id="two"></div>');
+    await show($('a'), $('b'));
+    await wait(t, 0);
+    const events = toggleEvents($('a'));
+    const { top } = rectOf($('a'));
+    $('two').moveBefore($('a'), null);
+    await rendered();
+    assert_true(isOpen($('a')) && isShown($('a')), 'moveBefore() keeps a popover showing');
+    assert_approx_equals(rectOf($('a')).top, top, 1, 'so the toast keeps its place in the list and in the stack (#toast-list)');
+    assert_array_equals(events, [], 'and no events fire');
+  }, 'a toast that is moved with moveBefore() keeps its place');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div style="height: 300vh"></div><div id="a" popover="toast">Sent</div><div id="b" popover="toast">3 files moved to Trash <button>Undo</button></div>
+      <div id="c" popover="toast"><p>One</p><p>Two</p></div><div id="d" popover="toast" dir="rtl">D</div><div id="e" popover="toast" style="font-size: 200%">E</div>`);
+    const all = ['a', 'b', 'c', 'd', 'e'].map($);
+    await show(...all);
+    assert_true(all.every(isShown), 'all are displayed');
+    const boxes = () => all.map(rectOf);
+    const before = boxes();
+    const stack = (rects) => ({ left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) });
+    const { left, right } = stack(before);
+    assert_greater_than((left + right) / 2, innerWidth / 2, 'the stack is at the inline-end of the viewport (#placement)');
+    before.forEach((rect, i) => {
+      if (i) assert_less_than_equal(before[i - 1].bottom, rect.top, `toasts of every size form one stack, without covering each other (#placement): ${all[i].id}`);
+      assert_true(rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth, `inside the viewport: ${all[i].id}`);
+    });
+    const others = stack(before.filter((rect) => rect !== before[3]));
+    assert_true(before[3].left >= others.left - 1 && before[3].right <= others.right + 1, 'and a toast with another direction than the page is in the same stack');
+    t.add_cleanup(() => scrollTo(0, 0));
+    scrollTo(0, innerHeight);
+    await rendered();
+    assert_greater_than(scrollY, 0, 'the page scrolled');
+    boxes().forEach((rect, i) => assert_approx_equals(rect.top, before[i].top, 1, 'the stack is at the edge of the viewport, so it doesn\'t scroll with the page (#placement)'));
+  }, 'toasts of any size and direction form one stack that stays at the edge of the viewport');
+
+  for (const [root, right, bottom] of [
+    [{ dir: 'ltr' }, true, true],
+    [{ dir: 'rtl' }, false, true],
+    [{ style: 'writing-mode: vertical-rl' }, false, true],
+    [{ style: 'writing-mode: vertical-lr' }, true, true],
+    [{ style: 'writing-mode: vertical-lr; direction: rtl' }, true, false],
+  ]) {
+    const [[name, value]] = Object.entries(root);
+    promise_test(async (t) => {
+      const frame = await framed(t, '<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>', { root, width: 400, height: 300 });
+      await show(frame.$('a'), frame.$('b'));
+      const [a, b] = ['a', 'b'].map((id) => rectOf(frame.$(id)));
+      for (const rect of [a, b]) {
+        assert_equals((rect.left + rect.right) / 2 > 200, right, `the stack is at the block-end, inline-end corner, on the ${right ? 'right' : 'left'} here (#placement)`);
+        assert_equals((rect.top + rect.bottom) / 2 > 150, bottom, `and at the ${bottom ? 'bottom' : 'top'}`);
+      }
+      assert_true(a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left, 'the two don\'t overlap');
+    }, `the corner in a page with ${name}="${value}"`);
+  }
+
+  promise_test(async (t) => {
+    const outer = fixture(t, box('a', '60vh') + box('b', '60vh'));
+    const frame = await framed(t, box('x', '60vh') + box('y', '60vh'));
+    const { $ } = frame;
+    await show(outer('a'), $('x'), outer('b'), $('y'));
+    assert_equals(ids([outer('a'), $('x'), outer('b'), $('y')].filter(isShown)), 'a x', 'each document has a list of its own: one toast is displayed in each, and one waits (#toast-list)');
+    const rect = rectOf($('x'));
+    assert_true(rect.top >= 0 && rect.bottom <= 200 && rect.right <= 300 && rect.left > 100, 'a frame\'s toasts are in the frame\'s own viewport (#security-privacy)');
+    $('x').hidePopover();
+    await rendered();
+    assert_equals(ids([outer('a'), outer('b'), $('y')].filter(isShown)), 'a y', 'and a place that comes free there is for the frame\'s toasts only');
+    frame.element.style.height = '1000px';
+    outer('a').hidePopover();
+    await rendered();
+    assert_equals(ids([outer('b'), $('y')].filter(isShown)), 'b y', 'as is one in the page');
+  }, 'a page and a frame in it have separate stacks');
+
+  promise_test(async (t) => {
+    const { element, $ } = await framed(t, '<div id="a" popover="toast" style="height: 100px">A</div><div id="b" popover="toast" style="height: 100px">B</div>', { height: 180 });
+    await show($('a'), $('b'));
+    assert_equals(ids([$('a'), $('b')].filter(isShown)), 'a', 'the second toast doesn\'t fit (#waiting)');
+    element.style.height = '400px';
+    await rendered();
+    assert_equals(ids([$('a'), $('b')].filter(isShown)), 'a b', 'it is displayed once the viewport is tall enough');
+    element.style.height = '180px';
+    await rendered();
+    assert_true(isShown($('a')) && isShown($('b')), 'a displayed toast doesn\'t go back to waiting');
+  }, 'a waiting toast is displayed when the viewport grows');
+
+  promise_test(async (t) => {
+    const cover = 'style="position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none"';
+    const $ = fixture(t, `<div id="a" popover="toast">Before</div><div id="b" popover="toast">After</div>
+      <div id="manual" popover="manual" ${cover}>Manual</div><div id="auto" popover ${cover}>Auto</div><dialog id="dialog" ${cover}>Dialog</dialog>`);
+    await show($('a'));
+    for (const [id, open, close] of [['manual', 'showPopover', 'hidePopover'], ['auto', 'showPopover', 'hidePopover'], ['dialog', 'showModal', 'close']]) {
+      $(id)[open]();
+      await rendered();
+      assert_equals(document.elementFromPoint(5, 5), $(id), `the ${id} covers the page`);
+      assert_equals(hitTest($('a')), $('a'), `a toast is above a ${id} shown after it (#placement)`);
+      await show($('b'));
+      assert_equals(hitTest($('a')), $('a'), 'also when another toast is shown');
+      assert_equals(hitTest($('b')), $('b'), 'which is above it too');
+      $('b').hidePopover();
+      $(id)[close]();
+      await rendered();
+    }
+  }, 'toasts are above popovers and dialogs that are shown later, whatever they cover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<button id="go">Full screen</button><div id="film" style="background: black">Film</div><div id="a" popover="toast">Sent</div>');
+    await show($('a'));
+    const entered = new Promise((resolve, reject) => $('go').addEventListener('click', () => $('film').requestFullscreen().then(resolve, reject)));
+    await test_driver.click($('go'));
+    await entered;
+    try {
+      await rendered();
+      assert_equals(document.elementFromPoint(5, 5), $('film'), 'the fullscreen element covers the page');
+      assert_true(isOpen($('a')), 'going fullscreen doesn\'t hide a toast');
+      assert_equals(hitTest($('a')), $('a'), 'toasts are above everything else in the top layer, also a fullscreen element (#placement)');
+    } finally {
+      await document.exitFullscreen();
+    }
+  }, 'a toast is above an element that goes fullscreen');
+
+  // Resolves to whether the toast is rendered in the next animation frame callback, then in the steps for resize observers of the same rendering
+  // update, and then in the animation frame callback after that.
+  async function framesOf(toast) {
+    await new Promise(requestAnimationFrame);
+    const seen = [isShown(toast)];
+    seen.push(await new Promise((resolve) => {
+      const observer = new ResizeObserver(() => { observer.disconnect(); resolve(isShown(toast)); });
+      observer.observe(document.documentElement); // The first look at an element is always reported.
+    }));
+    await new Promise(requestAnimationFrame);
+    seen.push(isShown(toast));
+    return seen;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, box('a', '3em') + box('b', '3em'));
+    assertSupported();
+    // A subtest can begin in an animation frame callback, and the first toast must be shown in no rendering update.
+    await wait(t, 0);
+    $('a').showPopover();
+    assert_array_equals(await framesOf($('a')), [false, true, true],
+      'a toast that is shown between rendering updates is displayed in the next one, after the animation frame callbacks and before the resize observers get their sizes (#waiting, #changes-to-html)');
+    await wait(t, 0);
+    await new Promise(requestAnimationFrame);
+    $('b').showPopover();
+    assert_false(isShown($('b')), 'one that is shown in an animation frame callback isn\'t rendered yet either');
+    await new Promise((resolve) => new ResizeObserver((entries, observer) => { observer.disconnect(); resolve(); }).observe(document.documentElement));
+    assert_true(isShown($('b')), 'and is displayed in that same rendering update');
+  }, 'a toast is displayed after the animation frame callbacks of a rendering update');
+
+  promise_test(async (t) => {
+    // The page's text is large, and one toast has far larger text than that, the other far smaller. What counts is neither.
+    const { $ } = await framed(t, `<div id="first" popover="toast" style="height: 100px">First</div><div id="line" popover="toast">Sent</div>
+      <div id="text" popover="toast">Text</div>
+      <div id="large" popover="toast" style="font-size: 200px; overflow: hidden"><button style="all: unset">Undo</button></div>
+      <div id="small" popover="toast" style="font-size: 1px; padding: 0"><button style="all: unset">Undo</button></div>`, { width: 600, height: 900, root: { style: 'font-size: 40px' } });
+    await show($('first'), $('line'));
+    const line = rectOf($('line')).height;
+    const gap = Math.max(0, rectOf($('line')).top - rectOf($('first')).bottom);
+    $('line').hidePopover();
+    const fits = async (toast, height) => {
+      Object.assign(toast.style, { boxSizing: 'border-box', height: `${height}px`, minHeight: '0' });
+      await show(toast);
+      const result = isShown(toast);
+      toast.hidePopover();
+      return result;
+    };
+    let [low, high] = [line, 900];
+    assert_true(await fits($('text'), low), 'another line of text fits');
+    while (high - low > 2) {
+      const middle = Math.floor((low + high) / 2);
+      if (await fits($('text'), middle)) low = middle; else high = middle;
+    }
+    for (const id of ['large', 'small']) {
+      assert_false(await fits($(id), low - line / 2), `the room after a toast with controls is for a line of text at the root element's font size (#waiting), and half of that isn't enough after one with ${id} text`);
+      assert_true(await fits($(id), low - 2 * (line + gap)), `and twice that is, whatever the font size of the toast itself: ${id}`);
+    }
+  }, 'the line of text that a toast with controls leaves room for has the root element\'s font size');
+
+  for (const [style, right, bottom] of [['direction: rtl', false, true], ['writing-mode: vertical-rl', false, true]]) {
+    promise_test(async (t) => {
+      const frame = await framed(t, '<div id="a" popover="toast">A</div>', { width: 400, height: 300 });
+      frame.doc.body.style = style;
+      await show(frame.$('a'));
+      const rect = rectOf(frame.$('a'));
+      assert_equals((rect.left + rect.right) / 2 > 200, right, `the principal writing mode of an HTML document is that of its body element (css-writing-modes), so the stack is on the ${right ? 'right' : 'left'} (#placement)`);
+      assert_equals((rect.top + rect.bottom) / 2 > 150, bottom, `and at the ${bottom ? 'bottom' : 'top'}`);
+    }, `the corner in a page whose body has style="${style}"`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">A</div><div id="b" popover="toast" style="writing-mode: vertical-rl">B</div>
+      <div id="c" popover="toast" style="writing-mode: vertical-lr; direction: rtl">C</div>`);
+    for (const id of ['a', 'b', 'c']) {
+      await show($(id));
+      const { left, right, top, bottom } = rectOf($(id));
+      assert_true((left + right) / 2 > innerWidth / 2 && (top + bottom) / 2 > innerHeight / 2, `the corner is that of the document, whatever the writing mode of the toast (#placement): ${id}`);
+      $(id).hidePopover();
+    }
+  }, 'the writing mode of a toast doesn\'t change where the stack is');
+
+  const COVER = 'style="position: fixed; inset: 0; margin: 0; border: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box"';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">Moved <button id="more" popovertarget="menu">More</button><div id="menu" popover ${COVER}>Menu</div></div>
+      <div id="b" popover="toast">B</div><div id="c" popover="toast">C</div>`);
+    await show($('a'), $('b'));
+    await test_driver.click($('more'));
+    await rendered();
+    assert_true(isOpen($('menu')) && isShown($('menu')), 'the button in the toast opens a menu that is inside the toast');
+    for (const id of ['a', 'b']) assert_equals(hitTest($(id)), $('menu'), `a popover inside a toast is painted above the toasts (#placement): ${id}`);
+    await show($('c'));
+    assert_true(isShown($('c')), 'another toast is displayed');
+    assert_equals(hitTest($('c')), $('menu'), 'and the menu is above it too');
+    $('menu').hidePopover();
+    await rendered();
+    assert_equals(hitTest($('c')), $('c'), 'without the menu, the toast is on top');
+  }, 'a menu inside a toast is above the toasts');
+
+  promise_test(async (t) => {
+    // In a frame, so that an exception in a script that imitates toasts fails this subtest only.
+    const { doc, $ } = await framed(t, `<div id="a" popover="toast">A <dialog id="dialog" ${COVER}>Dialog</dialog></div><div id="b" popover="toast">B</div>
+      <div id="c" popover="toast">C</div>`, { height: 300 });
+    await show($('a'), $('b'));
+    $('dialog').showModal();
+    await rendered();
+    assert_true($('dialog').open && isShown($('dialog')), 'the dialog inside the toast is open');
+    for (const id of ['a', 'b']) assert_equals(hitTest($(id)), $('dialog'), `a modal dialog inside a toast is painted above the toasts (#placement): ${id}`);
+    await show($('c'));
+    assert_true(isShown($('c')), 'another toast is displayed');
+    assert_equals(hitTest($('c')), $('dialog'), 'and the dialog is above it too');
+    $('dialog').close();
+    await rendered();
+    assert_equals(hitTest($('b')), $('b'), 'without it, the toast is on top');
+  }, 'a modal dialog inside a toast is above the toasts');
+
+  // Runs `steps` while the element is fullscreen, which a real click on the button asks for.
+  async function fullscreen(button, element, steps) {
+    const entered = new Promise((resolve, reject) => button.addEventListener('click', () => element.requestFullscreen().then(resolve, reject), { once: true }));
+    await test_driver.click(button);
+    await entered;
+    try {
+      await rendered();
+      await steps();
+    } finally {
+      await document.exitFullscreen();
+    }
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" popover="toast">Film <button id="go">Full screen</button><div id="film" style="background: black">Film</div></div>
+      <div id="b" popover="toast">B</div><div id="c" popover="toast">C</div>`);
+    await show($('a'), $('b'));
+    await fullscreen($('go'), $('film'), async () => {
+      assert_true(isOpen($('b')) && isShown($('b')), 'the other toast is still displayed');
+      assert_equals(hitTest($('b')), $('film'), 'a fullscreen element inside a toast is painted above the toasts (#placement)');
+      await show($('c'));
+      assert_true(isShown($('c')), 'another toast is displayed');
+      assert_equals(hitTest($('c')), $('film'), 'and the fullscreen element is above it too');
+    });
+  }, 'a fullscreen element inside a toast is above the toasts');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="go">Full screen</button><button id="page">Page</button><div id="film" style="background: black">Film</div>
+      <div id="a" popover="toast">Sent <button id="undo">Undo</button></div>`);
+    await show($('a'));
+    let clicks = 0;
+    $('undo').addEventListener('click', () => clicks++);
+    await fullscreen($('go'), $('film'), async () => {
+      $('undo').focus();
+      assert_equals(document.activeElement, $('undo'), 'a toast isn\'t inert because an element is fullscreen, whether or not the rest of the document is, so a button in it can have the focus (#modal)');
+      await test_driver.click($('undo'));
+      assert_equals(clicks, 1, 'and be clicked');
+    });
+  }, 'a toast can be used while an element is fullscreen');
 </script>

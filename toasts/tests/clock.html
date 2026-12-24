@@ -1,0 +1,309 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: what stops the clock and starts it again</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#clock">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toasts.js"></script>
+<style>body { margin: 0; } iframe { background: #eee; }</style>
+<body>
+<script>
+  'use strict';
+
+  // The time is the browser's, so nothing here assumes a number of seconds. A toast that nothing touches, in a frame of
+  // its own, is the reference, and every other toast has a text of the same length. Each frame has its own toasts and
+  // clocks, so all of it runs at once, and every subtest looks at one run:
+  //   0 s                  every toast is displayed, but the one that has to wait;
+  //   2 s                  some change, and some are pointed at, touched, or focused for a moment;
+  //   the reference goes   a clock that wasn't stopped or started again has run out too;
+  //   1 s later            "after": the toasts whose clock was started again are still there, and the others are gone;
+  //   and the same time after the changes, "later": those are gone too, and only the ones that are held are left.
+  const run = scenario();
+  run.catch(() => {});
+
+  async function scenario() {
+    const t = { add_cleanup() {}, step_timeout: (...args) => setTimeout(...args) };
+    assertSupported();
+    assertWindowHasFocus();
+    const toast = (id, content = 'File 1', attributes = '') => `<div id="${id}" popover="toast" ${attributes}>${content}</div>`;
+    // Frames that the mouse and the finger don't need lie on top of each other, and have room for far more toasts than they get.
+    const under = (html) => framed(t, html, { width: 740, height: 595, at: [0, 0] });
+    const slot = (html, x, y) => framed(t, html, { width: 245, height: 290, at: [x, y] });
+    const frames = Object.fromEntries(await Promise.all(Object.entries({
+      reference: under(toast('ref')),
+      words: under(toast('text') + toast('nested', '<b><i id="i">File</i></b> 1') + toast('link', '<a id="href">File</a> 1') + toast('files', '1 file')),
+      seen: under(toast('alt', '<img id="img" alt="File"> 1') + toast('swap', '<span id="shown">File</span><span id="hidden" hidden>Disk</span> 1')),
+      same: under(toast('style') + toast('label', 'File 1 <button id="button" disabled>Undo</button>')
+        + toast('unseen', 'File 1<span id="secret" hidden>a</span>') + toast('decoration', 'File 1<span id="mark" aria-hidden="true">+</span>')
+        + toast('opens', 'File 1 <span id="choices" popover="manual">Choose</span>') + toast('refilled')),
+      digits: under(toast('digit') + toast('more') + toast('fewer', 'File 10') + toast('numerals')),
+      waiting: under(toast('one', 'File 1', 'style="height: 70vh"') + toast('two', 'File 1', 'style="height: 70vh"')),
+      closed: under(`<details><summary>More</summary>${toast('details')}</details>`),
+      focus: under(`<button id="out">Elsewhere</button>${toast('focused', 'File 1', 'tabindex="-1"')}${toast('near')}`),
+      kept: under(`${toast('holder', 'File 1 <button id="undo">Undo</button>')}${toast('kept')}`),
+      hover: slot(toast('under') + toast('other'), 0, 0),
+      leave: slot(toast('left') + toast('beside'), 247, 0),
+      menu: slot(toast('opener', 'File 1 <span id="menu" popover="manual" style="inset: 5px auto auto 5px; margin: 0; width: 60px; height: 30px"></span>') + toast('neighbor'), 494, 0),
+      touch: slot(toast('touched') + toast('next'), 0, 295),
+    }).map(async ([name, frame]) => [name, await frame])));
+    const { reference, words, seen, same, digits, waiting, closed, focus, kept, hover, leave, menu, touch } = frames;
+    const all = Object.values(frames).flatMap(({ doc }) => [...doc.querySelectorAll('[popover=toast]')]);
+    const resting = [hover.$('under'), hover.$('other')];
+    const open = () => ids(all.filter(isOpen)).split(' ');
+    const mouse = (...point) => new test_driver.Actions().pointerMove(...point).send();
+
+    // Where the mouse will rest before a toast is there.
+    await mouse(790, 590);
+    await show(...resting);
+    const rest = hover.point(hover.$('under'));
+    resting.forEach((el) => el.hidePopover());
+    await rendered();
+
+    const events = toggleEvents(reference.$('ref'));
+    const cancelable = [];
+    reference.$('ref').addEventListener('beforetoggle', (e) => {
+      if (e.newState !== 'closed') return;
+      cancelable.push(e.cancelable);
+      e.preventDefault();
+    });
+    await show(...all.filter((el) => !resting.includes(el)));
+    const start = performance.now();
+    const gone = goes(t, reference.$('ref'));
+    const firstOut = goes(t, waiting.$('one'));
+    const step = stepOfLeaving(reference);
+    const opened = open();
+    const hidden = ids(all.filter((el) => isOpen(el) && !isShown(el)));
+    menu.$('menu').showPopover();
+
+    await wait(t, 2000);
+    const early = open();
+    words.$('text').textContent = 'Disk 1';
+    words.$('i').firstChild.data = 'Disk';
+    words.$('href').firstChild.data = 'Disk';
+    words.$('files').firstChild.data = '2 files';
+    seen.$('img').alt = 'Disk';
+    seen.$('shown').hidden = true;
+    seen.$('hidden').hidden = false;
+    same.$('style').title = 'Message';
+    same.$('style').className = 'message';
+    same.$('style').style.color = 'green';
+    same.$('button').firstChild.data = 'Redo';
+    same.$('secret').firstChild.data = 'b';
+    same.$('mark').firstChild.data = '-';
+    same.$('choices').showPopover();
+    same.$('refilled').textContent = '';
+    same.$('refilled').textContent = 'File 1';
+    digits.$('digit').firstChild.data = 'File 2';
+    digits.$('more').firstChild.data = 'File 23';
+    digits.$('fewer').firstChild.data = 'File 9';
+    digits.$('numerals').firstChild.data = 'File \u0663'; // Arabic-Indic three.
+
+    focus.$('focused').focus();
+    const finger = new test_driver.Actions().addPointer('finger', 'touch');
+    // The page's own handling of the touch is not what counts, and this keeps the tap from moving the focus.
+    touch.$('touched').addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    await finger.pointerMove(...touch.point(touch.$('touched')), { sourceName: 'finger' }).pointerDown({ sourceName: 'finger' })
+      .pause(300, 'pointer', { sourceName: 'finger' }).pointerUp({ sourceName: 'finger' }).send();
+    const hadFocus = focus.doc.activeElement === focus.$('focused');
+    focus.$('out').focus();
+    // This focus stays until the end.
+    kept.$('undo').focus();
+    const pointedAt = [];
+    for (const [frame, id] of [[leave, 'left'], [menu, 'menu']]) {
+      frame.$(id).addEventListener('pointerover', () => pointedAt.push(id));
+      await mouse(...frame.point(frame.$(id)));
+      await rendered();
+    }
+    // And here the mouse stays until the end.
+    await mouse(...rest);
+    await rendered();
+    await show(...resting);
+    const released = performance.now() - start;
+
+    const went = await gone;
+    const time = performance.now() - start;
+    await firstOut;
+    await wait(t, 1000);
+    const after = open();
+    const second = isShown(waiting.$('two'));
+    await wait(t, Math.max(0, released + time + 1500 - (performance.now() - start)));
+    const later = open();
+    const holds = kept.doc.activeElement === kept.$('undo');
+    return { all: ids(all), opened, hidden, early, events, cancelable, hadFocus, pointedAt, holds, went, step: await step, after, second, later };
+  }
+
+  // Looks at the reference in every frame, first in an animation frame callback and then in the steps for resize observers. A toast
+  // that was open in the first and isn't in the second was hidden between them.
+  function stepOfLeaving({ $, doc }) {
+    const el = $('ref');
+    const window = doc.defaultView;
+    const probe = doc.createElement('div');
+    probe.style.cssText = 'position: fixed; top: 0; left: 0; height: 0; visibility: hidden;';
+    doc.body.append(probe);
+    return new Promise((resolve) => {
+      let wide = 0;
+      let before = true;
+      new window.ResizeObserver(() => { if (before && !isOpen(el)) resolve('after the callbacks'); }).observe(probe);
+      (function frame() {
+        before = isOpen(el);
+        if (!before) return resolve('before the callbacks');
+        probe.style.width = `${wide = 1 - wide}px`;
+        window.requestAnimationFrame(frame);
+      })();
+    });
+  }
+
+  promise_test(async () => {
+    const { all, opened, hidden, early, went, events, cancelable, after } = await run;
+    const count = all.split(' ').length;
+    assert_equals(opened.length, count - 2, 'every toast is showing at first, but the two that the mouse waits for');
+    assert_equals(hidden, 'two details', 'and displayed, but the one that waits for room and the one in a closed details element');
+    assert_equals(early.filter((id) => id !== 'details').length, count - 3, 'nobody can notice and read a toast in 2 seconds, so all are still there (#display-time)');
+    assert_true(went, 'a toast that nothing holds times out, also in a frame that doesn\'t have the focus (#clock)');
+    assert_array_equals(events, [...SHOWN_EVENTS, ...HIDDEN_EVENTS], 'with the events of the hide popover algorithm (#clock)');
+    assert_array_equals(cancelable, [false], 'which can\'t be canceled, so no page can keep it');
+    assert_false(after.includes('ref'), 'and it stays away');
+  }, 'a toast in a frame times out, with its events');
+
+  promise_test(async () => {
+    const { went, step } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_equals(step, 'before the callbacks', 'a toast that times out in a rendering update does so before the animation frame callbacks, and not after them (#changes-to-html)');
+  }, 'a toast times out before the animation frame callbacks run');
+
+  promise_test(async () => {
+    const { went, after, later } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('text'), 'when a toast\'s text changes, its clock starts again, so it is there after a toast that wasn\'t changed has gone (#clock)');
+    assert_true(after.includes('nested'), 'also when the text of a node deeper in it changes');
+    assert_true(after.includes('link'), 'and that of a link, which is part of the toast\'s text (#the-toast-state)');
+    for (const id of ['text', 'nested', 'link']) assert_false(later.includes(id), `and it goes after its time: ${id}`);
+  }, 'a change of text starts the clock again');
+
+  promise_test(async () => {
+    const { went, after, later } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('alt'), 'the text alternative of an image is part of the toast\'s text (#the-toast-state), so when it changes, the clock starts again (#clock)');
+    assert_false(later.includes('alt'), 'and it goes after its time');
+  }, 'a change of an image\'s text alternative starts the clock again');
+
+  promise_test(async () => {
+    const { went, after, later } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('swap'), 'when one part of the text is hidden and another is shown, the text that assistive technologies get changes (#the-toast-state), so the clock starts again (#clock)');
+    assert_false(later.includes('swap'), 'and it goes after its time');
+  }, 'showing text that was hidden starts the clock again');
+
+  promise_test(async () => {
+    const { early, went, after } = await run;
+    assert_true(early.includes('style'), 'the toast was displayed when its attributes changed');
+    assert_true(went, 'the reference timed out');
+    assert_false(after.includes('style'), 'a change of title, class, or style is not a change of text, so the clock goes on (#clock)');
+  }, 'other changes don\'t start the clock again');
+
+  promise_test(async () => {
+    const { early, went, after } = await run;
+    assert_true(['label', 'unseen', 'decoration'].every((id) => early.includes(id)), 'the toasts were displayed when they changed');
+    assert_true(went, 'the reference timed out');
+    assert_false(after.includes('label'), 'the label of a button is no part of the toast\'s text (#the-toast-state), so the clock goes on (#clock)');
+    assert_false(after.includes('unseen'), 'nor is text that is hidden');
+    assert_false(after.includes('decoration'), 'nor is text that aria-hidden hides from assistive technologies');
+  }, 'a change of a button\'s label or of hidden text doesn\'t start the clock again');
+
+  promise_test(async () => {
+    const { early, went, after } = await run;
+    assert_true(early.includes('opens'), 'the toast was displayed when the popover inside it opened');
+    assert_true(went, 'the reference timed out');
+    assert_false(after.includes('opens'), 'what opens inside a toast is no part of the toast\'s text (#the-toast-state), so the clock goes on (#clock)');
+  }, 'opening a popover inside a toast doesn\'t start the clock again');
+
+  promise_test(async () => {
+    const { early, went, after } = await run;
+    assert_true(early.includes('refilled'), 'the toast was displayed when it was emptied and filled again');
+    assert_true(went, 'the reference timed out');
+    assert_false(after.includes('refilled'), 'the text is compared once in each rendering update, so a toast that gets the same text again before the next one hasn\'t changed (#clock)');
+  }, 'filling a toast with the same text again doesn\'t start the clock again');
+
+  promise_test(async () => {
+    const { early, went, after } = await run;
+    assert_true(['digit', 'more', 'fewer', 'numerals'].every((id) => early.includes(id)), 'the toasts were displayed when their digits changed');
+    assert_true(went, 'the reference timed out');
+    assert_false(after.includes('digit'), '"File 1" to "File 2" changes only the digits, so the clock goes on (#clock)');
+    assert_false(after.includes('more'), 'so does "File 1" to "File 23": a run of digits counts as one, whatever its length');
+    assert_false(after.includes('fewer'), 'and "File 10" to "File 9", as in a countdown');
+    assert_false(after.includes('numerals'), 'and digits of another numeral system are digits too (Unicode general category Nd)');
+  }, 'a change of digits only doesn\'t start the clock again');
+
+  promise_test(async () => {
+    const { went, after } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('files'), '"1 file" to "2 files" changes a word too, so the clock starts again (#clock)');
+  }, 'a change of digits and a word starts the clock again');
+
+  promise_test(async () => {
+    const { hidden, went, after, second } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(hidden.split(' ').includes('two'), 'the second toast had to wait for the first');
+    assert_false(after.includes('one'), 'the first one timed out');
+    assert_true(second && after.includes('two'), 'the second is displayed then, and doesn\'t go at once: its clock starts when it is displayed, not when it is shown (#waiting, #clock)');
+  }, 'the clock of a waiting toast starts when it is displayed');
+
+  promise_test(async () => {
+    const { opened, went, after } = await run;
+    assert_true(opened.includes('details'), 'a toast in a closed details element is showing');
+    assert_true(went, 'the reference timed out');
+    assert_false(after.includes('details'), 'and times out like any other, though the user can\'t see it (#waiting)');
+  }, 'a toast in a closed details element times out');
+
+  promise_test(async () => {
+    const { went, after, later } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('touched'), 'a finger that touches a toast stops its clock, and the clock starts again from the beginning when it is lifted (#clock)');
+    assert_true(after.includes('next'), 'and so for the other toasts of the document');
+    assert_false(later.includes('touched') || later.includes('next'), 'a finger that is gone holds nothing');
+  }, 'touching a toast holds them all until the finger is lifted, and then the clocks start again');
+
+  promise_test(async () => {
+    const { hadFocus, went, after, later } = await run;
+    assert_true(hadFocus, 'the toast itself had the focus');
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('focused'), 'focus on the toast itself stops its clock too, and the clock starts again from the beginning when the focus leaves (#clock)');
+    assert_true(after.includes('near'), 'and so for the other toasts of the document');
+    assert_false(later.includes('focused') || later.includes('near'), 'and they go after their time');
+  }, 'when the focus leaves the toasts, their clocks start again from the beginning');
+
+  promise_test(async () => {
+    const { holds, went, after, later } = await run;
+    assert_true(went, 'the reference timed out');
+    assert_true(holds, 'the focus stayed in the button of the other toast');
+    assert_true(after.includes('kept') && later.includes('kept'), 'focus in one toast holds every toast of the document for as long as it is there (#clock)');
+  }, 'focus holds toasts for as long as it lasts');
+
+  promise_test(async () => {
+    const { pointedAt, went, after, later } = await run;
+    assert_true(pointedAt.includes('left'), 'the mouse was over the toast for a moment');
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('left'), 'when the mouse leaves, the clock starts again from the beginning, and doesn\'t go on from where it was (#clock)');
+    assert_true(after.includes('beside'), 'and so for the other toasts of the document');
+    assert_false(later.includes('left') || later.includes('beside'), 'and they go after their time');
+  }, 'when the mouse leaves the toasts, their clocks start again from the beginning');
+
+  promise_test(async () => {
+    const { pointedAt, went, after, later } = await run;
+    assert_true(pointedAt.includes('menu'), 'the mouse was over the menu for a moment');
+    assert_true(went, 'the reference timed out');
+    assert_true(after.includes('opener') && after.includes('neighbor'), 'a menu inside a toast is a descendant of it, wherever it is drawn, so pointing at it holds the toasts of the document too (#clock)');
+    assert_false(later.includes('opener') || later.includes('neighbor'), 'and they go after their time');
+  }, 'pointing at a menu inside a toast holds the toasts, wherever the menu is');
+
+  promise_test(async () => {
+    const { went, after, later } = await run;
+    assert_true(went, 'pointing at a toast in one document doesn\'t hold a toast in another (#clock)');
+    assert_true(after.includes('under') && later.includes('under'), 'a toast that is displayed under a mouse that doesn\'t move is held (#clock)');
+    assert_true(after.includes('other') && later.includes('other'), 'and so is every other toast of that document');
+  }, 'a mouse that rests where toasts appear holds them, in its document only');
+</script>

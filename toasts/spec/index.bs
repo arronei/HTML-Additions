@@ -55,7 +55,6 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: inert; url: #inert
             text: blocked by a modal dialog; url: #blocked-by-a-modal-dialog
             text: close request; url: #close-request
-            text: page visibility; url: #page-visibility
     urlPrefix: webappapis.html
         type: dfn
             text: update the rendering; url: #update-the-rendering
@@ -212,6 +211,10 @@ As with a [=popover/Manual=] popover:
 * showing a toast doesn't hide any other popover, and showing another popover doesn't hide a toast;
 * a toast isn't hidden by [=light dismiss=]: a click elsewhere on the page leaves it alone.
 
+A <dfn export for=toast>toast's text</dfn> is the text in it that is exposed to assistive technologies,
+with the text alternatives of its images, and without its buttons, its form controls, and any popover
+or dialog inside it. The text of a link is part of it.
+
 This specification doesn't change what an element is. A toast can be a <code>div</code>, a
 <code>p</code>, an <{output}>, or any other HTML element.
 
@@ -235,6 +238,8 @@ The [=show popover=] algorithm is changed as follows, for an element whose
     or something in it has the <code>autofocus</code> attribute.
 1. When the element's state becomes [=popover/showing=], [=list/append=] it to its [=Node/node
     document=]'s [=Document/toast list=], as [=toast/waiting=].
+1. The element that showed the toast isn't remembered as its trigger, so the toast keeps its own
+    place in the focus order ([[#keyboard]]). The events still have it as their <code>source</code>.
 
 When a [=toast=] stops [=popover/showing=] for any reason, including being removed from the
 document or its <{html-global/popover}> attribute changing state, [=list/remove=] it from the
@@ -250,6 +255,11 @@ list=], in order, the user agent must make the toast [=toast/displayed=] if eith
     without covering them, and, if it [=toast/has controls=], there is still room after it for a toast
     with one line of text.
 
+What fits includes the user agent's own space between toasts and at the edge of the viewport. The
+line of text is one in the user agent's default style for a toast, at the root element's font size.
+A toast that is [=toast/displayed=] stays displayed even if it no longer fits, for example because the
+window became smaller.
+
 If a toast can't be displayed yet, the ones after it wait too, with one exception: a toast without
 controls doesn't wait for a toast that [=toast/has controls=]. So each kind appears in the order it
 was shown.
@@ -257,9 +267,18 @@ was shown.
 Note: Toasts with controls stay longer, and several of them could fill the viewport. The place that
 is kept free lets a short message such as "Message sent" appear at once all the same.
 
-A [=toast/waiting=] toast is not rendered and not announced, and its time hasn't started. It
+A [=toast/waiting=] toast is not rendered and not announced, although it is in the top layer, and its
+time hasn't started. Its <code>::backdrop</code> isn't rendered either. It
 matches <code>:popover-open</code>, its events have fired, and hiding it works: the user then never
 sees it.
+
+Note: Every toast waits at first, so nothing is rendered yet when {{HTMLElement/showPopover()}}
+returns. A page that wants to measure a toast can do so in the next animation frame but one, or
+with a <code>ResizeObserver</code>.
+
+Note: A toast in a part of the page that isn't rendered, such as a closed <code>details</code>
+element, is displayed and times out like any other, though the user can't see it. It has no text to
+announce.
 
 Note: There is no fixed number of toasts that can be displayed. A tall window has room for more
 than a phone does.
@@ -275,23 +294,30 @@ than a phone does.
 
 The [=toast/displayed=] toasts of a document form one stack at an edge of the viewport. By default:
 
-* the stack is at the block-end, inline-end corner of the viewport;
+* the stack is at the block-end, inline-end corner of the viewport, by the [=principal writing mode=]
+    of the document, whatever the writing mode of a toast;
 * the toast that was [=toast/displayed=] last is nearest the edge, and the ones before it move away
     from the edge to make room;
 * when a toast goes, the ones beyond it move back to close the gap.
 
 [=toast/Displayed=] toasts are painted above everything else in the document's top layer, including
-modal dialogs and popovers that were shown after them.
+modal dialogs, popovers, and fullscreen elements that were shown after them, with one exception: a
+popover, dialog, or fullscreen element that is a [=shadow-including descendant=] of a toast and isn't a
+toast itself, such as a menu that one of its buttons opens, is painted above the toasts.
 
 <h3 id=modal>Toasts and modal dialogs</h3>
 
 A toast is about the page as a whole, and an action inside a modal dialog can be the reason for it.
 So while a document is [=blocked by a modal dialog=], its [=toast/displayed=] toasts are not made
-[=inert=] by that dialog. They can be read, pointed at, and focused.
+[=inert=] by that dialog. They can be read, pointed at, and focused. The same is true while an element
+is fullscreen: a user agent that makes the rest of the document inert then must not do so to a
+[=toast/displayed=] toast.
 
 A click in a toast is not a click outside the dialog: it must not [=light dismiss=] a dialog whose
-<code>closedby</code> attribute is <code>any</code>. It does dismiss an open [=popover/Auto=]
-popover, as a click anywhere else does.
+<code>closedby</code> attribute is <code>any</code>. Neither is a press that begins or ends in a toast. A click in
+a toast does dismiss an open [=popover/Auto=] popover, as a click anywhere else does, unless the toast
+is inside that popover. A dialog that is itself inside a toast is light dismissed as
+usual, also by a click in that toast beside the dialog.
 
 <div class=example id=example-modal>
     <xmp highlight=html>
@@ -315,18 +341,23 @@ A toast made inert by an <code>inert</code> attribute is still inert.
 
 <h3 id=announcing>Announcing</h3>
 
-When a toast becomes [=toast/displayed=], and when its text changes while it is
-[=toast/displayed=], the user agent must announce it to assistive technologies as a status message:
+When a toast becomes [=toast/displayed=], and when its text changes in more than its digits
+([[#clock]]) while it is [=toast/displayed=], the user agent must announce it to assistive technologies as a status message:
 
-* The announcement is the toast's text, without its buttons and form controls, followed by a phrase
-    in the user's language that says so when the toast [=toast/has controls=]. The text of a link is
-    part of the message.
+* The announcement is the [=toast/toast's text=], followed by a phrase
+    in the user's language that says so when the toast [=toast/has controls=].
 * It waits for what is being said to finish. If the toast has the role <code>alert</code>, it is
     announced at once instead.
 * It doesn't move focus or the reading position.
+* It is the only one. The user agent must not also expose the toast as a live region because of its
+    role or an <code>aria-live</code> attribute.
+* A toast that is [=inert=], or that <code>aria-hidden</code> hides from assistive technologies, isn't
+    announced.
 
 An element that is a toast, and would otherwise have the role <code>generic</code> or no role, has
-the default role <code>status</code>, where other popovers get <code>group</code>. Any other role, whether the element's own or from the
+the default role <code>status</code>, where other popovers get <code>group</code>. That includes a toast
+with <code>role="none"</code>, <code>presentation</code>, or <code>generic</code>, because a message must not go
+unnoticed. Any other role, whether the element's own or from the
 <code>role</code> attribute, is kept.
 
 Note: A page doesn't need a live region, or a call to <code>ariaNotify()</code>, for a toast. With
@@ -340,7 +371,7 @@ either one the message would be said twice.
 A toast's <dfn export for=toast>display time</dfn> is how long the user agent leaves it
 [=toast/displayed=]. The user agent chooses it, and:
 
-* it must be long enough for a slow reader to notice the toast and read all of its text, so a
+* it must be long enough for a slow reader to notice the toast and read all of the [=toast/toast's text=], so a
     longer text gets a longer time;
 * it should be longer still for a toast that [=toast/has controls=], as [[#controls]] says;
 * it must follow the user's setting, if the platform has one for how long messages stay;
@@ -359,26 +390,43 @@ have a setting for how long messages stay, which web pages can't read.
 A [=toast/displayed=] toast is <dfn export for=toast>held</dfn> while any of these is true:
 
 * a pointing device is over, or a finger is touching, any [=toast/displayed=] toast of the
-    document;
+    document or a [=shadow-including descendant=] of one, wherever that is drawn;
 * focus is in any [=toast/displayed=] toast of the document;
 * an assistive technology is reading the toast, or has its announcement still to say, as far as the
     user agent can tell;
-* the document isn't visible, or its window isn't the one the user is working in.
+* the document isn't visible, or its window isn't the one the user is working in: the document's
+    visibility state is <code>hidden</code>, or its top-level traversable doesn't have user attention.
+    Typing in the browser's own address bar doesn't hold the toasts.
+    A frame that doesn't have the focus in a window that has it doesn't hold its toasts.
 
 Note: Pointing at one toast holds them all. Otherwise the stack could move, and put a different
 toast under the pointer just as the user clicks.
 
 A toast's clock starts when it becomes [=toast/displayed=]. When the toast stops being
-[=toast/held=], and when its text changes, the clock starts again from the beginning. When a toast
+[=toast/held=], and when the [=toast/toast's text=] changes in
+more than its digits, the clock starts again from the beginning. When a toast
 that is not [=toast/held=] has been [=toast/displayed=] for its [=toast/display time=] on this
 clock, it <dfn export for=toast lt="time out|times out|timed out">times out</dfn>: the user agent runs the
 [=hide popover algorithm=] on it, which fires <code>beforetoggle</code> and <code>toggle</code>.
+
+A text changes only in its digits if the old and the new text are the same once every run of
+characters with the Unicode general category Decimal_Number (Nd) is replaced by one "<code>0</code>". So a
+countdown such as "Undo, 9 seconds left" doesn't keep its toast open, and isn't announced again every
+second. A change from "1 file moved" to "2 files moved" does start the clock again, because the word
+changes too.
+
+The user agent compares the text once in each rendering update. A page that empties a toast and fills it
+with the same text again, before the next one, changes nothing.
+
+Note: The display time is looked at when the time is up, and not when the toast is displayed. A toast
+that gets a button while it is displayed stays longer, and its clock doesn't start again for that.
 
 <h3 id=controls>Toasts with something to press</h3>
 
 A toast <dfn export for=toast lt="has controls">has controls</dfn> if any of its
 [=shadow-including descendants=] is a [=focusable area=], other than one that is focusable only
-because it scrolls.
+because it scrolls. For a [=toast/waiting=] toast, this asks what would be a focusable area if the toast
+were [=toast/displayed=].
 
 A toast that [=toast/has controls=] [=toast/times out=] like any other, but the user has to do more in
 the time: find the button, decide, and get to it, perhaps with a keyboard, a switch, or a screen
@@ -416,10 +464,15 @@ handles Undo calls {{HTMLElement/hidePopover()}} when it is done.
 * A toast's controls are also in the page's normal focus order, at the place of the toast in the
     document, as for any popover shown without a trigger.
 * A [=close request=], such as pressing <kbd>Escape</kbd>, hides a toast only if focus is in that
-    toast. Otherwise it goes to whatever it would have gone to without the toast.
+    toast. Otherwise it goes to whatever it would have gone to without the toast. If a popover or dialog
+    inside that toast, such as a menu, is what the request would close next, it closes that and the
+    toast stays.
 * When a toast that contains the focus is hidden, focus moves to the next newer
-    [=toast/displayed=] toast that [=toast/has controls=], or else the next older one. If there is
-    none, it returns to the element that had focus before the user moved to the toasts.
+    [=toast/displayed=] toast that [=toast/has controls=], or else the next older one, in the order in
+    which they were displayed. It goes to the first of that toast's controls. If there is
+    none, it returns to the element that had focus before the user moved to the toasts, if that can
+    still be focused. Neither scrolls the page. For a toast that is removed from the document, HTML's focus
+    fixup applies instead.
 
 <h3 id=missed>Messages the user missed</h3>
 
@@ -453,7 +506,7 @@ exists and what would be new.
         <tr>
             <td>Toasts form one stack, and move when one comes or goes
             <td>A box in the top layer that contains the displayed toasts and lays them out, such as
-                <code>::toasts { position: fixed; inset-block-end: 1em; inset-inline-end: 1em; display: flex; flex-direction: column; gap: .5em; }</code>
+                <code>::toasts { position: fixed; inset-block-end: 1em; inset-inline-end: 1em; display: flex; flex-direction: column; align-items: end; gap: .5em; }</code>
             <td>New. Each element in the top layer is laid out alone, and nothing contains several
                 of them. Authors would move the stack by styling this box.
         <tr>
@@ -490,12 +543,26 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     [[#toast-list]] to the [=show popover=] and [=hide popover algorithm|hide popover=]
     algorithms, and add the rest of [[#showing]] and [[#going-away]].
 1. In [=update the rendering=], add a step that displays waiting toasts ([[#waiting]]) and one that
-    hides toasts that have timed out ([[#clock]]).
+    hides toasts that have timed out ([[#clock]]). Toasts time out before the animation frame callbacks
+    run. Waiting toasts are displayed after them, just before styles are recalculated and layout is
+    updated for resize observers. That step updates style and layout itself first, to see what fits.
+1. In the steps for a [=close request=], after the check that the event wasn't canceled and before
+    close watchers are processed, add: if the focused area of the document is in a displayed toast,
+    then hide that toast and return, unless the close watcher that would be processed next belongs to a
+    popover or dialog that is a descendant of that toast.
+1. In the steps to light dismiss open dialogs, when the event's target is in a displayed toast,
+    and no dialog inside that toast is open, remember the toast as the target of the
+    <code>pointerdown</code>, or forget it on <code>pointerup</code>, and return without closing a dialog. The
+    dialog pointerdown target can then be a toast, as well as a dialog or null.
+1. Keep displayed toasts after everything else in the top layer, in the order in which they were
+    displayed, except for popovers, dialogs, and fullscreen elements that are descendants of a toast and
+    aren't toasts.
 1. In the definition of [=blocked by a modal dialog=], except the document's displayed toasts and
     their descendants.
 1. In the Rendering section, add the rules in [[#default-style-sheet]].
 
-In HTML Accessibility API Mappings, give toasts the default role in [[#announcing]].
+In HTML Accessibility API Mappings, give toasts the default role in [[#announcing]], and
+don't map a toast to a live region, whatever its role or its <code>aria-live</code> attribute.
 
 
 <h2 id=a11y>Accessibility considerations</h2>

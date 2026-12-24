@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toasts: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="popover=&quot;toast&quot;"
+        data-native="(() => { const el = document.createElement('div'); el.popover = 'toast'; return el.popover === 'toast'; })()"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem 1rem 10rem; }
+  button, input { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  #log { display: block; min-block-size: 4.5em; margin-top: 0.5rem; white-space: pre-wrap; }
+  #menu { inset: 1rem auto auto 1rem; margin: 0; }
+  /* Where the automated checks run: a page of its own, so they don't touch the toasts that you see. */
+  #checks-frame { position: fixed; top: 0; left: 0; width: 600px; height: 400px; border: 0; opacity: 0; pointer-events: none; z-index: -1; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Toasts: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>popover="toast"</code> against the
+    <a href="../spec/index.html">Toasts spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, in a frame that you don’t see, so using the examples
+    doesn’t change them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked
+    <strong>CHECK BY EYE</strong> are for you: follow the instruction and press Pass or Fail. Each row links to the part of
+    the spec it checks. How long a toast stays is the browser’s choice, so those rows compare toasts and name no number of
+    seconds, except the 20 that the spec recommends.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="show-heading">
+    <h2 id="show-heading">A message that goes away</h2>
+    <p class="spec">Showing a toast hides no other popover and moves no focus. It goes away after a time that the browser chooses:
+      longer for a longer text. With something to press in it, it should stay longer still, by at least 20 seconds.</p>
+    <div class="example">
+      <button type="button" data-show="sent">Send</button>
+      <button type="button" data-show="long">Send with a longer message</button>
+      <button type="button" data-show="moved">Move to Trash</button>
+      <button type="button" id="both">Show all three</button>
+      <div id="sent" popover="toast">Message sent</div>
+      <div id="long" popover="toast">Your message was sent to 14 people. A copy is in Sent.</div>
+      <div id="moved" popover="toast">3 files moved to Trash <button type="button">Undo</button> <button type="button" command="hide-popover" commandfor="moved">Close</button></div>
+      <output id="log">The time each toast stayed is listed here.</output>
+    </div>
+    <div id="show-checks"></div>
+  </section>
+
+  <section aria-labelledby="stack-heading">
+    <h2 id="stack-heading">The stack, and waiting for room</h2>
+    <p class="spec">Toasts form one stack at the block-end, inline-end corner of the viewport, with the last one displayed nearest the edge. One that has no
+      room waits. A message without controls passes waiting toasts that have some, and a place is kept free for it.</p>
+    <div class="example">
+      <button type="button" id="many">Finish 20 uploads</button>
+      <button type="button" id="many-buttons">Delete 20 photos</button>
+      <button type="button" id="hide-all">Hide them all</button>
+    </div>
+    <div id="stack-checks"></div>
+  </section>
+
+  <section aria-labelledby="hold-heading">
+    <h2 id="hold-heading">What stops the clock</h2>
+    <p class="spec">While you point at, touch, or focus any toast, or are in another window, every toast stays. Then the time starts again from the
+      beginning, as it does when the text changes in more than its digits.</p>
+    <div class="example">
+      <button type="button" id="upload">Upload</button>
+      <button type="button" id="count">Delete, with a countdown</button>
+      <button type="button" data-show="moved sent">Move and send</button>
+      <div id="uploading" popover="toast">Uploading report.pdf</div>
+      <div id="counting" popover="toast">Deleting, 60 seconds left</div>
+    </div>
+    <div id="hold-checks"></div>
+  </section>
+
+  <section aria-labelledby="modal-heading">
+    <h2 id="modal-heading">With dialogs and other popovers</h2>
+    <p class="spec">Toasts are above everything else in the top layer, and a modal dialog doesn’t make them inert. A menu that is inside a toast is above
+      them. A click in a toast doesn’t dismiss a dialog, and does dismiss an auto popover.</p>
+    <div class="example">
+      <button type="button" command="show-modal" commandfor="share">Share…</button>
+      <button type="button" popovertarget="menu">Menu</button>
+      <button type="button" id="full">Full screen</button>
+      <dialog id="share" closedby="any">
+        <p>Link: <code>https://example.com/plan</code></p>
+        <button type="button" data-show="copied">Copy</button>
+        <button type="button" command="close" commandfor="share">Done</button>
+      </dialog>
+      <div id="copied" popover="toast">Link copied <button type="button" id="uncopy">Never mind</button></div>
+      <div id="menu" popover>A menu. <button type="button" data-show="sent">Send</button></div>
+    </div>
+    <div id="modal-checks"></div>
+  </section>
+
+  <section aria-labelledby="keyboard-heading">
+    <h2 id="keyboard-heading">Keyboard</h2>
+    <p class="spec">A key of the browser moves the focus to the newest toast and back. Escape hides a toast only if the focus is in it, and closes a menu
+      in it first. The focus then goes to the next toast with something to press, or back to where you were.</p>
+    <div class="example">
+      <label>A field <input></label>
+      <button type="button" data-show="moved copied">Show two toasts</button>
+      <button type="button" data-show="options">Show one with a menu</button>
+      <div id="options" popover="toast">Photo saved <button type="button" popovertarget="options-menu">Options</button>
+        <div id="options-menu" popover>Open, print, or delete it</div></div>
+    </div>
+    <div id="keyboard-checks"></div>
+  </section>
+
+  <section aria-labelledby="browser-heading">
+    <h2 id="browser-heading">The browser’s own part</h2>
+    <p class="spec">The browser announces toasts to assistive technologies, follows the user’s setting for how long messages stay, and keeps a
+      list of the ones that timed out.</p>
+    <div class="example">
+      <button type="button" data-show="sent">Send</button>
+      <button type="button" data-show="offline">Go offline</button>
+      <button type="button" data-show="moved">Move to Trash</button>
+      <div id="offline" popover="toast" role="alert">You’re offline. Changes are saved on this device.</div>
+    </div>
+    <div id="browser-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The examples.
+  const isOpen = (el) => el.matches(':popover-open');
+  document.addEventListener('click', (event) => {
+    for (const id of event.target.dataset?.show?.split(' ') ?? []) if (!isOpen($(id))) $(id).showPopover();
+  });
+  $('both').addEventListener('click', () => { for (const id of ['moved', 'long', 'sent']) if (!isOpen($(id))) $(id).showPopover(); });
+  const shownAt = new WeakMap();
+  const lines = [];
+  document.addEventListener('toggle', (event) => {
+    const el = event.target;
+    if (el.popover !== 'toast') return;
+    if (event.newState === 'open') return void shownAt.set(el, performance.now());
+    const words = el.firstChild.data.trim().split(/\s+/);
+    lines.unshift(`“${words.slice(0, 5).join(' ')}${words.length > 5 ? '…' : ''}” stayed ${((performance.now() - shownAt.get(el)) / 1000).toFixed(1)} seconds`);
+    $('log').value = lines.slice(0, 5).join('\n');
+  }, true);
+  const made = new Set();
+  function toast(text, button) {
+    const el = document.createElement('div');
+    el.popover = 'toast';
+    el.textContent = `${text} `;
+    if (button) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.textContent = 'Close';
+      close.addEventListener('click', () => el.hidePopover());
+      el.append(close);
+    }
+    el.addEventListener('toggle', (event) => { if (event.newState === 'closed') { el.remove(); made.delete(el); } });
+    document.body.append(el);
+    made.add(el);
+    el.showPopover();
+    return el;
+  }
+  $('many').addEventListener('click', () => { for (let i = 1; i <= 20; i++) toast(`photo-${i}.jpg uploaded`); });
+  $('many-buttons').addEventListener('click', () => { for (let i = 1; i <= 20; i++) toast(`photo-${i}.jpg deleted`, true); });
+  $('hide-all').addEventListener('click', () => { for (const el of [...made]) if (isOpen(el)) el.hidePopover(); });
+  $('upload').addEventListener('click', () => {
+    $('uploading').textContent = 'Uploading report.pdf';
+    if (!isOpen($('uploading'))) $('uploading').showPopover();
+    setTimeout(() => { $('uploading').textContent = 'Uploaded report.pdf'; }, 3000);
+  });
+  let countdown = 0;
+  $('count').addEventListener('click', () => {
+    clearInterval(countdown);
+    let left = 60;
+    const say = () => { $('counting').firstChild.data = `Deleting, ${left} seconds left`; };
+    say();
+    if (!isOpen($('counting'))) $('counting').showPopover();
+    countdown = setInterval(() => { left--; if (left > 1 && isOpen($('counting'))) say(); else clearInterval(countdown); }, 1000);
+  });
+  $('uncopy').addEventListener('click', () => $('copied').hidePopover());
+  $('full').addEventListener('click', async () => {
+    await document.documentElement.requestFullscreen();
+    for (const id of ['sent', 'copied']) if (!isOpen($(id))) $(id).showPopover();
+  });
+
+  // Each automated check gets a fresh page in a frame, with toasts of its own, and drops it when it is done.
+  const FRAME = '<!doctype html><meta charset="utf-8"><style>[popover] { transition: none !important; } body { margin: 0; }</style><body>';
+  async function page(html, fn) {
+    const frame = document.createElement('iframe');
+    frame.id = 'checks-frame';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.srcdoc = FRAME + html;
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+    document.body.append(frame);
+    try {
+      await loaded;
+      const doc = frame.contentDocument;
+      const x = (id) => doc.getElementById(id);
+      // Toasts are displayed at a rendering update. A timer stands by for a page in the background, which gets none.
+      x.frames = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 200); }); };
+      x.show = async (...names) => { for (const name of names) x(name).showPopover(); await x.frames(); };
+      x.seen = (...names) => names.filter((name) => x(name).checkVisibility()).join(' ') || 'none';
+      x.open = (...names) => names.filter((name) => isOpen(x(name))).join(' ') || 'none';
+      x.doc = doc;
+      return await fn(x);
+    } finally {
+      frame.remove();
+    }
+  }
+  const box = (id, height, content = id) => `<div id="${id}" popover="toast" style="box-sizing: border-box; height: ${height}">${content}</div>`;
+  const button = (id) => `<button id="${id}">Undo</button>`;
+  const hit = (el) => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return el.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+  };
+
+  // What a check by eye needs before it can be passed: toasts are shown here, and are displayed by a rendering update. The probe is hidden again
+  // before that, so nobody sees or hears it.
+  const usable = () => {
+    const probe = document.createElement('div');
+    probe.popover = 'toast';
+    probe.textContent = 'Probe';
+    document.body.append(probe);
+    try {
+      if (probe.popover !== 'toast') return 'The toast keyword isn’t supported here.';
+      probe.showPopover();
+      if (!isOpen(probe)) return 'A toast can’t be shown here.';
+      return !probe.checkVisibility() || 'A toast is rendered before the next rendering update here.';
+    } finally {
+      if (isOpen(probe)) probe.hidePopover();
+      probe.remove();
+    }
+  };
+
+  // A message that goes away.
+  D.check('popover returns the toast keyword, in any case', spec('the-toast-state'), () => {
+    const el = document.createElement('div');
+    const got = ['toast', 'TOAST'].map((value) => { el.setAttribute('popover', value); return el.popover; });
+    return D.same('toast, toast', got.join(', '));
+  }, { in: '#show-checks' });
+  D.check('The other keywords, and values that aren’t one, keep their states', spec('the-toast-state'), () => {
+    const el = document.createElement('div');
+    const got = ['auto', '', 'manual', 'toasts'].map((value) => { el.setAttribute('popover', value); return el.popover; });
+    return D.same('auto, auto, manual, manual', got.join(', '));
+  }, { in: '#show-checks', unchanged: true });
+  D.checkAsync('Showing a toast hides no other popover, and showing one hides no toast', spec('the-toast-state'),
+    () => page('<div id="auto" popover>A</div><div id="manual" popover="manual">M</div><div id="a" popover="toast">T</div><div id="b" popover="toast">T</div>', async (x) => {
+      x('auto').showPopover();
+      x('manual').showPopover();
+      await x.show('a', 'b');
+      const state = x('a').popover;
+      x('auto').hidePopover();
+      x('auto').showPopover();
+      return D.same('toast: auto manual a b open', `${state}: ${x.open('auto', 'manual', 'a', 'b')} open`);
+    }), { in: '#show-checks' });
+  D.checkAsync('An auto popover still hides another', spec('the-toast-state'),
+    () => page('<div id="one" popover>1</div><div id="two" popover>2</div>', async (x) => {
+      x('one').showPopover();
+      x('two').showPopover();
+      return D.same('two', x.open('one', 'two'));
+    }), { in: '#show-checks', unchanged: true });
+  D.checkAsync('Showing a toast moves no focus, whatever has autofocus in it', spec('toast-list'),
+    () => page(`<input id="here"><div id="a" popover="toast"><button autofocus>Undo</button></div><button id="show" popovertarget="b">Show</button><div id="b" popover="toast" autofocus tabindex="0">B</div>`, async (x) => {
+      x('here').focus();
+      await x.show('a');
+      x('show').click();
+      return D.same('a b open, focus on here', `${x.open('a', 'b')} open, focus on ${x.doc.activeElement.id || 'something else'}`);
+    }), { in: '#show-checks' });
+  D.checkAsync('The popover events fire, and canceling beforetoggle keeps the toast from showing', spec('toast-list'),
+    () => page('<div id="a" popover="toast">A</div>', async (x) => {
+      const seen = [`${x('a').popover}:`];
+      for (const type of ['beforetoggle', 'toggle']) x('a').addEventListener(type, (e) => seen.push(`${type} ${e.newState}`));
+      await x.show('a');
+      x('a').hidePopover();
+      await x.frames();
+      x('a').addEventListener('beforetoggle', (e) => e.preventDefault(), { once: true });
+      x('a').showPopover();
+      return D.same('toast: beforetoggle open, toggle open, beforetoggle closed, toggle closed, beforetoggle open; open: none', `${seen.join(', ').replace(':,', ':')}; open: ${x.open('a')}`);
+    }), { in: '#show-checks' });
+  D.checkAsync('A change to another state hides the toast', spec('toast-list'),
+    () => page('<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>', async (x) => {
+      await x.show('a', 'b');
+      x('a').popover = 'manual';
+      await x.frames();
+      return D.same('b', x.open('a', 'b'));
+    }), { in: '#show-checks' });
+  D.look('Every message goes by itself, and a longer one stays longer', spec('controls'), {
+    in: '#show-checks',
+    precondition: usable,
+    instruction: '<p>Press “Show all three” above, and move the mouse away from the corner. Three messages should appear in the corner of the window. ' +
+      'Leave them alone. “Message sent” should go first, when you have had time to read it, and the long one after it. The one with buttons should go too. ' +
+      'The spec recommends that it goes last, at least 20 seconds after “Message sent”: the list above says how long each stayed. A browser that adds less can still pass. If your browser or system is set to keep ' +
+      'messages until they are closed, they don’t go: set it back first.</p>',
+  });
+  D.look('Pressing a button in a toast doesn’t close it, unless the button hides it', spec('controls'), {
+    in: '#show-checks',
+    precondition: usable,
+    instruction: '<p>Press “Move to Trash”, and “Undo” in the toast: the toast should stay, because this page does nothing with it. Press “Close”: it should go.</p>',
+  });
+
+  // The stack.
+  D.checkAsync('A toast is displayed by the next rendering update, not at once', spec('waiting'),
+    () => page('<div id="a" popover="toast">A</div>', async (x) => {
+      x('a').showPopover();
+      const before = `${isOpen(x('a')) ? 'open' : 'closed'} and ${x('a').checkVisibility() ? 'rendered' : 'not rendered'}`;
+      await x.frames();
+      return D.same('open and not rendered, then rendered', `${before}, then ${x('a').checkVisibility() ? 'rendered' : 'not rendered'}`);
+    }), { in: '#stack-checks' });
+  D.checkAsync('Toasts form one stack at the bottom right here, the last one nearest the edge, and close a gap', spec('placement'),
+    () => page('<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div><div id="c" popover="toast">C</div>', async (x) => {
+      await x.show('a', 'b', 'c');
+      const rect = (id) => x(id).getBoundingClientRect();
+      const order = ['a', 'b', 'c'].sort((i, j) => rect(i).top - rect(j).top).join(' ');
+      const apart = rect('a').bottom <= rect('b').top && rect('b').bottom <= rect('c').top;
+      const corner = rect('c').left > 300 && rect('c').top > 200;
+      const { bottom } = rect('c');
+      x('c').hidePopover();
+      await x.frames();
+      return D.same('a b c from top to bottom, apart, in the corner, gap closed',
+        `${order} from top to bottom, ${apart ? 'apart' : 'overlapping'}, ${corner ? 'in the corner' : 'not in the corner'}, ${Math.abs(rect('b').bottom - bottom) < 1.5 ? 'gap closed' : 'gap left'}`);
+    }), { in: '#stack-checks' });
+  D.checkAsync('In a right-to-left page, the stack is at the bottom left', spec('placement'),
+    () => page('<div id="a" popover="toast">A</div>', async (x) => {
+      x.doc.documentElement.dir = 'rtl';
+      await x.show('a');
+      const { left, right, top } = x('a').getBoundingClientRect();
+      return D.same('bottom left', `${top > 200 ? 'bottom' : 'top or middle'} ${right < 300 ? 'left' : left > 300 ? 'right' : 'middle'}`);
+    }), { in: '#stack-checks' });
+  D.checkAsync('A toast that has no room waits, and takes the place of one that goes', spec('waiting'),
+    () => page(box('a', '40vh') + box('b', '40vh') + box('c', '40vh') + box('d', '40vh'), async (x) => {
+      await x.show('a', 'b', 'c', 'd');
+      const before = `${x.open('a', 'b', 'c', 'd')} open, ${x.seen('a', 'b', 'c', 'd')} displayed`;
+      x('c').hidePopover();
+      x('a').hidePopover();
+      await x.frames();
+      return D.same('a b c d open, a b displayed, then b d', `${before}, then ${x.seen('a', 'b', 'c', 'd')}`);
+    }), { in: '#stack-checks' });
+  D.checkAsync('A toast alone is displayed, even if it is too tall', spec('waiting'),
+    () => page(box('a', '200vh') + box('b', '20vh'), async (x) => {
+      await x.show('a', 'b');
+      return D.same('a', x.seen('a', 'b'));
+    }), { in: '#stack-checks' });
+  D.checkAsync('A message without controls passes waiting toasts with controls, and no other toast', spec('waiting'),
+    () => page(box('a', '40vh') + box('control', '90vh', button('u')) + box('small', '3em', button('v')) + box('text', '2em') + box('tall', '90vh') + box('last', '2em'), async (x) => {
+      await x.show('a', 'control', 'small', 'text');
+      const first = x.seen('a', 'control', 'small', 'text');
+      x('text').hidePopover();
+      await x.show('tall', 'last');
+      return D.same('a text, then a', `${first}, then ${x.seen('a', 'control', 'small', 'tall', 'last')}`);
+    }), { in: '#stack-checks' });
+  D.checkAsync('A focusable area in a toast is a control. A disabled button, a link without an address, and something that only scrolls aren’t', spec('controls'), async () => {
+    const kinds = {
+      button: '<button>Undo</button>', link: '<a href="#x">See</a>', 'tabindex="-1"': '<span tabindex="-1">Undo</span>',
+      'disabled button': '<button disabled>Undo</button>', 'link without an address': '<a>See</a>',
+      scroller: '<div style="overflow: auto; height: 2em">1<br>2<br>3<br>4<br>5</div>',
+    };
+    const found = [];
+    for (const [kind, content] of Object.entries(kinds)) {
+      // A message without controls passes a waiting toast only if that one has controls.
+      if (await page(box('a', '40vh') + box('probe', '100vh', content) + box('text', '2em'), async (x) => {
+        await x.show('a', 'probe', 'text');
+        return x.seen('a', 'probe', 'text') === 'a text';
+      })) found.push(kind);
+    }
+    return D.same('controls: button, link, tabindex="-1"', `controls: ${found.join(', ') || 'none'}`);
+  }, { in: '#stack-checks' });
+  D.look('Many toasts come a few at a time, and cover nothing of each other', spec('example-many'), {
+    in: '#stack-checks',
+    precondition: usable,
+    instruction: '<p>Make the window short. Press “Finish 20 uploads”: only as many messages as fit should appear, in a neat stack, and each time one goes ' +
+      'the next should come. Press “Hide them all”, then “Delete 20 photos”: these have buttons, and there should be room for one more line. Press “Send”, at the top of the ' +
+      'page: “Message sent” should take that place at once.</p>',
+  });
+
+  // What stops the clock.
+  D.look('Pointing at one toast, or touching it, keeps them all, and then their time starts again', spec('clock'), {
+    in: '#hold-checks',
+    precondition: usable,
+    instruction: '<p>Press “Move and send”, and rest the mouse on “3 files moved to Trash” for longer than “Message sent” stays by itself: both should stay. ' +
+      'Move the mouse away: “Message sent” should stay for its whole time from then on. On a touch screen, hold a finger on the toast instead. After a tap, the toasts should go in their time: a tap isn’t a finger that stays.</p>',
+  });
+  D.look('The time starts again when the text changes', spec('clock'), {
+    in: '#hold-checks',
+    precondition: usable,
+    instruction: '<p>Press “Upload” and leave the toast alone. After 3 seconds it should say “Uploaded report.pdf”, and stay for as long again as that text needs. The list at the top ' +
+      'of the page should give it about 3 seconds more than its text would get.</p>',
+  });
+  D.look('A countdown doesn’t keep its toast open', spec('clock'), {
+    in: '#hold-checks',
+    precondition: usable,
+    instruction: '<p>Press “Delete, with a countdown” and leave the toast alone. Its number changes every second, and the toast should go in its time all the same, long before it reaches 0: only the digits change. ' +
+      'Unless your browser is set to keep messages for a minute or more.</p>',
+  });
+  D.look('Toasts wait for you while you are in another window or tab', spec('clock'), {
+    in: '#hold-checks',
+    precondition: usable,
+    instruction: '<p>Press “Send” at the top of the page and go to another application at once. Come back after a minute: the message should still be there, and go after its time. Do the ' +
+      'same with another tab of this window. Then press “Send” again and type in the browser’s own address bar, without going anywhere: this is still your window, so the message should go in its time.</p>',
+  });
+
+  // Dialogs and popovers.
+  D.checkAsync('A toast is above a modal dialog, shown before or after it, and can be used', spec('modal'),
+    () => page(`<button id="page">Page</button><div id="a" popover="toast">A ${button('u')}</div><dialog id="d" style="position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; box-sizing: border-box; margin: 0"><button>OK</button></dialog><div id="b" popover="toast">B ${button('v')}</div>`, async (x) => {
+      await x.show('a');
+      x('d').showModal();
+      await x.show('b');
+      const got = [];
+      for (const id of ['u', 'v', 'page']) {
+        x(id).focus();
+        got.push(`${id} ${hit(x(id)) === x(id) ? 'on top' : 'covered'} ${x.doc.activeElement === x(id) ? 'focusable' : 'inert'}`);
+      }
+      return D.same('u on top focusable, v on top focusable, page covered inert', got.join(', '));
+    }), { in: '#modal-checks' });
+  D.checkAsync('A toast stays where it is in the document while a dialog is open', spec('modal'),
+    () => page(`<div id="home"><div id="a" popover="toast">A ${button('u')}</div></div><dialog id="d"><button>OK</button></dialog>`, async (x) => {
+      x('d').showModal();
+      await x.show('a');
+      x('u').focus();
+      return D.same('usable, in home', `${x.doc.activeElement === x('u') ? 'usable' : 'inert'}, in ${x('a').parentNode.id || 'something else'}`);
+    }), { in: '#modal-checks' });
+  D.checkAsync('The inert attribute still makes a toast inert', spec('modal'),
+    () => page(`<div inert><div id="a" popover="toast">A ${button('u')}</div></div><div id="b" popover="toast">B ${button('v')}</div><dialog id="d"><button>OK</button></dialog>`, async (x) => {
+      x('d').showModal();
+      await x.show('a', 'b');
+      const got = ['u', 'v'].map((id) => { x(id).focus(); return `${id} ${x.doc.activeElement === x(id) ? 'usable' : 'inert'}`; });
+      return D.same('u inert, v usable', got.join(', '));
+    }), { in: '#modal-checks' });
+  D.checkAsync('A toast is above a popover shown after it', spec('placement'),
+    () => page('<div id="a" popover="toast">A</div><div id="cover" popover="manual" style="position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; box-sizing: border-box">Cover</div>', async (x) => {
+      await x.show('a');
+      await x.show('cover');
+      return D.same('toast on top', hit(x('a')) === x('a') && x('a').popover === 'toast' ? 'toast on top' : 'toast covered');
+    }), { in: '#modal-checks' });
+  D.checkAsync('A menu inside a toast is above every toast', spec('placement'),
+    () => page('<div id="a" popover="toast">A <div id="menu" popover style="position: fixed; inset: 0; width: 100%; height: 100%; margin: 0; box-sizing: border-box">Menu</div></div><div id="b" popover="toast">B</div>', async (x) => {
+      await x.show('a', 'b');
+      await x.show('menu');
+      return D.same('toast covered by the menu', hit(x('b')) === x('menu') && x('b').popover === 'toast' ? 'toast covered by the menu' : 'toast on top, or no toast');
+    }), { in: '#modal-checks' });
+  D.look('A toast works above a dialog, and a click in it doesn’t dismiss the dialog', spec('example-modal'), {
+    in: '#modal-checks',
+    precondition: usable,
+    instruction: '<p>Press “Share…” and “Copy”. “Link copied” should appear in the corner, above the dimmed page and not dimmed itself. Click on its text: the dialog should stay, although a click ' +
+      'on the dimmed page closes it. Press “Never mind”: only the toast should go. Now click on the dimmed page: the dialog should close.</p>',
+  });
+  D.look('A click in a toast dismisses a menu, and a click elsewhere leaves the toast', spec('modal'), {
+    in: '#modal-checks',
+    precondition: usable,
+    instruction: '<p>Press “Move to Trash” at the top of the page, then “Menu”, and click on the text of the toast: the menu should close and the toast stay. Click anywhere else on ' +
+      'the page: the toast should stay.</p>',
+  });
+  D.look('Toasts are above a page in full screen', spec('placement'), {
+    in: '#modal-checks',
+    precondition: usable,
+    instruction: '<p>Press “Full screen”: “Message sent” and “Link copied” should appear in the corner of the screen. Press “Never mind”: only “Link copied” should go. Press Escape to go back: that should end full screen, and leave the other toast.</p>',
+  });
+
+  // Keyboard.
+  D.checkAsync('When a toast with the focus is hidden, the focus goes to a newer toast with a control, then an older one, then back', spec('keyboard'),
+    () => page(`<input id="out"><div id="a" popover="toast">A ${button('u')}</div><div id="b" popover="toast">B ${button('v')}</div><div id="text" popover="toast">C</div><div id="d" popover="toast">D ${button('w')}</div>`, async (x) => {
+      x('out').focus();
+      await x.show('a', 'b', 'text', 'd');
+      x('v').focus();
+      const got = [];
+      for (const id of ['b', 'd', 'a']) {
+        x(id).hidePopover();
+        await x.frames();
+        got.push(['a', 'b', 'text', 'd', 'out'].find((name) => x(name).contains(x.doc.activeElement)) ?? 'nothing');
+      }
+      return D.same('d, a, out', got.join(', '));
+    }), { in: '#keyboard-checks' });
+  D.checkAsync('Hiding a toast that doesn’t have the focus leaves the focus alone', spec('keyboard'),
+    () => page(`<input id="out"><div id="a" popover="toast">A ${button('u')}</div><div id="b" popover="toast">B ${button('v')}</div>`, async (x) => {
+      x('out').focus();
+      await x.show('a', 'b');
+      const state = x('b').popover;
+      x('b').hidePopover();
+      await x.frames();
+      return D.same('toast hidden, focus on out', `${state} ${isOpen(x('b')) ? 'open' : 'hidden'}, focus on ${x.doc.activeElement.id || 'nothing'}`);
+    }), { in: '#keyboard-checks' });
+  D.checkAsync('The focus goes to the first control of the next toast, in the order of display', spec('keyboard'),
+    () => page(`<div id="b" popover="toast">B ${button('v')}</div><div id="a" popover="toast">A <button disabled>No</button> ${button('u')} <button id="u2">Close</button></div>`, async (x) => {
+      await x.show('a');
+      await x.show('b');
+      x('v').focus();
+      const state = x('b').popover;
+      x('b').hidePopover();
+      await x.frames();
+      return D.same('toast, focus on u', `${state}, focus on ${x.doc.activeElement.id || 'nothing'}`);
+    }), { in: '#keyboard-checks' });
+  D.look('Escape closes a menu in a toast first, and then the toast', spec('keyboard'), {
+    in: '#keyboard-checks',
+    precondition: usable,
+    instruction: '<p>Press “Show one with a menu”, and “Options” in the toast: a menu should open above the toasts. Press Escape: only the menu should close. Press Escape again: the toast should go.</p>',
+  });
+  D.look('A key moves the focus to the newest toast, and back', spec('keyboard'), {
+    in: '#keyboard-checks',
+    precondition: usable,
+    instruction: '<p>Press “Show two toasts”, put the cursor in the field, and press the browser’s key for moving between the areas of its window, such as F6, until the focus is in a toast: it should be ' +
+      'in “Link copied”, the newest. The toasts should stay while it is there. Press the key to go back: the cursor should be in the field.</p>',
+  });
+  D.look('Escape hides only the toast that has the focus, and Tab goes through the page in order', spec('keyboard'), {
+    in: '#keyboard-checks',
+    precondition: usable,
+    instruction: '<p>Press “Show two toasts”, and with the focus in the field press Escape: both should stay. Move the focus to “Never mind” and press Escape: only that toast should go, and the focus should be on “Undo” in ' +
+      'the other one. Press Escape again: it goes too, and the focus should be back in the field. Show them again: Tab should reach their buttons where the toasts are in the page, “Undo” before the ' +
+      'buttons of the second section, and not right after the button you pressed.</p>',
+  });
+
+  // The browser's own part.
+  D.look('A screen reader says each toast, without moving the focus', spec('announcing'), {
+    in: '#browser-checks',
+    precondition: usable,
+    instruction: '<p>With a screen reader on, press “Send”: it should finish what it is saying and then say “Message sent”, once. Press “Move to Trash”: it should say “3 files moved to Trash” and that there is ' +
+      'something to press, but not “Undo” or “Close”. Press “Go offline” while it speaks: the alert should interrupt it. The focus should stay on the button each time. In the accessibility inspector, the first two ' +
+      'should have the role <code>status</code>, and the last <code>alert</code>. The <a href="../tests/manual/assistive-technology-manual.html">manual test</a> has more steps.</p>',
+  });
+  D.look('You can make toasts stay longer, or until you close them', spec('display-time'), {
+    in: '#browser-checks',
+    precondition: usable,
+    instruction: '<p>Find the setting in the browser, or in the system if the browser follows it: on Windows, for example, how long notifications stay is under Accessibility, Visual effects. With a longer time, “Send” should ' +
+      'keep its message longer. There should also be a way to keep messages until you close them.</p>',
+  });
+  D.look('The browser keeps the text of messages that timed out', spec('missed'), {
+    in: '#browser-checks',
+    precondition: usable,
+    instruction: '<p>Press “Send” and let the message go by itself. Press “Move to Trash” and close it with its button. The browser’s list of past messages should have “Message sent”, with the time, and say that it came ' +
+      'from this page. It should not have the one you closed. After a reload, it should be empty.</p>',
+  });
+</script>
+</html>

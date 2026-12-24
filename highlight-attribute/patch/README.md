@@ -30,7 +30,7 @@ them cover yet.
 
 ## What the patch implements
 
-The highlight attribute, level 1. `<code highlight="…">` is tokenized in Blink by small table-driven C++ tokenizers for CSS, HTML (with the CSS in `<style>` and the JavaScript or JSON in `<script>`, by its case-insensitive type), JavaScript, JSON and TypeScript, over the code text (all descendant text, so a token can cross a child element). Tokens are painted as a new highlight layer, below every other highlight, styled by the new `::token(<custom-ident> [, <custom-ident>]?)` highlight pseudo-element, which takes part in highlight inheritance and getComputedStyle(). A UA default theme (light-dark() colors for 11 categories) matches every element. Copying, cutting or dragging highlighted code writes the painted token colors as inline styles in the text/html data. `HTMLElement.highlight` reflects the attribute and `CSS.highlightLanguages` lists the names the tokenizers accept. Gated on HighlightAttribute, implied by HTMLAdditions.
+The highlight attribute, level 1. `<code highlight="…">` is tokenized in Blink by small table-driven C++ tokenizers for CSS, HTML (with the CSS in `<style>` and the JavaScript or JSON in `<script>`, by its case-insensitive type), JavaScript, JSON and TypeScript, over the code text (all descendant text, so a token can cross a child element). Tokens are painted as a new highlight layer, below every other highlight, styled by the new `::token(<custom-ident> [, <custom-ident>]?)` highlight pseudo-element, which takes part in highlight inheritance and getComputedStyle(). A UA default theme (light-dark() colors for 11 categories) matches `code` elements (`code::token(…)`, in the tag bucket), so elements in the code, such as `<mark>`, inherit the code's token styles. Copying, cutting or dragging highlighted code writes the painted token colors as inline styles in the text/html data. `HTMLElement.highlight` reflects the attribute and `CSS.highlightLanguages` lists the names the tokenizers accept. Gated on HighlightAttribute, implied by HTMLAdditions.
 
 ### Not implemented yet
 
@@ -144,6 +144,8 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/background-color.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/broken-code-ref.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/broken-code.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/child-element-ref.html`
+- `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/child-element.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/code-text-ref.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/code-text.html`
 - `third_party/blink/web_tests/wpt_internal/highlight-attribute/reftests/color-scheme-ref.html`
@@ -313,6 +315,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ## Changes since the last patch
 
 Brought up to the reviewed spec (proposal ddc4cbc0be0c). Added the five tokenizers (`core/highlight/code_tokenizer.*`, with the rules that a word after `.` or `?.` is a property or function, a word after `new`/`class`/`extends`/`instanceof` is a type even before `(`, names after `as` in TypeScript imports and exports aren't types, and `<script type>` compares ASCII case-insensitively); `CodeHighlighter`, a Document supplement that caches each `<code>`'s tokens and drops them on text, tree or attribute changes; the `::token()` pseudo-element (new PseudoId and PseudoType, parser that rejects CSS-wide keywords and `default` as names or languages, matching, highlight inheritance keyed by category or category plus language, getComputedStyle()); the default theme as a UA RuleSet matched for every element; a token highlight layer in HighlightOverlay/HighlightPainter; and token colors in the copy/drag markup serializer. Unlike `::highlight()`, a universal `::token()` style is recomputed wherever an element's color scheme differs from its parent's, so light-dark() follows each element's color-scheme. `CSS.highlightLanguages` now comes from the tokenizer table. Tests resynced byte for byte from the proposal's tests/ and edge-cases.html extended for serialization, CSS-wide keywords, light-dark() in a nested color scheme, NUL in names, and nested or changing code.
+Brought up to proposal 12e6ca01bd1d (owner's decision): the default theme's rules are now `code::token(…)` (HTML namespace) instead of `::token(…)`, so they sit in the `code` tag bucket and match only the code element; an element in the code with no `::token()` rule keeps the code's token styles through the inherited HighlightData, so the author's colors reach a word in a `<mark>`. Token repaint on a style change no longer requires the element's own `::token()` rule, so text in such a child repaints when the code's token styles change. Resynced token-pseudo-element.html (two renamed subtests, one new), README.md and REQUIREMENTS.md, added reftests/child-element.html, and extended edge-cases.html with a nested child and a dynamic rule change.
 
 ## Feedback
 

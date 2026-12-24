@@ -37,7 +37,8 @@ item's property with the same name, and its `bindattrs` attribute lists the attr
 - `true` adds an attribute with an empty value, and `false` or `null` removes it, which suits `required` or `selected`.
 - Data can't add behavior: `on*` attributes, `srcdoc`, `is`, `nonce`, `http-equiv`, `javascript:` URLs, `<script>` and
   `<base>` elements, `<meta http-equiv>`, `<meta name=referrer>`, the `name` of any `<meta>`, and the SVG animation
-  elements are never bound, even when listed. In `<style>` and `<noscript>`, text that looks like a tag is ignored.
+  elements are never bound, even when listed. Text that looks like a tag is ignored in
+  `<style>`, `<noscript>`, `<iframe>`, `<xmp>`, `<noembed>`, `<noframes>`, and `<plaintext>`.
 - Content Security Policy applies: `connect-src` governs the request, a bound `style` attribute counts as inline style,
   and when the policy gives scripts a nonce, a template needs that `nonce` too or it loads nothing. Scripts inside a
   template need it as well, even under `'strict-dynamic'`.

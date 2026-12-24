@@ -42,7 +42,6 @@ Builds on Chromium's existing, experimental <rangegroup> (RangeGroup) and gives 
 - **Redraws are a task late**: the shared track is updated in a posted task, so a thumb's drawing lags its value by one task, and a thumb whose input becomes `display: none` (or stops being so) is redrawn only at the next value, attribute, focus or membership change.
 - **Upstream test change of behavior**: `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html` subtest "Disabling a dragged range updates aggregate disabledness before dispatching change" drags a range input that is inside a rangegroup. With this patch the input is drawn as a thumb on the group's track and takes up no room, so that drag no longer reaches it. RangeGroupV2 is implied by HTMLAdditions, which is experimental, so it is on in web tests.
 - Not checked by a build: whether the bindings generator accepts a settable non-nullable `FrozenArray<double>` attribute with the C++ signatures `const FrozenArray<IDLDouble>& values()` and `setValues(const Vector<double>&)`, and whether Chrome names a slider inside `<label>From <input type=range></label>` "From" (accessibility.html expects that).
-- Moving the group (or an ancestor) with moveBefore() during a drag ends the drag; whether an atomic move should keep it is a spec question.
 
 ## Before you start
 
@@ -164,6 +163,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ## Changes since the last patch
 
 First patch.
+- Spec a94a319: removing or moving the group or the picked thumb's input during a drag, alone or with an ancestor and also with moveBefore() (which keeps the focus), now ends the drag as if the user had let go. Values stay, pointer capture is released at once, and change fires a task later at every input whose value differs from the drag's start (it used to be lost). Moving the picked input inside its own group ends the drag too, at once rather than at the next pointer move.
 
 ## Feedback
 

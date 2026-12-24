@@ -1,4 +1,4 @@
-From 54f882b1bc9f5e67ae393880070807e69a8daca1 Mon Sep 17 00:00:00 2001
+From f7736b0affa16d504c383c3e042accbc13b25db4 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 17:08:56 -0800
 Subject: [PATCH] [Project Incubator] rangegroup: one track, neighbor limits,
@@ -17,9 +17,9 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../renderer/core/html/collection_type.h      |   2 +
- .../html/forms/form_control_disabled_state.cc |  17 +
- .../html/forms/html_range_group_element.cc    | 880 ++++++++++++++++++
- .../html/forms/html_range_group_element.h     |  97 ++
+ .../html/forms/form_control_disabled_state.cc |  19 +
+ .../html/forms/html_range_group_element.cc    | 931 ++++++++++++++++++
+ .../html/forms/html_range_group_element.h     | 103 ++
  .../html/forms/html_range_group_element.idl   |   5 +
  .../core/html/forms/range_input_type.cc       |  49 +
  .../core/html/html_attribute_names.json5      |   2 +
@@ -30,24 +30,24 @@ Not upstreamed: an experiment published by Project Incubator.
  ...ent-instance-property-listing-expected.txt |   3 +
  .../global-interface-listing-expected.txt     |   5 +
  .../wpt_internal/range-multiple-v2/README.md  |  41 +
- .../range-multiple-v2/REQUIREMENTS.md         | 106 +++
+ .../range-multiple-v2/REQUIREMENTS.md         | 107 ++
  .../range-multiple-v2/accessibility.html      |  42 +
  .../range-multiple-v2/baseline-passes.json    |   1 +
  .../range-multiple-v2/collision.html          | 240 +++++
- .../range-multiple-v2/edge-cases.html         | 167 ++++
+ .../range-multiple-v2/edge-cases.html         | 202 ++++
  .../range-multiple-v2/examples.html           |  65 ++
  .../wpt_internal/range-multiple-v2/forms.html | 137 +++
  .../wpt_internal/range-multiple-v2/idl.html   | 151 +++
  .../range-multiple-v2/keyboard.html           | 239 +++++
  .../manual/assistive-technology-manual.html   | 103 ++
  .../manual/rendering-manual.html              | 154 +++
- .../range-multiple-v2/pointer.html            | 200 ++++
+ .../range-multiple-v2/pointer.html            | 244 +++++
  .../range-multiple-v2/resources/manual.js     |  47 +
  .../range-multiple-v2/resources/rangegroup.js |  40 +
  .../range-multiple-v2/styling.html            | 111 +++
  .../range-multiple-v2/values.html             | 177 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 34 files changed, 3222 insertions(+)
+ 34 files changed, 3361 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
@@ -129,7 +129,7 @@ index 4950b3f087d7a..353ebd9ef5d9a 100644
    // Named HTMLCollection types cached in the document.
    kWindowNamedItems,
 diff --git a/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc b/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
-index da3da8cc45e56..194eecb658bfd 100644
+index da3da8cc45e56..e76bad9ffb221 100644
 --- a/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
 +++ b/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
 @@ -63,6 +63,8 @@ void FormControlDisabledState::InputRangeGroupMembershipChanged(
@@ -141,14 +141,16 @@ index da3da8cc45e56..194eecb658bfd 100644
  }
  
  void FormControlDisabledState::NotifyRangeGroupOfInputDisabledStateChange(
-@@ -146,6 +148,21 @@ void FormControlDisabledState::ReconcileStatePreservingMove(
+@@ -146,6 +148,23 @@ void FormControlDisabledState::ReconcileStatePreservingMove(
        NotifyControlDisabledStateChanged(*element);
      }
    }
 +  // Project Incubator: range inputs that moved from `old_group` to
-+  // `new_group` update their values. Those owned by a group inside the moved
++  // `new_group` update their values, and a picked thumb that moved, even
++  // inside its group, ends a drag. Those owned by a group inside the moved
 +  // subtree didn't change groups.
-+  if (RuntimeEnabledFeatures::RangeGroupV2Enabled() && new_group != old_group) {
++  if (RuntimeEnabledFeatures::RangeGroupV2Enabled() &&
++      (old_group || new_group)) {
 +    HeapVector<Member<HTMLInputElement>> moved_inputs;
 +    for (Node& node : NodeTraversal::InclusiveDescendantsOf(moved_subtree)) {
 +      auto* const input = DynamicTo<HTMLInputElement>(node);
@@ -164,7 +166,7 @@ index da3da8cc45e56..194eecb658bfd 100644
    if (IsA<HTMLLegendElement>(moved_subtree)) {
      if (old_group && old_group == &old_parent &&
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
-index cb4755d4a2ab0..f14c48c5433e0 100644
+index cb4755d4a2ab0..871139e2edaf1 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 @@ -4,18 +4,48 @@
@@ -321,7 +323,7 @@ index cb4755d4a2ab0..f14c48c5433e0 100644
  }
  
  HTMLLegendElement* HTMLRangeGroupElement::Legend() const {
-@@ -119,10 +242,767 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
+@@ -119,10 +242,818 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
  void HTMLRangeGroupElement::ParticipantDisabledStateChanged(
      DisabledChangedReason reason) {
    participant_disabled_state_cache_valid_ = false;
@@ -361,6 +363,12 @@ index cb4755d4a2ab0..f14c48c5433e0 100644
 +  }
 +  if (new_group) {
 +    new_group->ScheduleThumbUpdate();
++  }
++  // Removing or moving the picked thumb's input, even inside its group, ends
++  // the drag.
++  // https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer
++  if (old_group && old_group->dragging_ && old_group->drag_input_ == &input) {
++    old_group->EndDragForMove();
 +  }
 +  if (new_group == old_group ||
 +      input.FormControlType() != mojom::blink::FormControlType::kInputRange) {
@@ -1050,6 +1058,52 @@ index cb4755d4a2ab0..f14c48c5433e0 100644
 +  }
 +}
 +
++// https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer
++void HTMLRangeGroupElement::EndDragForMove() {
++  if (!dragging_) {
++    return;
++  }
++  dragging_ = false;
++  // This runs inside a removal or move, where events can't fire: note the
++  // inputs that get change, as StopDragging() orders them, and fire it in a
++  // task.
++  const bool post_task = change_after_move_.empty();
++  HTMLInputElement* dragged = drag_input_.Get();
++  if (dragged) {
++    change_after_move_.push_back(dragged);
++  }
++  for (const auto& thumb : Thumbs()) {
++    if (thumb != dragged) {
++      change_after_move_.push_back(thumb);
++    }
++  }
++  drag_input_ = nullptr;
++  pending_first_ = nullptr;
++  pending_last_ = nullptr;
++  // Releasing only changes the pending capture target; it fires no events.
++  if (LocalFrame* frame = GetDocument().GetFrame()) {
++    frame->GetEventHandler().ReleasePointerCapture(
++        PointerEventFactory::kMouseId, this);
++  }
++  if (post_task) {
++    GetDocument()
++        .GetTaskRunner(TaskType::kDOMManipulation)
++        ->PostTask(FROM_HERE,
++                   BindOnce(&HTMLRangeGroupElement::DispatchChangeAfterMove,
++                            WrapPersistent(this)));
++  }
++}
++
++void HTMLRangeGroupElement::DispatchChangeAfterMove() {
++  HeapVector<Member<HTMLInputElement>> inputs;
++  inputs.swap(change_after_move_);
++  // Fires only at inputs whose value differs from the one at the drag's start.
++  EventQueueScope scope;
++  for (const auto& input : inputs) {
++    input->DispatchFormControlChangeEvent();
++  }
++}
++
 +void HTMLRangeGroupElement::PickThumb(HTMLInputElement& input) {
 +  FocusParams params(FocusTrigger::kUserGesture);
 +  params.type = mojom::blink::FocusType::kMouse;
@@ -1058,12 +1112,10 @@ index cb4755d4a2ab0..f14c48c5433e0 100644
 +
 +void HTMLRangeGroupElement::RemovedFrom(ContainerNode& insertion_point) {
 +  HTMLFormControlElement::RemovedFrom(insertion_point);
-+  // A disconnected element loses its pointer capture on the next pointer
-+  // event; forget the drag.
-+  dragging_ = false;
-+  drag_input_ = nullptr;
-+  pending_first_ = nullptr;
-+  pending_last_ = nullptr;
++  // Removing or moving the group, alone or with an ancestor, ends the drag as
++  // if the user had let go.
++  // https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer
++  EndDragForMove();
 +}
 +
 +void HTMLRangeGroupElement::DidMoveToNewDocument(Document& old_document) {
@@ -1085,12 +1137,13 @@ index cb4755d4a2ab0..f14c48c5433e0 100644
 +  visitor->Trace(drag_input_);
 +  visitor->Trace(pending_first_);
 +  visitor->Trace(pending_last_);
++  visitor->Trace(change_after_move_);
 +  HTMLFormControlElement::Trace(visitor);
 +}
 +
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.h b/third_party/blink/renderer/core/html/forms/html_range_group_element.h
-index 4224c08729b62..c2734afd64188 100644
+index 4224c08729b62..3fa7447883e6c 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.h
 @@ -5,13 +5,23 @@
@@ -1117,7 +1170,7 @@ index 4224c08729b62..c2734afd64188 100644
  
  class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    DEFINE_WRAPPERTYPEINFO();
-@@ -26,9 +36,77 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
+@@ -26,9 +36,81 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    bool IsDisabledFormControl() const override;
    HTMLLegendElement* Legend() const;
  
@@ -1183,6 +1236,10 @@ index 4224c08729b62..c2734afd64188 100644
 +  bool StartDragging(const PhysicalOffset& point);
 +  void DragTo(const PhysicalOffset& point);
 +  void StopDragging();
++  // Ends the drag while the DOM is being changed: no events fire now, and
++  // change fires in a task.
++  void EndDragForMove();
++  void DispatchChangeAfterMove();
 +  void PickThumb(HTMLInputElement&);
 +
 +  void ParseAttribute(const AttributeModificationParams&) override;
@@ -1195,7 +1252,7 @@ index 4224c08729b62..c2734afd64188 100644
    bool IsEnumeratable() const override { return true; }
    bool IsSubmittableElement() override { return false; }
    bool RecalcWillValidate() const override { return false; }
-@@ -45,6 +123,25 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
+@@ -45,6 +127,27 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    // Only range participants contribute to this aggregate.
    mutable bool all_participants_disabled_ = false;
    mutable bool participant_disabled_state_cache_valid_ = false;
@@ -1218,6 +1275,8 @@ index 4224c08729b62..c2734afd64188 100644
 +  double press_position_ = 0;
 +  // How far the pointer was from the picked thumb's center at the press.
 +  double drag_offset_ = 0;
++  // The inputs that get change once a drag ended by a move or removal.
++  HeapVector<Member<HTMLInputElement>> change_after_move_;
  };
  
  }  // namespace blink
@@ -1668,10 +1727,10 @@ index 0000000000000..c18fc5bbc2d10
 +says why.
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..f81261ac181b6
+index 0000000000000..dc532beb5735f
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,107 @@
 +# Range inputs with several thumbs, version 2: requirements and tests
 +
 +Every testable requirement in the [`<rangegroup>` spec](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/), with the subtests that check it. The notes, alternate
@@ -1681,9 +1740,9 @@ index 0000000000000..f81261ac181b6
 +**manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 +requirement holds.
 +
-+Summary: 81 requirements. **69 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
++Summary: 82 requirements. **70 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
 +
-+There are 138 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
++There are 141 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 +[baseline-passes.json](baseline-passes.json) is empty.
 +
 +| ID | Section | Requirement | Test and subtest | How | Status |
@@ -1769,6 +1828,7 @@ index 0000000000000..f81261ac181b6
 +| RG-79 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#a11y) | Disabled thumbs and groups are exposed as disabled. | manual/assistive-technology-manual.html step 7 | manual | partly: manual only |
 +| RG-80 | [#more-examples](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#more-examples) | The spec's examples work as described. | examples.html: "the price filter submits both numbers after the user moves one"; examples.html: "the stay example"; examples.html: "the script example"; examples.html: "the example that adds a thumb"; examples.html: "the output example"; styling.html: "the spec's styling examples parse" | testdriver + automated | covered |
 +| RG-81 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#security-privacy) | Servers must not rely on the order of the numbers. | — | — | untestable: a requirement on servers |
++| RG-82 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | Removing or moving the group or the picked thumb ends the drag, also with `moveBefore()`. Values stay, and `change` fires. | pointer.html: "moving the group with moveBefore() ends a drag"; pointer.html: "moving the group with insertBefore() ends a drag"; pointer.html: "removing the picked thumb ends a drag" | testdriver | covered |
 +
 +## Changes to existing subtests
 +
@@ -2081,10 +2141,10 @@ index 0000000000000..756743c6a0bd2
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html
 new file mode 100644
-index 0000000000000..a5dfd359719c9
+index 0000000000000..a8d15be07b7eb
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,202 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with several thumbs, version 2: edge cases</title>
@@ -2216,6 +2276,41 @@ index 0000000000000..a5dfd359719c9
 +    assert_array_equals($('group').values, [80], 'the other thumb is left (#the-thumbs)');
 +    assert_equals(seen.length, 0, 'no change event reaches the group from the removed thumb');
 +  }, 'removing the dragged thumb during a drag');
++
++  // Moving the picked thumb's input to another place in its own group ends the drag too, as when the user lets go.
++  for (const method of ['moveBefore', 'insertBefore']) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `<rangegroup id="group" style="width: 400px"><span id="box"></span>
++        <input type="range" id="a" value="20"><input type="range" id="b" value="90"></rangegroup>`);
++      assert_implements(method in Element.prototype, `the browser has ${method}()`);
++      const a = $('a');
++      const seen = [];
++      let moved = null;
++      for (const type of ['input', 'change']) {
++        a.addEventListener(type, () => {
++          if (moved !== null) seen.push(`${type} ${a.value === moved}`);
++          else if (type === 'input' && Number(a.value) > 25) {
++            moved = a.value;
++            $('box')[method](a, null);
++          }
++        });
++      }
++      await settled();
++      const rect = $('group').getBoundingClientRect();
++      const y = Math.round(rect.top + Math.min(rect.height / 2, 12));
++      const x = (share) => Math.round(rect.left + rect.width * share);
++      const actions = new test_driver.Actions().pointerMove(x(0.216), y).pointerDown();
++      for (const share of [0.25, 0.35, 0.4, 0.5, 0.55]) actions.pointerMove(x(share), y).pause(50);
++      await actions.pointerUp().send();
++      await settled();
++      assert_not_equals(moved, null, 'precondition: the thumb followed the pointer at first (#pointer)');
++      assert_equals(a.parentNode, $('box'), 'precondition: the input moved, and is still in the group');
++      assert_equals($('group').inputs[0], a, 'precondition: it is still the first thumb');
++      assert_equals(a.value, moved, 'the thumb stays where it was when it moved (#pointer)');
++      assert_array_equals(seen, ['change true'], 'change fires once, and input no more (#pointer, #events)');
++      if (method === 'moveBefore') assert_equals(document.activeElement, a, 'moveBefore() keeps the focus (#pointer)');
++    }, `moving the picked input inside its group with ${method}() ends a drag`);
++  }
 +
 +  test((t) => {
 +    const $ = fixture(t, pair('max="1000"', 300, 700));
@@ -3139,10 +3234,10 @@ index 0000000000000..71ad0c9930dec
 +<script src="../resources/manual.js"></script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html
 new file mode 100644
-index 0000000000000..625507934da90
+index 0000000000000..07ce81f0fd05e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,244 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with several thumbs, version 2: pointer</title>
@@ -3342,6 +3437,50 @@ index 0000000000000..625507934da90
 +    await drag($('group'), 0.788, 0.6);
 +    assert_array_equals($('group').values, [20, 20], 'a drag the other way takes it to its neighbor (#out-of-order)');
 +  }, 'a drag moves an out-of-order thumb only back into order');
++
++  // Drags the first thumb from 20 and, once it has moved with the pointer, runs a function. Resolves to the events
++  // since then, after the pointer has moved on and been released.
++  async function dragInterruptedBy(t, $, interrupt) {
++    const seen = [];
++    let moved = null;
++    const a = $('a');
++    for (const type of ['input', 'change']) {
++      a.addEventListener(type, () => {
++        if (moved !== null) seen.push(`${type} ${a.value === moved}`);
++        else if (type === 'input' && Number(a.value) > 25) {
++          moved = a.value;
++          interrupt(a);
++        }
++      });
++    }
++    await settled();
++    const rect = $('group').getBoundingClientRect();
++    const y = Math.round(rect.top + Math.min(rect.height / 2, 12));
++    const x = (share) => Math.round(rect.left + rect.width * share);
++    const actions = new test_driver.Actions().pointerMove(x(0.216), y).pointerDown();
++    for (const share of [0.25, 0.35, 0.4, 0.5, 0.55]) actions.pointerMove(x(share), y).pause(50);
++    await actions.pointerUp().send();
++    await settled();
++    assert_not_equals(moved, null, 'precondition: the thumb followed the pointer at first (#pointer)');
++    assert_equals(a.value, moved, 'the thumb stays where it was when the drag was interrupted (#pointer)');
++    assert_array_equals(seen, ['change true'], 'change fires once, as when the user lets go, and input no more (#pointer, #events)');
++  }
++
++  for (const method of ['moveBefore', 'insertBefore']) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `${BARE(thumb('a', 20) + thumb('b', 90))}<div id="other"></div>`);
++      assert_implements(method in Element.prototype, `the browser has ${method}()`);
++      await dragInterruptedBy(t, $, () => $('other')[method]($('group'), null));
++      assert_equals($('group').parentNode, $('other'), 'the group has moved');
++      if (method === 'moveBefore') assert_equals(document.activeElement, $('a'), 'moveBefore() keeps the focus (#pointer)');
++    }, `moving the group with ${method}() ends a drag`);
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 90)));
++    await dragInterruptedBy(t, $, (a) => a.remove());
++    assert_array_equals($('group').values, [90], 'the other thumb is not dragged instead (#pointer)');
++  }, 'removing the picked thumb ends a drag');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/manual.js b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/manual.js
 new file mode 100644

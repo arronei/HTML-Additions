@@ -134,6 +134,6 @@ requirement in the spec, and which requirements have no test.
 | Proposal | Tests | Requirements |
 | --- | --- | --- |
 | [Autocurrent attribute](../autocurrent-attribute/) | [Tests](../autocurrent-attribute/tests/) | [What the spec requires](../autocurrent-attribute/tests/REQUIREMENTS.md) |
-| [Link delegation](../link-delegation/) | [Tests](../link-delegation/tests/) | Not listed yet |
+| [Link delegation](../link-delegation/) | [Tests](../link-delegation/tests/) | [What the spec requires](../link-delegation/tests/REQUIREMENTS.md) |
 | [More built-in commands](../builtin-commands/) | [Tests](../builtin-commands/tests/) | [What the spec requires](../builtin-commands/tests/REQUIREMENTS.md) |
 | [Scrollsync attribute](../scrollsync-attribute/) | [Tests](../scrollsync-attribute/tests/) | [What the spec requires](../scrollsync-attribute/tests/REQUIREMENTS.md) |

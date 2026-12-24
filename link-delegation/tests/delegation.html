@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Link delegation: which clicks are delegated</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#delegation">
 <script src="/resources/testharness.js"></script>
@@ -130,4 +131,364 @@
     await test_driver.click($('area'));
     assert_array_equals(links, ['a'], 'a link that can be reached works (#the-activates-attribute)');
   }, 'an area without a link that can be reached does nothing');
+
+  // More kinds of controls. The markup is in an area, and #x is clicked.
+  const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  for (const [name, html] of [
+    ['a list box', '<select id="x" size="3"><option>1<option>2<option>3</select>'],
+    ['an audio player with controls', '<audio id="x" controls></audio>'],
+    ['a video player with controls', '<video id="x" controls width="400" height="300"></video>'],
+    ['an image with an image map', `<img id="x" usemap="#none" width="50" height="50" src="${PIXEL}" alt="">`],
+    ['an SVG link', '<svg width="50" height="50"><a href="#svg"><rect id="x" width="50" height="50"></rect></a></svg>'],
+    ['an element in a summary', '<details><summary><b id="x">X</b></summary></details>'],
+    ['a label with no control', '<label id="x">X</label>'],
+    ['another link', '<a id="x" class="other" href="#other">X</a>'],
+    ['an element whose tabindex is not a number', '<span id="x" tabindex="none">X</span>'],
+    ['an SVG element with tabindex', '<svg id="x" tabindex="-1" width="50" height="50"></svg>'],
+    ['an element in an element with tabindex', '<div tabindex="0"><p id="x">X</p></div>'],
+    ['an element in editable text', '<div contenteditable><p id="x">X</p></div>'],
+    ['editable text with the attribute', '<p id="x" contenteditable activates="a">X</p>'],
+    ['plain text that is editable', '<p id="x" contenteditable="plaintext-only">X</p>'],
+    ['an element in a disabled button', '<button type="button" disabled><b id="x">X</b></button>'],
+    ['an area in editable text', '<div contenteditable><p id="x" activates="a">X</p></div>'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<div activates="a"><p id="text">Text</p>${html}<a id="a" href="#a">A</a></div>`);
+      const clicks = record($('a'));
+      // Nothing here cancels the click, because a canceled one would never be delegated. The links only go to a fragment.
+      t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+      const own = record($('x').parentElement, 'click', { cancel: false });
+      await click($('x'));
+      assert_equals(clicks.length, 0, `a click on ${name} stays there (#finding-the-area)`);
+      if (!/audio|disabled/.test(name)) assert_equals(own.length, 1, 'precondition: it was clicked');
+      // Also for script, which can click what is in a disabled control.
+      $('x').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
+      assert_equals(clicks.length, 0, `nor is one from script delegated (#finding-the-area)`);
+      await click($('text'));
+      assert_equals(clicks.length, 1, 'the rest of the area delegates (#finding-the-area)');
+    }, `${name} in the area keeps its click, too`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">Text</p>
+      <img id="image" usemap="#map" width="50" height="50" src="${PIXEL}" alt=""><a id="a" href="#a">A</a>
+      <map name="map"><area id="shape" shape="rect" coords="0,0,50,50" href="resources/opened.html?shape" target="shape" alt="S" activates="a"></map></div><iframe name="shape"></iframe>`);
+    const clicks = record($('a'));
+    // Not canceled, because a canceled click would never be delegated.
+    const own = record($('shape'), 'click', { cancel: false });
+    const middle = record($('a'), 'auxclick');
+    const ownMiddle = record($('shape'), 'auxclick', { cancel: false });
+    await press($('image'));
+    await press($('image'), undefined, { button: 1 });
+    assert_array_equals([own.length, ownMiddle.length], [1, 1], 'precondition: the shape in the image map was clicked');
+    assert_array_equals([clicks.length, middle.length], [0, 0], 'an area element is a link of its own, also with the attribute (#the-activates-attribute)');
+    await press($('text'));
+    await press($('text'), undefined, { button: 1 });
+    assert_array_equals([clicks.length, middle.length], [1, 1], 'the rest of the area delegates (#finding-the-area)');
+  }, 'the shapes of an image map keep their clicks');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>
+        #scroller { width: 200px; overflow-x: auto; white-space: nowrap; }
+        #scroller > i { display: inline-block; width: 200px; height: 40px; }
+        #scroller::scroll-button(right) { content: "Next"; position: fixed; left: 400px; top: 300px; width: 80px; height: 40px; }
+      </style>
+      <div activates="a"><p id="text">Text</p><div id="scroller"><i id="slide">1</i><i>2</i><i>3</i></div><a id="a" href="#a">A</a></div>`);
+    const clicks = record($('a'));
+    await click($('slide'));
+    assert_equals(clicks.length, 1, 'a click on a slide delegates (#finding-the-area)');
+    assert_implements_optional(CSS.supports('selector(::scroll-button(right))'), 'the browser has ::scroll-button()');
+    await new test_driver.Actions().pointerMove(440, 320).pointerDown().pointerUp().send();
+    await t.step_wait(() => $('scroller').scrollLeft > 0, 'precondition: the button scrolls');
+    await settle();
+    assert_equals(clicks.length, 1, 'a click on the scroll button does not (#finding-the-area)');
+  }, 'a ::scroll-button() in the area keeps its click');
+
+  // What looks like it could be a control, or a boundary, and isn't.
+  for (const [name, html] of [
+    ['an element that has only a role', '<div id="x" role="button">X</div>'],
+    ['an image with no image map', `<img id="x" width="50" height="50" src="${PIXEL}" alt="">`],
+    ['a video with no controls', '<video id="x" width="200" height="100"></video>'],
+    ['a canvas', '<canvas id="x" width="50" height="50"></canvas>'],
+    ['an SVG image', '<svg width="50" height="50"><rect id="x" width="50" height="50"></rect></svg>'],
+    ['an SVG element with the attribute', '<svg id="x" activates="" width="50" height="50"></svg>'],
+    ['an element with contenteditable=false', '<p id="x" contenteditable="false">X</p>'],
+    ['a summary that is not the first one', '<details open><summary>S</summary><summary id="x">X</summary></details>'],
+    ['a legend', '<fieldset disabled><legend id="x">X</legend></fieldset>'],
+    ['a dialog that is not modal', '<dialog open id="x" style="position: static">X</dialog>'],
+    ['a popover attribute on an element shown by style', '<div popover id="x" style="display: block; position: static">X</div>'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<div activates="a">${html}<a id="a" href="#a">A</a></div>`);
+      const clicks = record($('a'));
+      await click($('x'));
+      assert_equals(clicks.length, 1, `a click on ${name} is a click on the area (#finding-the-area)`);
+    }, `${name} delegates`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div contenteditable><p>Editor</p><div id="x" contenteditable="false" activates="a">Card</div></div><a id="a" href="#a">A</a>');
+    const clicks = record($('a'));
+    await click($('x'));
+    assert_equals(clicks.length, 1, 'it is not editable (#the-activates-attribute)');
+    $('x').contentEditable = 'inherit';
+    await click($('x'));
+    assert_equals(clicks.length, 1, 'once it is, it is not an area (#the-activates-attribute)');
+  }, 'an area in an editor that can not be edited itself delegates');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">Text</p>
+      <dialog id="d" style="width: 200px; height: 100px"><p id="in">In</p></dialog><a id="a" href="#a">A</a></div>`);
+    const clicks = record($('a'));
+    await click($('text'));
+    assert_equals(clicks.length, 1, 'precondition: the area delegates (#activation)');
+    $('d').showModal();
+    // A modal dialog makes the link inert, so its target would be null anyway. This one is in the dialog.
+    $('d').append($('a'));
+    await click($('in'));
+    await press([$('d'), 0, 150]);
+    assert_equals(clicks.length, 1, 'neither the dialog nor its backdrop is a part of the area (#finding-the-area)');
+    $('d').close();
+    $('d').before($('a'));
+    await click($('text'));
+    assert_equals(clicks.length, 2, 'the area works again (#finding-the-area)');
+  }, 'a modal dialog in the area does not delegate');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><div popover="manual" id="menu" activates="b"><p id="in">In</p><a id="b" href="#b">B</a></div><a id="a" href="#a">A</a></div>`);
+    const links = recordLinks(t);
+    $('menu').showPopover();
+    await click($('in'));
+    assert_array_equals(links, ['b'], 'a popover can be an area itself (#finding-the-area)');
+  }, 'an open popover with the attribute delegates');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><a id="a" href="#a">A</a><div id="card" tabindex="-1" activates="b"><p id="in">In</p></div></div><a id="b" href="#b">B</a>`);
+    const links = recordLinks(t);
+    await click($('in'));
+    assert_array_equals(links, ['b'], 'tabindex on the area itself changes nothing (#finding-the-area)');
+  }, 'an area with tabindex delegates');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><div id="buttonish"><b id="slotted">Slotted</b></div><a id="a" href="#a">A</a></div>
+      <div id="card"><p id="content">Content</p></div><a id="outer" href="#outer"><span id="widget"></span></a>`);
+    $('buttonish').attachShadow({ mode: 'open' }).innerHTML = '<p>Text</p><button type="button"><slot></slot></button>';
+    const card = $('card').attachShadow({ mode: 'open' });
+    card.innerHTML = '<div activates="in"><slot></slot></div><a id="in" href="#in">In</a>';
+    const widget = $('widget').attachShadow({ mode: 'open' });
+    widget.innerHTML = '<p activates="deep">Widget</p>';
+    const links = recordLinks(t);
+    await click($('slotted'));
+    assert_array_equals(links, [], 'content in the slot of a button is in the button (#finding-the-area)');
+    await click($('content'));
+    assert_array_equals(links, ['in'], 'content in the slot of an area is in the area (#finding-the-area)');
+    widget.querySelector('p').activatesElement = $('a');
+    await press(widget.querySelector('p'));
+    assert_array_equals(links, ['in', 'outer'], 'an element in a shadow tree in a link is not an area (#the-activates-attribute)');
+  }, 'slots and shadow trees are followed in the flat tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div activates="a"><div id="host"></div><a id="a" href="#a">A</a></div>');
+    const root = $('host').attachShadow({ mode: 'closed' });
+    root.innerHTML = '<p>Text</p><button type="button">B</button>';
+    const clicks = record($('a'));
+    await press(root.querySelector('p'));
+    assert_equals(clicks.length, 1, 'text in a closed shadow tree delegates (#finding-the-area)');
+    await press(root.querySelector('button'));
+    assert_equals(clicks.length, 1, 'a button in one keeps its click (#finding-the-area)');
+  }, 'a button in a closed shadow tree keeps its click');
+
+  // ---- The press and the release ----
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="c" style="user-select: none"><p id="three">Three</p><p id="four">Four</p>
+      <button type="button" id="e">Button</button><span id="v" tabindex="-1">Widget</span><a id="c" href="#c">C</a></div>`);
+    const clicks = record($('c'));
+    await press($('three'), $('four'));
+    assert_equals(clicks.length, 1, 'both ends are in the area, and no text was selected (#activation)');
+    await press($('three'), $('e'));
+    assert_equals(clicks.length, 1, 'a release on a button (#activation)');
+    await press($('three'), $('v'));
+    assert_equals(clicks.length, 1, 'a release on a widget (#activation)');
+    await press($('v'), $('three'));
+    assert_equals(clicks.length, 1, 'a press on a widget (#activation)');
+  }, 'the press and the release both have to be in the area');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="outer" style="user-select: none"><p id="out">Out</p>
+      <div activates="inner"><p id="in">In</p></div></div><a id="outer" href="#o">O</a><a id="inner" href="#i">I</a>`);
+    const links = recordLinks(t);
+    await press($('out'));
+    await press($('in'));
+    assert_array_equals(links, ['outer', 'inner'], 'precondition: both areas delegate (#nesting)');
+    await press($('in'), $('out'));
+    await press($('out'), $('in'));
+    assert_array_equals(links, ['outer', 'inner'], 'from one area to the other (#activation)');
+  }, 'a press in one area and a release in another do nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div activates="a"><p id="text">Some text</p><a id="a" href="#a">A</a></div><p id="other">Selected before</p>');
+    const clicks = record($('a'));
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    $('text').style.userSelect = 'none';
+    getSelection().selectAllChildren($('other'));
+    await press([$('text'), -5, 0], [$('text'), 5, 0]);
+    assert_equals(clicks.length, 1, 'the press selected nothing (#activation)');
+    getSelection().selectAllChildren($('other'));
+    $('text').click();
+    assert_equals(clicks.length, 2, 'click() goes by no press (#activation)');
+  }, 'text that was selected before does not stop a click');
+
+  // ---- The target ----
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area" activates="ok">Text</p><a id="ok" href="#ok">OK</a>
+      <input type="button" id="input" value="I"><img alt="" src="${PIXEL}" usemap="#m2" width="9" height="9"><map name="m2"><area id="shape" href="#s" shape="default" alt="S"></map>
+      <span id="span" tabindex="0">S</span><a id="bare">B</a><label id="label">L</label><details><summary id="summary">S</summary></details><input type="checkbox" id="check">`);
+    const seen = [];
+    for (const id of ['ok', 'input', 'shape', 'span', 'bare', 'label', 'summary', 'check']) {
+      $(id).addEventListener('click', (event) => { seen.push(id); event.preventDefault(); });
+    }
+    for (const id of ['input', 'shape', 'span', 'bare', 'label', 'summary', 'check']) {
+      $('area').setAttribute('activates', id);
+      await click($('area'));
+      assert_array_equals(seen, [], `#${id} is neither a link nor a button (#the-activates-attribute)`);
+    }
+    $('area').setAttribute('activates', 'ok');
+    await click($('area'));
+    assert_array_equals(seen, ['ok'], 'a link is a target (#the-activates-attribute)');
+  }, 'only a link and a button element are targets');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area">Text</p>
+      <a id="clipped" href="#1" style="position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden">1</a>
+      <a id="transparent" href="#2" style="opacity: 0">2</a><a id="negative" href="#3" tabindex="-1">3</a>
+      <div style="visibility: hidden"><a id="visible" href="#4" style="visibility: visible">4</a></div>
+      <a id="far" href="#5" style="position: absolute; left: -9999px">5</a><a id="empty" href="">6</a><a id="collapsed" href="#7" style="visibility: collapse">7</a>`);
+    const links = recordLinks(t);
+    const ids = ['clipped', 'transparent', 'negative', 'visible', 'far', 'empty'];
+    for (const id of ids) {
+      $('area').setAttribute('activates', id);
+      await click($('area'));
+    }
+    assert_array_equals(links, ids, 'a link that is rendered is a target, however it looks (#the-activates-attribute)');
+    $('area').setAttribute('activates', 'collapsed');
+    await click($('area'));
+    assert_array_equals(links, ids, 'one whose visibility is collapse is not visible (#the-activates-attribute)');
+  }, 'links that are only hard to see are targets');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area" activates="a">Text</p><p id="before"></p><div id="box"><a id="a" href="#a">A</a></div>`);
+    const links = recordLinks(t);
+    const steps = [
+      ['the box is hidden', () => { $('box').hidden = true; }, false],
+      ['it is shown', () => { $('box').hidden = false; }, true],
+      ['it is inert', () => { $('box').inert = true; }, false],
+      ['it is not inert', () => { $('box').inert = false; }, true],
+      ['the box is invisible', () => { $('box').style.visibility = 'hidden'; }, false],
+      ['it is visible', () => { $('box').style.visibility = ''; }, true],
+      ['the link loses its href', () => { $('a').removeAttribute('href'); }, false],
+      ['it gets it back', () => { $('a').href = '#a'; }, true],
+      ['the link loses its ID', () => { $('a').id = 'z'; }, false],
+      ['another link gets the ID', () => { $('before').innerHTML = '<a id="a" href="#new">New</a>'; }, true],
+      ['the area loses the attribute', () => { $('area').removeAttribute('activates'); }, false],
+      ['script connects the link with no ID', () => { $('area').activatesElement = document.querySelector('#z'); }, true],
+    ];
+    // Also without an href, which recordLinks() doesn't see.
+    const bare = record($('a'));
+    for (const [name, change, works] of steps) {
+      change();
+      links.length = bare.length = 0;
+      await click($('area'));
+      assert_equals(links.length, works ? 1 : 0, `${name} (#the-activates-attribute)`);
+      if (!works) assert_equals(bare.length, 0, `${name}: no click at all (#the-activates-attribute)`);
+    }
+  }, 'the target is found again for every click');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<dialog id="d"><p id="area" activates="out">Text</p><p id="second" activates="in">Text</p>
+      <a id="in" href="#in">In</a></dialog><a id="out" href="#out">Out</a>`);
+    const links = recordLinks(t);
+    $('d').showModal();
+    await click($('second'));
+    assert_array_equals(links, ['in'], 'precondition: an area in a modal dialog delegates (#activation)');
+    await click($('area'));
+    assert_array_equals(links, ['in'], 'a link outside the modal dialog is inert (#the-activates-attribute)');
+    $('d').close();
+    $('d').show();
+    await click($('area'));
+    assert_array_equals(links, ['in', 'out'], 'it is not when the dialog is not modal (#the-activates-attribute)');
+  }, 'a link that a modal dialog makes inert is not a target');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="host"></div><a id="out" href="#out">Out</a>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p activates="out">Text</p>';
+    const links = recordLinks(t);
+    const p = root.querySelector('p');
+    await press(p);
+    assert_array_equals(links, [], 'an ID in another tree is not found (#security-privacy)');
+    p.activatesElement = $('out');
+    await press(p);
+    assert_array_equals(links, ['out'], 'script can connect a link in the tree around it (#the-activates-attribute)');
+  }, 'an area in a shadow tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<table><tr activates="a"><td><input type="checkbox" id="check"><td><a id="a" href="#a">A</a><td id="cell">Cell</table>`);
+    const clicks = record($('a'));
+    await click($('cell'));
+    assert_equals(clicks.length, 1, 'a click in a cell goes to the link of the row (#the-activates-attribute)');
+    await click($('check'));
+    assert_equals(clicks.length, 1, 'the checkbox keeps its click (#finding-the-area)');
+    assert_true($('check').checked, 'and works (#finding-the-area)');
+  }, 'a table row can be an area');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div activates="a"><label id="label">Label <input type="checkbox" id="check"></label><p id="text">T</p><a id="a" href="#a">A</a></div>');
+    const clicks = record($('a'));
+    await click($('text'));
+    await click($('label'));
+    assert_true($('check').checked, 'the label still works (#finding-the-area)');
+    assert_equals(clicks.length, 1, 'neither of its two clicks is delegated (#finding-the-area)');
+  }, 'a label in the area still activates its control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">Text</p><button type="button" id="b">B</button><a id="a" href="#a">A</a></div>`);
+    const clicks = record($('a'));
+    await tap($('text'));
+    assert_equals(clicks.length, 1, 'a tap in the area is delegated (#activation)');
+    assert_equals(clicks[0].pointerType, 'touch', 'as a tap (#activation)');
+    await tap($('b'));
+    assert_equals(clicks.length, 1, 'a tap on a button stays there (#finding-the-area)');
+  }, 'a tap is delegated');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">Text</p><a id="a" href="#a">A</a></div>`);
+    const clicks = record($('a'));
+    // A canceled pointerdown has no mousedown after it, so the mouse events come first.
+    let canceled = 0;
+    for (const [i, types] of [['mousedown', 'mouseup'], ['pointerdown', 'pointerup']].entries()) {
+      for (const type of types) $('text').addEventListener(type, (event) => { event.preventDefault(); canceled++; });
+      await click($('text'));
+      assert_equals(canceled, [2, 4][i], `precondition: ${types.join(' and ')} were canceled`);
+      assert_equals(clicks.length, i + 1, 'only canceling the click stops it (#activation)');
+    }
+  }, 'canceling the press or the release does not stop the delegation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><button type="button" id="go">Full screen</button><div id="full"><p id="text">Text</p><a id="a" href="#a">A</a></div></div>`);
+    const clicks = record($('a'));
+    await click($('text'));
+    assert_equals(clicks.length, 1, 'precondition: the area delegates (#activation)');
+    assert_implements_optional(document.fullscreenEnabled, 'the page can go full screen');
+    t.add_cleanup(() => { if (document.fullscreenElement) document.exitFullscreen(); });
+    const changed = new Promise((resolve) => document.addEventListener('fullscreenchange', resolve, { once: true }));
+    $('go').addEventListener('click', () => $('full').requestFullscreen());
+    await click($('go'));
+    await changed;
+    await rendered();
+    await click($('text'));
+    assert_equals(clicks.length, 1, 'an element that fills the screen is in the top layer (#finding-the-area)');
+    await document.exitFullscreen();
+  }, 'a fullscreen element in the area does not delegate');
 </script>

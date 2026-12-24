@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link delegation: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="link delegation, the activates attribute"
+        data-native="'activatesElement' in HTMLElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  output { display: block; margin: 0.75rem 0; padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: light-dark(#eef1f4, #2a3038); white-space: pre-wrap; }
+  .card { padding: 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.75rem; }
+  .card h3, .card p { margin: 0.25rem 0; }
+  .card .card { margin-top: 0.75rem; }
+  .card:has(> h3 a:focus-visible) { outline: 2px solid; }
+  .picture { height: 6rem; border-radius: 0.5rem; background: linear-gradient(#5b8def, #f6c177); }
+  .grid { display: grid; grid-template-columns: 10rem 1fr; gap: 1rem; }
+  .off { padding: 0.5rem; border: 1px dashed GrayText; }
+  .tall { height: 8rem; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 0.5rem; border-block-end: 1px solid light-dark(#d1d9e0, #3d444d); text-align: start; }
+  /* Fixtures for the automated checks: rendered (so their links can be used), but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+<!-- In a <style> of its own, so that a browser without the pseudo-classes drops only these rules. -->
+<style>
+  :is(a, button):delegate-hover { background: Highlight; color: HighlightText; }
+  :is(a, button):delegate-active { outline: 3px solid; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Link delegation: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>activates</code> attribute against the
+    <a href="../spec/index.html">Link Delegation spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you:
+    follow the instruction and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="card-heading">
+    <h2 id="card-heading">A card and its link</h2>
+    <p class="spec">A click anywhere in the card goes to the link that <code>activates</code> names. Controls in the card keep their
+      clicks, and text can be selected. The links in these examples only report what they would do, unless you hold
+      <kbd>Ctrl</kbd> or <kbd>⌘</kbd> or use the middle button.</p>
+    <output class="report" aria-live="polite">Nothing clicked yet.</output>
+    <article class="card" id="card" activates="post-123">
+      <div class="picture"></div>
+      <h3><a id="post-123" href="#/posts/123">A week in a lighthouse</a></h3>
+      <p>No visitors, no signal, and a lamp that must not go out.</p>
+      <button type="button">Save</button>
+    </article>
+    <div id="card-checks"></div>
+  </section>
+
+  <section aria-labelledby="table-heading">
+    <h2 id="table-heading">Table rows, and a link outside its area</h2>
+    <p class="spec">The attribute works on any element, and the link can be anywhere in the same tree.</p>
+    <output class="report" aria-live="polite">Nothing clicked yet.</output>
+    <table id="orders">
+      <thead><tr><th>Select<th>Order<th>Contents<th>Status
+      <tbody>
+        <tr activates="order-7"><td><input type="checkbox" aria-label="Select order 7"><td><a id="order-7" href="#/orders/7">Order 7</a><td>Two lamps<td>Shipped
+        <tr activates="order-8"><td><input type="checkbox" aria-label="Select order 8"><td><a id="order-8" href="#/orders/8">Order 8</a><td>A ladder<td>Packed
+    </table>
+    <div class="grid" style="margin-top: 1rem">
+      <div class="picture" activates="tour"></div>
+      <div><h3><a id="tour" href="#/tour">See the harbor</a></h3><p>Boats leave every hour. Only the picture is an area.</p></div>
+    </div>
+    <div id="table-checks"></div>
+  </section>
+
+  <section aria-labelledby="button-heading">
+    <h2 id="button-heading">A button as the target</h2>
+    <p class="spec">The button does what it does for any click. A second click in the area closes the popover that the first one
+      opened.</p>
+    <output class="report" aria-live="polite">Nothing clicked yet.</output>
+    <div class="card" activates="details-9">
+      <input type="checkbox" aria-label="Select order 9"> Order 9, a rope and a lantern
+      <button type="button" id="details-9" popovertarget="order-9">Details</button>
+    </div>
+    <div popover id="order-9">Packed on Tuesday. Ships tomorrow.</div>
+    <div id="button-checks"></div>
+  </section>
+
+  <section aria-labelledby="nesting-heading">
+    <h2 id="nesting-heading">Areas inside areas, and circles</h2>
+    <p class="spec">The innermost area gets the click, even when it has no target. A click is delegated at most once, so two areas
+      that hold each other’s links don’t loop.</p>
+    <output class="report" aria-live="polite">Nothing clicked yet.</output>
+    <article class="card" activates="post">
+      <p><a href="#/kim">Kim</a> · <a id="post" href="#/kim/42">3 hours ago</a></p>
+      <p>This is exactly right.</p>
+      <div class="card" activates="quoted">
+        <p><a href="#/lee">Lee</a> · <a id="quoted" href="#/lee/17">Yesterday</a></p>
+        <p>Lamps should be warm.</p>
+      </div>
+      <p class="off" activates="">Nothing happens here.</p>
+    </article>
+    <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top: 1rem">
+      <div class="card" activates="two"><h3><a id="one" href="#/one">One</a></h3><p>This card goes to Two.</p></div>
+      <div class="card" activates="one"><h3><a id="two" href="#/two">Two</a></h3><p>This card goes to One.</p></div>
+    </div>
+    <div id="nesting-checks"></div>
+  </section>
+
+  <section aria-labelledby="event-heading">
+    <h2 id="event-heading">The delegated click</h2>
+    <p class="spec">The target gets a <code>click</code> of its own, after the first one has been everywhere. Canceling the first one
+      stops it.</p>
+    <div id="event-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">The cursor and the pseudo-classes</h2>
+    <p class="spec">An area has a pointer cursor. <code>:delegate-hover</code> and <code>:delegate-active</code> match the target while the
+      pointer is over, or presses, one of its areas. On this page they give the target a background and an outline.</p>
+    <div id="style-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">Script: <code>activatesElement</code></h2>
+    <p class="spec">It reflects the attribute as an element, and connects an area to a link that has no ID.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">The keyboard and assistive technology</h2>
+    <p class="spec">Nothing changes for either. The link or button is what they use.</p>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+
+  // The examples: each section's first line says what a click there did. Both clicks of a delegated one are on one line.
+  let clicks = [];
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.scratch')) return;
+    const link = event.target.closest('a[href^="#/"]');
+    if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) event.preventDefault();
+    const report = event.target.closest('section')?.querySelector('.report');
+    if (!report || event.target.closest('.nd-check, .nd-look')) return;
+    if (!clicks.length) setTimeout(() => { report.textContent = clicks.join(' → '); clicks = []; });
+    const control = event.target.closest('button, input');
+    clicks.push(link ? `followed ${link.getAttribute('href').slice(1)} (“${link.textContent}”)` :
+      control ? `clicked ${control.textContent || control.ariaLabel}` : `clicked <${event.target.localName}>`);
+  });
+
+  // Each automated check builds its own elements, waits a task, and removes them when it's done.
+  async function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    // Links are reported and not followed.
+    const log = [];
+    box.addEventListener('click', (event) => {
+      const target = event.target.closest('a[href], button');
+      if (!target) return;
+      log.push(target.id.slice(2));
+      if (target.localName === 'a') event.preventDefault();
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve));
+      return await fn((id) => box.querySelector(`#x-${id}`), log, box);
+    } finally {
+      box.remove();
+    }
+  }
+  const link = (id, attributes = '') => `<a id="x-${id}" href="#${id}" ${attributes}>L</a>`;
+  const list = (log) => log.join(', ') || '(none)';
+  const cursor = (el) => getComputedStyle(el).cursor;
+
+  // What a check by eye needs before it can be passed, tried on elements of its own.
+  const probe = (html, test) => () => {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.innerHTML = `<p id="x-p" activates="x-l">P</p><a id="x-l" href="#probe">L</a>${html}`;
+    document.body.append(box);
+    try {
+      const x = (id) => box.querySelector(`#x-${id}`);
+      let count = 0;
+      x('l').addEventListener('click', (event) => { event.preventDefault(); count++; });
+      x('p').click();
+      if (count !== 1) return 'A click in an area doesn’t go to its link here.';
+      return !test || test(x) || 'The row’s probe doesn’t behave as the spec says here.';
+    } finally {
+      box.remove();
+    }
+  };
+
+  // A card.
+  D.check('A click in the area goes to its link, once, and a click on the link isn’t doubled', spec('activation'),
+    () => scratch(`<div activates="x-a"><p id="x-t">T</p>${link('a')}</div>`, (x, log) => {
+      x('t').click();
+      const first = log.length;
+      x('a').click();
+      return D.same('area: 1 click; link: 1 more', `area: ${first} click${first === 1 ? '' : 's'}; link: ${log.length - first} more`);
+    }), { in: '#card-checks' });
+  D.check('Controls in the area keep their clicks', spec('finding-the-area'),
+    () => scratch(`<div activates="x-a"><p id="x-t">T</p><button type="button"><b id="x-button">B</b></button><input id="x-field"><label id="x-label">L</label>
+        <details><summary id="x-summary">S</summary></details><span tabindex="0" id="x-widget">W</span><p contenteditable id="x-editor">E</p><a id="x-placeholder">N</a>${link('a')}</div>`, (x, log) => {
+      const wrong = ['button', 'field', 'label', 'summary', 'widget', 'editor', 'placeholder'].filter((id) => {
+        log.length = 0;
+        x(id).click();
+        return log.includes('a');
+      });
+      log.length = 0;
+      x('t').click();
+      return D.same('delegated: text', `delegated: ${[...wrong, ...(log.includes('a') ? ['text'] : [])].join(', ') || '(none)'}`);
+    }), { in: '#card-checks' });
+  D.check('Only a link or a button that can be used is a target', spec('the-activates-attribute'),
+    () => scratch(`<p id="x-t">T</p>${link('ok')}<a id="x-nohref">N</a>${link('hidden', 'hidden')}${link('invisible', 'style="visibility: hidden"')}
+        <span inert>${link('inert')}</span><button type="button" id="x-disabled" disabled>D</button><span id="x-span" tabindex="0">S</span>`, (x, log, box) => {
+      const seen = [];
+      for (const el of box.querySelectorAll('[id]')) if (el !== x('t')) el.addEventListener('click', () => seen.push(el.id.slice(2)));
+      for (const id of ['nohref', 'hidden', 'invisible', 'inert', 'disabled', 'span', 'none', 'ok']) {
+        x('t').setAttribute('activates', `x-${id}`);
+        x('t').click();
+      }
+      return D.same('clicked: ok', `clicked: ${list(seen)}`);
+    }), { in: '#card-checks' });
+  D.check('A click in a card with no activates attribute goes nowhere else', spec('the-activates-attribute'),
+    () => scratch(`<div><p id="x-t">T</p>${link('a')}</div>`, (x, log) => {
+      x('t').click();
+      return D.same('(none)', list(log));
+    }), { in: '#card-checks', unchanged: true });
+  D.look('The whole card follows its link, except the button', spec('delegation'), {
+    in: '#card-checks',
+    precondition: probe(''),
+    instruction: '<p>In the card above, click the picture, the text, and the space around them: the line should end with ' +
+      '“→ followed /posts/123” each time. Click the title: it should say so once. Click “Save”: it should only say “clicked Save”.</p>',
+  });
+  D.look('Selecting text doesn’t follow the link', spec('activation'), {
+    in: '#card-checks',
+    precondition: probe(''),
+    instruction: '<p>Drag across “No visitors, no signal” in the card to select it: the line should not say “followed”. Then press the mouse on the text, ' +
+      'and release it on “Save”: again nothing should be followed.</p>',
+  });
+  D.look('Ctrl or ⌘ and the middle button open the link in a new tab', spec('other-ways'), {
+    in: '#card-checks',
+    precondition: probe(''),
+    instruction: '<p>Hold Ctrl (⌘ on a Mac) and click the picture, and then click it with the middle button: each should open this page in a new ' +
+      'tab, with an address that ends in <code>#/posts/123</code>, just as on the title itself. The middle button should not start ' +
+      'scrolling.</p>',
+  });
+  D.look('The browser shows the address, and the context menu is that of a link', spec('other-ways'), {
+    in: '#card-checks',
+    precondition: probe(''),
+    instruction: '<p>Point at the picture in the card. If your browser shows the address of a link when you point at one, it should show ' +
+      'the title’s. Click the picture with the right button (on a touch screen, press and hold it): the menu should have the ' +
+      'commands for a link, such as opening it in a new tab and copying its address. The spec says “should” for both.</p>',
+  });
+
+  // Tables, and links elsewhere.
+  D.check('A table row can be an area, and its checkbox works', spec('example-table'),
+    () => scratch(`<table><tr activates="x-a"><td><input type="checkbox" id="x-c"><td>${link('a')}<td id="x-t">T</table>`, (x, log) => {
+      x('c').click();
+      const checkbox = `${x('c').checked ? 'checked' : 'not checked'}, ${log.length} followed`;
+      x('t').click();
+      return D.same('checkbox: checked, 0 followed; cell: 1 followed', `checkbox: ${checkbox}; cell: ${log.length} followed`);
+    }), { in: '#table-checks' });
+  D.check('Several areas can share a link that is outside them', spec('example-apart'),
+    () => scratch(`<p id="x-s" activates="x-a">S</p><p id="x-t" activates="x-a">T</p>${link('a')}`, (x, log) => {
+      x('s').click();
+      x('t').click();
+      return D.same('a, a', list(log));
+    }), { in: '#table-checks' });
+  D.check('An ID in another tree isn’t found', spec('security-privacy'),
+    () => scratch(`<div id="x-host"></div>${link('a')}`, (x, log) => {
+      const root = x('host').attachShadow({ mode: 'open' });
+      root.innerHTML = '<p activates="x-a">T</p>';
+      const p = root.querySelector('p');
+      p.click();
+      const before = list(log);
+      p.activatesElement = x('a');
+      p.click();
+      return D.same('by ID: (none); by script: a', `by ID: ${before}; by script: ${list(log)}`);
+    }), { in: '#table-checks' });
+  D.look('Rows, and a picture beside its link', spec('example-table'), {
+    in: '#table-checks',
+    precondition: probe(''),
+    instruction: '<p>Click “Two lamps” and then “Packed” in the table: the line should end with order 7 and then order 8. Check a checkbox: nothing should be ' +
+      'followed. Click the picture under the table: it should follow /tour. Click “Boats leave every hour”: it should not.</p>',
+  });
+
+  // Buttons.
+  D.check('A click in the area submits, commands, or opens, as the button does', spec('activation'),
+    () => scratch(`<form id="x-f"><p id="x-s" activates="x-submit">S</p><button id="x-submit">Send</button></form>
+        <p id="x-c" activates="x-command">C</p><button type="button" id="x-command" commandfor="x-d" command="show-modal">Open</button><dialog id="x-d">D</dialog>
+        <p id="x-o" activates="x-popover">O</p><button type="button" id="x-popover" popovertarget="x-m">Menu</button><div popover id="x-m">M</div>`, (x) => {
+      let submitter = 'nothing';
+      x('f').addEventListener('submit', (event) => { event.preventDefault(); submitter = event.submitter.textContent; });
+      x('s').click();
+      x('c').click();
+      const dialog = x('d').open ? 'open' : 'closed';
+      x('d').close();
+      x('o').click();
+      return D.same('submitted by Send, dialog open, popover open',
+        `submitted by ${submitter}, dialog ${dialog}, popover ${x('m').matches(':popover-open') ? 'open' : 'closed'}`);
+    }), { in: '#button-checks' });
+  D.look('A second click in the area closes the popover', spec('light-dismiss'), {
+    in: '#button-checks',
+    precondition: probe('<p id="x-o" activates="x-b">O</p><button type="button" id="x-b" popovertarget="x-m">B</button><div popover id="x-m">M</div>', (x) => {
+      x('o').click();
+      const open = x('m').matches(':popover-open');
+      x('o').click();
+      return open && !x('m').matches(':popover-open');
+    }),
+    instruction: '<p>Click “Order 9” in the box above: the details open. Click it again: they should close, and not flash and open again. Open them once ' +
+      'more, and click this text: they should close. The checkbox should never open them.</p>',
+  });
+
+  // Nesting.
+  D.check('The innermost area gets the click, also when it has no target', spec('nesting'),
+    () => scratch(`<div activates="x-a"><p id="x-t">T</p><p id="x-in" activates="x-b">I</p><p id="x-empty" activates="">E</p><p id="x-wrong" activates="x-none">W</p>${link('a')}${link('b')}</div>`, (x, log) => {
+      for (const id of ['in', 'empty', 'wrong', 't']) x(id).click();
+      return D.same('b, a', list(log));
+    }), { in: '#nesting-checks' });
+  D.check('Circles don’t loop, and an area is never a target', spec('circular'),
+    () => scratch(`<div activates="x-b"><p id="x-s">S</p>${link('a', 'activates="x-b"')}</div><div activates="x-a"><p id="x-t">T</p>${link('b', 'activates="x-a"')}</div>
+        <p id="x-u" activates="x-v">U</p><p id="x-v" activates="x-u">V</p>`, (x, log) => {
+      for (const id of ['s', 't', 'u', 'v', 'a']) x(id).click();
+      return D.same('b, a, a', list(log));
+    }), { in: '#nesting-checks' });
+  D.check('The attribute does nothing on a link or a button, or in one', spec('circular'),
+    () => scratch(`<div activates="x-c">${link('a', 'activates="x-b"')}<button type="button" id="x-d" activates="x-b"><b id="x-e" activates="x-b">E</b></button>
+        ${link('b')}${link('c')}<p id="x-t">T</p></div>`, (x, log) => {
+      for (const id of ['a', 'd', 'e', 't']) x(id).click();
+      return D.same('a, d, d, c', list(log));
+    }), { in: '#nesting-checks' });
+  D.look('Posts, quoted posts, and cards that name each other', spec('nesting'), {
+    in: '#nesting-checks',
+    precondition: probe(''),
+    instruction: '<p>Click “This is exactly right”: /kim/42. Click “Lamps should be warm”: /lee/17, and not both. Click the dashed box: nothing is followed. ' +
+      'Click “This card goes to Two”: it follows /two once, and stops.</p>',
+  });
+
+  // The event.
+  D.check('The link gets a PointerEvent of its own, after the first click has been everywhere', spec('activation'),
+    () => scratch(`<div activates="x-a"><p id="x-t">T</p>${link('a')}</div>`, (x, log, box) => {
+      const seen = [];
+      const listener = (event) => { if (box.contains(event.target)) seen.push(`${event.constructor.name} at ${event.target.localName}`); };
+      window.addEventListener('click', listener);
+      x('t').click();
+      window.removeEventListener('click', listener);
+      return D.same('PointerEvent at p, PointerEvent at a', list(seen));
+    }), { in: '#event-checks' });
+  D.check('It has the modifier keys and the position of the first one, and isn’t more trusted', spec('activation'),
+    () => scratch(`<p id="x-t" activates="x-a">T</p>${link('a')}`, (x) => {
+      let got = 'no click';
+      x('a').addEventListener('click', (e) => {
+        got = `ctrl ${e.ctrlKey}, shift ${e.shiftKey}, at ${e.clientX},${e.clientY}, ${e.pointerType}, trusted ${e.isTrusted}`;
+      });
+      x('t').dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, clientX: 12, clientY: 34, pointerType: 'pen' }));
+      return D.same('ctrl true, shift false, at 12,34, pen, trusted false', got);
+    }), { in: '#event-checks' });
+  D.check('preventDefault() on the first click stops the delegation, and stopPropagation() doesn’t', spec('activation'),
+    () => scratch(`<p id="x-s" activates="x-a">S</p><p id="x-t" activates="x-b">T</p>${link('a')}${link('b')}`, (x, log) => {
+      x('s').addEventListener('click', (event) => event.preventDefault());
+      x('t').addEventListener('click', (event) => event.stopPropagation());
+      x('s').click();
+      x('t').click();
+      return D.same('b', list(log));
+    }), { in: '#event-checks' });
+  D.check('preventDefault() on the second click stops the link', spec('activation'),
+    () => scratch(`<p id="x-t" activates="x-a">T</p><a id="x-a" href="#nd-followed">L</a>`, (x) => {
+      const before = location.hash;
+      const cancel = (event) => event.preventDefault();
+      let count = 0;
+      x('a').addEventListener('click', () => count++);
+      x('a').addEventListener('click', cancel);
+      x('t').click();
+      return D.same('1 click, not followed', `${count} click${count === 1 ? '' : 's'}, ${location.hash === before ? 'not followed' : 'followed'}`);
+    }), { in: '#event-checks' });
+  D.check('The focus stays where it is', spec('activation'),
+    () => scratch(`<input id="x-i"><p id="x-t" activates="x-b">T</p><button type="button" id="x-b">B</button>`, (x, log) => {
+      x('i').focus();
+      x('t').click();
+      return D.same('clicked: b; focus: field', `clicked: ${list(log)}; focus: ${document.activeElement === x('i') ? 'field' : document.activeElement.localName}`);
+    }), { in: '#event-checks' });
+
+  // Style.
+  D.check('The cursor is a pointer in an area, and not in the parts that don’t delegate', spec('rendering'),
+    () => scratch(`<div activates="x-a"><p id="x-t">T</p><p id="x-empty" activates="">E</p><a id="x-placeholder">N</a><p id="x-widget" tabindex="0">W</p>${link('a')}</div>`, (x) =>
+      D.same('text: pointer; empty area: auto; link with no href: auto; widget: auto',
+        `text: ${cursor(x('t'))}; empty area: ${cursor(x('empty'))}; link with no href: ${cursor(x('placeholder'))}; widget: ${cursor(x('widget'))}`)),
+    { in: '#style-checks' });
+  D.check('The browser knows :delegate-hover and :delegate-active', spec('pseudo-classes'), () =>
+    D.same('true, true', ['hover', 'active'].map((name) => CSS.supports(`selector(:delegate-${name})`)).join(', ')), { in: '#style-checks' });
+  const pseudo = () => CSS.supports('selector(:delegate-hover)') && CSS.supports('selector(:delegate-active)') || 'The browser doesn’t know the pseudo-classes.';
+  D.look('The link lights up while its area is pointed at or pressed', spec('pseudo-classes'), {
+    in: '#style-checks',
+    precondition: probe('', pseudo),
+    instruction: '<p>Go back to the first card. While the pointer is on the picture or the text, the title should have a highlighted background, and the ' +
+      'cursor should be a hand. While you press the mouse there, the title should have an outline too. On “Save” and on the title itself, neither should ' +
+      'happen. In the nested post, the date of the innermost post under the pointer should light up, and in the dashed box none should.</p>',
+  });
+
+  // Script.
+  D.check('activatesElement returns the element with the ID, and null when there is none', spec('idl'),
+    () => scratch(`<p id="x-t" activates="x-a">T</p>${link('a')}`, (x) => {
+      const first = x('t').activatesElement === x('a') ? 'the link' : String(x('t').activatesElement);
+      x('t').setAttribute('activates', 'x-none');
+      return D.same('the link, then null', `${first}, then ${x('t').activatesElement}`);
+    }), { in: '#idl-checks' });
+  D.check('Setting it connects a link with no ID, and null disconnects it', spec('idl'),
+    () => scratch(`<p id="x-t">T</p><a href="#x">L</a>`, (x, log, box) => {
+      const a = box.querySelector('a');
+      let count = 0;
+      a.addEventListener('click', () => count++);
+      x('t').activatesElement = a;
+      x('t').click();
+      const connected = `${JSON.stringify(x('t').getAttribute('activates'))}, ${count} click${count === 1 ? '' : 's'}`;
+      x('t').activatesElement = null;
+      x('t').click();
+      return D.same('set: "", 1 click; null: no attribute, still 1', `set: ${connected}; null: ${x('t').hasAttribute('activates') ? 'attribute' : 'no attribute'}, still ${count}`);
+    }), { in: '#idl-checks' });
+  D.check('Setting something that isn’t an HTML element throws', spec('idl'),
+    () => scratch(`<p id="x-t">T</p><svg id="x-s"></svg>`, (x) => {
+      const results = [x('s'), 'x-t'].map((value) => { try { x('t').activatesElement = value; return 'no error'; } catch (error) { return error.name; } });
+      return D.same('SVG element: TypeError; string: TypeError', `SVG element: ${results[0]}; string: ${results[1]}`);
+    }), { in: '#idl-checks' });
+
+  // The keyboard and assistive technology.
+  D.check('An area isn’t focusable', spec('accessibility'),
+    () => scratch(`<div id="x-t" activates="x-a">T ${link('a')}</div>`, (x) => {
+      x('t').focus();
+      return D.same('a: area for the link, tabIndex -1, not focused',
+        `a: ${x('t').activatesElement === x('a') ? 'area for the link' : 'not an area'}, tabIndex ${x('t').tabIndex}, ${document.activeElement === x('t') ? 'focused' : 'not focused'}`);
+    }), { in: '#at-checks' });
+  D.look('Tab reaches the link and not the card', spec('accessibility'), {
+    in: '#at-checks',
+    precondition: probe(''),
+    instruction: '<p>Click the line above the first card, and press Tab: the title of the card should have the focus, with an outline around the card that this page ' +
+      'draws. The next Tab should go to “Save”. The card itself should never have the focus. In Safari, press Option+Tab, or turn on Tab for links in its settings.</p>',
+  });
+  D.look('A screen reader reads a card with a link and a button in it', spec('accessibility'), {
+    in: '#at-checks',
+    precondition: probe(''),
+    instruction: '<p>With a screen reader or the browser’s accessibility inspector, look at the first card. It should be an article that holds a heading with ' +
+      'a link, a paragraph, and a button. The article should have no name, and should not be called a link, a button, or clickable.</p>',
+  });
+</script>
+</html>

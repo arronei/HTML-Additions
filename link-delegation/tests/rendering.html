@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Link delegation: cursor and pseudo-classes</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering">
 <script src="/resources/testharness.js"></script>
@@ -46,4 +47,121 @@
     assert_false(during, 'the link itself is not :active (#pseudo-classes)');
     assert_false(matches($('a'), ':delegate-active'), 'after the release (#pseudo-classes)');
   }, ':delegate-active');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><b id="b">B</b><a id="no-href">N</a><i id="edit" contenteditable>E</i><i id="not-edit" contenteditable="false">F</i>
+      <div popover="manual" id="pop"><i id="in-pop">P</i></div><div tabindex="0"><i id="in-tab">T</i><i id="inner" activates="a">I</i></div><i id="focusable" tabindex="-1" activates="a">F</i>
+      <dialog id="d">D</dialog></div><a id="a" href="#a">A</a>`);
+    $('pop').showPopover();
+    const cursor = (id) => getComputedStyle($(id)).cursor;
+    assert_equals(cursor('b'), 'pointer', 'in an area (#rendering)');
+    assert_equals(cursor('not-edit'), 'pointer', 'on an element that is not editable (#rendering)');
+    assert_equals(cursor('inner'), 'pointer', 'in an area in a widget (#rendering)');
+    assert_equals(cursor('focusable'), 'pointer', 'in an area with tabindex (#rendering)');
+    assert_equals(cursor('no-href'), 'auto', 'on a link with no href (#rendering)');
+    assert_equals(cursor('in-tab'), 'auto', 'in a widget (#rendering)');
+    assert_equals(cursor('in-pop'), 'auto', 'in an open popover (#rendering)');
+    assert_not_equals(cursor('edit'), 'pointer', 'in an editor (#rendering)');
+    $('d').showModal();
+    assert_equals(cursor('d'), 'auto', 'in a modal dialog (#rendering)');
+  }, 'the default cursor on the parts that do not delegate');
+
+  test((t) => {
+    const $ = fixture(t, `<div activates="l1"><b id="b">B</b><a id="l1" href="#1" tabindex="0">1</a><a id="l2" href="#2" tabindex="-1">2</a><a id="l3" href="#3" activates="">3</a></div>
+      <a id="plain" href="#p">P</a><button type="button" id="with" activates="l1">W</button><button type="button" id="without">W</button>
+      <input id="field" activates="l1"><input id="other"><p id="editor" contenteditable activates="l1">E</p><a id="bare" activates="l1">N</a>`);
+    const cursor = (id) => getComputedStyle($(id)).cursor;
+    assert_equals(cursor('b'), 'pointer', 'precondition: the feature is supported (#rendering)');
+    for (const id of ['l1', 'l2', 'l3']) assert_equals(cursor(id), cursor('plain'), `#${id} has the cursor of a link (#rendering)`);
+    assert_equals(cursor('with'), cursor('without'), 'a button is not an area (#rendering)');
+    assert_equals(cursor('field'), cursor('other'), 'nor is a field (#rendering)');
+    assert_not_equals(cursor('editor'), 'pointer', 'nor is an editor (#rendering)');
+    assert_equals(cursor('bare'), 'auto', 'nor is a link with no href (#rendering)');
+  }, 'controls keep their cursors');
+
+  test((t) => {
+    const $ = fixture(t, '<style>.author { cursor: help; }</style><p id="p" activates="a">P</p><p id="q" class="author" activates="a">Q</p><a id="a" href="#a">A</a>');
+    assert_equals(getComputedStyle($('p')).cursor, 'pointer', 'the default (#rendering)');
+    assert_equals(getComputedStyle($('q')).cursor, 'help', 'any rule of the page wins (#rendering)');
+  }, 'the page can change the cursor');
+
+  test((t) => {
+    const $ = fixture(t, '<p id="p" activates="a">P</p><p id="q">P</p><a id="a" href="#a">A</a>');
+    assert_equals(getComputedStyle($('p')).cursor, 'pointer', 'precondition: the feature is supported (#rendering)');
+    const [p, q] = ['p', 'q'].map((id) => getComputedStyle($(id)));
+    for (const name of ['display', 'position', 'width', 'height', 'color', 'textDecorationLine', 'userSelect', 'marginTop']) {
+      assert_equals(p[name], q[name], `${name} is not changed (#rendering)`);
+    }
+  }, 'an area looks like any other element');
+
+  const supports = (selector) => CSS.supports(`selector(${selector})`);
+  test(() => {
+    for (const name of ['delegate-hover', 'delegate-active']) {
+      assert_true(supports(`:${name}`), `:${name} (#pseudo-classes)`);
+      assert_true(supports(`a:has(:${name})`), `:${name} in :has() (#pseudo-classes)`);
+      assert_false(supports(`:${name}()`), `:${name} takes no argument (#pseudo-classes)`);
+      assert_false(supports(`::${name}`), `:${name} is not a pseudo-element (#pseudo-classes)`);
+    }
+  }, 'the pseudo-classes parse');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><p id="text">Text</p><span id="w" tabindex="-1">W</span><p id="off" activates="">Off</p>
+      <div activates="b"><p id="in">In</p></div></div><p id="second" activates="a">Second</p><p id="none">None</p>
+      <a id="a" href="#a">A</a><button type="button" id="b">B</button>`);
+    const state = async (id) => { await moveTo($(id)); await rendered(); return ['a', 'b'].map((name) => matches($(name), ':delegate-hover')).join(); };
+    assert_equals(await state('text'), 'true,false', 'over the area (#pseudo-classes)');
+    assert_equals(await state('in'), 'false,true', 'over an area in it, whose target is a button (#pseudo-classes)');
+    assert_equals(await state('second'), 'true,false', 'over another area for the link (#pseudo-classes)');
+    for (const id of ['w', 'off', 'none']) assert_equals(await state(id), 'false,false', `over #${id} (#pseudo-classes)`);
+    assert_equals(await state('text'), 'true,false', 'over the area again (#pseudo-classes)');
+    assert_false(matches($('area'), ':delegate-hover'), 'the area itself does not match (#pseudo-classes)');
+    assert_false(matches(document.body, ':delegate-hover'), 'nor does an ancestor of the link (#pseudo-classes)');
+  }, ':delegate-hover follows the innermost area');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#a { color: rgb(1, 2, 3); } #a:delegate-hover { color: rgb(4, 5, 6); }</style>
+      <p id="area" activates="a">Text</p><a id="a" href="#a">A</a><a id="b" href="#b">B</a>`);
+    const color = () => getComputedStyle($('a')).color;
+    await moveTo($('area'));
+    assert_equals(color(), 'rgb(4, 5, 6)', 'styles apply (#pseudo-classes)');
+    $('area').setAttribute('activates', 'b');
+    await rendered();
+    assert_equals(color(), 'rgb(1, 2, 3)', 'the attribute names another link (#pseudo-classes)');
+    assert_true(matches($('b'), ':delegate-hover'), 'which matches now (#pseudo-classes)');
+    $('area').activatesElement = $('a');
+    await rendered();
+    assert_equals(color(), 'rgb(4, 5, 6)', 'script connects the first one (#pseudo-classes)');
+    $('a').inert = true;
+    await rendered();
+    assert_equals(color(), 'rgb(1, 2, 3)', 'an inert link is not a target (#pseudo-classes)');
+    $('a').inert = false;
+    await rendered();
+    assert_equals(color(), 'rgb(4, 5, 6)', 'and is one again (#pseudo-classes)');
+  }, ':delegate-hover changes with the target while the pointer stays');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="area" activates="a" style="user-select: none"><p id="text">Text</p><button type="button" id="b">B</button></div>
+      <p id="none" style="user-select: none">None</p><a id="a" href="#a">A</a>`);
+    record($('a'));
+    const states = [];
+    const listener = () => requestAnimationFrame(() => states.push(matches($('a'), ':delegate-active')));
+    document.addEventListener('mousedown', listener);
+    t.add_cleanup(() => document.removeEventListener('mousedown', listener));
+    const during = async (from, to) => {
+      states.length = 0;
+      const actions = at(new test_driver.Actions(), from).pointerDown().pause(100);
+      if (to) {
+        to.addEventListener('mousemove', () => states.push(matches($('a'), ':delegate-active')), { once: true });
+        at(actions, to).pause(100);
+      }
+      await actions.pointerUp().send();
+      return states.join();
+    };
+    assert_equals(await during($('text')), 'true', 'a press in the area (#pseudo-classes)');
+    assert_equals(await during($('b')), 'false', 'a press on a button in it (#pseudo-classes)');
+    assert_equals(await during($('none')), 'false', 'a press outside it (#pseudo-classes)');
+    assert_equals(await during($('text'), $('none')), 'true,true', 'a press in the area lasts until the release (#pseudo-classes)');
+    assert_false(matches($('a'), ':delegate-active'), 'and is over then, wherever that is (#pseudo-classes)');
+    assert_equals(await during($('a')), 'false', 'a press on the link itself (#pseudo-classes)');
+  }, ':delegate-active follows the press');
 </script>

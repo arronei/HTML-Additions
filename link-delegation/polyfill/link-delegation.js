@@ -5,16 +5,23 @@
 
   const ATTRIBUTE = 'activates';
 
-  // Interactive content except <details>, and links with no href. A summary is added in isBuiltInControl().
-  const CONTROL = `a, audio[controls], button, embed, iframe, img:is([usemap], [controls]),
+  // Interactive content except <details>, links with no href, and areas of image maps. isBuiltInControl() adds summaries
+  // and SVG links.
+  const CONTROL = `a, area, audio[controls], button, embed, iframe, img:is([usemap], [controls]),
     input:not([type=hidden i]), label, select, textarea, video[controls]`;
 
   const isSummary = (el) => el.localName === 'summary' && el.parentElement?.localName === 'details' &&
     el === el.parentElement.querySelector(':scope > summary');
-  const isBuiltInControl = (el) => el instanceof HTMLElement && (el.matches(CONTROL) || isSummary(el));
+  const isBuiltInControl = (el) => el instanceof SVGAElement ||
+    el instanceof HTMLElement && (el.matches(CONTROL) || isSummary(el));
 
   // The parent in the flat tree, or null.
   const flatParent = (node) => node.assignedSlot ?? node.parentElement ?? node.getRootNode().host ?? null;
+
+  function flatContains(ancestor, node) {
+    while (node && node !== ancestor) node = flatParent(node);
+    return node !== null;
+  }
 
   function isClickArea(el) {
     if (!(el instanceof HTMLElement) || !el.hasAttribute(ATTRIBUTE) || el.isContentEditable) return false;
@@ -54,6 +61,9 @@
     for (let node = target; node; node = flatParent(node)) {
       if (node.inert) return null;
     }
+    // The last modal dialog that was opened makes everything outside it inert. This takes the last one in the document for it.
+    const dialog = [...document.querySelectorAll('dialog:modal')].pop();
+    if (dialog && !flatContains(dialog, target)) return null;
     return target;
   }
 
@@ -98,6 +108,10 @@
     mark('active', press.area);
   }, true);
 
+  window.addEventListener('pointerup', (event) => {
+    if (press) press.releaseArea = findClickArea(event.composedPath()[0]);
+  }, true);
+
   // Whether the user selected text by moving the pointer between the press and the release.
   function selectedText(event) {
     if (event.clientX === press.x && event.clientY === press.y) return false;
@@ -112,7 +126,7 @@
     if (!area) return null;
     // A click from click(), a script, or a keyboard has no press.
     if (event.isTrusted && event.pointerType && press) {
-      if (press.area !== area || selectedText(event)) return null;
+      if (press.area !== area || press.releaseArea !== area || selectedText(event)) return null;
       // The press has closed the button's popover already, and the button would open it again.
       if (press.popover && !press.popover.matches(':popover-open')) return null;
     }
@@ -185,9 +199,11 @@
   const style = document.createElement('style');
   style.textContent = `
     @layer link-delegation-polyfill {
-      :where([activates]) { cursor: pointer; }
-      :where([activates=""]) { cursor: auto; }
-      :where([activates] :is([tabindex], [contenteditable], :popover-open, :modal):not([activates])) { cursor: auto; }
+      :where([activates]:not(a:any-link, button, input, label, select, textarea)) { cursor: pointer; }
+      :where([activates=""]:not(a:any-link, button, input, label, select, textarea)) { cursor: auto; }
+      :where([activates] :is([tabindex], :popover-open, :modal, :fullscreen):not([activates], a:any-link, button, input, label, select,
+        textarea)) { cursor: auto; }
+      :where([activates], [activates] *):where(a:not(:any-link), [contenteditable]:not([contenteditable="false" i])) { cursor: auto; }
     }`;
   (document.head ?? document.documentElement).prepend(style);
 })();

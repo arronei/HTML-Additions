@@ -21,7 +21,7 @@ spec:html; type:element; text:button
 spec:html; type:dfn; text:reflect
 spec:html; type:dfn; text:interactive content
 spec:html; type:dfn; text:cereactions
-spec:html; type:dfn; text:focusable area
+spec:html; type:dfn; text:being rendered
 spec:dom; type:dfn; text:dispatch
 spec:html; type:element-attr; for:a; text:href
 </pre>
@@ -48,6 +48,9 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: document-sequences.html
         type: dfn
             text: fully active; url: #fully-active
+    urlPrefix: semantics-other.html
+        type: dfn
+            text: actually disabled; url: #concept-element-disabled
 spec: dom; urlPrefix: https://dom.spec.whatwg.org/
     type: dfn
         text: node document; url: #concept-node-document
@@ -162,6 +165,7 @@ An element is a <dfn>built-in control</dfn> if it is one of these:
 
 * [=interactive content=], other than a <{details}> element;
 * an <{a}> element with no <{a/href}> attribute;
+* an <{area}> element, or an SVG <a element spec=svg2>a</a> element;
 * a <{summary}> element that is a [=summary for its parent details=].
 
 An element is a <dfn export>click area</dfn> if all of these are true:
@@ -169,7 +173,7 @@ An element is a <dfn export>click area</dfn> if all of these are true:
 * It is an [=HTML element=] with an <{html-global/activates}> attribute.
 * Neither it nor any of its ancestors in the [=flat tree=] is a [=built-in control=]. Everything in a link or a
     button already belongs to that link or button.
-* It is not [=editable=]. In an editor, a click places the cursor.
+* It is neither an [=editing host=] nor [=editable=]. In an editor, a click places the cursor.
 
 <div algorithm="delegation target">
     The <dfn export>delegation target</dfn> of a [=click area=] |area| is the result of these steps:
@@ -179,16 +183,18 @@ An element is a <dfn export>click area</dfn> if all of these are true:
 
     1. If |target| is neither a <{button}> element nor an <{a}> element with an <{a/href}> attribute, return null.
 
-    1. If |target| is not a [=focusable area=], return null.
+    1. If |target| is not [=being rendered=], is [=inert=], or is [=actually disabled=], or the [=computed value=] of its <code>visibility</code> property is
+        not <code>visible</code>, return null.
 
     1. Return |target|.
 </div>
 
 An ID that belongs to anything else, another [=click area=] included, therefore gives null.
 
-Note: The third step rules out a target that is not rendered, is [=inert=], or is a disabled button. The user couldn't use such a target from the
-keyboard, so the area would work for the pointer only. One that is only
-<a href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/">visually hidden</a> still works.
+Note: The third step rules out a target that is not rendered, is invisible, is [=inert=], or is a disabled button. The user couldn't use such a target
+without the area, so the area would be the only way to it. One that is only
+<a href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/">visually hidden</a> still works, and so does one with
+<code>tabindex="-1"</code>, though the area is then for the pointer only.
 
 A [=click area=] whose [=delegation target=] is null does nothing when it is clicked. User agents are encouraged to report
 this in their developer tools, unless the attribute is empty.
@@ -225,7 +231,10 @@ this in their developer tools, unless the attribute is empty.
 <h3 id=finding-the-area>Which area a click belongs to</h3>
 
 <div algorithm="find the click area">
-    To <dfn export>find the click area</dfn> for a node |node|:
+    To <dfn export>find the click area</dfn> for a node |node|, which is the innermost one at some place, also when that is in a shadow tree:
+
+    1. If the place is on a pseudo-element of |node| that does something of its own when it is clicked, such as
+        <code>::scroll-button()</code> or <code>::scroll-marker</code>, return null.
 
     1. If |node| is not an element, set |node| to its parent in the [=flat tree=].
 
@@ -245,7 +254,8 @@ Notes:
 
 * Controls keep their clicks. That includes text fields, video controls, and
     disabled buttons, and widgets made with <{html-global/tabindex}>.
-* A menu, a dialog, or another popover that is open doesn't delegate, though it may be in the card in the markup.
+* A menu, a modal dialog, or another popover that is open doesn't delegate, though it may be in the card in the markup. A dialog that isn't modal is a part of
+    the card like any other.
 * The contents of a <{details}> element in a card do delegate. Its <{summary}> doesn't.
 * An element with only a <code>click</code> listener isn't recognized. Its listener can call
     <code>preventDefault()</code>, or the element can have an empty <{html-global/activates}> attribute.
@@ -257,10 +267,10 @@ Notes:
 
     1. If |area|'s [=node document=] is not [=fully active=], return.
 
-    1. If the result of [=find the click area|finding the click area=] for the innermost target of |event| is not |area|, return.
+    1. If the result of [=find the click area|finding the click area=] for the node that |event| was dispatched at is not |area|, return.
 
     1. If |event| comes from pressing and releasing a pointing device, and [=find the click area|finding the
-        click area=] for the node that was pressed doesn't give |area|, return.
+        click area=] doesn't give |area| both for the node that was pressed and for the node that the device was over when it was released, return.
 
     1. If the user selected text by moving the pointing device between that press and the release, return.
 
@@ -292,6 +302,11 @@ its <code>click</code> listeners run.
 
 Notes:
 
+* All of this is decided after the first click has been to every listener, so a listener that makes the area's attribute name
+    another target changes where that click goes. The area itself is settled when the event is dispatched, as for any [=activation behavior=]: an element that becomes a [=click area=]
+    during the click doesn't get it.
+* When a press and its release are on different elements, the click goes to an ancestor of both. The third step keeps a press on the text that is released on a
+    button from following the link, and the other way around.
 * This is how a <{label}> passes a click to its control, which can be a button too. As there, a listener on an ancestor of both sees
     two clicks, first one from the area and then one from the target.
 * Calling <code>preventDefault()</code> on the first click stops the delegation. Calling
@@ -370,8 +385,8 @@ when script changes them.
 
 <h3 id=light-dismiss>Buttons that open a popover</h3>
 
-A press outside an open popover closes it. HTML makes an exception for a press on the button that controls the popover, because the button's click would
-open it again at once. A press in an area for that button needs the same exception, so that a second click on a card closes what the first one opened.
+Pressing and releasing outside an open popover closes it. HTML makes an exception for the button that controls the popover, because the button's click would
+open it again at once. An area for that button needs the same exception, so that a second click on a card closes what the first one opened.
 
 In the steps to find the [=nearest inclusive target popover=], given a node:
 
@@ -389,12 +404,14 @@ under the pointing device gives an area whose [=delegation target=] is a link:
 
 * If the action opens the link, such as a click with the middle button, the user agent must do the same with the [=delegation target=], under the conditions in
     [[#activation]]. If it fires an <code>auxclick</code> event for the action and that isn't canceled, it must [=fire a delegated click|fire a delegated event=]
-    of that type at the link, and stop if that one is canceled.
+    of that type at the link, and stop if that one is canceled. Pressing that button shouldn't start anything that it doesn't start on a link, such as scrolling.
 * If the action opens a context menu, the menu should have the commands it has for a link, such as opening it
     in a new tab or copying its address, as well as those for what is under the pointer. No event is delegated.
 
 While the pointing device is over such a place, a user agent that shows where links go should show the
 [=delegation target=]'s address.
+
+Nothing else that a page or a user agent does for a pointer on a link applies to its areas, such as a tooltip or [[#pseudo-classes|<code>:hover</code>]].
 
 Dragging in a [=click area=] doesn't drag the target. It selects text, as it does without the attribute.
 
@@ -423,18 +440,19 @@ The <dfn attribute for=HTMLElement>activatesElement</dfn> IDL attribute must [=r
 
 <h2 id=rendering>Rendering</h2>
 
-A [=click area=] has no box of its own and no new layout. This is a sketch of the default style sheet:
+A [=click area=] has no box of its own and no new layout. User agents are expected to have these rules, or rules with the same effect, in their default style sheet:
 
-<div class=example id=example-default-style>
-    <xmp highlight=css>
-    [activates] { cursor: pointer; }
-    [activates=""] { cursor: auto; }
-    [activates] :is([tabindex], [contenteditable], :popover-open, :modal):not([activates]) { cursor: auto; }
-    </xmp>
+<pre highlight=css>
+/* These have no specificity, so controls keep the cursors that they have. */
+:where([activates]) { cursor: pointer; }
+:where([activates=""]) { cursor: auto; }
 
-    The last rule is for the parts of an area that don't delegate, as in [[#finding-the-area]]. Buttons, text fields, and other
-    built-in controls have a cursor of their own.
-</div>
+/* The parts of an area that don't delegate. */
+:where([activates] :is([tabindex], :popover-open, :modal, :fullscreen):not([activates])) { cursor: auto; }
+:where([activates], [activates] *):where(a:not(:any-link), [contenteditable]:not([contenteditable="false" i])) { cursor: auto; }
+</pre>
+
+The last two rules follow [[#finding-the-area]]. Built-in controls such as links, buttons, and text fields have a cursor of their own, also when they have the attribute.
 
 Issue: Selectors can't tell whether an area has a [=delegation target=], so an area whose ID is wrong still gets the pointer, and one
 connected by script, whose attribute is empty, doesn't. See [[#open-issues]].
@@ -445,7 +463,11 @@ These two pseudo-classes match a link or a button while the pointer is in one of
 
 * The <dfn selector export>:delegate-hover</dfn> pseudo-class matches an element while the user designates, with a pointing device, a
     node for which [=find the click area|finding the click area=] gives a [=click area=] whose [=delegation target=] is that element.
-* The <dfn selector export>:delegate-active</dfn> pseudo-class matches an element while the user presses such a node.
+* The <dfn selector export>:delegate-active</dfn> pseudo-class matches an element from when the user presses such a node until the release, as
+    <code>:active</code> does for the node.
+
+The [=click area=] and its [=delegation target=] are found when the user points or presses, and again each time the user agent updates the rendering. So a change to the page, also
+one that these pseudo-classes themselves make, takes effect at the next update.
 
 They don't match while the pointer is on a button or another control in the area, because a click there stays there. They don't match for the pointer on the target itself either:
 <code>:hover</code> and <code>:active</code> do that, and a [=click area=] never makes those match on its target.
@@ -484,6 +506,7 @@ Authors should:
 
 1. Add <{html-global/activates}> to the global attributes, and {{HTMLElement/activatesElement}} to {{HTMLElement}}.
 1. Give each [=click area=] the [=activation behavior=] in [[#activation]], and add the steps in [[#light-dismiss]] to light dismiss.
+1. Leave <{html-global/activates}> out of the attributes that the sanitizer's default configuration allows.
 1. Add `:delegate-hover` and `:delegate-active` to the pseudo-classes, and the rules in [[#rendering]] to the default style sheet.
 
 
@@ -494,9 +517,9 @@ allowed:
 
 * **Markup from others.** A site that lets users write HTML, and removes scripts from it, should remove <{html-global/activates}> too, unless it means to allow it. With it, someone
     else's markup could send clicks to a link or a button in the site's own part of the page, such as one that deletes an account. <code>&lt;label for></code> can already do this
-    with a button.
+    with a button. The default configuration of HTML's sanitizer shouldn't allow the attribute.
 * **Where a click goes.** The user agent can show the address, as in [[#other-ways]], which it can't for a script.
-* **Limits.** The target must be in the same [=tree=], so markup can't reach into a shadow tree or another document.
+* **Limits.** An ID only finds a target in the same [=tree=], so markup can't reach into a shadow tree or another document.
 
 `:delegate-hover` and `:delegate-active` tell a page nothing that <code>:hover</code> on the area doesn't.
 
@@ -510,6 +533,12 @@ allowed:
 The target could always be a link, as in Open UI's explainer. A click handler can be copied from a button to its card with little script, while a
 link's new tabs, context menu, and address can't, so buttons gain less. But cards whose main control is a button are common, and a script for them has the same trouble
 with other controls and with selecting text.
+
+<h3 id=alt-risky-buttons>Refusing risky buttons</h3>
+
+User agents could refuse some buttons as targets, such as submit buttons, so that a careless click on a card never buys or deletes anything. But they can't tell which
+buttons are risky: many submit buttons only search, and many buttons that delete something use script. A <{label}> can point at any button too. So any button can be
+a target, and [[#accessibility]] has advice for authors.
 
 <h3 id=alt-names>Names</h3>
 
@@ -585,8 +614,6 @@ open the wrong post, and an empty attribute couldn't be used to leave out a part
 <h2 id=open-issues>Open issues</h2>
 
 Issue: <strong>Double-clicking a word.</strong> Users who select a word with a double click follow the link with the first one. Waiting for a second click would make every click slower. Is there something better?
-
-Issue: <strong>Risky buttons.</strong> Is advice enough to keep areas away from buttons that delete or buy something, or should some buttons, such as submit buttons, not be allowed as targets?
 
 Issue: <strong>Two clicks.</strong> Scripts that count clicks on the document count a delegated click twice, as with a <{label}>. Should the second event say which area it came from?
 

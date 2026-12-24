@@ -18,7 +18,7 @@ cards and table rows that should act as one big link or button and still have ot
 - **It is a real click on the target.** On a link, Ctrl, ⌘, and the middle button open a new tab, `target` and `download` apply, and routers
   that listen for clicks on links keep working.
 - **The target can be a button**, such as one that opens a dialog. A second click on the area closes a popover that the first one opened.
-- **Text can be selected.** Dragging to select doesn't count as a click.
+- **Text can be selected.** Dragging to select doesn't count as a click, and neither does a press in the area that is released on a button in it.
 - **The target can be anywhere in the same tree**, inside the area or not, and several areas can share it.
 - **The innermost area wins.** An area with an empty `activates=""` does nothing, which leaves a part of a card out.
 - **Nothing can loop.** A click is delegated at most once, and always to a link or a button. An area is never a
@@ -36,8 +36,14 @@ the area and a link inside it with an attribute each. The spec
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. Build it with `bikeshed spec spec/index.bs spec/index.html`. |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
 | [polyfill/](polyfill/) | A working polyfill, the [polyfill demo](polyfill/demo.html), and its own [tests](polyfill/test.html). |
-| [tests/](tests/) | Conformance tests for browsers. |
+| [tests/](tests/) | Conformance tests in web-platform-tests format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 21 automated checks read NOT SUPPORTED, the check of behavior the feature mustn't change reads UNCHANGED, and the 10 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 ## License
 

@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Link delegation: the delegated event</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#activation">
 <script src="/resources/testharness.js"></script>
@@ -11,10 +12,6 @@
 <body>
 <script>
   'use strict';
-  // Resolves with the click that reaches the link, which isn't followed.
-  function nextClick(link, type = 'click') {
-    return new Promise((resolve) => link.addEventListener(type, (event) => { event.preventDefault(); resolve(event); }, { once: true }));
-  }
   const MARKUP = '<div id="area" activates="a"><p id="text">Text</p><a id="a" href="#a">A</a></div>';
 
   promise_test(async (t) => {
@@ -100,4 +97,256 @@
     assert_not_equals(document.activeElement, $('a'), 'focus does not move to the link (#activation)');
     assert_not_equals(document.activeElement, $('area'), 'or to the area (#accessibility)');
   }, 'focus does not move to the link');
+
+  // The runner's pointer input is real, so these events come from the browser.
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const first = record($('area'), 'click', { cancel: false });
+    const second = record($('a'));
+    await press([$('text'), 3, 2]);
+    assert_equals(second.length, 1, 'delegated (#activation)');
+    const [original] = first;
+    const [delegated] = second;
+    for (const name of ['type', 'detail', 'screenX', 'screenY', 'clientX', 'clientY', 'button', 'buttons', 'pointerId', 'pointerType']) {
+      assert_equals(delegated[name], original[name], `${name} is that of the first click (#activation)`);
+    }
+    assert_not_equals(delegated, original, 'it is another event (#activation)');
+    assert_equals(delegated.target, $('a'), 'its target is the link (#activation)');
+  }, 'the delegated click has the properties of the user\'s click');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const second = record($('a'));
+    await newTabClick($('text'));
+    assert_equals(second.length, 1, 'delegated (#activation)');
+    for (const name of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey']) {
+      assert_equals(second[0][name], name === newTabModifier, `${name} is that of the keyboard (#activation)`);
+    }
+  }, 'a click with the key for a new tab is delegated with it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const phases = [];
+    for (const [name, node] of [['window', window], ['area', $('area')], ['link', $('a')]]) {
+      for (const capture of [true, false]) {
+        const listener = (event) => {
+          phases.push(`${event.target.id} ${name} ${capture ? 'capture' : 'bubble'}`);
+          if (event.target === $('a')) event.preventDefault();
+        };
+        node.addEventListener('click', listener, capture);
+        t.add_cleanup(() => node.removeEventListener('click', listener, capture));
+      }
+    }
+    await click($('text'));
+    assert_array_equals(phases, [
+      'text window capture', 'text area capture', 'text area bubble', 'text window bubble',
+      'a window capture', 'a area capture', 'a link capture', 'a link bubble', 'a area bubble', 'a window bubble',
+    ], 'two whole dispatches, one after the other (#activation)');
+  }, 'both clicks go through the whole tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const second = record($('a'));
+    const cancel = (event) => { if (event.target === $('text')) event.preventDefault(); };
+    window.addEventListener('click', cancel);
+    t.add_cleanup(() => window.removeEventListener('click', cancel));
+    await click($('text'));
+    assert_equals(second.length, 0, 'the last listener on the path can cancel the first click (#activation)');
+    window.removeEventListener('click', cancel);
+    await click($('text'));
+    assert_equals(second.length, 1, 'without it, the click is delegated (#activation)');
+  }, 'the first click can be canceled anywhere on its path');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><p id="text">Text</p><a id="a" href="#followed">A</a></div>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    const cancel = (event) => event.preventDefault();
+    $('a').addEventListener('click', cancel);
+    await click($('text'));
+    assert_equals(location.hash, '', 'a listener on the link cancels the second click, and the link is not followed (#activation)');
+    $('a').removeEventListener('click', cancel);
+    await click($('text'));
+    assert_equals(location.hash, '#followed', 'without it, the link is followed (#activation)');
+  }, 'canceling the delegated click stops the link');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const second = record($('a'));
+    const stop = (event) => { if (event.target === $('text')) event.stopImmediatePropagation(); };
+    window.addEventListener('click', stop, true);
+    t.add_cleanup(() => window.removeEventListener('click', stop, true));
+    await click($('text'));
+    assert_equals(second.length, 1, 'a click that no other listener sees is delegated (#activation)');
+  }, 'a click that is stopped at the window is delegated');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><p id="text">Text</p><a id="a" href="#a">A</a><a id="b" href="#b">B</a></div>`);
+    const links = recordLinks(t);
+    $('text').addEventListener('click', () => $('area').setAttribute('activates', 'b'), { once: true });
+    await click($('text'));
+    assert_array_equals(links, ['b'], 'a listener for the first click can choose the target (#activation)');
+    $('text').addEventListener('click', () => $('text').setAttribute('activates', ''), { once: true });
+    await click($('text'));
+    assert_array_equals(links, ['b'], 'or take the element that was clicked out of the area (#activation)');
+  }, 'the area and the target are found after the listeners have run');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><p id="text">Text</p></div><a id="a" href="#a">A</a><a id="b" href="#b">B</a>`);
+    const links = recordLinks(t);
+    await click($('text'));
+    assert_array_equals(links, ['a'], 'precondition: delegated (#activation)');
+    $('text').addEventListener('click', () => $('text').setAttribute('activates', 'b'), { once: true });
+    await click($('text'));
+    assert_array_equals(links, ['a'], 'an element that becomes an area during the click does not get it, and neither does the one around it (#activation)');
+    await click($('text'));
+    assert_array_equals(links, ['a', 'b'], 'it gets the next one (#activation)');
+  }, 'an element that becomes an area during a click does not get that click');
+
+  test((t) => {
+    const $ = fixture(t, '<div activates="a"><div id="host"></div></div><a id="a" href="#a">A</a>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p>Text</p>';
+    const second = record($('a'));
+    root.querySelector('p').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    assert_equals(second.length, 1, 'a composed click in a shadow tree reaches the area (#activation)');
+    root.querySelector('p').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assert_equals(second.length, 1, 'one that is not composed never does (#activation)');
+  }, 'a click that does not leave its shadow tree is not delegated');
+
+  test((t) => {
+    const $ = fixture(t, MARKUP);
+    const second = record($('a'));
+    $('text').dispatchEvent(new Event('click', { bubbles: true, cancelable: true }));
+    assert_equals(second.length, 0, 'an event that is not a MouseEvent does not activate anything (#activation)');
+    $('text').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true, button: 0 }));
+    assert_equals(second.length, 1, 'a MouseEvent does (#activation)');
+    assert_equals(second[0].constructor, PointerEvent, 'and becomes a PointerEvent (#activation)');
+    assert_true(second[0].shiftKey, 'with its modifier keys (#activation)');
+    assert_equals(second[0].pointerType, '', 'and nothing for what it does not have (#activation)');
+    for (const type of ['mousedown', 'mouseup', 'pointerup', 'dblclick', 'keydown']) {
+      $('text').dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    }
+    assert_equals(second.length, 1, 'only a click is delegated (#activation)');
+  }, 'which events from script are delegated');
+
+  test((t) => {
+    const $ = fixture(t, MARKUP);
+    const second = record($('a'));
+    $('text').dispatchEvent(new MouseEvent('click', { bubbles: false }));
+    assert_equals(second.length, 0, 'a click that does not bubble does not activate the area around its target (#activation)');
+    $('area').dispatchEvent(new MouseEvent('click', { bubbles: false }));
+    assert_equals(second.length, 1, 'one at the area itself does (#activation)');
+    assert_true(second[0].bubbles && second[0].cancelable && second[0].composed, 'the delegated one bubbles all the same (#activation)');
+  }, 'clicks that do not bubble');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><p id="text">Text</p><button type="button" id="b">B</button><a id="a" href="#a">A</a></div>`);
+    const second = record($('a'));
+    $('text').click();
+    assert_equals(second.length, 1, 'click() on an element in the area (#activation)');
+    assert_false(second[0].isTrusted, 'is not trusted, like the original (#activation)');
+    $('b').click();
+    assert_equals(second.length, 1, 'click() on a button stays there (#finding-the-area)');
+    const area = $('area');
+    const link = $('a');
+    area.remove();
+    area.click();
+    assert_equals(second.length, 1, 'a link that is not in the document is not a target (#the-activates-attribute)');
+    assert_equals(area.activatesElement, link, 'though it is still the element that the attribute names (#idl)');
+  }, 'click() in the area');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const first = record($('area'), 'auxclick', { cancel: false });
+    const second = record($('a'), 'auxclick');
+    const clicks = record($('a'));
+    await press([$('text'), 3, 2], undefined, { button: 1 });
+    assert_equals(second.length, 1, 'delegated once (#other-ways)');
+    assert_equals(clicks.length, 0, 'as an auxclick only (#other-ways)');
+    assert_equals(second[0].target, $('a'), 'at the link (#other-ways)');
+    assert_true(second[0].bubbles && second[0].cancelable && second[0].composed, 'bubbles, cancelable, composed (#activation)');
+    for (const name of ['type', 'detail', 'clientX', 'clientY', 'button', 'pointerId', 'pointerType']) {
+      assert_equals(second[0][name], first[0][name], `${name} is that of the first event (#activation)`);
+    }
+  }, 'the delegated auxclick');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="area" activates="a"><p id="text">Text</p><p id="two">Two</p><button type="button" id="b">B</button>
+      <p id="off" activates="">Off</p><a id="a" href="#a">A</a></div>`);
+    const second = record($('a'), 'auxclick');
+    const middle = { button: 1 };
+    const cancel = (event) => event.preventDefault();
+    $('text').addEventListener('auxclick', cancel);
+    await press($('text'), undefined, middle);
+    assert_equals(second.length, 0, 'canceling the first one stops it (#other-ways)');
+    $('text').removeEventListener('auxclick', cancel);
+    await press($('b'), undefined, middle);
+    await press($('off'), undefined, middle);
+    assert_equals(second.length, 0, 'a button and an empty area keep theirs (#other-ways)');
+    await press($('b'), $('text'), middle);
+    await press($('text'), $('b'), middle);
+    assert_equals(second.length, 0, 'the press and the release both have to be in the area (#other-ways)');
+    await press($('text'), undefined, middle);
+    assert_equals(second.length, 1, 'any other middle click is delegated (#other-ways)');
+  }, 'which middle clicks are delegated');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const first = record($('area'), 'auxclick', { cancel: false });
+    const menu = record($('area'), 'contextmenu');
+    const events = [...['auxclick', 'contextmenu', 'click'].map((type) => record($('a'), type))];
+    await press($('text'), undefined, { button: 2 });
+    assert_equals(menu.length, 1, 'precondition: the right button asks for the context menu');
+    assert_equals(first.length, 1, 'precondition: and fires auxclick');
+    assert_array_equals(events.map((list) => list.length), [0, 0, 0], 'no event is delegated (#other-ways)');
+    await press($('text'));
+    assert_array_equals(events.map((list) => list.length), [0, 0, 1], 'a primary click is (#activation)');
+  }, 'the right button delegates no event');
+
+  // The link opens resources/opened.html in a new tab, which says so on a channel and closes itself.
+  for (const [name, open] of [
+    ['a middle click', (point) => press(point, undefined, { button: 1 })],
+    ['a click with the key for a new tab', (point) => newTabClick(point)],
+  ]) {
+    promise_test(async (t) => {
+      const id = `${Date.now()}-${Math.random()}`;
+      const $ = fixture(t, `<div activates="a"><p id="text">Text</p><a id="a" href="resources/opened.html?${id}">A</a></div>`);
+      assert_equals($('text').parentElement.activatesElement, $('a'), 'precondition: the feature is supported (#idl)');
+      const channel = new BroadcastChannel('link-delegation');
+      t.add_cleanup(() => channel.close());
+      const opened = new Promise((resolve) => { channel.onmessage = (event) => { if (event.data.id === id) resolve(event.data); }; });
+      await open($('text'));
+      const page = await Promise.race([opened, new Promise((resolve) => t.step_timeout(() => resolve(null), 4000))]);
+      assert_not_equals(page, null, 'the link opens in a new tab (#other-ways, #activation)');
+      assert_false(page.opener, 'which has no opener, as when the link itself is clicked');
+      assert_equals(new URL(document.URL).pathname, location.pathname, 'this page stays');
+    }, `${name} in the area opens the link in a new tab`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">Text</p><a id="a" href="resources/opened.html" target="frame">A</a></div>
+      <iframe name="frame" id="frame" src="about:blank"></iframe>`);
+    const loaded = new Promise((resolve) => $('frame').addEventListener('load', () => resolve(true)));
+    await click($('text'));
+    assert_true(await Promise.race([loaded, new Promise((resolve) => t.step_timeout(() => resolve(false), 3000))]), 'the link loads in the frame (#activation)');
+    assert_true($('frame').contentWindow.location.pathname.endsWith('/opened.html'), 'the target attribute applies (#activation)');
+  }, 'the target attribute of the link applies');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<input id="field"><p id="area" activates="b">Text</p><button type="button" id="b">B</button><a id="a" href="#a">A</a>`);
+    const clicks = record($('b'));
+    const focus = record($('b'), 'focus', { cancel: false });
+    const linkFocus = record($('a'), 'focus', { cancel: false });
+    $('field').focus();
+    $('area').click();
+    assert_equals(clicks.length, 1, 'delegated (#activation)');
+    assert_equals(document.activeElement, $('field'), 'click() leaves the focus where it is (#activation)');
+    record($('a'));
+    $('area').setAttribute('activates', 'a');
+    await click($('area'));
+    $('area').setAttribute('activates', 'b');
+    await click($('area'));
+    assert_equals(clicks.length, 2, 'delegated (#activation)');
+    assert_array_equals([focus.length, linkFocus.length], [0, 0], 'neither target was focused, even for a moment (#activation)');
+  }, 'a delegated click never focuses the target');
 </script>

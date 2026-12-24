@@ -77,4 +77,58 @@
     await settle();
     assert_array_equals(links, ['three', 'four', 'five', 'four'], 'a link with the attribute can still be a target (#circular)');
   }, 'the attribute does nothing on a link or inside one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a1"><p id="p1">1</p><div activates="a2"><p id="p2">2</p><div activates="a3"><p id="p3">3</p></div></div></div>
+      <a id="a1" href="#1">1</a><a id="a2" href="#2">2</a><a id="a3" href="#3">3</a>`);
+    const links = recordLinks(t);
+    for (const id of ['p1', 'p2', 'p3']) await click($(id));
+    assert_array_equals(links, ['a1', 'a2', 'a3'], 'each level has its own link, and one click goes to one of them (#nesting)');
+    $('a2').hidden = true;
+    await click($('p2'));
+    assert_array_equals(links, ['a1', 'a2', 'a3'], 'an area whose link is hidden does not pass the click on (#nesting)');
+    $('p2').parentElement.removeAttribute('activates');
+    await click($('p2'));
+    assert_array_equals(links, ['a1', 'a2', 'a3', 'a1'], 'without the attribute, its contents belong to the area around it (#nesting)');
+  }, 'three levels of areas');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><button type="button" id="b"><span id="s" activates="a">B</span></button>
+      <label><span id="l" activates="a">L</span><input type="checkbox" id="check"></label>
+      <details><summary><span id="m" activates="a">S</span></summary>D</details><p id="text">T</p><a id="a" href="#a">A</a></div>`);
+    const links = recordLinks(t);
+    const button = record($('b'));
+    for (const id of ['s', 'l', 'm']) await click($(id));
+    assert_array_equals(links, [], 'an element in a control is not an area (#the-activates-attribute)');
+    assert_equals(button.length, 1, 'the button gets its click (#the-activates-attribute)');
+    assert_true($('check').checked, 'the label works (#the-activates-attribute)');
+    assert_true($('m').closest('details').open, 'the summary works (#the-activates-attribute)');
+    await click($('text'));
+    assert_array_equals(links, ['a'], 'the area around them delegates (#the-activates-attribute)');
+  }, 'the attribute does nothing in a button, a label, or a summary');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">T</p><button type="button" id="b" activates="a">B</button><label id="l" activates="a">L</label>
+      <input id="i" activates="a"><details><summary id="s" activates="a">S</summary></details><a id="n" activates="a">N</a><a id="a" href="#a">A</a></div>`);
+    const links = recordLinks(t);
+    for (const id of ['b', 'l', 'i', 's', 'n']) await click($(id));
+    assert_array_equals(links, [], 'a control is not an area (#the-activates-attribute)');
+    await click($('text'));
+    assert_array_equals(links, ['a'], 'the element around them is (#the-activates-attribute)');
+  }, 'the attribute does nothing on a control');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="x">X</p><p id="y" activates="a">Y</p><a id="a" href="#a">A</a><a id="b" href="#b">B</a>`);
+    const links = recordLinks(t);
+    $('a').setAttribute('activates', 'b');
+    $('b').setAttribute('activates', 'a');
+    $('x').activatesElement = $('y');
+    await click($('x'));
+    assert_array_equals(links, [], 'script can not make an area a target (#circular)');
+    await click($('y'));
+    assert_array_equals(links, ['a'], 'a link ends the delegation, also when it names another link (#circular)');
+    $('y').activatesElement = $('y');
+    await click($('y'));
+    assert_array_equals(links, ['a'], 'an area that names itself does nothing (#circular)');
+  }, 'circular references that script makes');
 </script>

@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Link delegation: buttons as the target</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#activation">
 <script src="/resources/testharness.js"></script>
@@ -84,4 +85,121 @@
       }
     }, `an area for a button with ${name} opens and closes the popover`);
   }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="f"><input id="field" value="before"><p id="area" activates="r">Text</p><button type="reset" id="r">Reset</button></form>`);
+    $('field').value = 'after';
+    await click($('area'));
+    assert_equals($('field').value, 'before', 'a reset button resets its form (#activation)');
+  }, 'a reset button resets its form');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area" activates="b">Text</p><fieldset id="set" disabled><button type="button" id="b">B</button></fieldset>`);
+    const b = counter($('b'));
+    await click($('area'));
+    assert_equals(b.clicks, 0, 'a button in a disabled fieldset is disabled (#the-activates-attribute)');
+    $('set').disabled = false;
+    await click($('area'));
+    assert_equals(b.clicks, 1, 'and is a target when the fieldset is not (#the-activates-attribute)');
+  }, 'a button in a disabled fieldset is not a target');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area" activates="b">Text</p><button type="button" id="b" commandfor="to" command="--save">B</button><p id="to"></p>
+      <p id="area2" activates="c">Text</p><button type="button" id="c" popovertarget="menu">C</button><div popover id="menu">M</div>`);
+    const commands = record($('to'), 'command');
+    const toggles = record($('menu'), 'beforetoggle', { cancel: false });
+    await click($('area'));
+    assert_equals(commands.length, 1, 'the command event fires (#activation)');
+    assert_equals(commands[0].source, $('b'), 'its source is the button (#activation)');
+    await click($('area2'));
+    assert_equals(toggles.length, 1, 'the popover opens (#activation)');
+    assert_equals(toggles[0].source, $('c'), 'the button opened it (#activation)');
+  }, 'the button is the source of its command and of its popover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area" activates="b">Text</p><button type="button" id="b" popovertarget="menu">B</button>
+      <div popover id="menu" style="inset: auto 0 0 auto">M</div>`);
+    await click($('area'));
+    assert_true($('menu').matches(':popover-open'), 'precondition: the area opens the popover (#activation)');
+    const b = counter($('b'));
+    const states = [];
+    $('area').addEventListener('click', () => states.push($('menu').matches(':popover-open')));
+    $('b').addEventListener('click', () => states.push($('menu').matches(':popover-open')));
+    await click($('area'));
+    assert_array_equals(states, [true, true], 'the press and the release leave it open for the button (#light-dismiss)');
+    assert_equals(b.clicks, 1, 'the button gets the click (#light-dismiss)');
+    assert_false($('menu').matches(':popover-open'), 'and closes it (#light-dismiss)');
+  }, 'the button, not the press in the area, closes the popover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="b"><p id="text">Text</p><button type="button" id="other">O</button><p id="off" activates="">Off</p></div>
+      <button type="button" id="b" popovertarget="menu">B</button><p id="link" activates="a">Link</p><a id="a" href="#a">A</a>
+      <p id="wrong" activates="c">Wrong</p><button type="button" id="c" popovertarget="menu2">C</button><div popover id="menu2">2</div>
+      <div popover id="menu" style="inset: auto 0 0 auto">M</div>`);
+    record($('a'));
+    for (const id of ['other', 'off', 'link']) {
+      await click($('text'));
+      assert_true($('menu').matches(':popover-open'), 'precondition: the area opens the popover (#activation)');
+      await click($(id));
+      assert_false($('menu').matches(':popover-open'), `a click on #${id} is outside the area for the button, and closes it (#light-dismiss)`);
+    }
+    await click($('text'));
+    $('b').disabled = true;
+    await click($('text'));
+    assert_false($('menu').matches(':popover-open'), 'an area whose button is disabled has no target, so a click there closes it (#light-dismiss)');
+    $('b').disabled = false;
+    await click($('text'));
+    assert_true($('menu').matches(':popover-open'), 'precondition: open again (#activation)');
+    await click($('wrong'));
+    assert_false($('menu').matches(':popover-open'), 'an area for the button of another popover closes it (#light-dismiss)');
+    assert_true($('menu2').matches(':popover-open'), 'and opens that one (#activation)');
+  }, 'a click anywhere else still closes the popover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="area" activates="b"><span id="text">Some text to select</span></p>
+      <button type="button" id="b" popovertarget="menu">B</button><div popover id="menu" style="inset: auto 0 0 auto">M</div>`);
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await click($('area'));
+    assert_true($('menu').matches(':popover-open'), 'precondition: the area opens the popover (#activation)');
+    await press([$('text'), -50, 0], [$('text'), 40, 0]);
+    assert_not_equals(String(getSelection()), '', 'precondition: text is selected');
+    assert_true($('menu').matches(':popover-open'), 'selecting text in the area neither closes the popover nor clicks the button (#light-dismiss)');
+  }, 'selecting text in the area leaves the popover open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div style="user-select: none"><p id="area" activates="b">Text</p><p id="outside">Outside</p></div>
+      <button type="button" id="b" popovertarget="menu">B</button><div popover id="menu" style="inset: auto 0 0 auto">M</div>`);
+    await click($('area'));
+    assert_true($('menu').matches(':popover-open'), 'precondition: the area opens the popover (#activation)');
+    const b = counter($('b'));
+    await press($('area'), $('outside'));
+    assert_true($('menu').matches(':popover-open'), 'pressed in the area and released outside: open, as for the button itself (#light-dismiss)');
+    await press($('outside'), $('area'));
+    assert_true($('menu').matches(':popover-open'), 'pressed outside and released in the area: open (#light-dismiss)');
+    assert_equals(b.clicks, 0, 'neither is a click for the button (#activation)');
+    await click($('outside'));
+    assert_false($('menu').matches(':popover-open'), 'pressed and released outside: closed (#light-dismiss)');
+  }, 'a press and a release that are not both in the area leave the popover open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="show" activates="s">Show</p><button type="button" id="s" popovertarget="menu" popovertargetaction="show">S</button>
+      <p id="hide" activates="h">Hide</p><button type="button" id="h" commandfor="menu" command="hide-popover">H</button>
+      <div popover id="menu" style="inset: auto 0 0 auto">M</div>`);
+    await click($('show'));
+    assert_true($('menu').matches(':popover-open'), 'show (#activation)');
+    await click($('show'));
+    assert_true($('menu').matches(':popover-open'), 'show leaves it open (#light-dismiss)');
+    await click($('hide'));
+    assert_false($('menu').matches(':popover-open'), 'hide (#activation)');
+  }, 'areas for buttons that only show or only hide a popover');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="area" activates="b">Text</p><button type="button" id="b">B</button>');
+    const clicks = record($('b'));
+    const middle = record($('b'), 'auxclick');
+    await press($('area'), undefined, { button: 1 });
+    assert_equals(middle.length, 0, 'the middle button opens links, and does nothing on a button (#other-ways)');
+    await press($('area'));
+    assert_equals(clicks.length, 1, 'a click goes to the button (#activation)');
+  }, 'a middle click is not delegated to a button');
 </script>

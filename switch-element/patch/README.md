@@ -8,7 +8,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | --- | --- |
 | Patch | [`switch-element.patch`](switch-element.patch) · <a href="switch-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=switch-element), with the changed files listed on the left |
-| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
+| Chromium revision | [`df21b948ef51927b0d777eb5c22d786389c0022d`](https://chromium.googlesource.com/chromium/src/+/df21b948ef51927b0d777eb5c22d786389c0022d) |
 | Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
 | Runtime flag | `SwitchElement` |
 
@@ -29,18 +30,19 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the switch element and its on, off and thumb parts (HTMLSwitchElement, HTMLSwitchSideElement, HTMLSwitchThumbElement) behind SwitchElement, implied by HTMLAdditions. A switch is a listed, labelable, submittable and resettable form control with checkedness and a dirty flag (both cloned), type "switch", a value that defaults to "on", the validity API, and entries in tree order (not inside a datalist). :checked, :default, :enabled and :disabled match. A click toggles the state before the click event and a canceled click restores state and dirty flag; input and change fire only while connected. Space acts on release and Enter submits implicitly through the form's default button. Dragging along the inline axis moves the thumb (the position is a UA !important declaration above all others, with transitions suppressed), and the release clicks once if the side changed; script or reset changes, disabling and removal cancel the drag. The inherited, animatable switch-position property (clamped to 0..1) and the switch-position() math function (invalid at computed-value time inside switch-position itself) drive the default style sheet. Only the first on, off and thumb children render, through manual slotting and StyleAdjuster; ::slider-thumb is the fallback thumb in a slot. Vertical switches get touch-action pan-x. Accessibility maps it to the switch role, with state from checkedness (aria-checked ignored), no name from content, and no children.
+Adds the switch element and its on, off and thumb parts (HTMLSwitchElement, HTMLSwitchSideElement, HTMLSwitchThumbElement) behind SwitchElement, implied by HTMLAdditions. A switch is a listed, labelable, submittable and resettable form control with checkedness and a dirty flag (both cloned), type "switch", a value that defaults to "on", the validity API, and entries in tree order (not inside a datalist). :checked, :default, :enabled and :disabled match. A click toggles the state before the click event and a canceled click restores state and dirty flag; input and change fire only while connected. Space acts on release and Enter submits implicitly through the form's default button. A press with the main button becomes a drag once the pointer moves 3px along the inline axis: the travel is measured as drawn (the thumb's place at 0 and at 1, with transforms and zoom), a thumb that doesn't travel can't be dragged, the start is the thumb position at the press, the pointer is captured only once the drag starts, and the position is a UA !important declaration above all others with transitions suppressed. A release on the other side is the press's own click (a dispatched one for touch); any other release, and any drag ended early by a change of state (script, click(), Space, reset), disabling or removal, fires no click anywhere. A press on a switch never starts drag-and-drop. The inherited, animatable switch-position property (clamped to 0..1) and the switch-position() math function (invalid at computed-value time inside switch-position itself) drive the default style sheet, including the track color through color-mix(). Only the first on, off and thumb children render, through manual slotting and StyleAdjuster; ::slider-thumb is the fallback thumb in a slot. Vertical switches get touch-action pan-x. Accessibility maps it to the switch role, with state from checkedness (aria-checked ignored), no name from content, and no children.
 
 ### Not implemented yet
 
-- Dragging measures the travel as the switch's content-box inline size minus the thumb's border-box inline size, which matches the default style sheet but not every page style (the spec says the distance between the thumb's places at 0 and 1). Transforms and CSS zoom on the switch are ignored.
-- A press on a switch inside a draggable element or a selection can still start drag-and-drop; nothing stops it yet.
-- Dragging with touch or a pen works only when the page has pointer event listeners, because Blink doesn't dispatch pointer events otherwise; the mouse always works (mouse events are a fallback).
+- Before the drag starts (the first 3px), the pointer isn't captured, so moves that leave the switch in that time aren't seen; a fast press-and-flick off the edge doesn't start a drag.
+- The drag threshold is along the switch's writing-mode inline axis in page coordinates, so on a rotated switch it is measured on the wrong axis (the drag itself follows the drawn travel).
+- Measuring the travel lays out the switch at 0 and at 1 when a drag starts; a transition that was running at the press is restarted from the press position if the thumb turns out not to travel.
+- Dragging with touch or a pen works only when the page has pointer event listeners, because Blink doesn't dispatch pointer events otherwise; the mouse always works (mouse events are a fallback). The click after a touch drag is a dispatched one (pointerType ""), not a native tap, and a finger that moves 3px to the touch slop and still taps can toggle as well.
 - Click suppression after a drag goes through the frame's own EventHandler; a drag that starts in an iframe and is released in another frame is untested.
-- The track's background changes with :checked and transitions, rather than mixing AccentColor by switch-position() in color-mix(), because color-mix() can't take an element-dependent percentage yet.
+- switch-position() is rejected where Blink needs the number at parse time: cubic-bezier(), steps() and linear() easing (as for sibling-index(), crbug.com/407420298), so transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) is invalid.
 - switch-position() inside properties applied before it in the cascade (font-size and other high-priority properties, line-height) reads the inherited switch-position, not the element's own.
 - There is no FormControlType for a switch: it reports kOutput to autofill and the form serializer.
-- The state isn't saved and restored across reloads or history navigation.
+- The state isn't saved and restored across reloads or history navigation: Blink's FormController needs HTMLFormControlElementWithState, which brings autofill and user-validity behavior along, so state.html's restore subtest fails where checkboxes are restored.
 - No CSSSampleId entry in tools/metrics enums.xml MappedCSSProperties for kSwitchPosition = 1150 (the shared list's end would conflict with other patches), and webexposed/ interface listings aren't updated.
 - In html_tag_names.json5, switch sits before sup and the v8 files sit before submit_button_behavior in generated_in_core.gni, out of order, so that they stack with the tabs patches.
 - Not built: every identifier was checked against the base by reading, not by a compiler.
@@ -66,8 +68,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
-git checkout -b incubator/switch-element 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git fetch origin df21b948ef51927b0d777eb5c22d786389c0022d
+git checkout -b incubator/switch-element df21b948ef51927b0d777eb5c22d786389c0022d
 gclient sync
 python3 path/to/apply-patches.py path/to/switch-element.patch
 ```
@@ -118,20 +120,48 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/input/event_handler.cc`
 - `third_party/blink/renderer/core/input/event_handler.h`
+- `third_party/blink/renderer/core/page/drag_controller.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/switch-element/README.md`
+- `third_party/blink/web_tests/wpt_internal/switch-element/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/switch-element/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/activation.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/switch-element/drag-position.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/dragging.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/forms.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/idl.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/manual/appearance-manual.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/manual/dragging-manual.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/manual/steps.js`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/accent-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/accent-color.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/ellipsis-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/ellipsis.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/empty-thumb-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/empty-thumb.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-by-thumb-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-by-thumb.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-print-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-print.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-without-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off-without-color.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/on-off.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/parts-as-boxes-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/parts-as-boxes.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/unrendered-content-ref.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/reftests/unrendered-content.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/resources/blank.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/resources/restore-form.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/resources/switch.js`
 - `third_party/blink/web_tests/wpt_internal/switch-element/state.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/switch-position.html`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -181,7 +211,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Updated to the merged spec and tests (8a1d68b). Any change of state ends a drag, also one changed and changed back, Space and click(); setting the same value or a reset that changes nothing doesn't. A thumb that doesn't travel can't be dragged: the press stays an ordinary click (the old code started a drag and held the position when the travel was 0). The travel is measured as drawn, by laying out the thumb at 0 and at 1 when the drag starts, and the pointer movement is projected on it, so scale, zoom, translate, writing mode and direction all count; the start position is read at the press, also mid-transition. Pointer capture now starts with the drag, so a press that moves across the switch and is let go outside it isn't a click on it, and a stale pending press is replaced. The click after a mouse drag is now the native click (same event as a press's), and a drag that changes nothing or ended early invalidates the click, so none fires anywhere. DragController::DraggableNode returns nothing for a press inside a switch, so drag-and-drop never starts and focus-on-click is kept. The default style sheet follows the spec: the track mixes AccentColor by switch-position(), sides are centered with align-content, the thumb has no position: relative, and background-color isn't transitioned. switch-position() where a number isn't valid was already rejected at parse time by calc() type checking (length, angle, time, color slots check the category); no change. Re-synced wpt_internal/switch-element from the proposal, adding drag-position.html, switch-position.html, reftests/, manual/ and REQUIREMENTS.md; no test was changed.
 
 ## Feedback
 

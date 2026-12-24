@@ -1,4 +1,4 @@
-From fd2f4354f2a01b1c99d59aca71c44d88de6e0210 Mon Sep 17 00:00:00 2001
+From 9034442f6cdb41ec9abe49a3ef28e89a24cf55ba Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 02:45:36 -0800
 Subject: [PATCH] [Project Incubator] Pending forms: singlesubmit, :submitting,
@@ -27,7 +27,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_form_element.h       |  21 +
  .../core/html/forms/html_form_element.idl     |   4 +
  .../core/html/forms/listed_element.cc         |   5 +
- .../html/forms/pending_form_submissions.cc    | 815 ++++++++++++++++++
+ .../html/forms/pending_form_submissions.cc    | 818 ++++++++++++++++++
  .../html/forms/pending_form_submissions.h     | 222 +++++
  .../renderer/core/html/forms/submit_event.cc  |  21 +
  .../renderer/core/html/forms/submit_event.h   |  18 +
@@ -66,13 +66,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/pending-forms/selector.html  | 191 ++++
  .../pending-forms/singlesubmit.html           | 143 +++
  .../pending-forms/submitting.html             | 156 ++++
- .../pending-forms/targets-tab.https.html      |  96 +++
+ .../pending-forms/targets-tab.https.html      |  96 ++
  .../pending-forms/targets.https.html          | 219 +++++
- .../pending-forms/time-limit-start.html       | 144 ++++
+ .../pending-forms/time-limit-start.html       | 144 +++
  .../pending-forms/time-limit.html             |  87 ++
  .../pending-forms/wait-until.html             | 197 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 59 files changed, 5107 insertions(+)
+ 59 files changed, 5110 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/README.md
@@ -624,10 +624,10 @@ index 3b3977bd454ec..130ead81a682a 100644
      element.GetDocument().DidChangeFormRelatedElementDynamically(
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
 new file mode 100644
-index 0000000000000..66e5a0b597b08
+index 0000000000000..f8a83506011d8
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
-@@ -0,0 +1,815 @@
+@@ -0,0 +1,818 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -740,12 +740,19 @@ index 0000000000000..66e5a0b597b08
 +// The page can't see when such a navigable gets a new document, so the form
 +// mustn't tell it.
 +bool IsHiddenFromForm(const Frame& target, Document& form_document) {
-+  LocalFrame* form_frame = form_document.GetFrame();
++  // "it is not the form's node navigable or an ancestor of that". A form that
++  // was moved into a document without a frame has no node navigable, and the
++  // other two conditions still apply.
++  if (LocalFrame* form_frame = form_document.GetFrame();
++      form_frame && form_frame->IsDescendantOf(&target)) {
++    return false;
++  }
 +  ExecutionContext* form_context = form_document.GetExecutionContext();
 +  const SecurityOrigin* form_origin =
 +      form_context ? form_context->GetSecurityOrigin() : nullptr;
-+  if (!form_frame || !form_origin) {
-+    return false;
++  if (!form_origin) {
++    // Nothing to compare with: don't tell the form when the navigation ends.
++    return true;
 +  }
 +  auto same_origin = [form_origin](const Frame* frame) {
 +    const SecurityContext* context =
@@ -757,10 +764,6 @@ index 0000000000000..66e5a0b597b08
 +  // "its active document's origin is not same origin with that of the form's
 +  // document". A remote frame has its origin from its replicated state.
 +  if (same_origin(&target)) {
-+    return false;
-+  }
-+  // "it is not the form's node navigable or an ancestor of that".
-+  if (form_frame == &target || form_frame->IsDescendantOf(&target)) {
 +    return false;
 +  }
 +  // "it is not the content navigable of an element whose document is same

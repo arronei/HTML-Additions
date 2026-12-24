@@ -41,7 +41,7 @@ Adds the `json` attribute, the `data` attribute and `reload()` on `<template>`, 
 - A template's hosts render when it becomes connected or its `id` changes only if it has data at that moment (a template without data would render nothing; data that is set later renders the hosts itself).
 - Report-only policies don't report a template that lacks the nonce (an open issue in the spec).
 - No use counters, DevTools initiator or Resource Timing initiator type beyond `other`.
-- The `data` getter returns the same object only in the main world of the template's own realm; other worlds and realms get a new copy on each read.
+- The `data` getter returns the same object only in the main world of the template's own realm; other worlds and realms get a new copy on each read. Open spec question: a meta named responsive-embedded-sizing is still bindable, so a template that lists content on one, rendered before <body> exists, lets data widen which embedders may size the frame.
 
 ## Before you start
 

@@ -1,0 +1,171 @@
+# Try Range inputs with several thumbs, version 2 in Chromium
+
+This folder holds a Chromium patch that implements [Range inputs with several thumbs, version 2](../) natively, behind a runtime flag. Build Chromium
+with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
+Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+
+| | |
+| --- | --- |
+| Patch | [`range-multiple-v2.patch`](range-multiple-v2.patch) · <a href="range-multiple-v2.patch" download>Download</a> |
+| View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple-v2), with the changed files listed on the left |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
+| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
+| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Runtime flag | `RangeGroupV2` |
+
+## Checks
+
+Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+results as they come in, on the revision above. Its
+[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+them cover yet.
+
+| Check | Result | |
+| --- | --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+
+## What the patch implements
+
+Builds on Chromium's existing, experimental <rangegroup> (RangeGroup) and gives it the behavior of the spec, behind a new RangeGroupV2 feature that HTMLAdditions implies and that turns RangeGroup on. A range input in a group takes the group's min and max as its own defaults and is clamped inside them, with the group's minimum as its step base, and its value is updated when it joins or leaves a group or the group's min or max changes. The group draws one shared track in a user agent shadow tree (its first legend, then the slider, then the rest of its content) and the inputs take up no room of their own but stay focusable tab stops. Keyboard moves and pointer presses and drags on the track go through the spec's move-a-thumb algorithm, with lower and upper limits from the neighbors, stepbetween, and the new collision attribute (stop by default, push, overlap); a press picks the nearest enabled, rendered thumb with the spec's tie-breaking, and input and change fire at every moved input in the spec's order, trusted and bubbling. Script and markup values are never limited by neighbors. The interface gains collision (limited to known values), inputs (a live HTMLCollection of the group's own thumbs) and values (a cached frozen array that can be set). Accessibility exposes the group as a group named by its legend, and each slider's minimum and maximum follow its neighbors.
+
+### Not implemented yet
+
+- **Pseudo-elements and thumb states** ([#pseudo-elements](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pseudo-elements), [#segments](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#segments), [#thumb-states](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#thumb-states)): `::slider-track`, `::slider-thumb()`, `::slider-segment()`, `::slider-fill` and `:focus`/`:hover`/`:active`/`:disabled` after `::slider-thumb` aren't parsed or matched. The track, thumbs and the selected part are drawn by a user agent shadow tree that authors can't style. This needs new functional pseudo-element types in the selector parser, matching and `getComputedStyle()`.
+- **Suggestions** ([#list-ticks](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#list-ticks)): the group's `list` attribute does nothing; no tick marks and no snapping.
+- **Touch**: only mouse presses and drags on the track move thumbs. A touch drag on the track isn't handled (a tap still works through the compatibility mouse events).
+- **Vertical writing modes** are laid out with logical properties and the pointer maps along the inline axis, but nothing was checked in a build.
+- **Focus indicator**: the drawn thumb gets a ring whenever its input is focused, not only when it matches `:focus-visible`.
+- **Redraws are a task late**: the shared track is updated in a posted task, so a thumb's drawing lags its value by one task, and a thumb whose input becomes `display: none` (or stops being so) is redrawn only at the next value, attribute, focus or membership change.
+- **Upstream test change of behavior**: `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html` subtest "Disabling a dragged range updates aggregate disabledness before dispatching change" drags a range input that is inside a rangegroup. With this patch the input is drawn as a thumb on the group's track and takes up no room, so that drag no longer reaches it. RangeGroupV2 is implied by HTMLAdditions, which is experimental, so it is on in web tests.
+- Not checked by a build: whether the bindings generator accepts a settable non-nullable `FrozenArray<double>` attribute with the C++ signatures `const FrozenArray<IDLDouble>& values()` and `setValues(const Vector<double>&)`, and whether Chrome names a slider inside `<label>From <input type=range></label>` "From" (accessibility.html expects that).
+
+## Before you start
+
+You need a Chromium checkout that builds. Follow Chromium's
+[Get the code](https://www.chromium.org/developers/how-tos/get-the-code/) guide for your platform. A first build
+takes hours and needs about 100 GB of disk. These GN args keep the build smaller and faster:
+
+```
+is_debug = false
+dcheck_always_on = true
+is_component_build = true
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+```
+
+## Apply the patch
+
+In your Chromium `src` folder, start a branch at the revision the patch was made against, then apply it with `git am`,
+which keeps the patch's commit message and author:
+
+```sh
+git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git checkout -b incubator/range-multiple-v2 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+gclient sync
+python3 path/to/apply-patches.py path/to/range-multiple-v2.patch
+```
+
+[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
+carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
+one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
+
+The patch may also apply to a newer Chromium. If the script stops on a conflict, run `git am --abort` and use the
+revision above.
+
+The patch changes these files:
+
+- `chrome/browser/about_flags.cc`
+- `chrome/browser/flag-metadata.json`
+- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/html/collection_type.h`
+- `third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc`
+- `third_party/blink/renderer/core/html/forms/html_range_group_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_range_group_element.h`
+- `third_party/blink/renderer/core/html/forms/html_range_group_element.idl`
+- `third_party/blink/renderer/core/html/forms/range_input_type.cc`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/html_collection.cc`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/collision.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/examples.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/forms.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/idl.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/keyboard.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/rendering-manual.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/manual.js`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/rangegroup.js`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/styling.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple-v2/values.html`
+- `tools/metrics/histograms/enums.xml`
+
+## Build
+
+```sh
+autoninja -C out/Default chrome
+```
+
+To run the tests with Chromium's own runner, also build `blink_tests`.
+
+## Turn on the feature
+
+The feature is off until you turn it on. In your build of Chrome, open `chrome://flags`, search for
+**Enable HTML Additions**, set it to Enabled, and restart. That one switch turns on every HTML Additions proposal whose patch
+you applied.
+
+To turn on only this proposal, or in `content_shell`, which has no flags page, use its Blink feature from the command
+line:
+
+```sh
+out/Default/chrome --enable-blink-features=RangeGroupV2
+```
+
+On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
+`out/Default/Chromium.app/Contents/MacOS/Chromium`.
+
+## Try it
+
+- [Demo](../polyfill/demo.html?polyfill=off): open it in your build with the flag on. This link turns the polyfill off,
+  so what you see comes from the patch, and the badge in the corner says whether your build implements the feature.
+- [Spec](../spec/): what the feature should do.
+- [Polyfill](../polyfill/): compare your build against it in another browser.
+
+## Run the tests
+
+Run the proposal's [tests](../tests/) against your build:
+
+```sh
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=RangeGroupV2 node tools/run-tests.mjs range-multiple-v2
+```
+
+To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/range-multiple-v2/` and run:
+
+```sh
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=RangeGroupV2 wpt_internal/range-multiple-v2
+```
+
+## Changes since the last patch
+
+First patch.
+
+## Feedback
+
+Report problems with the patch, such as a crash or a difference from the spec, in this repository's
+[issues](https://github.com/arronei/HTML-Additions/issues) with "range-multiple-v2 patch" in the title. Say which patch and revision you used. Feedback on
+the design goes in the proposal's issues too, without "patch" in the title.

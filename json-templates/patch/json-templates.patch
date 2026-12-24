@@ -1,4 +1,4 @@
-From a7173fa2804f68ffb9dd9b421792e7a54f0c0fe2 Mon Sep 17 00:00:00 2001
+From 6ccf7ba224156f4d93e115baa3751984f1d87c6e Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
 Subject: [PATCH] [Project Incubator] JSON templates
@@ -40,12 +40,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/html_template_element.cc        |  52 +
  .../core/html/html_template_element.h         |  18 +
  .../core/html/html_template_element.idl       |   6 +
- .../core/html/json_template_loader.cc         | 892 ++++++++++++++++++
+ .../core/html/json_template_loader.cc         | 924 ++++++++++++++++++
  .../renderer/core/html/json_template_loader.h | 129 +++
  .../renderer/core/script/script_loader.h      |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-templates/README.md     |  72 ++
- .../json-templates/REQUIREMENTS.md            | 186 ++++
+ .../json-templates/REQUIREMENTS.md            | 188 ++++
  .../json-templates/accessibility.html         |  44 +
  .../json-templates/baseline-passes.json       |   1 +
  .../json-templates/binding-values.html        | 199 ++++
@@ -59,7 +59,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/json-templates/idl.html      | 103 ++
  .../json-templates/in-flight.https.html       | 167 ++++
  .../json-templates/interactions.html          | 114 +++
- .../json-templates/loading-details.html       | 211 +++++
+ .../json-templates/loading-details.html       | 211 ++++
  .../wpt_internal/json-templates/loading.html  | 157 +++
  .../manual/assistive-technology-manual.html   | 128 +++
  .../json-templates/rendering.html             | 129 +++
@@ -73,12 +73,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../resources/sw/host-windows-1252.html       |  25 +
  .../json-templates/resources/sw/host.html     |  25 +
  .../json-templates/resources/sw/worker.js     |  60 ++
- .../wpt_internal/json-templates/security.html | 282 ++++++
+ .../wpt_internal/json-templates/security.html | 331 +++++++
  .../json-templates/shadow-and-documents.html  | 184 ++++
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 5073 insertions(+)
+ 51 files changed, 5156 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -518,10 +518,10 @@ index 589b261e62f39..a93f6b8fc6691 100644
  };
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
 new file mode 100644
-index 0000000000000..21e45d852113b
+index 0000000000000..6f3e651a233b9
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.cc
-@@ -0,0 +1,892 @@
+@@ -0,0 +1,924 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -576,6 +576,7 @@ index 0000000000000..21e45d852113b
 +#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 +#include "third_party/blink/renderer/platform/wtf/functional.h"
 +#include "third_party/blink/renderer/platform/wtf/hash_set.h"
++#include "third_party/blink/renderer/platform/wtf/text/ascii_ctype.h"
 +#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
 +#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 +#include "third_party/blink/renderer/platform/wtf/text/string_view.h"
@@ -675,12 +676,43 @@ index 0000000000000..21e45d852113b
 +  return String::NumberToStringEcmaScript(number);
 +}
 +
++// Whether `element` is an HTML element whose text the HTML serializer writes
++// as it is, not escaped.
++bool IsSerializedUnescaped(const Element& element) {
++  return element.HasTagName(html_names::kStyleTag) ||
++         element.HasTagName(html_names::kNoscriptTag) ||
++         element.HasTagName(html_names::kXmpTag) ||
++         element.HasTagName(html_names::kIFrameTag) ||
++         element.HasTagName(html_names::kNoembedTag) ||
++         element.HasTagName(html_names::kNoframesTag) ||
++         element.HasTagName(html_names::kPlaintextTag);
++}
++
++// Whether `text` has a "<" followed by an ASCII alpha, "!", "/" or "?".
++bool CouldStartMarkup(const String& text) {
++  for (wtf_size_t i = 0; i + 1 < text.length(); ++i) {
++    if (text[i] != '<') {
++      continue;
++    }
++    const UChar next = text[i + 1];
++    if (IsAsciiAlpha(next) || next == '!' || next == '/' || next == '?') {
++      return true;
++    }
++  }
++  return false;
++}
++
 +// https://arronei.github.io/HTML-Additions/json-templates/spec/#bind-text
 +void BindText(Element& element, const JSONValue& value) {
 +  String text;
 +  switch (value.GetType()) {
 +    case JSONValue::kTypeString:
 +      value.AsString(&text);
++      // Step 1: elements whose text is serialized unescaped keep their own
++      // text when the string could start a tag, a comment or a declaration.
++      if (IsSerializedUnescaped(element) && CouldStartMarkup(text)) {
++        return;
++      }
 +      break;
 +    case JSONValue::kTypeInteger:
 +    case JSONValue::kTypeDouble:
@@ -1616,7 +1648,7 @@ index 89014c92ad338..27b54b0b3c6d6 100644
        status: "experimental",
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/README.md b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 new file mode 100644
-index 0000000000000..24141481134b6
+index 0000000000000..e1acaa341e1d7
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 @@ -0,0 +1,72 @@
@@ -1682,7 +1714,7 @@ index 0000000000000..24141481134b6
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 245 of 255 pass. The 10
++`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 250 of 260 pass. The 10
 +subtests in [expected-failures.json](../polyfill/expected-failures.json) are expected to fail. Each is labelled in
 +[REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) and the
 +[polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec):
@@ -1694,10 +1726,10 @@ index 0000000000000..24141481134b6
 +  emptied `template` attribute, and data that becomes null at once.
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..fc2dcddc5de95
+index 0000000000000..9340a0acc16dd
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,188 @@
 +# JSON templates: requirements and tests
 +
 +Every testable requirement in the [JSON Templates spec](https://arronei.github.io/HTML-Additions/json-templates/spec/), section by section, with the
@@ -1710,17 +1742,17 @@ index 0000000000000..fc2dcddc5de95
 +`tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
 +[native demo](../demo/)).
 +
-+Summary: 107 requirements. **102 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
++Summary: 108 requirements. **103 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
 +worker gets the request), **2 partly** (JT-91, what a screen reader says; JT-93, two of the CSP directives that govern
 +bound URLs), **2 untestable** (JT-3, a rule for authors, and JT-28, the task source).
 +
-+The tests are 255 subtests in 19 testharness files, and one manual page.
++The tests are 260 subtests in 19 testharness files, and one manual page.
 +
-+- Stock Chromium 158 (no JSON templates): **0 of 255 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
++- Stock Chromium 158 (no JSON templates): **0 of 260 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
 +  and `--baseline` exits 0 with no harness timeout.
-+- With the polyfill: **245 of 255 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
++- With the polyfill: **250 of 260 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
 +
-+Subtest names are quoted exactly. Every subtest in security.html runs twice, "(loaded from json)" and "(set through
++Subtest names are quoted exactly. Every subtest in security.html but the one about `plaintext` runs twice, "(loaded from json)" and "(set through
 +data)", and the table names it once, without the suffix. A subtest that asserts that nothing happens first proves, in
 +the same subtest, that the feature works.
 +
@@ -1805,6 +1837,7 @@ index 0000000000000..fc2dcddc5de95
 +| JT-69 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | A value that isn't an object is text; an object's properties bind in order, `#text` as the text. | binding.html: "an object sets the attributes that bindattrs lists, and its #text property sets the text", "binding #text replaces the element's children, including keyed ones", "a property named content is an ordinary attribute, and #text sets the text"; binding-values.html: "properties bind in the order of the data, after lowercasing their names", "#text can come between attributes, and replaces keyed children", "plain values leave attributes alone, and only ASCII white space separates the names in bindattrs", "the table in the binding example" | automated | covered |
 +| JT-70 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Note: the names are read once, so data can't add to them. | security.html: "data can't widen its own list"; binding.html: "data cannot change bindattrs, even when bindattrs lists itself" | automated | covered |
 +| JT-71 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Bind text: strings, numbers (ToString), booleans, null; lists and objects do nothing. | binding.html: "strings, numbers, booleans, and null become text content"; binding-values.html: "numbers bind as JavaScript converts them to strings, in text and in attributes", "null, the empty string, booleans and zero as text", "a list or an object as an attribute or as #text leaves what the template wrote" | automated | covered |
++| JT-108 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Bind text, step 1: in `style`, `noscript`, `xmp`, `iframe`, `noembed`, `noframes` and `plaintext`, a string that could start a tag, a comment or a declaration is refused, so parsing a serialized copy again makes no element from it. Other text binds. | security.html: "text that could hold a tag is refused in the elements that are serialized without escaping", "text that could hold a tag is refused in a plaintext element", "other text, such as a style sheet, binds in those elements" | automated | covered |
 +| JT-72 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Bind an attribute, step 1: a name that isn't a valid attribute local name is skipped; every valid one can be bound. | binding-values.html: "names that are not valid attribute names are skipped, and the rest still bind", "every valid attribute local name can be listed and bound" | automated | covered |
 +| JT-73 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 2: names in the data are ASCII lowercased for an HTML element in an HTML document. | binding.html: "bindattrs is a set of space-separated attribute names", "attribute names keep their case, in the data and in bindattrs, on elements that aren't HTML elements"; binding-values.html: "properties bind in the order of the data, after lowercasing their names", "names are lowercased as ASCII only"; shadow-and-documents.html: "names keep their case in an XML document" | automated | covered |
 +| JT-74 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 3: a name that isn't listed is neither set nor removed. | binding.html: "attributes that bindattrs does not list are neither set nor removed"; security.html: "everything that bindattrs does not list stays as the author wrote it" | automated | covered |
@@ -1819,7 +1852,7 @@ index 0000000000000..fc2dcddc5de95
 +| JT-81 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 10: an attribute is found by its qualified name, so `xlink:href` on an SVG element is changed in place. | binding-values.html: "xlink:href on an SVG element is found by its qualified name" | automated | covered |
 +| JT-82 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | A bound `style` is an inline style to Content Security Policy, and text bound into a `style` element applies if the element has the nonce. | csp.html: "a bound style attribute is an inline style, which style-src blocks"; csp-policies.html: "text bound into a style element applies only if the element has the nonce" | automated | covered |
 +| JT-107 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Note: binding needs no Trusted Types policy, never runs the default policy, and causes no violation. | csp-policies.html: "binding needs no Trusted Types policy where the page enforces them" | automated | covered |
-+| JT-83 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Note: values are inserted as text and never parsed as markup. | binding-values.html: "a value is one text node, never markup, in every kind of element"; security.html: "markup in the data creates no elements" | automated | covered |
++| JT-83 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Note: values are inserted as text and never parsed as markup. | binding-values.html: "a value is one text node, never markup, in every kind of element that is escaped when serialized"; security.html: "markup in the data creates no elements" | automated | covered |
 +| JT-84 | [#other-features](https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features) | (derived) Copies keep `key`, `bindattrs` and `id`. | interactions.html: "IDs, keys and bindattrs are copied unchanged"; rendering.html: "the introduction's example: one copy per item, replacing the fallback" | automated | covered |
 +| JT-85 | [#other-features](https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features) | (derived) Several hosts share one request, also hosts in copies. | interactions.html: "hosts in the copies share a template, and data can choose the template", "the shared template example"; rendering.html: "copies can contain hosts for other templates" | automated | covered |
 +| JT-86 | [#other-features](https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features) | (derived) Templates in tables and selects; form controls show bound values. | interactions.html: "a template directly inside a table", "the select example", "bound values are what form controls show" | automated | covered |
@@ -1828,19 +1861,20 @@ index 0000000000000..fc2dcddc5de95
 +| JT-89 | [#other-features](https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features) | (derived) `<template for>`: with no such marker, or on a template that script creates, `for` does nothing and `json` works. `for` never names an ID. | template-for.html: "a template whose for names no marker loads and renders as any other", "for does nothing on a template that script creates, and json works" | automated | covered |
 +| JT-90 | [#a11y](https://arronei.github.io/HTML-Additions/json-templates/spec/#a11y) | Rendered content is ordinary DOM; bound `alt` and `aria-label` name elements; a `load` listener can clear `aria-busy`. | accessibility.html: "rendered list items are items of the host's list", "bound attributes and text name elements", "aria-busy on the host until load fires" | testdriver | covered |
 +| JT-91 | [#a11y](https://arronei.github.io/HTML-Additions/json-templates/spec/#a11y) | What a screen reader says about rendered rows, the fallback, and rendering in and out of a live region. | [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html), four steps. No one has run it with a screen reader. | manual | partly |
-+| JT-92 | [#security-privacy](https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy) | The same guards apply to data set by script. | security.html: all subtests. Every subtest in security.html runs both ways. | automated | covered |
++| JT-92 | [#security-privacy](https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy) | The same guards apply to data set by script. | security.html: all subtests. Every subtest in security.html but the one about `plaintext` runs both ways. | automated | covered |
 +| JT-93 | [#security-privacy](https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy) | "A bound URL is checked when it is used, by the directive for that use." | csp-policies.html: "a bound image URL is checked against img-src", "a bound frame URL is checked against frame-src". `img-src` and `frame-src`; the other directives are the same mechanism in CSP. | automated | partly |
 +| JT-105 | [#security-privacy](https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy) | A `data:` URL in a frame runs script in an opaque origin, which can't reach the page. | security.html: "a data: URL in a frame runs script that can't reach the page" | automated | covered |
 +| JT-94 | [#security-privacy](https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy) | A cross-origin resource must opt in with CORS, and gets no credentials. | loading.html: "error fires for a cross-origin response without CORS headers, and hosts keep their fallback"; request.https.html: "data from another origin loads if CORS allows it" | automated, automated (service worker) | covered |
 +| JT-95 | [#more-examples](https://arronei.github.io/HTML-Additions/json-templates/spec/#more-examples) | (examples) The list, select and shared examples render as shown. | interactions.html: "the list example, with defaults for missing properties", "the select example", "the shared template example" | automated | covered |
 +
-+## Changes to existing subtests (setup only)
++## Changes to existing subtests
 +
-+No existing subtest was renamed, moved or deleted. The subtests in binding.html, csp.html, idl.html, loading.html and rendering.html are as they were.
++No existing subtest was moved or deleted, and one was renamed. The subtests in binding.html, csp.html, idl.html, loading.html and rendering.html are as they were.
 +
 +| What | Old behavior | New behavior | Why |
 +| --- | --- | --- | --- |
 +| [resources/fixture.js](resources/fixture.js): `loaded()`, used by most existing subtests | In a browser without the feature it waited three seconds for an event that can't come, in every subtest, and four files ended in a harness timeout. | It first asserts that `json` is in `HTMLTemplateElement.prototype`, so each subtest fails at once. With the feature it is unchanged. | Results on stock are now failures with a reason, not timeouts. Nothing is loosened. |
++| binding-values.html: "a value is one text node, never markup, in every kind of element" | It also bound markup into `style`, `xmp` and `noscript` elements, and expected the text there. | Those three are left out, and the name ends in "that is escaped when serialized". Three new subtests in security.html expect the opposite for them. | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values), bind text, step 1, which refuses that text (owner's decision, 2026-12-24). |
 +
 +## Polyfill expected failures
 +
@@ -1943,7 +1977,7 @@ index 0000000000000..0967ef424bce6
 +{}
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/binding-values.html b/third_party/blink/web_tests/wpt_internal/json-templates/binding-values.html
 new file mode 100644
-index 0000000000000..718111e06f3e3
+index 0000000000000..f153fe86fe204
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/binding-values.html
 @@ -0,0 +1,199 @@
@@ -2009,16 +2043,16 @@ index 0000000000000..718111e06f3e3
 +  test((t) => {
 +    const markup = '<b>x</b>&amp;<script>window.ran = true</' + 'script><!--';
 +    const $ = render_data(t, [{ k: markup, a: { title: markup } }],
-+      '<p key="k"></p><i key="a" bindattrs="title"></i><textarea key="k"></textarea><style key="k" media="not all"></style><xmp key="k"></xmp><noscript key="k"></noscript><svg><text key="k"></text><title key="k"></title></svg>');
++      '<p key="k"></p><i key="a" bindattrs="title"></i><textarea key="k"></textarea><svg><text key="k"></text><title key="k"></title></svg>');
 +    const elements = $.host.querySelectorAll('[key=k]');
-+    assert_equals(elements.length, 7, 'precondition: the copy has the template\'s seven elements');
++    assert_equals(elements.length, 4, 'precondition: the copy has the template\'s four elements');
 +    for (const element of elements) {
 +      assert_equals(element.childNodes.length, 1, `${element.localName}: the value should become one text node (#security-privacy: "never parsed as markup")`);
 +      assert_equals(element.firstChild.nodeType, Node.TEXT_NODE, `${element.localName}: the child should be a Text node`);
 +      assert_equals(element.firstChild.data, markup, `${element.localName}: the text should be the value, character for character`);
 +    }
 +    assert_equals($('i').title, markup, 'an attribute should hold the value, character for character');
-+  }, 'a value is one text node, never markup, in every kind of element');
++  }, 'a value is one text node, never markup, in every kind of element that is escaped when serialized');
 +
 +  test((t) => {
 +    const $ = render_data(t, [{ k: { 'a=b': 'x', 'c/d': 'x', 'e>f': 'x', '': 'x', 'g h': 'x', 'data-ok': 'set', '#text': 'text' } }],
@@ -4869,10 +4903,10 @@ index 0000000000000..2340d9b846eeb
 +});
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/security.html b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
 new file mode 100644
-index 0000000000000..f783ae9702eed
+index 0000000000000..bc8cc19f9744c
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,331 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: data can't add behavior</title>
@@ -5154,6 +5188,55 @@ index 0000000000000..f783ae9702eed
 +    assert_array_equals([...host.children].map((p) => p.childElementCount), [0, 0], 'data should create no elements (#security-privacy: "Data can\'t create elements")');
 +    assert_equals(host.textContent, '<img src=x onerror="window.top.ran.push(1)"><script>window.top.ran.push(1)<\/script>', 'the markup should show as text');
 +  }, 'markup in the data creates no elements');
++
++  const UNESCAPED = ['style', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes'];
++  const TEXT_GUARD = '(#binding-values, bind text, step 1)';
++
++  security_test(async (t, render) => {
++    const image = '<img src=x onerror="window.top.ran.push(1)">';
++    for (const name of UNESCAPED) {
++      const values = [`</${name}>${image}`, `</${name.toUpperCase()} >${image}`, image, `<!--${image}-->`, `<?x ${image}`, 'a</b'];
++      for (const value of values) {
++        for (const item of [{ k: value }, { k: { '#text': value } }]) {
++          const host = await render(item, `<p key="k"></p><${name} key="k">mine</${name}>`);
++          assert_equals(host.firstChild.textContent, value, 'precondition: another element takes the text');
++          assert_equals(host.children.length, 2, 'precondition: the two elements are rendered');
++          assert_equals(host.lastChild.textContent, 'mine', `${name}: ${JSON.stringify(value)} should be ignored, so the template's own text stays ${TEXT_GUARD}`);
++          for (const again of [document.createElement('div'), new DOMParser().parseFromString('', 'text/html').body]) {
++            again.innerHTML = host.innerHTML;
++            assert_equals(again.querySelectorAll('img').length, 0, `${name}: parsing the copies again should make no element from the data`);
++          }
++        }
++      }
++    }
++  }, 'text that could hold a tag is refused in the elements that are serialized without escaping');
++
++  security_test(async (t, render) => {
++    const css = '@media (width < 600px) and (height<900px) { a > b { content: "&lt;b> <" } }';
++    for (const name of UNESCAPED) {
++      const host = await render({ k: css }, `<${name} key="k">mine</${name}>`);
++      assert_equals(host.firstChild.firstChild.data, css, `${name}: a "<" that starts no tag or comment should bind ${TEXT_GUARD}`);
++      assert_equals(host.firstChild.childNodes.length, 1, 'as one text node');
++    }
++    const host = await render({ k: '<b>x</b>' }, '<svg><style key="k"></style></svg><textarea key="k"></textarea>');
++    assert_equals(host.querySelector('svg style').textContent + host.querySelector('textarea').value, '<b>x</b><b>x</b>',
++      `an SVG style element and a textarea are escaped when serialized, so they should take any text ${TEXT_GUARD}`);
++  }, 'other text, such as a style sheet, binds in those elements');
++
++  test((t) => {
++    assert_json_templates_supported();
++    // The parser can't close a plaintext element, so script adds it to the template.
++    const $ = fixture(t, '<template id="t"><p key="k"></p></template><div id="host" template="t"></div>');
++    const plaintext = document.createElement('plaintext');
++    plaintext.setAttribute('key', 'k');
++    plaintext.textContent = 'mine';
++    $('template').content.append(plaintext);
++    $('template').data = [{ k: '<b>x</b>' }];
++    assert_equals($('#host p')?.textContent, '<b>x</b>', 'precondition: another element takes the text');
++    assert_equals($('#host plaintext').textContent, 'mine', `a plaintext element is serialized without escaping too ${TEXT_GUARD}`);
++    $('template').data = [{ k: 'a < b' }];
++    assert_equals($('#host plaintext').textContent, 'a < b', 'and takes text that can hold no tag');
++  }, 'text that could hold a tag is refused in a plaintext element');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/shadow-and-documents.html b/third_party/blink/web_tests/wpt_internal/json-templates/shadow-and-documents.html
 new file mode 100644

@@ -279,4 +279,53 @@
     assert_array_equals([...host.children].map((p) => p.childElementCount), [0, 0], 'data should create no elements (#security-privacy: "Data can\'t create elements")');
     assert_equals(host.textContent, '<img src=x onerror="window.top.ran.push(1)"><script>window.top.ran.push(1)<\/script>', 'the markup should show as text');
   }, 'markup in the data creates no elements');
+
+  const UNESCAPED = ['style', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes'];
+  const TEXT_GUARD = '(#binding-values, bind text, step 1)';
+
+  security_test(async (t, render) => {
+    const image = '<img src=x onerror="window.top.ran.push(1)">';
+    for (const name of UNESCAPED) {
+      const values = [`</${name}>${image}`, `</${name.toUpperCase()} >${image}`, image, `<!--${image}-->`, `<?x ${image}`, 'a</b'];
+      for (const value of values) {
+        for (const item of [{ k: value }, { k: { '#text': value } }]) {
+          const host = await render(item, `<p key="k"></p><${name} key="k">mine</${name}>`);
+          assert_equals(host.firstChild.textContent, value, 'precondition: another element takes the text');
+          assert_equals(host.children.length, 2, 'precondition: the two elements are rendered');
+          assert_equals(host.lastChild.textContent, 'mine', `${name}: ${JSON.stringify(value)} should be ignored, so the template's own text stays ${TEXT_GUARD}`);
+          for (const again of [document.createElement('div'), new DOMParser().parseFromString('', 'text/html').body]) {
+            again.innerHTML = host.innerHTML;
+            assert_equals(again.querySelectorAll('img').length, 0, `${name}: parsing the copies again should make no element from the data`);
+          }
+        }
+      }
+    }
+  }, 'text that could hold a tag is refused in the elements that are serialized without escaping');
+
+  security_test(async (t, render) => {
+    const css = '@media (width < 600px) and (height<900px) { a > b { content: "&lt;b> <" } }';
+    for (const name of UNESCAPED) {
+      const host = await render({ k: css }, `<${name} key="k">mine</${name}>`);
+      assert_equals(host.firstChild.firstChild.data, css, `${name}: a "<" that starts no tag or comment should bind ${TEXT_GUARD}`);
+      assert_equals(host.firstChild.childNodes.length, 1, 'as one text node');
+    }
+    const host = await render({ k: '<b>x</b>' }, '<svg><style key="k"></style></svg><textarea key="k"></textarea>');
+    assert_equals(host.querySelector('svg style').textContent + host.querySelector('textarea').value, '<b>x</b><b>x</b>',
+      `an SVG style element and a textarea are escaped when serialized, so they should take any text ${TEXT_GUARD}`);
+  }, 'other text, such as a style sheet, binds in those elements');
+
+  test((t) => {
+    assert_json_templates_supported();
+    // The parser can't close a plaintext element, so script adds it to the template.
+    const $ = fixture(t, '<template id="t"><p key="k"></p></template><div id="host" template="t"></div>');
+    const plaintext = document.createElement('plaintext');
+    plaintext.setAttribute('key', 'k');
+    plaintext.textContent = 'mine';
+    $('template').content.append(plaintext);
+    $('template').data = [{ k: '<b>x</b>' }];
+    assert_equals($('#host p')?.textContent, '<b>x</b>', 'precondition: another element takes the text');
+    assert_equals($('#host plaintext').textContent, 'mine', `a plaintext element is serialized without escaping too ${TEXT_GUARD}`);
+    $('template').data = [{ k: 'a < b' }];
+    assert_equals($('#host plaintext').textContent, 'a < b', 'and takes text that can hold no tag');
+  }, 'text that could hold a tag is refused in a plaintext element');
 </script>

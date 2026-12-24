@@ -311,7 +311,11 @@
     }
   }
 
+  // These elements are serialized without escaping, so text in them that could start a tag or a comment is refused.
+  const UNESCAPED = ['style', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes', 'plaintext'];
+
   function bindText(element, value) {
+    if (element.namespaceURI === HTML_NAMESPACE && UNESCAPED.includes(element.localName) && /<[a-z!/?]/i.test(value)) return;
     if (value === null) element.textContent = '';
     else if (typeof value !== 'object') element.textContent = String(value); // Arrays and objects are left alone.
   }

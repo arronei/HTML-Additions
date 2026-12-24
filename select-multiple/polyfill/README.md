@@ -7,6 +7,7 @@ and is useful. It isn't meant as a production library.
 | --- | --- |
 | [select-multiple.js](select-multiple.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `multipletemplate` natively. |
 | [demo.html](demo.html) | The polyfill demo: the spec's examples, running live on the polyfill. |
+| [figures.html](figures.html) | The page that [tools/select-multiple-screenshots.mjs](../../tools/select-multiple-screenshots.mjs) turns into the spec's images. It has real selects, and a small script of its own in place of the polyfill. |
 
 ## What the browser needs
 

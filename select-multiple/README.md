@@ -19,6 +19,8 @@ Chips, a remove button, and a "+2" for a customizable `<select multiple size="1"
 </template>
 ```
 
+![The select, closed and open. Closed, it shows two chips and +2. Open, the picker starts with all four chips, each with a × button, and has the options below.](spec/images/intro.png)
+
 - **`multipletemplate`** on `<selectedcontent>` holds the ID of a `<template>`. Each selected item is shown in a copy of it, with the
   item's contents in place of the `<slot>`.
 - **`command="deselect"`** on a button in the template removes its item. It needs no `commandfor`, fires `input` and `change`, keeps the

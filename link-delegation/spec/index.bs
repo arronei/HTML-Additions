@@ -1,0 +1,555 @@
+<pre class=metadata>
+Title: Link Delegation
+Shortname: link-delegation
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/link-delegation/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification adds a <code>linkareafor</code> attribute to HTML elements. It holds the ID
+    of a link, and a click anywhere in the element, such as a card or a table row, follows that link.
+    Links, buttons, and other controls inside the element keep their own clicks, text can still be
+    selected, and nothing changes for the keyboard or for assistive technology.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:a
+spec:html; type:dfn; text:reflect
+spec:html; type:dfn; text:interactive content
+spec:html; type:dfn; text:cereactions
+spec:html; type:dfn; text:focusable area
+spec:dom; type:dfn; text:dispatch
+spec:html; type:element-attr; for:a; text:href
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: common-dom-interfaces.html
+        type: dfn
+            text: get the attr-associated element; url: #attr-associated-element
+    urlPrefix: interactive-elements.html
+        type: dfn
+            text: summary for its parent details; url: #summary-for-its-parent-details
+    urlPrefix: interaction.html
+        type: dfn
+            text: editing host; url: #editing-host
+            text: editable; url: #editable
+        type: element-attr
+            for: html-global
+                text: tabindex; url: #attr-tabindex
+    urlPrefix: document-sequences.html
+        type: dfn
+            text: fully active; url: #fully-active
+spec: dom; urlPrefix: https://dom.spec.whatwg.org/
+    type: dfn
+        text: node document; url: #concept-node-document
+        text: ID; url: #concept-id
+        text: activation behavior; url: #eventtarget-activation-behavior
+spec: css-scoping; urlPrefix: https://drafts.csswg.org/css-scoping-1/
+    type: dfn
+        text: flat tree; url: #flat-tree
+spec: css-position; urlPrefix: https://drafts.csswg.org/css-position-4/
+    type: dfn
+        text: top layer; url: #document-top-layer
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A card on a news site or a shop has a picture, a title, some text, and often a few buttons. The title
+is a link, and users expect a click anywhere else on the card to follow it. The same goes for the rows of a
+table of messages or orders.
+
+HTML has no good way to build this:
+
+* **A link around the whole card** can't contain the card's buttons or other links, and a screen
+    reader reads the whole card as the link's name.
+* **A link stretched over the card** with CSS covers the text, so it can't be selected, and
+    covers the other controls unless each is lifted above it.
+* **A script on the card** has to tell a click on the card from one on a button in it, and from the end
+    of a text selection. It often forgets <kbd>Ctrl</kbd> and the middle button, and the browser
+    doesn't show where the click will go.
+
+The <code>linkareafor</code> attribute makes an element an area for a link that already exists:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <article class="card" linkareafor="post-123">
+      <img src="lighthouse.jpg" alt="">
+      <h3><a id="post-123" href="/posts/123">A week in a lighthouse</a></h3>
+      <p>No visitors, no signal, and a lamp that must not go out.</p>
+      <button type="button">Save</button>
+    </article>
+    </xmp>
+
+    A click on the picture, the paragraph, or the space around them follows the link. A click on Save
+    only saves. For the keyboard and for a screen reader, this is a card with a link and a button in it, as it
+    would be without the attribute.
+</div>
+
+<figure>
+    <img src="images/card.png" width=600 height=290 alt="A card with a picture, a title that is a link, a paragraph, and a Save button. The whole card is shaded except for the button.">
+    <figcaption>The shaded part of the card follows the link. The button keeps its own clicks.</figcaption>
+</figure>
+
+<h3 id=relation-to-open-ui>How this differs from Open UI's explainer</h3>
+
+This proposal builds on Open UI's <a href="https://open-ui.org/components/link-area-delegation.explainer/">Link
+Area Delegation explainer</a>, and shares its goals. The main form there is a <code>linkarea</code> attribute on the
+card and a <code>defaultlink</code> attribute on a link inside it.
+
+<table class=data>
+    <thead><tr><th><th>Open UI's explainer<th>This specification
+    <tbody>
+        <tr><td>What connects the two
+            <td><code>linkarea</code> on the area and <code>defaultlink</code> on the link; or
+                <code>linkarea="<em>id</em>"</code>, as a variant
+            <td><code>linkareafor="<em>id</em>"</code> on the area, and only the ID on the link
+        <tr><td>Where the link is
+            <td>Inside the area
+            <td>Anywhere in the same tree
+        <tr><td>Areas for one link
+            <td>One, or several around each other
+            <td>Any number, anywhere
+        <tr><td>An area inside an area
+            <td>Open question
+            <td>The innermost one gets the click; see [[#nesting]]
+        <tr><td>Circular references
+            <td>Can't be written, because the link is always inside
+            <td>Can be written, and never loop; see [[#circular]]
+        <tr><td>Modifier keys
+            <td>Passed to the link
+            <td>The same
+        <tr><td>Hover and active styles
+            <td>`:link-delegate-hover` and `:link-delegate-active`
+            <td>The same
+        <tr><td>Buttons as the target
+            <td>Shelved
+            <td>Not part of this version; see [[#later-buttons]]
+</table>
+
+
+<h2 id=the-linkareafor-attribute>The <code>linkareafor</code> attribute</h2>
+
+The <dfn element-attr for=html-global>linkareafor</dfn> content attribute may be specified on any [=HTML
+element=] that is not a [=built-in control=]. If it is specified and not empty, its value must be the [=ID=] of an <{a}> element
+with an <{a/href}> attribute, in the same [=tree=].
+
+Note: Attribute names in HTML markup aren't case-sensitive, so <code>linkAreaFor="post-123"</code> works too.
+
+An element is a <dfn>built-in control</dfn> if it is one of these:
+
+* [=interactive content=], other than a <{details}> element;
+* an <{a}> element with no <{a/href}> attribute;
+* a <{summary}> element that is a [=summary for its parent details=].
+
+An element is a <dfn export>link area</dfn> if all of these are true:
+
+* It is an [=HTML element=] with a <{html-global/linkareafor}> attribute.
+* Neither it nor any of its ancestors in the [=flat tree=] is a [=built-in control=]. Everything in a link or a
+    button already belongs to that link or button.
+* It is not [=editable=]. In an editor, a click places the cursor.
+
+<div algorithm="delegated link">
+    The <dfn export>delegated link</dfn> of a [=link area=] |area| is the result of these steps:
+
+    1. Let |link| be the result of running |area|'s [=get the attr-associated element=], for its
+        {{HTMLElement/linkAreaForElement}} attribute.
+
+    1. If |link| is null, or has no <{a/href}> attribute, return null.
+
+    1. If |link| is not a [=focusable area=], return null.
+
+    1. Return |link|.
+</div>
+
+The first step only finds <{a}> elements, as {{HTMLElement/linkAreaForElement}} has the type
+{{HTMLAnchorElement}}. An ID that belongs to anything else, another [=link area=] included, gives null.
+
+Note: The third step rules out a link that is not rendered, or is [=inert=]. The user couldn't reach such a link from the keyboard, so the area would
+be a link for the pointer only. A link that is only
+<a href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/">visually hidden</a> still works.
+
+A [=link area=] whose [=delegated link=] is null does nothing when it is clicked. User agents are encouraged to report
+this in their developer tools, unless the attribute is empty.
+
+<div class=example id=example-table>
+    A new element couldn't be used between a table and its rows. An attribute can:
+
+    <xmp highlight=html>
+    <tr linkareafor="order-7">
+      <td><input type="checkbox" aria-label="Select order 7">
+      <td><a id="order-7" href="/orders/7">Order 7</a>
+      <td>Two lamps
+      <td>Shipped
+    </tr>
+    </xmp>
+</div>
+
+<div class=example id=example-apart>
+    The link doesn't have to be in the area. Here the picture and the text are in different parts of
+    the page's grid, with no common parent of their own, and the picture is an area for the link in the text:
+
+    <xmp highlight=html>
+    <figure linkareafor="tour"><img src="harbor.jpg" alt=""></figure>
+    <div class="text">
+      <h2><a id="tour" href="/tour">See the harbor</a></h2>
+      <p>Boats leave every hour.</p>
+    </div>
+    </xmp>
+</div>
+
+
+<h2 id=delegation>Delegating a click</h2>
+
+<h3 id=finding-the-area>Which area a click belongs to</h3>
+
+<div algorithm="find the link area">
+    To <dfn export>find the link area</dfn> for a node |node|:
+
+    1. If |node| is not an element, set |node| to its parent in the [=flat tree=].
+
+    1. While |node| is not null:
+
+        1. If |node| is a [=link area=], return |node|.
+
+        1. If |node| is a [=built-in control=], has a <{html-global/tabindex}> attribute, is an [=editing host=], or is in the
+            [=top layer=], return null.
+
+        1. Set |node| to its parent in the [=flat tree=].
+
+    1. Return null.
+</div>
+
+Notes:
+
+* Controls keep their clicks. That includes text fields, video controls, and
+    disabled buttons, and widgets made with <{html-global/tabindex}>.
+* A menu, a dialog, or another popover that is open doesn't delegate, though it may be in the card in the markup.
+* The contents of a <{details}> element in a card do delegate. Its <{summary}> doesn't.
+* An element with only a <code>click</code> listener isn't recognized. Its listener can call
+    <code>preventDefault()</code>, or the element can have an empty <{html-global/linkareafor}> attribute.
+
+<h3 id=activation>Activation</h3>
+
+<div algorithm="link area activation behavior">
+    The [=activation behavior=] of a [=link area=] |area|, given an event |event|, is:
+
+    1. If |area|'s [=node document=] is not [=fully active=], return.
+
+    1. If the result of [=find the link area|finding the link area=] for the innermost target of |event| is not |area|, return.
+
+    1. If |event| comes from pressing and releasing a pointing device, and [=find the link area|finding the
+        link area=] for the node that was pressed doesn't give |area|, return.
+
+    1. If the user selected text by moving the pointing device between that press and the release, return.
+
+    1. Let |link| be the [=delegated link=] of |area|. If it is null, return.
+
+    1. [=Fire a delegated click=] at |link| for |event|.
+</div>
+
+<div algorithm="fire a delegated click">
+    To <dfn>fire a delegated click</dfn> at |link| for an event |event|:
+
+    1. Let |delegated| be the result of [=creating an event=] using {{PointerEvent}}.
+
+    1. Initialize |delegated|'s {{Event/type}} to |event|'s, and its {{Event/bubbles}}, {{Event/cancelable}}, and
+        {{Event/composed}} to true.
+
+    1. Initialize |delegated|'s {{Event/isTrusted}}, its modifier keys, its button and buttons, its
+        {{UIEvent/detail}}, its coordinates, and its pointer ID and type to those of |event|, where |event| has them.
+
+    1. Initialize |delegated|'s {{UIEvent/view}} to |link|'s [=node document=]'s {{Window}} object.
+
+    1. [=Dispatch=] |delegated| at |link|.
+</div>
+
+The link then does what it does for any click: its <code>target</code>, <code>download</code>,
+<code>rel</code>, and other attributes all apply, <kbd>Ctrl</kbd> or <kbd>⌘</kbd> opens a new tab, and a listener on the link or
+above it can cancel the click. Routers in single-page applications, which listen for clicks on links, work with no changes.
+
+Notes:
+
+* This is how a <{label}> passes a click to its control. As there, a listener on an ancestor of both sees
+    two clicks, first one from the area and then one from the link.
+* Calling <code>preventDefault()</code> on the first click stops the delegation. Calling
+    <code>stopPropagation()</code> doesn't.
+* <code>area.click()</code> delegates too.
+* Focus doesn't move to the link.
+
+<h3 id=nesting>An area inside an area</h3>
+
+The innermost [=link area=] gets the click, and the ones around it do nothing. This is so even
+when the innermost one has no [=delegated link=], so a click never goes to a link that the nearest
+<{html-global/linkareafor}> attribute doesn't name.
+
+<div class=example id=example-nested>
+    A quoted post inside a post has its own link:
+
+    <xmp highlight=html>
+    <article linkareafor="post">
+      <p><a href="/kim">Kim</a> · <a id="post" href="/kim/42">3 hours ago</a></p>
+      <p>This is exactly right.</p>
+      <blockquote linkareafor="quoted">
+        <p><a href="/lee">Lee</a> · <a id="quoted" href="/lee/17">Yesterday</a></p>
+        <p>Lamps should be warm.</p>
+      </blockquote>
+    </article>
+    </xmp>
+</div>
+
+<div class=example id=example-opt-out>
+    An empty attribute makes a part of the card that does nothing when it is clicked:
+
+    <xmp highlight=html>
+    <article linkareafor="recipe">
+      <h3><a id="recipe" href="/recipes/flatbread">Flatbread</a></h3>
+      <p>Ready in twenty minutes.</p>
+      <div class="rating-widget" linkareafor="">…</div>
+    </article>
+    </xmp>
+</div>
+
+<h3 id=circular>Circular references</h3>
+
+When the link has to be inside its area, a circle can't be written. With an ID it can:
+
+<div class=example id=example-circular>
+    <xmp highlight=html>
+    <!-- Two areas, each holding the other's link -->
+    <div linkareafor="two"><a id="one" href="/one">One</a> …</div>
+    <div linkareafor="one"><a id="two" href="/two">Two</a> …</div>
+
+    <!-- Two areas that name each other -->
+    <div id="a" linkareafor="b">…</div>
+    <div id="b" linkareafor="a">…</div>
+
+    <!-- An area inside the link it names -->
+    <a id="three" href="/three"><span linkareafor="three">Three</span></a>
+
+    <!-- A link that names another link, or itself -->
+    <a id="four" href="/four" linkareafor="five">Four</a>
+    <a id="five" href="/five" linkareafor="five">Five</a>
+    </xmp>
+</div>
+
+None of these can loop, because **a click is delegated at most once, and always to a link**:
+
+* **A link is where delegation ends.** The delegated click is dispatched at an <{a}> element, which has [=activation behavior=] of its
+    own. An event runs the [=activation behavior=] of only one element, the first on its path that has any. So the click follows the link,
+    and an area around the link never acts on it. In the first pair, a click in the space beside One goes to <code>/two</code>, and
+    a click on One goes to <code>/one</code>.
+* **An area is never a target.** A <{html-global/linkareafor}> attribute that names another area finds no link. In the second pair, clicks do nothing.
+* **A link is never an area.** The attribute does nothing on a link or inside one. Three, Four, and Five are
+    ordinary links that go where their own <{a/href}> says.
+
+User agents therefore don't need to look for cycles, and authors don't get an error for one. The rules are the same whatever order the elements are in, and
+when script changes them.
+
+<h3 id=other-ways>Other ways to open a link</h3>
+
+When a user does something other than a primary click that would act on a link, and [=find the link area|finding the link area=] for the node
+under the pointing device gives an area with a [=delegated link=]:
+
+* If the action opens the link, such as a click with the middle button, the user agent must do the same with the [=delegated link=], under the conditions in
+    [[#activation]]. If it fires an <code>auxclick</code> event for the action and that isn't canceled, it must [=fire a delegated click|fire a delegated event=]
+    of that type at the link, and stop if that one is canceled.
+* If the action opens a context menu, the menu should have the commands it has for a link, such as opening it
+    in a new tab or copying its address, as well as those for what is under the pointer. No event is delegated.
+
+While the pointing device is over such a place, a user agent that shows where links go should show the
+[=delegated link=]'s address.
+
+Dragging in a [=link area=] doesn't drag the link. It selects text, as it does without the attribute.
+
+<h3 id=idl>IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLElement {
+  [CEReactions] attribute HTMLAnchorElement? linkAreaForElement;
+};
+</xmp>
+
+The <dfn attribute for=HTMLElement>linkAreaForElement</dfn> IDL attribute must [=reflect=] the
+<{html-global/linkareafor}> content attribute.
+
+<div class=example id=example-idl>
+    The name follows <code>commandForElement</code> and <code>popoverTargetElement</code>. Script can connect elements that have
+    no ID:
+
+    <xmp highlight=js>
+    for (const card of document.querySelectorAll(".card")) {
+      card.linkAreaForElement = card.querySelector("h3 a");
+    }
+    </xmp>
+</div>
+
+
+<h2 id=rendering>Rendering</h2>
+
+A [=link area=] has no box of its own and no new layout. This is a sketch of the default style sheet:
+
+<div class=example id=example-default-style>
+    <xmp highlight=css>
+    [linkareafor] { cursor: pointer; }
+    [linkareafor=""] { cursor: auto; }
+    [linkareafor] :is([tabindex], [contenteditable], :popover-open, :modal):not([linkareafor]) { cursor: auto; }
+    </xmp>
+
+    The last rule is for the parts of an area that don't delegate, as in [[#finding-the-area]]. Buttons, text fields, and other
+    built-in controls have a cursor of their own.
+</div>
+
+Issue: Selectors can't tell whether an area has a [=delegated link=], so an area whose ID is wrong still gets the pointer, and one
+connected by script, whose attribute is empty, doesn't. See [[#open-issues]].
+
+<h3 id=pseudo-classes>Styling the link from its areas</h3>
+
+These two pseudo-classes, whose names are Open UI's, match a link while the pointer is in one of its areas:
+
+* The <dfn selector export>:link-delegate-hover</dfn> pseudo-class matches an element while the user designates, with a pointing device, a
+    node for which [=find the link area|finding the link area=] gives a [=link area=] whose [=delegated link=] is that element.
+* The <dfn selector export>:link-delegate-active</dfn> pseudo-class matches an element while the user presses such a node.
+
+They don't match while the pointer is on a button or another control in the area, because a click there wouldn't follow the link. They don't match for the pointer on the link itself either:
+<code>:hover</code> and <code>:active</code> do that, and a [=link area=] never makes those match on its link.
+
+<div class=example id=example-pseudo-classes>
+    <xmp highlight=css>
+    a:is(:hover, :link-delegate-hover) { text-decoration: underline; }
+    .card:has(a:focus-visible) { outline: 2px solid; }
+    </xmp>
+
+    The title is underlined when the pointer is on the title, and when a click elsewhere on the card would follow it. The second rule needs nothing new: it
+    outlines the card when the keyboard focus is on its link.
+</div>
+
+
+<h2 id=accessibility>Accessibility</h2>
+
+The <{html-global/linkareafor}> attribute changes nothing in the accessibility tree. The area keeps its role and its
+name, isn't a tab stop, and isn't exposed as clickable or as related to the link. Everything the area does, the link does, and the link is there for
+the keyboard, for a screen reader, and for voice control.
+
+If assistive technology acts on an element by sending a click to it, as some do for text in a card, the click is delegated like any other.
+
+Authors should:
+
+* put the link in its area or close to it, with a name that says where it goes;
+* keep other controls in the area large enough and far enough apart, because a near miss now follows a link. <a href="https://www.w3.org/TR/WCAG22/#target-size-minimum">WCAG 2.2</a> asks for at least 24 by 24 CSS pixels;
+* not make a [=link area=] focusable, or give it a role such as <code>link</code> or <code>button</code>.
+
+
+<h2 id=html-changes>Changes to HTML</h2>
+
+*This section is non-normative.*
+
+1. Add <{html-global/linkareafor}> to the global attributes, and {{HTMLElement/linkAreaForElement}} to {{HTMLElement}}.
+1. Give each [=link area=] the [=activation behavior=] in [[#activation]].
+1. Add `:link-delegate-hover` and `:link-delegate-active` to the pseudo-classes, and the rules in [[#rendering]] to the default style sheet.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+A page can already do all this with script, so a page gains no new power over its users. Three points matter where script isn't
+allowed:
+
+* **Markup from others.** A site that lets users write HTML, and removes scripts from it, should remove <{html-global/linkareafor}> too, unless it means to allow it. With it, someone
+    else's markup could send clicks to a link in the site's own part of the page, though only to follow it.
+* **Where a click goes.** The user agent can show the address, as in [[#other-ways]], which it can't for a script.
+* **Limits.** The link must be in the same [=tree=], so markup can't reach into a shadow tree or another document.
+
+`:link-delegate-hover` and `:link-delegate-active` tell a page nothing that <code>:hover</code> on the area doesn't.
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+<h3 id=later-buttons class=no-num>Buttons as the target</h3>
+
+Some cards and rows open a dialog or a side panel, so their main control is a button. Open UI
+<a href="https://github.com/openui/open-ui/issues/1256">discussed this</a> and set it aside in August 2025. A click handler can be copied to a card with little trouble, while a link's behavior can't. If it is added,
+the attribute needs a name without "link" in it, and [[#circular]] still holds, because a button has [=activation behavior=] too.
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-two-attributes>An attribute on each</h3>
+
+Open UI's <code>linkarea</code> and <code>defaultlink</code> need no IDs, which is easier in a template that is repeated many times. But the link
+has to be inside the area, both elements have to be marked, and there need to be rules for a second <code>defaultlink</code>, and for one in a nested area.
+
+<h3 id=alt-inside-only>Only links inside the area</h3>
+
+The attribute could take an ID and still require the link to be a descendant, as in the variant in Open UI's explainer. An area could then never be far from its link. But a picture beside its
+text couldn't be an area, and authors who get it wrong would see nothing happen. Circles couldn't be written, but as [[#circular]] shows, they do no harm.
+
+<h3 id=alt-chain>Following a chain of areas</h3>
+
+An area could name another area and use that one's link. Circles would then be real: the user agent would have to remember
+the areas it has visited, and stop when it meets one again. A chain never does more than naming the link directly, so this adds a rule and
+gains nothing.
+
+<h3 id=alt-from-the-link>Pointing from the link</h3>
+
+The link could name its area, as in <code>&lt;a href="…" linkarea="card-123"></code>. All of it would be on the link. But two links could name one
+area, one link couldn't have several areas without a list of IDs, and the markup of the card wouldn't show that it can be clicked.
+
+<h3 id=alt-element>An element</h3>
+
+A <code>&lt;linkarea></code> element around the content couldn't be used around a table row, because the HTML parser moves unknown elements out of tables.
+
+<h3 id=alt-css>A CSS property</h3>
+
+A property such as <code>pointer-area</code> would let the link take the clicks of its card. What a click does
+would then depend on a style sheet, and nothing in the markup would say so. The
+<a href="https://arronei.github.io/CSS-Additions/hit-area/spec/">CSS Hit Area</a> proposal makes the area of one control a little larger, which is a
+matter of style. It suits a small icon, and this attribute suits a card.
+
+<h3 id=alt-command>Command attributes</h3>
+
+<code>commandfor</code> could work on any element, with <code>click</code> as a command. It takes two attributes, and
+<code>commandfor</code> on a button means that the button is a control, which a card isn't.
+
+<h3 id=alt-no-click>Following the link with no second click</h3>
+
+The user agent could follow the link without dispatching anything at it. Listeners would see only one click. But routers and other scripts that listen
+for clicks on links would miss it, and the page would load where it should have been updated in place.
+
+<h3 id=alt-hover>Hovering the link itself</h3>
+
+The link could match <code>:hover</code> while the pointer is in its area, as a control does for its <{label}>. Then no pseudo-class would be needed, but a page couldn't turn it off or tell the two apart. Open UI
+<a href="https://github.com/openui/open-ui/issues/1255">decided on separate pseudo-classes</a>.
+
+<h3 id=alt-outer-area>Falling back to the outer area</h3>
+
+When the innermost area has no link, the click could go to the next area around it. A mistyped ID in a quoted post would then
+open the wrong post, and an empty attribute couldn't be used to leave out a part of a card.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Double-clicking a word.</strong> Users who select a word with a double click follow the link with the first one. Waiting for a second click would make every click slower. Is there something better?
+
+Issue: <strong>Two clicks.</strong> Scripts that count clicks on the document count a delegated click twice, as with a <{label}>. Should the second event say which area it came from?
+
+Issue: <strong>Knowing whether an area has a link.</strong> Should there be a pseudo-class for an area with a [=delegated link=], for the cursor in [[#rendering]] and for authors?
+
+Issue: <strong>Focus.</strong> A click on a link focuses it in some browsers. Should a delegated one? It matters only if the page stays, as when the link opens a new tab.
+
+Issue: <strong>Other links.</strong> Should the target also be an <{area}> element, or an SVG <code>a</code> element?
+
+Issue: <strong>Loading ahead.</strong> Browsers may start to load a page when the pointer is over a link to it. Should they do so for a whole [=link area=], where the pointer is often just passing?
+
+Issue: <strong>Scrolling by touch.</strong> When whole rows are links, a tap that was meant to stop a scroll follows one. User agents already ignore some such taps. Is that enough?
+
+Issue: <strong>IDs in templates.</strong> Each card in a list needs an ID of its own. Is that a burden in practice, and should there be a short way to say "the first link in here"?

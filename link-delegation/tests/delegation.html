@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Link delegation: which clicks are delegated</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#delegation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/delegation.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="area" linkareafor="a"><p id="text">Text</p><a id="a" href="#a">A</a></div>');
+    const links = recordLinks(t);
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'a click on the text goes to the link, once (#activation)');
+    await test_driver.click($('a'));
+    await settle();
+    assert_array_equals(links, ['a', 'a'], 'a click on the link itself is not doubled (#circular)');
+  }, 'a click in the area goes to the link');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="area" linkareafor="a">Text</div><p><a id="a" href="#delegated">A</a></p>');
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    await test_driver.click($('area'));
+    await settle();
+    assert_equals(location.hash, '#delegated', 'the link is followed (#activation)');
+  }, 'the link is followed, also when it is outside the area');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="one" linkareafor="a">One</p><p id="two" LinkAreaFor="a">Two</p><a id="a" href="#a">A</a>');
+    const links = recordLinks(t);
+    await test_driver.click($('one'));
+    await test_driver.click($('two'));
+    assert_array_equals(links, ['a', 'a'], 'both areas go to the link (#the-linkareafor-attribute)');
+  }, 'several areas can share a link');
+
+  for (const [name, html] of [
+    ['a button', '<button type="button" id="x">X</button>'],
+    ['an element in a button', '<button type="button"><b id="x">X</b></button>'],
+    ['a disabled button', '<button type="button" id="x" disabled>X</button>'],
+    ['a text field', '<input id="x">'],
+    ['a checkbox label', '<label id="x">X <input type="checkbox"></label>'],
+    ['a textarea', '<textarea id="x"></textarea>'],
+    ['a summary', '<details><summary id="x">X</summary></details>'],
+    ['a link with no href', '<a id="x">X</a>'],
+    ['an element with tabindex', '<span id="x" tabindex="-1">X</span>'],
+    ['editable text', '<p id="x" contenteditable>X</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<div id="area" linkareafor="a"><p id="text">Text</p>${html}<a id="a" href="#a">A</a></div>`);
+      const links = recordLinks(t);
+      await test_driver.click($('x'));
+      await settle();
+      assert_array_equals(links, [], `a click on ${name} stays there (#finding-the-area)`);
+      await test_driver.click($('text'));
+      assert_array_equals(links, ['a'], 'the rest of the area still delegates (#finding-the-area)');
+    }, `${name} in the area keeps its click`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="area" linkareafor="a"><details open><summary>S</summary><p id="text">Text</p></details><a id="a" href="#a">A</a></div>');
+    const links = recordLinks(t);
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'the contents of details delegate (#finding-the-area)');
+  }, 'the contents of a details element delegate');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="area" linkareafor="a"><p id="text">Text</p><div popover id="menu">Menu</div><a id="a" href="#a">A</a></div>');
+    const links = recordLinks(t);
+    $('menu').showPopover();
+    await test_driver.click($('menu'));
+    await settle();
+    assert_array_equals(links, [], 'an open popover does not delegate (#finding-the-area)');
+    $('menu').hidePopover();
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'the area does (#finding-the-area)');
+  }, 'an open popover in the area does not delegate');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div linkareafor="a"><div id="host"></div><a id="a" href="#a">A</a></div>');
+    $('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Text</p><button type="button">B</button>';
+    const links = recordLinks(t);
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('host').shadowRoot.querySelector('button') }).pointerDown().pointerUp().send();
+    await settle();
+    assert_array_equals(links, [], 'a button in a shadow tree keeps its click (#finding-the-area)');
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('host').shadowRoot.querySelector('p') }).pointerDown().pointerUp().send();
+    assert_array_equals(links, ['a'], 'text in a shadow tree delegates (#finding-the-area)');
+  }, 'shadow trees in the area');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="area" linkareafor="a"><p id="text">Text to select</p><button type="button" id="b">B</button><a id="a" href="#a">A</a></div>');
+    const links = recordLinks(t);
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('b') }).pointerDown()
+      .pointerMove(0, 0, { origin: $('text') }).pointerUp().send();
+    await settle();
+    assert_array_equals(links, [], 'a press that began on a button does not delegate (#activation)');
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'a whole click in the area does (#activation)');
+  }, 'a press that begins on a button and ends in the area does nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="area" linkareafor="a"><p><span id="text">Some text to select</span></p><a id="a" href="#a">A</a></div>');
+    const links = recordLinks(t);
+    t.add_cleanup(() => getSelection().removeAllRanges());
+    await new test_driver.Actions().pointerMove(-50, 0, { origin: $('text') }).pointerDown()
+      .pointerMove(40, 0, { origin: $('text') }).pointerUp().send();
+    await settle();
+    assert_not_equals(String(getSelection()), '', 'precondition: text is selected');
+    assert_array_equals(links, [], 'the click at the end of a selection does not delegate (#activation)');
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'the next click does (#activation)');
+  }, 'selecting text does not follow the link');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <a id="a" href="#a">A</a><a id="none">None</a><a id="hidden" href="#h" hidden>H</a><span inert><a id="inert" href="#i">I</a></span>
+      <a id="invisible" href="#v" style="visibility: hidden">V</a>
+      <p id="area" linkareafor="a">Text</p>`);
+    const links = recordLinks(t);
+    for (const id of ['', 'nothing', 'area', 'none', 'hidden', 'inert', 'invisible']) {
+      $('area').setAttribute('linkareafor', id);
+      await test_driver.click($('area'));
+      await settle();
+      assert_array_equals(links, [], `linkareafor="${id}" has no delegated link (#the-linkareafor-attribute)`);
+    }
+    $('area').setAttribute('linkareafor', 'a');
+    await test_driver.click($('area'));
+    assert_array_equals(links, ['a'], 'a link that can be reached works (#the-linkareafor-attribute)');
+  }, 'an area without a link that can be reached does nothing');
+</script>

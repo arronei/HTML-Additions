@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Link delegation polyfill: tests</title>
+<script src="link-delegation.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    return (id) => document.getElementById(id);
+  }
+
+  const point = (el, type) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true }));
+  const hover = (el) => el.hasAttribute('data-link-delegate-hover');
+  const active = (el) => el.hasAttribute('data-link-delegate-active');
+
+  test('data-link-delegate-hover stands in for :link-delegate-hover', () => {
+    const $ = fixture('<div linkareafor="a"><p id="text">T</p><button id="b">B</button><a id="a" href="#a">A</a></div>');
+    point($('text'), 'pointerover');
+    assertEqual(hover($('a')), true, 'over the area');
+    point($('b'), 'pointerover');
+    assertEqual(hover($('a')), false, 'over a button in it');
+    point($('text'), 'pointerover');
+    point($('a'), 'pointerover');
+    assertEqual(hover($('a')), false, 'over the link');
+  });
+
+  test('data-link-delegate-active stands in for :link-delegate-active', () => {
+    const $ = fixture('<div linkareafor="a"><p id="text">T</p><a id="a" href="#a">A</a></div>');
+    point($('text'), 'pointerdown');
+    assertEqual(active($('a')), true, 'pressed');
+    point($('text'), 'pointerup');
+    assertEqual(active($('a')), false, 'released');
+  });
+
+  test('hover moves between links when areas are nested', () => {
+    const $ = fixture('<div id="out" linkareafor="a"><p id="in" linkareafor="b">T</p></div><a id="a" href="#a">A</a><a id="b" href="#b">B</a>');
+    point($('in'), 'pointerover');
+    assertEqual([hover($('a')), hover($('b'))], [false, true], 'over the inner area');
+    point($('out'), 'pointerover');
+    assertEqual([hover($('a')), hover($('b'))], [true, false], 'over the outer area');
+  });
+
+  test('IDs that need escaping work', () => {
+    const $ = fixture('<p id="p" linkareafor=\'1"\\:x\'>T</p>');
+    const link = document.createElement('a');
+    link.id = '1"\\:x';
+    $('p').after(link);
+    assertEqual($('p').linkAreaForElement === link, true, 'found');
+  });
+
+  test('areas in a shadow tree find links in that tree only', () => {
+    const $ = fixture('<div id="host"></div><a id="a" href="#outside">A</a>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p linkareafor="a">T</p>';
+    assertEqual(root.querySelector('p').linkAreaForElement, null, 'a link outside');
+    root.innerHTML += '<a id="a" href="#inside">A</a>';
+    assertEqual(root.querySelector('p').linkAreaForElement?.hash, '#inside', 'a link inside');
+  });
+
+  test('the default cursor is easy to override', () => {
+    const $ = fixture('<style>p { cursor: help; }</style><p id="p" linkareafor="a">T</p>');
+    assertEqual(getComputedStyle($('p')).cursor, 'help', 'cursor');
+  });
+
+  for (const [name, body] of tests) {
+    document.getElementById('fixture')?.remove();
+    try {
+      body();
+      log.textContent += `PASS  ${name}\n`;
+    } catch (error) {
+      failed++;
+      log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+    }
+  }
+  document.getElementById('fixture')?.remove();
+  log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+  document.title = failed ? 'FAIL' : 'PASS';
+</script>

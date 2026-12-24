@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Link delegation: nested areas and circular references</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#nesting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/delegation.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div linkareafor="outer"><p id="out">Out</p><a id="outer" href="#o">O</a>
+        <div id="in" linkareafor="inner"><p id="text">In</p><a id="inner" href="#i">I</a></div></div>`);
+    const links = recordLinks(t);
+    await test_driver.click($('text'));
+    await settle();
+    assert_array_equals(links, ['inner'], 'the innermost area gets the click, and only that one (#nesting)');
+    await test_driver.click($('out'));
+    assert_array_equals(links, ['inner', 'outer'], 'the outer area has the rest (#nesting)');
+  }, 'the innermost area gets the click');
+
+  for (const id of ['', 'missing']) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `
+        <div linkareafor="a"><p id="out">Out</p><p id="in" linkareafor="${id}">In</p><a id="a" href="#a">A</a></div>`);
+      const links = recordLinks(t);
+      await test_driver.click($('in'));
+      await settle();
+      assert_array_equals(links, [], 'the outer area does not take over (#nesting)');
+      await test_driver.click($('out'));
+      assert_array_equals(links, ['a'], 'the outer area still works (#nesting)');
+    }, `an inner area with linkareafor="${id}" does nothing`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div linkareafor="two"><p id="p1">1</p><a id="one" href="#1">One</a></div>
+      <div linkareafor="one"><p id="p2">2</p><a id="two" href="#2">Two</a></div>`);
+    const links = recordLinks(t);
+    await test_driver.click($('p1'));
+    await settle();
+    assert_array_equals(links, ['two'], 'delegated once, to the other area\'s link (#circular)');
+    await test_driver.click($('one'));
+    await settle();
+    assert_array_equals(links, ['two', 'one'], 'a click on the link goes nowhere else (#circular)');
+  }, 'two areas that hold each other\'s links do not loop');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <p id="x" linkareafor="y">X</p><p id="y" linkareafor="x">Y</p><p id="z" linkareafor="z">Z</p>
+      <p id="chain" linkareafor="last">Chain</p><p id="last" linkareafor="a">Last</p><a id="a" href="#a">A</a>`);
+    const links = recordLinks(t);
+    for (const id of ['x', 'y', 'z', 'chain']) await test_driver.click($(id));
+    await settle();
+    assert_array_equals(links, [], 'an area is never a target (#circular)');
+    await test_driver.click($('last'));
+    assert_array_equals(links, ['a'], 'the last area names a link (#circular)');
+  }, 'areas that name each other, themselves, or a chain do nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <a id="three" href="#3"><span id="s3" linkareafor="three">3</span></a>
+      <a id="four" href="#4" linkareafor="five">4</a>
+      <a id="five" href="#5"><span id="s5" linkareafor="four">5</span></a>
+      <p id="p" linkareafor="four">P</p>`);
+    const links = recordLinks(t);
+    await test_driver.click($('s3'));
+    await test_driver.click($('four'));
+    await test_driver.click($('s5'));
+    await settle();
+    assert_array_equals(links, ['three', 'four', 'five'], 'each link goes where its own href says, once (#circular)');
+    await test_driver.click($('p'));
+    await settle();
+    assert_array_equals(links, ['three', 'four', 'five', 'four'], 'a link with the attribute can still be a target (#circular)');
+  }, 'the attribute does nothing on a link or inside one');
+</script>

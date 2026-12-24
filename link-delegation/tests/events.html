@@ -1,0 +1,103 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Link delegation: the delegated event</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/delegation.js"></script>
+<body>
+<script>
+  'use strict';
+  // Resolves with the click that reaches the link, which isn't followed.
+  function nextClick(link, type = 'click') {
+    return new Promise((resolve) => link.addEventListener(type, (event) => { event.preventDefault(); resolve(event); }, { once: true }));
+  }
+  const MARKUP = '<div id="area" linkareafor="a"><p id="text">Text</p><a id="a" href="#a">A</a></div>';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const seen = [];
+    const listener = (event) => seen.push(event.target.id);
+    document.addEventListener('click', listener);
+    t.add_cleanup(() => document.removeEventListener('click', listener));
+    const click = nextClick($('a'));
+    await test_driver.click($('text'));
+    const event = await click;
+    await settle();
+    assert_array_equals(seen, ['text', 'a'], 'the first click has been everywhere before the second one starts (#activation)');
+    assert_equals(event.constructor, PointerEvent, 'a PointerEvent (#activation)');
+    assert_true(event.bubbles && event.cancelable && event.composed, 'bubbles, cancelable, composed (#activation)');
+    assert_equals(event.view, window, 'view (#activation)');
+  }, 'the link gets a click of its own, after the first one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    for (const key of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey']) {
+      const click = nextClick($('a'));
+      $('text').dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true, composed: true, [key]: true, detail: 1, clientX: 12, clientY: 34, pointerType: 'pen' }));
+      const event = await click;
+      for (const other of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey']) {
+        assert_equals(event[other], other === key, `${other} when ${key} is held (#activation)`);
+      }
+      assert_array_equals([event.detail, event.clientX, event.clientY, event.pointerType], [1, 12, 34, 'pen'], 'detail, coordinates, and pointer type (#activation)');
+      assert_false(event.isTrusted, 'as untrusted as the original (#activation)');
+    }
+  }, 'modifier keys and the rest are copied');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const click = nextClick($('a'));
+    await test_driver.click($('text'));
+    assert_true((await click).isTrusted, 'a delegated user click is trusted (#activation)');
+  }, 'a click by the user stays trusted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const links = recordLinks(t);
+    const cancel = (event) => { if (event.target === $('text')) event.preventDefault(); };
+    $('text').addEventListener('click', cancel);
+    await test_driver.click($('text'));
+    await settle();
+    assert_array_equals(links, [], 'preventDefault() on the first click stops it (#activation)');
+    $('text').removeEventListener('click', cancel);
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'without it, the click is delegated (#activation)');
+  }, 'canceling the first click stops the delegation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const links = recordLinks(t);
+    $('text').addEventListener('click', (event) => event.stopPropagation());
+    await test_driver.click($('text'));
+    await settle();
+    assert_array_equals(links, ['a'], 'stopPropagation() does not stop it (#activation)');
+  }, 'stopping propagation does not stop the delegation');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const links = recordLinks(t);
+    $('area').click();
+    assert_array_equals(links, ['a'], 'at once (#activation)');
+  }, 'click() on the area is delegated');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const click = nextClick($('a'), 'auxclick');
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('text') })
+      .pointerDown({ button: 1 }).pointerUp({ button: 1 }).send();
+    assert_equals((await click).button, 1, 'the middle button (#other-ways)');
+  }, 'a middle click is delegated as auxclick');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MARKUP);
+    const links = recordLinks(t);
+    document.activeElement?.blur();
+    await test_driver.click($('text'));
+    assert_array_equals(links, ['a'], 'precondition: delegated (#activation)');
+    assert_not_equals(document.activeElement, $('a'), 'focus does not move to the link (#activation)');
+    assert_not_equals(document.activeElement, $('area'), 'or to the area (#accessibility)');
+  }, 'focus does not move to the link');
+</script>

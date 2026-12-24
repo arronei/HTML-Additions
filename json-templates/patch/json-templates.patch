@@ -1,15 +1,28 @@
-From 1305df23a2db75d15f4bb0f8c9f84b37dca07d9d Mon Sep 17 00:00:00 2001
+From 1f25e97c718126d26330829f2d8f00ad4a710fe9 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
 Subject: [PATCH] [Project Incubator] JSON templates
 
-Adds the json attribute on template (fetches JSON with CORS, subject to
-connect-src, and only with the script nonce when the policy has one) and
-the template, templateElement, key and bindattrs attributes on HTML
-elements: hosts render one copy of the template per item, binding text by
-key and only the attributes that bindattrs lists, with on*, srcdoc,
-bindattrs, javascript: URLs and scripts excluded. Gated on the
-JsonTemplates feature, implied by HTMLAdditions. Tests in
+Adds json, data and reload() on template, and template, templateElement,
+key and bindAttrs (a DOMTokenList) on HTML elements. A template with json
+that is browsing-context connected fetches it from a task (destination
+json, CORS, same-origin credentials, connect-src), decodes UTF-8 without a
+BOM, and keeps a list; data copies a value through JSON and renders at
+once; reload() updates the data again. HTML elements whose referenced
+template it is, across shadow trees, render one copy per object item in
+one mutation, unless an ancestor hosts the same template or the host
+already shows that data (its rendered data).
+
+Binding sets text from strings, numbers, booleans, null and #text, and
+only the attributes bindattrs lists, by qualified name. Never bound: on*,
+srcdoc, is, nonce, http-equiv, bindattrs, javascript: URLs (basic URL
+parser rules), script elements, SVG animation elements, base, and meta
+with http-equiv. Scripts in copies count as parser-inserted for CSP.
+Under a script nonce policy a template needs the nonce, which doesn't
+count if its tag had a duplicate attribute or an attribute holding
+<link, <script, <style or <template; <template also voids script nonces.
+
+Gated on JsonTemplates, implied by HTMLAdditions. Tests in
 wpt_internal/json-templates.
 
 Not upstreamed: an experiment published by Project Incubator.
@@ -24,11 +37,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/html_element.cc  |  50 +
  .../blink/renderer/core/html/html_element.h   |   4 +
  .../blink/renderer/core/html/html_element.idl |   7 +
- .../core/html/html_template_element.cc        |  52 ++
+ .../core/html/html_template_element.cc        |  52 +
  .../core/html/html_template_element.h         |  18 +
  .../core/html/html_template_element.idl       |   6 +
- .../core/html/json_template_loader.cc         | 872 ++++++++++++++++++
- .../renderer/core/html/json_template_loader.h | 125 +++
+ .../core/html/json_template_loader.cc         | 893 ++++++++++++++++++
+ .../renderer/core/html/json_template_loader.h | 129 +++
  .../renderer/core/script/script_loader.h      |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-templates/README.md     |  72 ++
@@ -43,11 +56,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-templates/data-and-reload.html       | 182 ++++
  .../json-templates/edge-cases.html            | 219 +++++
  .../json-templates/idl-details.html           | 177 ++++
- .../wpt_internal/json-templates/idl.html      | 103 +++
+ .../wpt_internal/json-templates/idl.html      | 103 ++
  .../json-templates/in-flight.https.html       | 167 ++++
  .../json-templates/interactions.html          | 114 +++
  .../json-templates/loading-details.html       | 211 +++++
- .../wpt_internal/json-templates/loading.html  | 157 ++++
+ .../wpt_internal/json-templates/loading.html  | 157 +++
  .../manual/assistive-technology-manual.html   | 128 +++
  .../json-templates/rendering.html             | 129 +++
  .../json-templates/request.https.html         | 112 +++
@@ -60,12 +73,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../resources/sw/host-windows-1252.html       |  25 +
  .../json-templates/resources/sw/host.html     |  25 +
  .../json-templates/resources/sw/worker.js     |  60 ++
- .../wpt_internal/json-templates/security.html | 259 ++++++
+ .../wpt_internal/json-templates/security.html | 259 +++++
  .../json-templates/shadow-and-documents.html  | 164 ++++
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 4980 insertions(+)
+ 51 files changed, 5005 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -505,10 +518,10 @@ index 589b261e62f39..a93f6b8fc6691 100644
  };
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
 new file mode 100644
-index 0000000000000..9245a89fe7c35
+index 0000000000000..66bacdc8394ef
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.cc
-@@ -0,0 +1,872 @@
+@@ -0,0 +1,893 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -522,6 +535,7 @@ index 0000000000000..9245a89fe7c35
 +#include "base/task/single_thread_task_runner.h"
 +#include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
 +#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
 +#include "third_party/blink/renderer/core/dom/attribute.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/document_fragment.h"
@@ -736,12 +750,15 @@ index 0000000000000..9245a89fe7c35
 +       element.FastHasAttribute(html_names::kHttpEquivAttr))) {
 +    return;
 +  }
-+  // A backstop: nor any attribute that Trusted Types guards, since the
-+  // attribute is set below without its check. The guards above already cover
-+  // every such attribute that HTML and SVG have.
++  // When the page enforces Trusted Types, nor any attribute that Trusted
++  // Types guards, since the attribute is set below without its check. The
++  // guards above cover all of them but <embed src> and <object data>, which
++  // the spec allows otherwise.
++  // TODO: arronei: the spec doesn't say how binding meets Trusted Types.
 +  const QualifiedName new_name(g_null_atom, AtomicString(name), g_null_atom);
-+  if (std::get<0>(element.GetTrustedTypeDataForAttribute(new_name)) !=
-+      SpecificTrustedType::kNone) {
++  if (RequireTrustedTypesCheck(element.GetExecutionContext()) &&
++      std::get<0>(element.GetTrustedTypeDataForAttribute(new_name)) !=
++          SpecificTrustedType::kNone) {
 +    return;
 +  }
 +
@@ -1077,10 +1094,20 @@ index 0000000000000..9245a89fe7c35
 +
 +JsonTemplateList::~JsonTemplateList() = default;
 +
-+ScriptValue JsonTemplateList::ToScriptValue(ScriptState* script_state) {
++ScriptValue JsonTemplateList::ToScriptValue(ScriptState* script_state,
++                                            ScriptState* home_script_state) {
 +  v8::Isolate* isolate = script_state->GetIsolate();
++  if (script_state != home_script_state) {
++    // Another world or realm gets a new copy, made in its own realm, each
++    // time, and nothing here keeps it (or its realm) alive.
++    ScriptState::Scope scope(script_state);
++    return ScriptValue(
++        isolate, ToV8Value(isolate, script_state->GetContext(), *items_));
++  }
++  // The template's own realm, in the main world, gets the same object each
++  // time until the data changes. Holding it keeps alive only the realm that
++  // the template's document already keeps alive.
 +  if (object_script_state_ != script_state || object_.IsEmpty()) {
-+    // Make the copy in the caller's realm.
 +    ScriptState::Scope scope(script_state);
 +    object_script_state_ = script_state;
 +    object_.Reset(isolate,
@@ -1197,7 +1224,8 @@ index 0000000000000..9245a89fe7c35
 +  // Steps 5 and 6: an empty value, or one that is only white space, is no
 +  // URL. CompleteURL() encoding-parses relative to the node document.
 +  const String value = StripLeadingAndTrailingHtmlSpaces(
-+      owner.FastGetAttribute(html_names::kJsonAttr));
++                           owner.FastGetAttribute(html_names::kJsonAttr))
++                           .ToString();
 +  KURL url;
 +  if (!value.empty()) {
 +    url = owner.GetDocument().CompleteURL(value);
@@ -1333,7 +1361,13 @@ index 0000000000000..9245a89fe7c35
 +    v8::Isolate* isolate = script_state->GetIsolate();
 +    return ScriptValue(isolate, v8::Null(isolate));
 +  }
-+  return data_->ToScriptValue(script_state);
++  // The main world of the template's own realm (its document's window, or
++  // the window that made its document).
++  ScriptState* home_script_state =
++      owner_->GetExecutionContext()
++          ? ToScriptStateForMainWorld(owner_->GetExecutionContext())
++          : nullptr;
++  return data_->ToScriptValue(script_state, home_script_state);
 +}
 +
 +// https://arronei.github.io/HTML-Additions/json-templates/spec/#dom-htmltemplateelement-data
@@ -1383,10 +1417,10 @@ index 0000000000000..9245a89fe7c35
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.h b/third_party/blink/renderer/core/html/json_template_loader.h
 new file mode 100644
-index 0000000000000..6e83a17f66bd0
+index 0000000000000..b62c2e84163b1
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.h
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,129 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1434,9 +1468,13 @@ index 0000000000000..6e83a17f66bd0
 +
 +  const JSONArray& Items() const { return *items_; }
 +
-+  // The data object: a JavaScript copy of the list, made once for each
-+  // script state (so a copy never crosses a world or a realm).
-+  ScriptValue ToScriptValue(ScriptState*);
++  // The data object: a JavaScript copy of the list, made in the caller's
++  // realm, so a copy never crosses a world or a realm. Only the copy for
++  // `home_script_state` (the main world of the template's own realm) is kept,
++  // so `data` returns the same object there; every other caller gets a new
++  // copy, and no other realm is kept alive.
++  ScriptValue ToScriptValue(ScriptState* script_state,
++                            ScriptState* home_script_state);
 +
 +  void Trace(Visitor*) const;
 +
@@ -2861,7 +2899,7 @@ index 0000000000000..501737dce606e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
 new file mode 100644
-index 0000000000000..ba3fa24553289
+index 0000000000000..a5dcb78a6c44b
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
 @@ -0,0 +1,219 @@
@@ -3028,7 +3066,7 @@ index 0000000000000..ba3fa24553289
 +    assert_true(there instanceof iframe.contentWindow.Array, 'the getter of another realm returns an array of that realm');
 +    assert_not_equals(there, here, 'so it is not the same object');
 +    assert_equals(JSON.stringify(there), '[{"v":1}]', 'with the same contents');
-+    assert_true(template.data instanceof Array, 'and this realm still gets its own');
++    assert_equals(template.data, here, 'and this realm, the template\'s own, still gets the same object as before');
 +  }, 'the data object is never shared between realms');
 +
 +  promise_test(async (t) => {

@@ -1,4 +1,4 @@
-From 1f25e97c718126d26330829f2d8f00ad4a710fe9 Mon Sep 17 00:00:00 2001
+From a7173fa2804f68ffb9dd9b421792e7a54f0c0fe2 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
 Subject: [PATCH] [Project Incubator] JSON templates
@@ -40,18 +40,18 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/html_template_element.cc        |  52 +
  .../core/html/html_template_element.h         |  18 +
  .../core/html/html_template_element.idl       |   6 +
- .../core/html/json_template_loader.cc         | 893 ++++++++++++++++++
+ .../core/html/json_template_loader.cc         | 892 ++++++++++++++++++
  .../renderer/core/html/json_template_loader.h | 129 +++
  .../renderer/core/script/script_loader.h      |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-templates/README.md     |  72 ++
- .../json-templates/REQUIREMENTS.md            | 184 ++++
+ .../json-templates/REQUIREMENTS.md            | 186 ++++
  .../json-templates/accessibility.html         |  44 +
  .../json-templates/baseline-passes.json       |   1 +
  .../json-templates/binding-values.html        | 199 ++++
  .../wpt_internal/json-templates/binding.html  | 141 +++
  .../json-templates/csp-headers.html           |  48 +
- .../json-templates/csp-policies.html          | 287 ++++++
+ .../json-templates/csp-policies.html          | 311 ++++++
  .../wpt_internal/json-templates/csp.html      |  64 ++
  .../json-templates/data-and-reload.html       | 182 ++++
  .../json-templates/edge-cases.html            | 219 +++++
@@ -73,12 +73,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../resources/sw/host-windows-1252.html       |  25 +
  .../json-templates/resources/sw/host.html     |  25 +
  .../json-templates/resources/sw/worker.js     |  60 ++
- .../wpt_internal/json-templates/security.html | 259 +++++
- .../json-templates/shadow-and-documents.html  | 164 ++++
+ .../wpt_internal/json-templates/security.html | 282 ++++++
+ .../json-templates/shadow-and-documents.html  | 184 ++++
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 5005 insertions(+)
+ 51 files changed, 5073 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -518,10 +518,10 @@ index 589b261e62f39..a93f6b8fc6691 100644
  };
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
 new file mode 100644
-index 0000000000000..66bacdc8394ef
+index 0000000000000..21e45d852113b
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.cc
-@@ -0,0 +1,893 @@
+@@ -0,0 +1,892 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -535,7 +535,6 @@ index 0000000000000..66bacdc8394ef
 +#include "base/task/single_thread_task_runner.h"
 +#include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
 +#include "third_party/blink/public/platform/task_type.h"
-+#include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
 +#include "third_party/blink/renderer/core/dom/attribute.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/document_fragment.h"
@@ -560,8 +559,8 @@ index 0000000000000..66bacdc8394ef
 +#include "third_party/blink/renderer/core/script/script_loader.h"
 +#include "third_party/blink/renderer/core/svg/svg_script_element.h"
 +#include "third_party/blink/renderer/core/svg_names.h"
-+#include "third_party/blink/renderer/core/trustedtypes/trusted_types_util.h"
 +#include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/bindings/dom_wrapper_world.h"
 +#include "third_party/blink/renderer/platform/bindings/script_state.h"
 +#include "third_party/blink/renderer/platform/bindings/v8_binding.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
@@ -734,9 +733,12 @@ index 0000000000000..66bacdc8394ef
 +    return;
 +  }
 +  // Step 4: never event handlers, srcdoc, is, nonce, http-equiv, or the list
-+  // itself, even when listed.
-+  if (name.starts_with("on") || name == "srcdoc" || name == "is" ||
-+      name == "nonce" || name == "http-equiv" || name == "bindattrs") {
++  // itself, even when listed, in any case on every element (the name that is
++  // set keeps its case).
++  const String guarded = name.ToAsciiLower();
++  if (guarded.starts_with("on") || guarded == "srcdoc" || guarded == "is" ||
++      guarded == "nonce" || guarded == "http-equiv" ||
++      guarded == "bindattrs") {
 +    return;
 +  }
 +  // Step 5: the SVG animation elements, base, and meta with http-equiv take
@@ -750,17 +752,10 @@ index 0000000000000..66bacdc8394ef
 +       element.FastHasAttribute(html_names::kHttpEquivAttr))) {
 +    return;
 +  }
-+  // When the page enforces Trusted Types, nor any attribute that Trusted
-+  // Types guards, since the attribute is set below without its check. The
-+  // guards above cover all of them but <embed src> and <object data>, which
-+  // the spec allows otherwise.
-+  // TODO: arronei: the spec doesn't say how binding meets Trusted Types.
++  // No Trusted Types check: the guards above refuse everything Trusted Types
++  // guards (event handlers, srcdoc, and scripts in step 1 of bind a value),
++  // and the attribute is set below without running a default policy.
 +  const QualifiedName new_name(g_null_atom, AtomicString(name), g_null_atom);
-+  if (RequireTrustedTypesCheck(element.GetExecutionContext()) &&
-+      std::get<0>(element.GetTrustedTypeDataForAttribute(new_name)) !=
-+          SpecificTrustedType::kNone) {
-+    return;
-+  }
 +
 +  // Step 6.
 +  String text;
@@ -1362,10 +1357,14 @@ index 0000000000000..66bacdc8394ef
 +    return ScriptValue(isolate, v8::Null(isolate));
 +  }
 +  // The main world of the template's own realm (its document's window, or
-+  // the window that made its document).
++  // the window that made its document). Compared rather than looked up, since
++  // looking up the main world's script state would create its context when
++  // an isolated world reads data first.
 +  ScriptState* home_script_state =
-+      owner_->GetExecutionContext()
-+          ? ToScriptStateForMainWorld(owner_->GetExecutionContext())
++      script_state->World().IsMainWorld() &&
++              ExecutionContext::From(script_state) ==
++                  owner_->GetExecutionContext()
++          ? script_state
 +          : nullptr;
 +  return data_->ToScriptValue(script_state, home_script_state);
 +}
@@ -1617,7 +1616,7 @@ index 89014c92ad338..27b54b0b3c6d6 100644
        status: "experimental",
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/README.md b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 new file mode 100644
-index 0000000000000..e87b4c4de00a8
+index 0000000000000..24141481134b6
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 @@ -0,0 +1,72 @@
@@ -1683,7 +1682,7 @@ index 0000000000000..e87b4c4de00a8
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 241 of 251 pass. The 10
++`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 245 of 255 pass. The 10
 +subtests in [expected-failures.json](../polyfill/expected-failures.json) are expected to fail. Each is labelled in
 +[REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) and the
 +[polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec):
@@ -1695,10 +1694,10 @@ index 0000000000000..e87b4c4de00a8
 +  emptied `template` attribute, and data that becomes null at once.
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..353471a295ca4
+index 0000000000000..fc2dcddc5de95
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,186 @@
 +# JSON templates: requirements and tests
 +
 +Every testable requirement in the [JSON Templates spec](https://arronei.github.io/HTML-Additions/json-templates/spec/), section by section, with the
@@ -1711,15 +1710,15 @@ index 0000000000000..353471a295ca4
 +`tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
 +[native demo](../demo/)).
 +
-+Summary: 105 requirements. **100 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
++Summary: 107 requirements. **102 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
 +worker gets the request), **2 partly** (JT-91, what a screen reader says; JT-93, two of the CSP directives that govern
 +bound URLs), **2 untestable** (JT-3, a rule for authors, and JT-28, the task source).
 +
-+The tests are 251 subtests in 19 testharness files, and one manual page.
++The tests are 255 subtests in 19 testharness files, and one manual page.
 +
-+- Stock Chromium 158 (no JSON templates): **0 of 251 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
++- Stock Chromium 158 (no JSON templates): **0 of 255 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
 +  and `--baseline` exits 0 with no harness timeout.
-+- With the polyfill: **241 of 251 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
++- With the polyfill: **245 of 255 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
 +
 +Subtest names are quoted exactly. Every subtest in security.html runs twice, "(loaded from json)" and "(set through
 +data)", and the table names it once, without the suffix. A subtest that asserts that nothing happens first proves, in
@@ -1811,6 +1810,7 @@ index 0000000000000..353471a295ca4
 +| JT-74 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 3: a name that isn't listed is neither set nor removed. | binding.html: "attributes that bindattrs does not list are neither set nor removed"; security.html: "everything that bindattrs does not list stays as the author wrote it" | automated | covered |
 +| JT-75 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 4: names that start with "on" are refused. | binding.html: "event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them"; security.html: "no event handler attribute is ever set, on HTML or SVG elements", "the guarded attributes can't be removed by data either" | automated | covered |
 +| JT-76 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 4: `srcdoc`, `is`, `nonce`, `http-equiv` and `bindattrs` are refused. | binding.html: "is, nonce, and the SVG animation elements are never bound, even when bindattrs lists them", "event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them", "data cannot change bindattrs, even when bindattrs lists itself"; security.html: "srcdoc is refused in any case", "nonce and is are refused, and the element's own nonce stays", "data can't widen its own list", "the guarded attributes can't be removed by data either", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
++| JT-106 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 4: those names are refused in any case, also where attribute names keep their case. | security.html: "the guarded names are refused in any case on SVG and MathML elements, so none works when the page is parsed again"; shadow-and-documents.html: "the guarded names are refused in any case in an XML document" | automated | covered |
 +| JT-77 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: `animate`, `animateMotion`, `animateTransform` and `set`, in the SVG namespace, take no attributes. | binding.html: "is, nonce, and the SVG animation elements are never bound, even when bindattrs lists them"; security.html: "the four SVG animation elements take no attributes at all", "an HTML element that is named like an SVG animation element binds normally" | automated | covered |
 +| JT-104 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: a `base` element, and a `meta` element that has `http-equiv`, take no attributes. | security.html: "a base element takes no attributes from data", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
 +| JT-78 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 6: false and null remove the attribute (after the guards). | binding-values.html: "true sets an attribute to the empty string, and false and null remove one that the template gave"; security.html: "the guarded attributes can't be removed by data either"; binding.html: "an object sets the attributes that bindattrs lists, and its #text property sets the text" | automated | covered |
@@ -1818,6 +1818,7 @@ index 0000000000000..353471a295ca4
 +| JT-80 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 9: a value that the basic URL parser gives the scheme `javascript` is refused, for every attribute, however it is spelled; nothing else is. | binding.html: "event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them"; security.html: "a javascript: URL is refused in every attribute, on every element", "a javascript: URL is recognized however it is spelled", "values that only mention javascript: are set" | automated | covered |
 +| JT-81 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 10: an attribute is found by its qualified name, so `xlink:href` on an SVG element is changed in place. | binding-values.html: "xlink:href on an SVG element is found by its qualified name" | automated | covered |
 +| JT-82 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | A bound `style` is an inline style to Content Security Policy, and text bound into a `style` element applies if the element has the nonce. | csp.html: "a bound style attribute is an inline style, which style-src blocks"; csp-policies.html: "text bound into a style element applies only if the element has the nonce" | automated | covered |
++| JT-107 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Note: binding needs no Trusted Types policy, never runs the default policy, and causes no violation. | csp-policies.html: "binding needs no Trusted Types policy where the page enforces them" | automated | covered |
 +| JT-83 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Note: values are inserted as text and never parsed as markup. | binding-values.html: "a value is one text node, never markup, in every kind of element"; security.html: "markup in the data creates no elements" | automated | covered |
 +| JT-84 | [#other-features](https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features) | (derived) Copies keep `key`, `bindattrs` and `id`. | interactions.html: "IDs, keys and bindattrs are copied unchanged"; rendering.html: "the introduction's example: one copy per item, replacing the fallback" | automated | covered |
 +| JT-85 | [#other-features](https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features) | (derived) Several hosts share one request, also hosts in copies. | interactions.html: "hosts in the copies share a template, and data can choose the template", "the shared template example"; rendering.html: "copies can contain hosts for other templates" | automated | covered |
@@ -2348,10 +2349,10 @@ index 0000000000000..626d38fb7965e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/csp-policies.html b/third_party/blink/web_tests/wpt_internal/json-templates/csp-policies.html
 new file mode 100644
-index 0000000000000..594ccfe6e734c
+index 0000000000000..ee17633afae25
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/csp-policies.html
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,311 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: which Content Security Policies need a nonce on templates</title>
@@ -2537,6 +2538,30 @@ index 0000000000000..594ccfe6e734c
 +    doc.querySelector('template').data = [{ css: 'b { position: fixed }' }];
 +    assert_equals(doc.defaultView.getComputedStyle(doc.querySelector('p b')).position, 'static', 'and text bound into one that lacks it should not');
 +  }, 'text bound into a style element applies only if the element has the nonce');
++
++  promise_test(async (t) => {
++    const list = 'onclick srcdoc src href xlink:href title style';
++    const doc = await frame(t, ["require-trusted-types-for 'script'"], '', `<template id="t"><a key="k" bindattrs="${list}">x</a><iframe key="k" bindattrs="${list}"></iframe>
++      <script key="k" type="text/plain" bindattrs="${list}"><\/script><svg><script key="k" type="text/plain" bindattrs="${list}"><\/script></svg></template><p template="t"></p>`);
++    const RULE = '(#binding-values, note: "Binding needs no Trusted Types check")';
++    assert_implements_optional('trustedTypes' in doc.defaultView, 'the browser has Trusted Types');
++    const log = [];
++    const record = (type) => (value) => { log.push(`${type} ${value}`); return value; };
++    doc.defaultView.trustedTypes.createPolicy('default', { createHTML: record('html'), createScript: record('script'), createScriptURL: record('url') });
++    doc.addEventListener('securitypolicyviolation', (event) => log.push(`violation ${event.violatedDirective}`));
++    doc.querySelector('template').data = [{ k: { onclick: 'void 0', srcdoc: 'x', src: '#s', href: '#h', 'xlink:href': '#x', title: 'set', style: 'color: red', '#text': 'text' } }];
++    const [link, frameCopy, script] = doc.querySelector('p').children;
++    assert_equals(link.title + link.getAttribute('href') + link.textContent, 'set#htext', `values that Trusted Types doesn't guard should bind as usual where it is enforced ${RULE}`);
++    assert_equals(frameCopy.title + frameCopy.getAttribute('src'), 'set#s', 'also on a frame');
++    assert_false(link.hasAttribute('onclick') || frameCopy.hasAttribute('srcdoc'), 'the ones it guards are refused');
++    for (const element of [script, doc.querySelector('p svg script')]) {
++      assert_array_equals([...element.getAttributeNames(), element.textContent], ['key', 'type', 'bindattrs', ''], 'and script elements take nothing');
++    }
++    await settle();
++    assert_array_equals(log, [], `binding should not run the default policy, or violate the page's ${RULE}`);
++    doc.createElement('div').innerHTML = 'control';
++    assert_array_equals(log, ['html control'], 'precondition: the page enforces Trusted Types');
++  }, 'binding needs no Trusted Types policy where the page enforces them');
 +
 +  // Four scripts for a template's contents: from a URL and inline, without and with the nonce. Each logs its name.
 +  const log = (name) => `(window.ran ??= []).push('${name}')`;
@@ -4844,10 +4869,10 @@ index 0000000000000..2340d9b846eeb
 +});
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/security.html b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
 new file mode 100644
-index 0000000000000..449fa790b4532
+index 0000000000000..f783ae9702eed
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,282 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: data can't add behavior</title>
@@ -5101,6 +5126,29 @@ index 0000000000000..449fa790b4532
 +  }, 'data can\'t widen its own list');
 +
 +  security_test(async (t, render) => {
++    const names = ['ONCLICK', 'OnFocus', 'SRCDOC', 'SrcDoc', 'IS', 'NONCE', 'Nonce', 'HTTP-EQUIV', 'BINDATTRS', 'BindAttrs'];
++    const list = `${names.join(' ')} Data-OK`;
++    const value = { 'Data-OK': 'set', ...Object.fromEntries(names.map((name) => [name, 'window.top.ran.push("case")'])) };
++    const markup = ['<svg key="k"', '<svg><a key="k"', '<math><mi key="k"'].map((start) => `${start} bindattrs="${list}"></${start.match(/\w+(?= key)/)[0]}>`).join('');
++    const host = await render({ k: value }, markup);
++    const elements = [...host.querySelectorAll('[key=k]')];
++    assert_array_equals(elements.map((element) => element.localName), ['svg', 'a', 'mi'], 'precondition: the SVG and MathML elements are rendered');
++    for (const element of elements) {
++      assert_object_equals(attributes(element), { key: 'k', bindattrs: list, 'Data-OK': 'set' },
++        `${element.localName}: names keep their case here, and the guarded ones should be refused in any case ${GUARD}, step 4`);
++    }
++    const again = document.createElement('div');
++    t.add_cleanup(() => again.remove());
++    document.body.append(again);
++    again.innerHTML = host.innerHTML;
++    for (const element of again.querySelectorAll('[key=k]')) {
++      assert_equals(element.getAttribute('data-ok'), 'set', 'precondition: parsing the copy again as HTML lowercases the names');
++      element.dispatchEvent(new MouseEvent('click'));
++      element.dispatchEvent(new FocusEvent('focus'));
++    }
++  }, 'the guarded names are refused in any case on SVG and MathML elements, so none works when the page is parsed again');
++
++  security_test(async (t, render) => {
 +    const host = await render({ row: '<img src=x onerror="window.top.ran.push(1)">', tags: { '#text': '<script>window.top.ran.push(1)<\/script>' } },
 +      '<p key="row"></p><p key="tags"></p>');
 +    assert_array_equals([...host.children].map((p) => p.childElementCount), [0, 0], 'data should create no elements (#security-privacy: "Data can\'t create elements")');
@@ -5109,10 +5157,10 @@ index 0000000000000..449fa790b4532
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/shadow-and-documents.html b/third_party/blink/web_tests/wpt_internal/json-templates/shadow-and-documents.html
 new file mode 100644
-index 0000000000000..1b448276e7acd
+index 0000000000000..412db0ac60d48
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/shadow-and-documents.html
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,184 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: shadow trees and other documents</title>
@@ -5232,6 +5280,26 @@ index 0000000000000..1b448276e7acd
 +    assert_equals(copy.getAttributeNS(null, 'title'), null, 'so title isn\'t listed');
 +    assert_equals(copy.getAttributeNS(null, 'lang'), 'lower', 'and only the property with exactly the listed name sets it');
 +  }, 'names keep their case in an XML document');
++
++  test((t) => {
++    assert_json_templates_supported();
++    window.ran = [];
++    const list = 'ONCLICK SRCDOC Is NONCE HTTP-EQUIV BINDATTRS TITLE';
++    const doc = new DOMParser().parseFromString(`<html xmlns="http://www.w3.org/1999/xhtml"><body><template id="t"><b key="v" bindattrs="${list}"/>
++      <iframe key="v" bindattrs="${list}"/></template><p template="t">fallback</p></body></html>`, 'application/xhtml+xml');
++    const value = Object.fromEntries(list.split(' ').map((name) => [name, 'window.ran.push("case")']));
++    doc.querySelector('template').data = [{ v: { ...value, TITLE: 'set' } }];
++    const copies = [...doc.querySelector('p').children];
++    assert_array_equals(copies.map((copy) => copy.localName), ['b', 'iframe'], 'precondition: the host in the XML document renders (#json-idl-attribute, data setter)');
++    for (const copy of copies) {
++      assert_array_equals(copy.getAttributeNames().sort(), ['TITLE', 'bindattrs', 'key'],
++        `${copy.localName}: the guarded names should be refused in any case (#binding-values, bind an attribute, step 4)`);
++    }
++    const $ = fixture(t, copies.map((copy) => copy.outerHTML).join(''));
++    assert_equals($('b').title, 'set', 'precondition: parsing the copy again as HTML lowercases the names');
++    $('b').click();
++    assert_array_equals(window.ran, [], 'and no event handler is made');
++  }, 'the guarded names are refused in any case in an XML document');
 +
 +  promise_test(async (t) => {
 +    // Each element makes a shadow tree with a host for the template that made the element. If that host renders, it

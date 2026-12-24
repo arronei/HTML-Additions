@@ -1,4 +1,4 @@
-From 531af0e6ab7f54a7a1a13821c218dcc87be40959 Mon Sep 17 00:00:00 2001
+From 2ac8fba66de4743abdc814413d1ea772fd507720 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:34:21 -0800
 Subject: [PATCH] [Project Incubator] The reveal attribute on password and text
@@ -33,9 +33,9 @@ Not upstreamed: an experiment published by Project Incubator.
  third_party/blink/renderer/core/dom/element.h |   3 +
  .../renderer/core/dom/events/event_target.h   |   3 +
  .../core/dom/global_event_handlers.idl        |   2 +
- .../core/editing/editing_utilities.cc         |   8 +-
- .../blink/renderer/core/editing/editor.cc     |  11 +-
- .../editing/ime/input_method_controller.cc    |  12 +-
+ .../core/editing/editing_utilities.cc         |   5 +
+ .../blink/renderer/core/editing/editor.cc     |  10 +
+ .../editing/ime/input_method_controller.cc    |  12 +
  .../core/events/event_type_names.json5        |   2 +
  .../renderer/core/events/toggle_event.cc      |  12 +-
  .../core/html/forms/base_text_input_type.cc   | 120 +++++
@@ -48,7 +48,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/password_input_type.cc    |  59 ++-
  .../core/html/forms/password_input_type.h     |   7 +
  .../core/html/forms/search_input_type.cc      |   3 +-
- .../html/forms/text_control_inner_elements.cc |  27 +-
+ .../html/forms/text_control_inner_elements.cc |  25 +
  .../core/html/html_attribute_names.json5      |   3 +
  .../blink/renderer/core/html/html_element.cc  |  24 +
  .../blink/renderer/core/html/html_element.h   |   2 +
@@ -56,7 +56,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../html/shadow/shadow_element_names.json5    |   5 +
  .../blink/renderer/core/layout/layout_text.cc |  79 ++-
  .../blink/renderer/core/layout/layout_text.h  |   3 +-
- .../modules/accessibility/ax_object.cc        |   6 +-
+ .../modules/accessibility/ax_object.cc        |   6 +
  .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/reveal-attribute/README.md   |  81 +++
  .../reveal-attribute/REQUIREMENTS.md          | 411 +++++++++++++++
@@ -81,7 +81,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/reveal-attribute/type.html   |  64 +++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 69 files changed, 4483 insertions(+), 31 deletions(-)
+ 69 files changed, 4485 insertions(+), 23 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json
@@ -645,65 +645,59 @@ index b0f534bd6f562..97b62d6ce9713 100644
    attribute EventHandler onscrollend;
    attribute EventHandler onsecuritypolicyviolation;
 diff --git a/third_party/blink/renderer/core/editing/editing_utilities.cc b/third_party/blink/renderer/core/editing/editing_utilities.cc
-index ca2b5dd427b1b..5ffe50e055083 100644
+index ca2b5dd427b1b..72e9b5f81a2b1 100644
 --- a/third_party/blink/renderer/core/editing/editing_utilities.cc
 +++ b/third_party/blink/renderer/core/editing/editing_utilities.cc
-@@ -1717,8 +1717,12 @@ bool IsBlockFlowElement(const Node& node) {
+@@ -1717,6 +1717,11 @@ bool IsBlockFlowElement(const Node& node) {
  bool IsInPasswordField(const Position& position) {
    TextControlElement* text_control = EnclosingTextControl(position);
    auto* html_input_element = DynamicTo<HTMLInputElement>(text_control);
--  return html_input_element && html_input_element->FormControlType() ==
--                                   FormControlType::kInputPassword;
 +  // Project Incubator: a masked text field is blocked like a password field.
 +  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#masked-fields
-+  return html_input_element &&
-+         (html_input_element->FormControlType() ==
-+              FormControlType::kInputPassword ||
-+          html_input_element->IsMaskedTextField());
++  if (html_input_element && html_input_element->IsMaskedTextField()) {
++    return true;
++  }
+   return html_input_element && html_input_element->FormControlType() ==
+                                    FormControlType::kInputPassword;
  }
- 
- // If current position is at grapheme boundary, return 0; otherwise, return the
 diff --git a/third_party/blink/renderer/core/editing/editor.cc b/third_party/blink/renderer/core/editing/editor.cc
-index c55c86cc5f7a8..e2f6520316793 100644
+index c55c86cc5f7a8..dea885a8a5f6c 100644
 --- a/third_party/blink/renderer/core/editing/editor.cc
 +++ b/third_party/blink/renderer/core/editing/editor.cc
-@@ -102,9 +102,14 @@ namespace {
+@@ -102,6 +102,16 @@ namespace {
  bool IsInPasswordFieldWithUnrevealedPassword(const Position& position) {
    if (auto* input =
            DynamicTo<HTMLInputElement>(EnclosingTextControl(position))) {
--    return input->FormControlType() ==
--               mojom::blink::FormControlType::kInputPassword &&
--           !input->ShouldRevealPassword();
 +    // Project Incubator: a password revealed through the reveal attribute
 +    // still can't be copied or cut, as for any password field, and neither
 +    // can the value of a masked text field.
 +    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#not-a-text-field
-+    return (input->FormControlType() ==
-+                mojom::blink::FormControlType::kInputPassword &&
-+            (!input->ShouldRevealPassword() || input->revealed())) ||
-+           input->IsMaskedTextField();
-   }
-   return false;
- }
++    if (input->IsMaskedTextField() ||
++        (input->FormControlType() ==
++             mojom::blink::FormControlType::kInputPassword &&
++         input->revealed())) {
++      return true;
++    }
+     return input->FormControlType() ==
+                mojom::blink::FormControlType::kInputPassword &&
+            !input->ShouldRevealPassword();
 diff --git a/third_party/blink/renderer/core/editing/ime/input_method_controller.cc b/third_party/blink/renderer/core/editing/ime/input_method_controller.cc
-index 51057e0f1f15a..3ebc1ea608160 100644
+index 51057e0f1f15a..feca731b22f74 100644
 --- a/third_party/blink/renderer/core/editing/ime/input_method_controller.cc
 +++ b/third_party/blink/renderer/core/editing/ime/input_method_controller.cc
-@@ -198,9 +198,12 @@ int ComputeAutocapitalizeFlags(const Element* element) {
+@@ -198,6 +198,11 @@ int ComputeAutocapitalizeFlags(const Element* element) {
    // https://html.spec.whatwg.org/C/#used-autocapitalization-hint
    if (auto* input = DynamicTo<HTMLInputElement>(*html_element)) {
      FormControlType input_type = input->FormControlType();
 +    // Project Incubator: and for a masked text field.
 +    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#masked-fields
++    if (input->IsMaskedTextField()) {
++      return kWebTextInputFlagAutocapitalizeNone;
++    }
      if (input_type == FormControlType::kInputEmail ||
          input_type == FormControlType::kInputUrl ||
--        input_type == FormControlType::kInputPassword) {
-+        input_type == FormControlType::kInputPassword ||
-+        input->IsMaskedTextField()) {
-       // The autocapitalize IDL attribute value is ignored for these input
-       // types, so we set the None flag.
-       return kWebTextInputFlagAutocapitalizeNone;
-@@ -1826,6 +1829,13 @@ int InputMethodController::TextInputFlags() const {
+         input_type == FormControlType::kInputPassword) {
+@@ -1826,6 +1831,13 @@ int InputMethodController::TextInputFlags() const {
    if (auto* input = DynamicTo<HTMLInputElement>(element)) {
      if (input->HasBeenPasswordField())
        flags |= kWebTextInputFlagHasBeenPasswordField;
@@ -1815,23 +1809,20 @@ index 689e1a8da1e5b..a706de4e48f9f 100644
    Element* view_port = GetElement().UserAgentShadowRoot()->getElementById(
        shadow_element_names::kIdEditingViewPort);
 diff --git a/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc b/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
-index 7a6b9edd22c60..cf1c7431c27c7 100644
+index 7a6b9edd22c60..ccc43dad55230 100644
 --- a/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
 +++ b/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
-@@ -227,8 +227,17 @@ const ComputedStyle* TextControlInnerEditorElement::CustomStyleForLayoutObject(
-           ComputedStyleInitialValues::InitialLineHeight());
-     }
+@@ -229,6 +229,15 @@ const ComputedStyle* TextControlInnerEditorElement::CustomStyleForLayoutObject(
  
--    if (To<HTMLInputElement>(host)->ShouldRevealPassword())
-+    auto* input = To<HTMLInputElement>(host);
-+    if (input->ShouldRevealPassword()) {
+     if (To<HTMLInputElement>(host)->ShouldRevealPassword())
        style_builder.SetTextSecurity(ETextSecurity::kNone);
-+    } else if (RuntimeEnabledFeatures::RevealAttributeEnabled() &&
-+               input->IsObscuredField() &&
-+               style_builder.TextSecurity() == ETextSecurity::kNone) {
-+      // Project Incubator: masking is a state of an obscured field, not a
-+      // style, so no author style can switch it off.
-+      // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#masked-fields
++    // Project Incubator: masking is a state of an obscured field, not a
++    // style, so no author style can switch it off.
++    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#masked-fields
++    if (auto* input = To<HTMLInputElement>(host);
++        RuntimeEnabledFeatures::RevealAttributeEnabled() &&
++        !input->ShouldRevealPassword() && input->IsObscuredField() &&
++        style_builder.TextSecurity() == ETextSecurity::kNone) {
 +      style_builder.SetTextSecurity(ETextSecurity::kDisc);
 +    }
  
@@ -2167,23 +2158,22 @@ index f68b3ee0d6579..1386fa9967bbe 100644
                                          const TextOffsetMap& offset_map);
  
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.cc b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-index c36c7f95ba53c..ea7f314f9fa3d 100644
+index c36c7f95ba53c..a1bb18bc5127c 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-@@ -3666,8 +3666,12 @@ AXObject* AXObject::GetTextFieldAncestor() {
+@@ -3666,6 +3666,12 @@ AXObject* AXObject::GetTextFieldAncestor() {
  
  bool AXObject::IsPasswordField() const {
    auto* input_element = DynamicTo<HTMLInputElement>(GetNode());
 +  // Project Incubator: a masked text field is exposed as a text field whose
 +  // value is protected, as a password field is.
 +  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y
++  if (input_element && input_element->IsMaskedTextField()) {
++    return true;
++  }
    return input_element &&
--         input_element->FormControlType() == FormControlType::kInputPassword;
-+         (input_element->FormControlType() == FormControlType::kInputPassword ||
-+          input_element->IsMaskedTextField());
+          input_element->FormControlType() == FormControlType::kInputPassword;
  }
- 
- bool AXObject::IsPasswordFieldAndShouldHideValue() const {
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 89014c92ad338..7811dd8b5fefe 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5

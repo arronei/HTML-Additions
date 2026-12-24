@@ -1,4 +1,4 @@
-From d51e6f3bff8401a813fa09a588faefcb2bab3e64 Mon Sep 17 00:00:00 2001
+From 7d710684189e47f6be4d19258b90ea4146d0079c Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:38:45 -0800
 Subject: [PATCH] Add note and notes elements with footnote presentation
@@ -20,7 +20,7 @@ Tests in wpt_internal/note-element.
  .../public/devtools_protocol/domains/DOM.pdl  |   2 +
  .../core/css/css_identifier_value_mappings.h  |   7 +
  .../renderer/core/css/css_properties.json5    |   5 +
- .../blink/renderer/core/css/css_selector.cc   |  19 +
+ .../blink/renderer/core/css/css_selector.cc   |  23 +
  .../blink/renderer/core/css/css_selector.h    |   4 +
  .../renderer/core/css/css_test_helpers.cc     |   4 +
  .../core/css/css_value_keywords.json5         |   4 +
@@ -80,7 +80,7 @@ Tests in wpt_internal/note-element.
  .../note-element/resources/fixture.js         |  19 +
  .../note-element/resources/helpers.js         |  83 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 66 files changed, 4332 insertions(+), 25 deletions(-)
+ 66 files changed, 4336 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_notes_element.cc
@@ -211,7 +211,7 @@ index 42f47399a9a99..2155a015a3c2e 100644
        default_value: "none",
        name_for_methods: "Floating",
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..e730f0ce291ea 100644
+index 79f07052f9900..669d74eac20d4 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -480,6 +480,10 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
@@ -248,16 +248,20 @@ index 79f07052f9900..e730f0ce291ea 100644
    return static_cast<CSSSelector::PseudoType>(match->type);
  }
  
-@@ -1100,6 +1113,8 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
-       }
-       break;
-     case kPseudoSkeleton:
-+    case kPseudoFootnoteCall:
-+    case kPseudoFootnoteMarker:
-       if (Match() != kPseudoElement) {
+@@ -1099,6 +1112,12 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
-@@ -1871,6 +1886,8 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+       break;
++    case kPseudoFootnoteCall:
++    case kPseudoFootnoteMarker:
++      if (Match() != kPseudoElement) {
++        bits_.set<PseudoTypeField>(kPseudoUnknown);
++      }
++      break;
+     case kPseudoSkeleton:
+       if (Match() != kPseudoElement) {
+         bits_.set<PseudoTypeField>(kPseudoUnknown);
+@@ -1871,6 +1890,8 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
            GetPseudoType() == kPseudoViewTransitionNew ||
            GetPseudoType() == kPseudoOverscrollAreaParent ||
            GetPseudoType() == kPseudoSkeleton ||
@@ -266,15 +270,15 @@ index 79f07052f9900..e730f0ce291ea 100644
            GetPseudoType() == kPseudoScrollMarkerGroup ||
            GetPseudoType() == kPseudoScrollMarker ||
            GetPseudoType() == kPseudoScrollButton ||
-@@ -1942,6 +1959,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1941,6 +1962,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoViewTransitionNew:
      case kPseudoViewTransitionOld:
      case kPseudoOverscrollAreaParent:
-     case kPseudoSkeleton:
 +    case kPseudoFootnoteCall:
 +    case kPseudoFootnoteMarker:
+     case kPseudoSkeleton:
        return true;
  
-     // It's possible that we should support ::slotted() after ::part().
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
 index 3390bef3e9234..c047a43bf2d82 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
@@ -320,33 +324,33 @@ index 48c5f467d22d4..9146ca2a6d939 100644
    ],
  }
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..cc4bced61b7f6 100644
+index e363eba9e8107..d7c4b92247ee5 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-@@ -206,6 +206,8 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+@@ -205,6 +205,8 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+     case CSSSelector::kPseudoVolumeLocked:
      case CSSSelector::kPseudoToolFormActive:
      case CSSSelector::kPseudoToolSubmitActive:
-     case CSSSelector::kPseudoSkeleton:
 +    case CSSSelector::kPseudoFootnoteCall:
 +    case CSSSelector::kPseudoFootnoteMarker:
+     case CSSSelector::kPseudoSkeleton:
        return true;
      case CSSSelector::kPseudoUnknown:
-     case CSSSelector::kPseudoLeftPage:
 diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-index 360de6c415ae8..9b19189611683 100644
+index 360de6c415ae8..6e7e88ca2c3cf 100644
 --- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 +++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-@@ -1148,6 +1148,10 @@ bool IsUserActionPseudoClassAllowedAfterPseudoElement(
+@@ -1147,6 +1147,10 @@ bool IsUserActionPseudoClassAllowedAfterPseudoElement(
+   switch (compound_pseudo_element) {
      case CSSSelector::kPseudoInterestButton:
      case CSSSelector::kPseudoScrollButton:
-     case CSSSelector::kPseudoScrollMarker:
 +    // Project Incubator: note::footnote-call:focus-visible.
 +    // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
 +    case CSSSelector::kPseudoFootnoteCall:
 +    case CSSSelector::kPseudoFootnoteMarker:
+     case CSSSelector::kPseudoScrollMarker:
        return true;
      default:
-       // TODO(crbug.com/40824273): User action pseudos should be allowed more
 diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 index 2f5e232ab8214..962cf27c40644 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
@@ -410,31 +414,31 @@ index 2f5e232ab8214..962cf27c40644 100644
      case ElementType::kHTMLOListElement:
      case ElementType::kHTMLOptGroupElement:
 diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
-index e38820b414b23..479305e0c325c 100644
+index e38820b414b23..924af68bb80ec 100644
 --- a/third_party/blink/renderer/core/css/rule_set.cc
 +++ b/third_party/blink/renderer/core/css/rule_set.cc
-@@ -295,6 +295,8 @@ bool ShouldStopExtractingAtPseudoElement(
+@@ -294,6 +294,8 @@ bool ShouldStopExtractingAtPseudoElement(
+     case CSSSelector::kPseudoViewTransitionOld:
      case CSSSelector::kPseudoScrollMarkerGroup:
      case CSSSelector::kPseudoOverscrollAreaParent:
-     case CSSSelector::kPseudoSkeleton:
 +    case CSSSelector::kPseudoFootnoteCall:
 +    case CSSSelector::kPseudoFootnoteMarker:
+     case CSSSelector::kPseudoSkeleton:
        return true;
      case CSSSelector::kPseudoCue:
-     case CSSSelector::kPseudoFirstLine:
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..2e92b970cc418 100644
+index 500caedb2719f..ab7855c42c820 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
-@@ -847,6 +847,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -846,6 +846,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoOverscrollAreaParent:
      case CSSSelector::kPseudoSelectContainsInput:
      case CSSSelector::kPseudoSelectHasSlottedButton:
-     case CSSSelector::kPseudoSkeleton:
 +    case CSSSelector::kPseudoFootnoteCall:
 +    case CSSSelector::kPseudoFootnoteMarker:
+     case CSSSelector::kPseudoSkeleton:
        // These pseudos are not allowed to match featureless elements. When
        // adding new pseudos here, they would typically be allowed if they are
-       // logical pseudos which take selector arguments.
 diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
 index dc7d137b41bb8..1141663b84f1b 100644
 --- a/third_party/blink/renderer/core/css/style_engine.cc
@@ -670,7 +674,7 @@ index 130ec3464ef20..9310799a61116 100644
    virtual PseudoId GetPseudoIdForStyling() const { return kPseudoIdNone; }
  
 diff --git a/third_party/blink/renderer/core/dom/pseudo_element.cc b/third_party/blink/renderer/core/dom/pseudo_element.cc
-index 445008f65e6da..99f2389deb210 100644
+index 445008f65e6da..995ec12a7e641 100644
 --- a/third_party/blink/renderer/core/dom/pseudo_element.cc
 +++ b/third_party/blink/renderer/core/dom/pseudo_element.cc
 @@ -49,6 +49,7 @@
@@ -724,24 +728,24 @@ index 445008f65e6da..99f2389deb210 100644
  }
  
  bool PseudoElement::IsLayoutSiblingOfOriginatingElement() const {
-@@ -659,6 +680,8 @@ void PseudoElement::AttachLayoutTree(AttachContext& context) {
+@@ -658,6 +679,8 @@ void PseudoElement::AttachLayoutTree(AttachContext& context) {
+     case kPseudoIdExpandIcon:
      case kPseudoIdPickerIcon:
      case kPseudoIdInterestButton:
-     case kPseudoIdScrollMarker:
 +    case kPseudoIdFootnoteCall:
 +    case kPseudoIdFootnoteMarker:
+     case kPseudoIdScrollMarker:
        break;
      default: {
-       context.counters_context.LeaveObject(*layout_object);
-@@ -748,6 +771,8 @@ bool PseudoElement::CanGenerateContent() const {
+@@ -747,6 +770,8 @@ bool PseudoElement::CanGenerateContent() const {
+     case kPseudoIdScrollButtonBlockStart:
      case kPseudoIdScrollButtonInlineStart:
      case kPseudoIdScrollButtonInlineEnd:
-     case kPseudoIdScrollButtonBlockEnd:
 +    case kPseudoIdFootnoteCall:
 +    case kPseudoIdFootnoteMarker:
+     case kPseudoIdScrollButtonBlockEnd:
        return true;
      default:
-       return false;
 @@ -833,6 +858,8 @@ bool PseudoElement::SupportsHitTesting() const {
      case kPseudoIdMarker:
        return RuntimeEnabledFeatures::PseudoElementsHitTestableEnabled();
@@ -751,15 +755,15 @@ index 445008f65e6da..99f2389deb210 100644
      case kPseudoIdScrollMarker:
      case kPseudoIdScrollMarkerGroupBefore:
      case kPseudoIdScrollMarkerGroupAfter:
-@@ -925,6 +952,8 @@ bool PseudoElementLayoutObjectIsNeeded(PseudoId pseudo_id,
+@@ -924,6 +951,8 @@ bool PseudoElementLayoutObjectIsNeeded(PseudoId pseudo_id,
+     case kPseudoIdAfter:
      case kPseudoIdExpandIcon:
      case kPseudoIdPickerIcon:
-     case kPseudoIdInterestButton:
 +    case kPseudoIdFootnoteCall:
 +    case kPseudoIdFootnoteMarker:
+     case kPseudoIdInterestButton:
        return !pseudo_style.ContentPreventsBoxGeneration();
      case kPseudoIdScrollMarker:
-     case kPseudoIdScrollButtonBlockStart:
 diff --git a/third_party/blink/renderer/core/dom/pseudo_element_data.h b/third_party/blink/renderer/core/dom/pseudo_element_data.h
 index 2ca8cc70708d3..c1125ed5cfc85 100644
 --- a/third_party/blink/renderer/core/dom/pseudo_element_data.h
@@ -924,7 +928,7 @@ index e99427226ca02..367923855f180 100644
    "html_object_element.cc",
 diff --git a/third_party/blink/renderer/core/html/html_note_element.cc b/third_party/blink/renderer/core/html/html_note_element.cc
 new file mode 100644
-index 0000000000000..5f600d1f84618
+index 0000000000000..801fe623ad231
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_note_element.cc
 @@ -0,0 +1,764 @@
@@ -1045,7 +1049,7 @@ index 0000000000000..5f600d1f84618
 +// TODO: arronei: the notes of a shadow root scope with no notes element are
 +// visited where they are written.
 +HTMLNoteElement* MovedFootnote(const Node* node) {
-+  auto* note = DynamicTo<HTMLNoteElement>(node);
++  auto* note = const_cast<HTMLNoteElement*>(DynamicTo<HTMLNoteElement>(node));
 +  if (!note || !note->IsShownInNotesArea()) {
 +    return nullptr;
 +  }
@@ -2099,18 +2103,18 @@ index 6e0f65306ccd8..9976f4b8db52c 100644
  }
  
 diff --git a/third_party/blink/renderer/core/layout/layout_inline.cc b/third_party/blink/renderer/core/layout/layout_inline.cc
-index 9411b3a7bda83..33d7420a0e4c2 100644
+index 9411b3a7bda83..8c8cb18867759 100644
 --- a/third_party/blink/renderer/core/layout/layout_inline.cc
 +++ b/third_party/blink/renderer/core/layout/layout_inline.cc
-@@ -69,6 +69,8 @@ bool CanBeHitTestTargetPseudoNodeStyle(const ComputedStyle& style) {
+@@ -68,6 +68,8 @@ bool CanBeHitTestTargetPseudoNodeStyle(const ComputedStyle& style) {
+     case kPseudoIdExpandIcon:
      case kPseudoIdPickerIcon:
      case kPseudoIdInterestButton:
-     case kPseudoIdFirstLetter:
 +    case kPseudoIdFootnoteCall:
 +    case kPseudoIdFootnoteMarker:
+     case kPseudoIdFirstLetter:
        return true;
      default:
-       return false;
 diff --git a/third_party/blink/renderer/core/layout/layout_object.cc b/third_party/blink/renderer/core/layout/layout_object.cc
 index 9a3789486d8e9..5ca1b0efa6cab 100644
 --- a/third_party/blink/renderer/core/layout/layout_object.cc
@@ -2279,18 +2283,18 @@ index 446626defb278..547c22c8d13cc 100644
  
    // Internal IDs follow:
 diff --git a/third_party/blink/renderer/core/style/display_style.h b/third_party/blink/renderer/core/style/display_style.h
-index 449530c8ad63b..665e62255fe5a 100644
+index 449530c8ad63b..4b6451bbfa895 100644
 --- a/third_party/blink/renderer/core/style/display_style.h
 +++ b/third_party/blink/renderer/core/style/display_style.h
-@@ -51,6 +51,8 @@ class DisplayStyle {
+@@ -50,6 +50,8 @@ class DisplayStyle {
+       case kPseudoIdScrollButtonBlockStart:
        case kPseudoIdScrollButtonInlineStart:
        case kPseudoIdScrollButtonInlineEnd:
-       case kPseudoIdScrollButtonBlockEnd:
 +      case kPseudoIdFootnoteCall:
 +      case kPseudoIdFootnoteMarker:
+       case kPseudoIdScrollButtonBlockEnd:
          return ContentBehavesAsNormal();
        case kPseudoIdMarker:
-         return content_data_ && content_data_->IsNone();
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_enums.h b/third_party/blink/renderer/modules/accessibility/ax_enums.h
 index a8075dceccc75..c13bc1ffae7b2 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_enums.h
@@ -2395,7 +2399,7 @@ index 970236cdaa320..397642490e929 100644
      Element* invoker = nullptr;
      if (menulist->GetPopoverData()) {
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
-index 5da51e2fc61dc..ef5ceacb97b5e 100644
+index 5da51e2fc61dc..6065b2cc41e92 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
 @@ -895,6 +895,7 @@ static std::string TreeUpdateReasonAsDebugString(
@@ -2422,14 +2426,14 @@ index 5da51e2fc61dc..ef5ceacb97b5e 100644
  }
  
  void AXObjectCacheImpl::ClearBlockFlowCachedData(const LayoutObject* object) {
-@@ -4775,6 +4785,7 @@ void AXObjectCacheImpl::FireTreeUpdatedEventForNode(
+@@ -4774,6 +4784,7 @@ void AXObjectCacheImpl::FireTreeUpdatedEventForNode(
+       break;
      case TreeUpdateReason::kRoleMaybeChangedFromEventListener:
      case TreeUpdateReason::kRoleMaybeChangedFromHref:
-     case TreeUpdateReason::kRoleMaybeChangedOnSelect:
 +    case TreeUpdateReason::kRoleMaybeChangedFromNoteFloat:
+     case TreeUpdateReason::kRoleMaybeChangedOnSelect:
        HandleRoleMaybeChangedWithCleanLayout(node);
        break;
-     case TreeUpdateReason::kNameDependentRolesMaybeChangedFromLabel:
 @@ -5936,6 +5947,7 @@ bool AXObjectCacheImpl::IsImmediateProcessingRequired(
      case TreeUpdateReason::kRoleMaybeChangedFromEventListener:
      case TreeUpdateReason::kRoleMaybeChangedFromHref:

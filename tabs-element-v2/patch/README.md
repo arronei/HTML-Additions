@@ -42,6 +42,7 @@ Adds the tabs, tabstrip, tab, tabpanels and tabpanel elements (HTMLTabsElement, 
 - The tabs and panels collections walk the tabs element's whole subtree, panel content included.
 - Every tabpanel gets a display-lock context marked as a details slot so find-in-page can reveal it; revealing a panel reports itself as `revealed_details`, so it counts in the details use counters.
 - Level 2 parts of the proposal get no code.
+- At the parser's maximum tree depth, a parser-made tab strip is dropped (content is lost, no crash).
 
 ## Before you start
 

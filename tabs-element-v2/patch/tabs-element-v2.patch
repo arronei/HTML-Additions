@@ -1,4 +1,4 @@
-From 6452f0f0c6ec32d22afb8a46330e46703d99e254 Mon Sep 17 00:00:00 2001
+From f9e9733417464796dea74d0f559adadc781d95b4 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 22:06:12 -0800
 Subject: [PATCH] [Project Incubator] The tabs element, version 2
@@ -45,7 +45,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/parser/html_construction_site.h |   7 +
  .../core/html/parser/html_element_stack.cc    |   9 +
  .../core/html/parser/html_element_stack.h     |   3 +
- .../core/html/parser/html_tree_builder.cc     | 136 +++++
+ .../core/html/parser/html_tree_builder.cc     | 140 ++++++
  .../core/html/parser/html_tree_builder.h      |   8 +
  .../renderer/core/html/resources/html.css     |  65 +++
  .../renderer/core/page/focus_controller.cc    |  22 +
@@ -84,7 +84,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../tabs-element-v2/revealing.html            | 225 +++++++++
  .../tabs-element-v2/selection.html            | 470 ++++++++++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 71 files changed, 6270 insertions(+), 1 deletion(-)
+ 71 files changed, 6274 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.idl
@@ -244,7 +244,7 @@ index 2f5e232ab8214..3d74bfa7a2861 100644
      case ElementType::kHTMLTableCellElement:
      case ElementType::kHTMLTableColElement:
 diff --git a/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc b/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
-index ed9ecb7464e87..2e9add57eed64 100644
+index ed9ecb7464e87..5f879c6ba4a3d 100644
 --- a/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
 +++ b/third_party/blink/renderer/core/display_lock/display_lock_utilities.cc
 @@ -26,6 +26,9 @@
@@ -263,7 +263,7 @@ index ed9ecb7464e87..2e9add57eed64 100644
      kHiddenUntilFound = 1,
 +    // Project Incubator: an inactive panel of a tabs element.
 +    // https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#revealing
-+    kTabPanel = 2,
++    kTabPanel,
    };
    HeapVector<std::pair<Member<HTMLElement>, AncestorType>> ancestors_to_reveal;
  
@@ -1767,7 +1767,7 @@ index 3c6a979247c0a..375473d2eed51 100644
    bool HasNumberedHeaderElementInScope() const;
  
 diff --git a/third_party/blink/renderer/core/html/parser/html_tree_builder.cc b/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
-index 550448acff78c..fb2ed648a013a 100644
+index 550448acff78c..18988a625d617 100644
 --- a/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
 +++ b/third_party/blink/renderer/core/html/parser/html_tree_builder.cc
 @@ -887,6 +887,32 @@ void HTMLTreeBuilder::ProcessStartTagForInBody(AtomicHTMLToken* token) {
@@ -1803,7 +1803,7 @@ index 550448acff78c..fb2ed648a013a 100644
      case HTMLTag::kLi:
        ProcessCloseWhenNestedTag<IsLi>(token);
        break;
-@@ -2273,6 +2299,93 @@ void HTMLTreeBuilder::ProcessEndTagForInCell(AtomicHTMLToken* token) {
+@@ -2273,6 +2299,97 @@ void HTMLTreeBuilder::ProcessEndTagForInCell(AtomicHTMLToken* token) {
    ProcessEndTagForInBody(token);
  }
  
@@ -1831,8 +1831,11 @@ index 550448acff78c..fb2ed648a013a 100644
 +  if (tree_.CurrentStackItem() != tabs) {
 +    tree_.OpenElements()->Pop();
 +  }
++  // A child that script moved under `tabs` while it was still open is skipped,
++  // so that no element is on the stack of open elements twice.
 +  for (Element& child : ElementTraversal::ChildrenOf(*tabs->GetElement())) {
-+    if (child.IsHTMLElement() && child.localName() == token->GetName()) {
++    if (child.IsHTMLElement() && child.localName() == token->GetName() &&
++        !tree_.OpenElements()->Contains(&child)) {
 +      ParseError(token);
 +      tree_.ReopenHTMLElement(token, &child);
 +      return;
@@ -1866,7 +1869,8 @@ index 550448acff78c..fb2ed648a013a 100644
 +    if (!child.IsHTMLElement()) {
 +      continue;
 +    }
-+    if (child.localName() == wrapper_token.GetName()) {
++    if (child.localName() == wrapper_token.GetName() &&
++        !tree_.OpenElements()->Contains(&child)) {
 +      tree_.ReopenHTMLElement(&wrapper_token, &child);
 +      return;
 +    }
@@ -1897,7 +1901,7 @@ index 550448acff78c..fb2ed648a013a 100644
  void HTMLTreeBuilder::ProcessEndTagForInBody(AtomicHTMLToken* token) {
    DCHECK_EQ(token->GetType(), HTMLToken::kEndTag);
    const HTMLTag tag = token->GetHTMLTag();
-@@ -2324,6 +2437,29 @@ void HTMLTreeBuilder::ProcessEndTagForInBody(AtomicHTMLToken* token) {
+@@ -2324,6 +2441,29 @@ void HTMLTreeBuilder::ProcessEndTagForInBody(AtomicHTMLToken* token) {
          ParseError(token);
        tree_.OpenElements()->PopUntilPopped(tag);
        return;

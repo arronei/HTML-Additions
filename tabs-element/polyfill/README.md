@@ -34,8 +34,8 @@ node tools/run-tests.mjs --polyfill tabs-element/
 All 9 tests in `test.html` pass in Chrome. Without the script tag, 8 fail. The test that content the page hid itself
 stays hidden passes either way.
 
-With the polyfill, the [conformance tests](../tests/) pass 157 of 210 subtests. The 53 in [expected-failures.json](expected-failures.json) are
-1 **limit of script** (no script could pass it), 44 **polyfill gaps** (script could, the polyfill doesn't), and 8 **polyfill bugs** (what it does is
+With the polyfill, the [conformance tests](../tests/) pass 156 of 211 subtests. The 55 in [expected-failures.json](expected-failures.json) are
+1 **limit of script** (no script could pass it), 46 **polyfill gaps** (script could, the polyfill doesn't), and 8 **polyfill bugs** (what it does is
 wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each one with its label. The items below say which are which.
 
 ## Spec-to-code map
@@ -95,7 +95,7 @@ wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each 
 11. **A tab label still has a labeled control** (gap, 3). `label.control` returns the control that `for` names or that is in the label, although a
     click on the label doesn't activate it.
 12. **Events are not trusted** (limit of script, 1). `isTrusted` is false for `beforetoggle`, `toggle`, and `change`.
-13. **End tags** (gap, 2). `</tab>` and `</tabs>` don't close a `<p>` or a `<div>` that is still open inside, because the browser's parser
+13. **Tags in the parser** (gap, 4). `<tabs>` doesn't close an open `<p>`, so write `</p>` before it. `</tab>` and `</tabs>` don't close a `<p>` or a `<div>` that is still open inside, because the browser's parser
     ignores them there. Write `</p>` at the end of a panel.
 14. **Bugs** (8, where the polyfill does something wrong):
     - It writes over a `role` that the page set on a label or a tab.
@@ -108,7 +108,7 @@ wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each 
 
 ## Notes for browser engines
 
-- **Elements.** The `tabs` and `tab` start tags need no parser changes. Handle their end tags as that of `details`. Give `tab` the insertion, removal, and attribute change
+- **Elements.** The `tab` start tag needs no parser change. Handle the `tabs` start tag, and the end tags of both, as those of `details`. Give `tab` the insertion, removal, and attribute change
   steps of exclusive `details`, and compute the selected tab like `option` selectedness.
 - **Rendering.** The spec puts the labels' boxes in `::tab-list`. An engine could instead lay `tabs` out as a grid,
   place each tab label in the first row and each tab's panel in the second, and draw `::tab-list` as a box behind the

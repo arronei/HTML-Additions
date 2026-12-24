@@ -56,14 +56,14 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill tabs-element/`: 157 of 210 subtests pass, and the 53 in
+`node tools/run-tests.mjs --polyfill tabs-element/`: 156 of 211 subtests pass, and the 55 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons. Each one is listed in
 [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-results).
 
 - **Limit of script** (1): events.html "the events are trusted". Only the browser can fire a trusted `ToggleEvent` at a `tab`.
-- **Polyfill gaps** (44: script could, the polyfill doesn't): `::tab-list` and `::tab-panel` (15), `:open` (2), a panel that is one box and a strip
+- **Polyfill gaps** (46: script could, the polyfill doesn't): `::tab-list` and `::tab-panel` (15), `:open` (2), a panel that is one box and a strip
   that doesn't wrap (3), the markup left alone (1), a `tab` that takes focus itself (5), no focus events on leaving the strip (1), `label.control`
-  (3), real interfaces (3), the end tags (2), and exclusivity that is synchronous and works in every tree, with `toggle` queued at once (9).
+  (3), real interfaces (3), the start and end tags (4), and exclusivity that is synchronous and works in every tree, with `toggle` queued at once (9).
 - **Polyfill bugs** (8, wrong): it writes over the page's `role`; a table directly in a closed tab still shows; an inert link counts as
   something to focus, and an editable element doesn't; `selectedIndex` isn't converted to a long; the arrow keys follow the CSS
   `direction`; a canceled click still opens the tab; and an `open` attribute in a namespace counts.

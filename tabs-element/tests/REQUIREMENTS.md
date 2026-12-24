@@ -8,11 +8,11 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 **reftest** (a page in [reftests/](reftests/) compared with a reference), **manual** (a person, with a page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 97 requirements. **82 covered**, **0 covered by a proxy**, **11 partly** (the reason is in the row; 3 are manual only, 6 have a part that is
+Summary: 98 requirements. **83 covered**, **0 covered by a proxy**, **11 partly** (the reason is in the row; 3 are manual only, 6 have a part that is
 manual, and 2 have a part that the spec leaves open), **0 gaps**, and **4 untestable** (requirements on authors, edits to other documents, and a statement
 about the spec's own style sheet).
 
-The tests had 62 subtests in 7 files. Now there are 210 subtests in 14 files (208 in 12 testharness.js files and 2 reftests) and three manual tests with 14
+The tests had 62 subtests in 7 files. Now there are 211 subtests in 14 files (209 in 12 testharness.js files and 2 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
 
 Subtest names are quoted exactly; "…" shortens a long one.
@@ -111,8 +111,9 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-87 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | Authors' `role` and `aria-*` attributes override these. | accessibility.html: "the page's role and aria attributes override the built-in ones" | testdriver | covered |
 | TE-88 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | User agents must make the open tab visible without color. | rendering.html: the 4 subtests "the mark on the open tab's label shows in forced colors and is on the panel's side, in … tabs"; manual/drawing-manual.html step 4 | automated, manual | partly: script checks only that the mark isn't a box shadow alone, since the mark is the browser's choice |
 | TE-89 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | Authors who change the look of the tabs must keep it visible which tab is open and which label has focus. | — | — | untestable: a requirement on authors |
-| TE-90 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The `tabs` and `tab` start tags parse like those of unknown elements. | parsing.html: "a tab holds paragraphs, tables, and lists", "a tab start tag does not close an open tab", "a tabs start tag does not close a paragraph" | automated | covered |
+| TE-90 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The `tab` start tag parses like that of an unknown element. | parsing.html: "a tab holds paragraphs, tables, and lists", "a tab start tag does not close an open tab" | automated | covered |
 | TE-96 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The `tabs` and `tab` end tags are handled as that of `details` is: they close what is open inside their element. | parsing.html: "a tab end tag closes a paragraph whose end tag was left out", "a tabs end tag closes what is open in its own element" | automated | covered |
+| TE-98 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The `tabs` start tag is handled as that of `details` is: it closes an open `p` element. | parsing.html: "a tabs start tag closes a paragraph", "a paragraph left open before the tabs element does not break it apart" | automated | covered |
 | TE-91 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | Edits to the HTML Standard, CSS Pseudo-Elements, and HTML-AAM. | — | — | untestable: edits to other documents; what they change is in the rows above |
 | TE-92 | [#security-privacy](https://arronei.github.io/HTML-Additions/tabs-element/spec/#security-privacy) | Browsers should use the mitigations for find-in-page that `details` has, such as opening a tab only for the match the user moves to. | manual/find-in-page-manual.html step 5 | manual | partly: manual only |
 | TE-93 | [#security-privacy](https://arronei.github.io/HTML-Additions/tabs-element/spec/#security-privacy) | The suggested styles use system colors only. | — | — | untestable: a statement about the spec's own style sheet; a browser may use its platform's style |
@@ -126,18 +127,19 @@ No subtest was renamed or removed. Two changes reach existing subtests:
 | **Loosened:** accessibility.html "a tab without a label gets one from the browser" | The name of the second tab had to be exactly "Tab 2". | The name has to contain the tab's position, 2, in any script's digits. | It fails a correct browser in another language. [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element): "the user agent provides one: a localized string such as "Tab" followed by the tab's position, for example "Tab 2"". |
 | events.html: every existing subtest that waits for `toggle`, through `nextTask()` in resources/tabs.js | Waited for one 0 ms timer. | Waits for the `toggle` of a `details` element opened at that moment, then for the timer. The assertions are the same. | It could fail a correct browser (Chromium isn't one: a model that queues its events on the right source passes with either version there). [#events](https://arronei.github.io/HTML-Additions/tabs-element/spec/#events): "Queue an element task given the DOM manipulation task source". A timer is on another task source, and a browser may run it before a task that was queued earlier. Tasks on one source run in order, so the `details` event comes after every `toggle` queued before it. The new wait is longer, so these subtests alone no longer catch a `toggle` that is queued a microtask or a task late; "removing the open tab fires toggle at it and at the tab that opens instead" used to, and the polyfill now passes it. New subtests catch that instead: "toggle fires in a task on the same task source as the toggle events of details", and the 4 "… queues the toggle events at once". |
 
-## Changes to existing subtests (needs owner approval)
+## Changes to existing subtests (approved by the owner 2026-12-23)
 
-No assertion that was there on 2026-12-24 was changed, loosened, renamed, or removed. One assertion message and one manual step changed with the spec:
+One subtest, one assertion message, and one manual step changed with the spec:
 
 | Test | Old | New | Why |
 | --- | --- | --- | --- |
-| parsing.html "a tab start tag does not close an open tab", the message only | "the end tag of a tab can't be left out: the parser needs no change, so a second tab start tag nests" | "the end tag of a tab can't be left out: the start tag parses like that of any unknown element, so a second tab start tag nests" | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html): "Nothing else in the HTML parser changes. The `tabs` and `tab` start tags parse like those of any unknown element today". |
+| parsing.html "a tabs start tag does not close a paragraph" | The `tabs` element is in the paragraph, with the text after it | Renamed "a tabs start tag closes a paragraph". The `tabs` element follows the paragraph, and the text after it is outside | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html): "The `tabs` start tag closes an open `p` element, as the start tags of `details` and `div` do." |
+| parsing.html "a tab start tag does not close an open tab", the message only | "the end tag of a tab can't be left out: the parser needs no change, so a second tab start tag nests" | "the end tag of a tab can't be left out: the start tag parses like that of any unknown element, so a second tab start tag nests" | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html): "Nothing else in the HTML parser changes. The `tab` start tag parses like that of any unknown element today". |
 | manual/drawing-manual.html step 4, "The page can't take the focus ring away" | A label with `outline: none` had to show some sign of focus. | Removed. Step 5 is step 4 now. | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y): "Authors who change the look of the tabs must keep this, and must keep it visible which label has focus." It is a requirement on authors. |
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill tabs-element/`: 157 of 210 subtests pass, and the 53 in
+`node tools/run-tests.mjs --polyfill tabs-element/`: 156 of 211 subtests pass, and the 55 in
 [expected-failures.json](../polyfill/expected-failures.json) fail. (Without the slash at the end, the run includes tabs-element-v2.)
 
 **Limit of script** (1): no script could pass it.
@@ -146,7 +148,7 @@ No assertion that was there on 2026-12-24 was changed, loosened, renamed, or rem
 | --- | --- |
 | events.html "the events are trusted" | Only the browser can fire a trusted `ToggleEvent` at a `tab`. |
 
-**Polyfill gap** (44): script could do it, and the polyfill doesn't.
+**Polyfill gap** (46): script could do it, and the polyfill doesn't.
 
 | Subtests | Why |
 | --- | --- |
@@ -159,7 +161,7 @@ No assertion that was there on 2026-12-24 was changed, loosened, renamed, or rem
 | label.html "a tab label has no labeled control", "when the tab label is removed, the next label takes its place", "the label of a tab outside a tabs element is an ordinary label" (3) | `label.control` isn't overridden. |
 | idl.html "the interfaces inherit from HTMLElement and have the attributes the IDL says", "tabs is an HTMLCollection of the HTML tab children", "the elements can be customized built-in elements, whose reactions run before a setter returns" (3) | The interfaces and the collection are stand-ins, and `customElements.define()` isn't extended. |
 | selection.html "exclusivity runs synchronously, and in a tree outside the document", "when two tabs marked open are inserted together, the first wins", "nested tabs elements are independent", "tabs work in a shadow tree"; events.html "inserting and removing tabs fires toggle only where the open tab changes", "removing the open tab queues the toggle events at once", "marking another tab open queues the toggle events at once", "moving another tab to the front queues the toggle events at once"; parsing.html "tabs from the HTML parser: one tab is open, and toggle fires at it" (9) | A mutation observer sees changes a microtask late, all together, and only in the document. |
-| parsing.html "a tab end tag closes a paragraph whose end tag was left out", "a tabs end tag closes what is open in its own element" (2) | The browser's own parser ignores these end tags. A script would have to replace every way into the parser with a parser of its own. |
+| parsing.html "a tabs start tag closes a paragraph", "a paragraph left open before the tabs element does not break it apart", "a tab end tag closes a paragraph whose end tag was left out", "a tabs end tag closes what is open in its own element" (4) | The browser's own parser knows neither the start tag nor the end tags. A script would have to replace every way into the parser with a parser of its own. |
 
 **Polyfill bug** (8): what it does is wrong.
 
@@ -309,6 +311,5 @@ Where the spec leaves a question open, the tests take the reading noted, or stay
 14. **`::before` on `tabs`.** "The element's first child box" puts `::tab-list` before `::before`. Tested as written.
 15. **Scrolling to a `tab`.** Following a link to a tab "opens the Shipping tab and scrolls to it" (#example-fragment), but a tab "generates no box of its own", so it isn't said what to scroll to. The
    tests check scrolling only for a target in the panel.
-16. **A `tabs` start tag in a paragraph.** `<p>Intro <tabs>` leaves the `p` open around the tabs, so the first `<p>` in a panel closes that `p` and the tabs with it. A `details` start tag closes the `p` first.
-   A `p` can't hold a `tabs` element in valid markup. Tested as written (parsing.html "a tabs start tag does not close a paragraph").
+16. **Settled: a `tabs` start tag closes an open paragraph**, as a `details` start tag does (owner decision, 2026-12-23).
 17. **A fragment that names the first tab while the page loads.** That tab is open by default, so revealing doesn't mark it `open`, and a tab marked `open` that is parsed later takes over. Not tested.

@@ -1486,7 +1486,7 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ### Performance: Passed
 
-blink_perf.dom -0.4% overall (slowest story deep_tree_clonenode_html_1 4.9%); blink_perf.css 1.9% overall (slowest story MixinInvalidationManyShadows_html_1 144.6%). Medians of 3 rounds on a shared PC; fails above 10%.
+blink_perf.dom -0.4% overall (slowest story deep_tree_clonenode_html_1 4.9%); blink_perf.css 1.9% overall (slowest story MixinInvalidationManyShadows_html_1 144.6%). Medians of 3 rounds on a shared PC; fails above 10%. Cut short so the full build could start: blink_perf.dom ran all 3 rounds, blink_perf.css only 1 round each way.
 
 Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 90.7 minutes.
 

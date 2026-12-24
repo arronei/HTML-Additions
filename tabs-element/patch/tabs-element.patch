@@ -1,4 +1,4 @@
-From 43e63f9e3cce607ad5d183d823e08c3158f93b83 Mon Sep 17 00:00:00 2001
+From 4f56bf602966fd0884544be7b1693b550da41b6f Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:57:06 -0800
 Subject: [PATCH] [Project Incubator] The tabs and tab elements
@@ -48,11 +48,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_label_element.h      |   6 +
  .../core/html/html_attribute_names.json5      |   2 +
  .../renderer/core/html/html_collection.cc     |   5 +
- .../renderer/core/html/html_tab_element.cc    | 274 +++++++++
- .../renderer/core/html/html_tab_element.h     |  85 +++
+ .../renderer/core/html/html_tab_element.cc    | 278 +++++++++
+ .../renderer/core/html/html_tab_element.h     |  89 +++
  .../renderer/core/html/html_tab_element.idl   |  14 +
- .../renderer/core/html/html_tabs_element.cc   | 283 +++++++++
- .../renderer/core/html/html_tabs_element.h    |  81 +++
+ .../renderer/core/html/html_tabs_element.cc   | 296 ++++++++++
+ .../renderer/core/html/html_tabs_element.h    |  84 +++
  .../renderer/core/html/html_tabs_element.idl  |  17 +
  .../renderer/core/html/html_tag_names.json5   |  12 +
  .../blink/renderer/core/html/keywords.json5   |   4 +
@@ -94,7 +94,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/tabs-element/revealing.html  | 174 ++++++
  .../wpt_internal/tabs-element/selection.html  | 247 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 77 files changed, 5469 insertions(+), 2 deletions(-)
+ 77 files changed, 5493 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.idl
@@ -1034,10 +1034,10 @@ index e8f8d1b50a586..344fe0fbfdebb 100644
      case kSelectedOptions: {
 diff --git a/third_party/blink/renderer/core/html/html_tab_element.cc b/third_party/blink/renderer/core/html/html_tab_element.cc
 new file mode 100644
-index 0000000000000..88f56695474de
+index 0000000000000..ed61d04a2ceae
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tab_element.cc
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,278 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1125,6 +1125,10 @@ index 0000000000000..88f56695474de
 +  }
 +  HTMLTabsElement* tabs = tab->OwnerTabs();
 +  return tabs ? tabs->TabList() : nullptr;
++}
++
++void HTMLTabElement::DetachTabLabelLayoutTree(DetachReason reason) {
++  label_slot_->DetachAssignedNodesLayoutTree(reason);
 +}
 +
 +bool HTMLTabElement::IsPanelStop(UpdateBehavior update_behavior) const {
@@ -1314,10 +1318,10 @@ index 0000000000000..88f56695474de
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tab_element.h b/third_party/blink/renderer/core/html/html_tab_element.h
 new file mode 100644
-index 0000000000000..83128def1831b
+index 0000000000000..b0068c0e37db1
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tab_element.h
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,89 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1374,6 +1378,10 @@ index 0000000000000..83128def1831b
 +  // content are generated. Otherwise returns null.
 +  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout
 +  static Element* TabListForLabelSlot(const Node& node);
++  // Detaches the layout tree of the content of the label slot, whose boxes are
++  // in the tabs element's ::tab-list. HTMLTabsElement calls it before it
++  // detaches ::tab-list.
++  void DetachTabLabelLayoutTree(DetachReason reason);
 +
 +  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#select-a-tab
 +  void SelectTab();
@@ -1425,10 +1433,10 @@ index 0000000000000..c5938ea955647
 +};
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.cc b/third_party/blink/renderer/core/html/html_tabs_element.cc
 new file mode 100644
-index 0000000000000..ec7423b194c67
+index 0000000000000..ab7795771ffde
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.cc
-@@ -0,0 +1,283 @@
+@@ -0,0 +1,296 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1508,6 +1516,19 @@ index 0000000000000..ec7423b194c67
 +    }
 +  }
 +  tabs_slot_->SetManuallyAssignedNodesForRecalc(nodes);
++}
++
++// The boxes of the tab labels are in the ::tab-list box, but the labels are in
++// the flat tree under the tabs' label slots, after ::tab-list. The shadow tree
++// is detached in tree order, so ::tab-list's box would be destroyed first, and
++// the label boxes with it, without the labels' own detach steps (such as
++// removing their accessibility objects). Detach the labels first.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout
++void HTMLTabsElement::DetachLayoutTree(DetachReason reason) {
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*this)) {
++    tab.DetachTabLabelLayoutTree(reason);
++  }
++  HTMLElement::DetachLayoutTree(reason);
 +}
 +
 +// static
@@ -1714,10 +1735,10 @@ index 0000000000000..ec7423b194c67
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.h b/third_party/blink/renderer/core/html/html_tabs_element.h
 new file mode 100644
-index 0000000000000..9189b1cb92d17
+index 0000000000000..fbfd2c15c8933
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.h
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,84 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1784,6 +1805,9 @@ index 0000000000000..9189b1cb92d17
 +  // the key was used.
 +  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard
 +  bool HandleKeydown(HTMLTabElement& from, const KeyboardEvent& event);
++
++  using HTMLElement::DetachLayoutTree;
++  void DetachLayoutTree(DetachReason reason) override;
 +
 +  void Trace(Visitor*) const override;
 +

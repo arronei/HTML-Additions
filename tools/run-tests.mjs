@@ -17,7 +17,7 @@
 // Paths narrow the run, for example `relation-attribute` or `chart-element/tests/keyboard.html`.
 //
 // Needs Node 22 or later and Chrome; see chrome.mjs. The test harness is the pinned copy in resources/, so no network
-// connection is needed. The tests that use testdriver.js get real keyboard and mouse input from the DevTools protocol.
+// connection is needed. The tests that use testdriver.js get real keyboard, mouse, and touch input from the DevTools protocol.
 import { createServer } from 'node:http';
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -107,6 +107,22 @@ async function key(type, value) {
 const mouse = (type, extra = {}) =>
   send('Input.dispatchMouseEvent', { type, x: pointer.x, y: pointer.y, modifiers, button: 'left', buttons: pointer.buttons, ...extra });
 
+// A finger: the position is kept between actions, but events are sent only while it touches the screen.
+const touches = new Map(); // source ID to { x, y, down }
+async function touch(source, action) {
+  const finger = touches.get(source.id) ?? { x: 0, y: 0, down: false };
+  touches.set(source.id, finger);
+  if (action.type === 'pointerMove') {
+    const base = action.origin === 'pointer' ? finger : { x: 0, y: 0 };
+    Object.assign(finger, { x: base.x + action.x, y: base.y + action.y });
+    if (!finger.down) return;
+  }
+  if (action.type === 'pointerDown') finger.down = true;
+  if (action.type === 'pointerUp') finger.down = false;
+  const type = { pointerDown: 'touchStart', pointerMove: 'touchMove', pointerUp: 'touchEnd' }[action.type];
+  await send('Input.dispatchTouchEvent', { type, touchPoints: finger.down ? [{ x: finger.x, y: finger.y }] : [], modifiers });
+}
+
 const commands = {
   async click({ x, y }) {
     pointer = { x, y, buttons: 0 };
@@ -132,6 +148,7 @@ const commands = {
     while (held.length) await key('keyUp', held.pop());
   },
   async actions(sources) {
+    touches.clear();
     const ticks = Math.max(...sources.map((source) => source.actions.length));
     // Presses in one sequence without a move between them count up, so two make a double-click.
     let clickCount = 0;
@@ -141,6 +158,7 @@ const commands = {
         if (!action) continue;
         if (action.type === 'pause') await sleep(action.duration ?? 0);
         else if (source.type === 'key') await key(action.type, action.value);
+        else if (source.parameters?.pointerType === 'touch') await touch(source, action);
         else if (action.type === 'pointerMove') {
           const base = action.origin === 'pointer' ? pointer : { x: 0, y: 0 };
           pointer = { ...pointer, x: base.x + action.x, y: base.y + action.y };

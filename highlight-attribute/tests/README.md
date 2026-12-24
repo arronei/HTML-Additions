@@ -130,6 +130,7 @@ Each of these checks one part of the spec:
 | [properties-applied.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/properties-applied.html) | `color`, `background-color`, `text-decoration`, and `text-shadow`. |
 | [background-color.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/background-color.html) | The background is painted, in a strip inside a word: how tall it is isn't defined. |
 | [properties-not-applied.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/properties-not-applied.html) | Other properties do nothing. |
+| [child-element.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/child-element.html) | An element in the code, such as `<mark>`, inherits the token colors of the code. |
 | [color-scheme.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/color-scheme.html) | The default theme and `light-dark()` follow the code's color scheme. |
 | [painting-custom-highlight.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/painting-custom-highlight.html) | `::highlight()` paints above tokens. |
 | [painting-custom-highlight-priority.html](https://github.com/arronei/HTML-Additions/blob/main/highlight-attribute/tests/reftests/painting-custom-highlight-priority.html) | The same with the lowest priority. |
@@ -151,13 +152,13 @@ disabled.
 ## With the polyfill
 
 `node tools/run-tests.mjs --polyfill highlight-attribute` runs the automated tests against the polyfill, the reftests
-too. 23 of the 131 subtests are expected to fail ([expected-failures.json](../polyfill/expected-failures.json)).
+too. 22 of the 133 subtests are expected to fail ([expected-failures.json](../polyfill/expected-failures.json)).
 [REQUIREMENTS.md](REQUIREMENTS.md#expected-failures-of-the-polyfill) labels each one:
 
 - **Limit of script**, 1: highlighting where script is turned off.
-- **Polyfill gap**, 13: a script could do these, and this one doesn't. `::token()` with escapes, in constructed style
+- **Polyfill gap**, 12: a script could do these, and this one doesn't. `::token()` with escapes, in constructed style
   sheets, and in its whole grammar (3), the cascade and `getComputedStyle()` with a language (3), `revert`,
-  `light-dark()` in the code's color scheme, shadow trees, tokens in `CSS.highlights`, dragging, `text-decoration` in a
+  shadow trees, tokens in `CSS.highlights`, dragging, `text-decoration` in a
   copy, and TypeErrors from the getter and setter.
 - **Polyfill bug**, 8: commas inside a selector, older JavaScript MIME types, page highlights with a priority below -1,
   CSS-wide keywords as names, an attribute in another namespace, cutting, and the copied color of a token in a child

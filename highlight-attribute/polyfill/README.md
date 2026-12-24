@@ -30,10 +30,10 @@ Load it before your style sheets' `<style>` elements are parsed, or anywhere if 
 ## Run the tests
 
 Open `test.html` in a browser. All 12 tests pass in Chrome. `node tools/run-tests.mjs --polyfill highlight-attribute`
-runs the conformance tests against the polyfill. 108 of the 131 subtests pass, and the other 23 are expected to fail
+runs the conformance tests against the polyfill. 111 of the 133 subtests pass, and the other 22 are expected to fail
 ([expected-failures.json](expected-failures.json)).
 [REQUIREMENTS.md](../tests/REQUIREMENTS.md#expected-failures-of-the-polyfill) labels each one a limit of script (1), a
-polyfill gap (13), or a polyfill bug (9), and the list below says what differs.
+polyfill gap (12), or a polyfill bug (9), and the list below says what differs.
 
 ## Spec-to-code map
 
@@ -64,9 +64,7 @@ polyfill gap (13), or a polyfill bug (9), and the list below says what differs.
    a language paints on top, whatever the cascade says. `getComputedStyle()` with a language sees only the rules with
    that language.
 4. **The default theme is a page style sheet** in an anonymous cascade layer, first in the document, not a user agent
-   style sheet. Unlayered page styles still win, as they would over the user agent, but `revert` skips the theme. Chrome
-   paints `light-dark()` in custom highlights with the root element's color scheme, so code whose own `color-scheme`
-   differs from the page's gets the wrong colors.
+   style sheet. Unlayered page styles still win, as they would over the user agent, but `revert` skips the theme.
 5. **The tokenizers are small.** They handle the cases in the spec's token table, and simple approximations elsewhere: a
    template literal is one string, including its `${}` substitutions, and a comma inside `:is()` or an attribute value
    splits a selector. `<script>` contents with an older JavaScript MIME type, such as `text/jscript`, aren't tokenized.

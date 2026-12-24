@@ -14,11 +14,11 @@ Script can't read tokens, so reftests check the tokenizing. Each gives every cat
 draws the expected colors with `<span>` elements. Where the spec leaves the tokens to the browser, the text is hidden
 with `visibility: hidden` in both pages, so a test never depends on one highlighter's choice.
 
-Summary: 125 requirements. **108 covered**, **1 covered by a proxy** (find in page), **6 partly** (manual only: forced
+Summary: 126 requirements. **109 covered**, **1 covered by a proxy** (find in page), **6 partly** (manual only: forced
 colors, printing, spelling errors, other apps, and assistive technology), **0 gaps**, **10 untestable** (authoring and
 editorial statements, options, and what the spec leaves to the browser).
 
-Subtest names are quoted exactly; a reftest file is one subtest. All 131 subtests fail in a browser without the feature,
+Subtest names are quoted exactly; a reftest file is one subtest. All 133 subtests fail in a browser without the feature,
 so [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -127,10 +127,11 @@ so [baseline-passes.json](baseline-passes.json) is empty.
 | HL-101 | [#token-painting](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#token-painting) | `::target-text` paints above tokens. | reftests/painting-target-text.html | reftest | covered |
 | HL-102 | [#token-painting](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#token-painting) | `::spelling-error` and `::grammar-error` paint above tokens. | manual/painting-manual.html, step 4 (spelling) | manual | partly: manual only, and for spelling only, because no test can make a browser find an error |
 | HL-103 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | Each category but `operator` and `punctuation` "should" have a color. | token-pseudo-element.html: "the default theme colors every category except operator and punctuation" | automated | covered |
-| HL-104 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | The colors follow the `color-scheme` of the code. | token-pseudo-element.html: "the default theme follows color-scheme", "the default theme matches every element, and follows a change of color-scheme"; reftests/color-scheme.html | automated + reftest | covered |
+| HL-104 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | The colors follow the `color-scheme` of the code. | token-pseudo-element.html: "the default theme follows color-scheme", "the default theme matches code elements, and follows a change of color-scheme"; reftests/color-scheme.html | automated + reftest | covered |
 | HL-105 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | Each "should" have a contrast ratio of at least 4.5:1 with `Canvas`, in both color schemes. | token-pseudo-element.html: "the default theme has a contrast ratio of at least 4.5:1 with Canvas in a light color scheme", "the default theme has a contrast ratio of at least 4.5:1 with Canvas in a dark color scheme" | automated | covered; it is a "should", so a browser with less contrast gets `PRECONDITION_FAILED` |
 | HL-106 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | It is in the user agent style sheet, so any author rule wins over it, and `revert` goes back to it. | token-pseudo-element.html: "an author rule styles ::token()", "the default theme is in the user agent style sheet: any author rule overrides it", "revert in an author rule goes back to the default theme" | automated | covered |
-| HL-107 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | It matches every element, so a color is never inherited from an ancestor's `::token()`. | token-pseudo-element.html: "the default theme applies to every element, so its color is not inherited from an ancestor's ::token()", "::token() inherits through every ancestor's ::token() of the same name, and only what no rule sets", "the default theme matches every element, and follows a change of color-scheme"; reftests/originating-element.html | automated + reftest | covered |
+| HL-107 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | It matches the `code` element, so code never inherits a color from an ancestor's `::token()`. | token-pseudo-element.html: "the default theme applies to the code element, so its color is not inherited from an ancestor's ::token()", "::token() inherits through every ancestor's ::token() of the same name, and only what no rule sets", "the default theme matches code elements, and follows a change of color-scheme"; reftests/originating-element.html | automated + reftest | covered |
+| HL-126 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | Elements in the code inherit the colors that the code has. | token-pseudo-element.html: "an element in the code inherits the token colors of the code"; reftests/child-element.html | automated + reftest | covered |
 | HL-108 | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme) | The exact colors. | — | — | untestable: user agent defined. The [native demo](../demo/) shows the suggested ones |
 | HL-109 | [#token-cssom](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#token-cssom) | `getComputedStyle()` with `::token(name)` returns the style from the rules without a language. | token-pseudo-element.html: "getComputedStyle() with ::token(name) leaves out the rules with a language" | automated | covered |
 | HL-110 | [#token-cssom](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#token-cssom) | With a language, it returns the style from all the rules that match. | token-pseudo-element.html: "getComputedStyle() with ::token(name, language) has the declarations of all the rules that match", "getComputedStyle() with ::token(name, language) leaves out the rules with another language" | automated | covered |
@@ -152,7 +153,7 @@ so [baseline-passes.json](baseline-passes.json) is empty.
 ## Changes to existing subtests (approved by the owner 2026-12-23)
 
 Six existing subtests got a precondition, two of the default theme's became optional, and five reftests got new colors.
-No subtest was renamed, moved, or removed.
+No subtest was moved or removed. One was renamed, after the owner decided that an author's token colors reach an element in the code.
 
 | Subtest | Before | Now | Why |
 | --- | --- | --- | --- |
@@ -164,10 +165,11 @@ No subtest was renamed, moved, or removed.
 | token-pseudo-element.html: "the default theme colors every category except operator and punctuation" | Passed without the feature, where `getComputedStyle()` returns no color for a pseudo-element it doesn't know, and no color isn't the code's color. | The same precondition as above. The assertions are unchanged. | Vacuous without the feature. Stricter. |
 | token-pseudo-element.html: "the default theme colors every category except operator and punctuation", "the default theme follows color-scheme" | A theme without a color for a category failed. | It is `PRECONDITION_FAILED`, an optional feature. | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme): "The user agent style sheet **should** give each token category except operator and punctuation a color, using light-dark()". |
 | reftests/css.html, html.html, javascript.html, json.html, typescript.html | Two of the 13 colors were only 32 apart, and there was no `fuzzy` line, so Chromium's runner needed identical pixels, although `<span>` elements split the text and tokens don't. | The colors and the `fuzzy` line of the new reftests. The code and the expected tokens are the same. | The test could fail a correct browser over how it draws the edges of letters. |
+| token-pseudo-element.html: "the default theme applies to every element, so its color is not inherited from an ancestor's ::token()" | The name said that the theme matches every element. | Renamed "the default theme applies to the code element, so …". The assertions are the same. | [#default-theme](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/#default-theme): "The default theme matches the `code` element". |
 
 ## Expected failures of the polyfill
 
-23 of the 131 subtests fail with the polyfill. "Limit of script" means that no script could pass the subtest;
+22 of the 133 subtests fail with the polyfill. "Limit of script" means that no script could pass the subtest;
 "polyfill gap" that a script could, and this one doesn't; "polyfill bug" that the polyfill does something the spec
 says is wrong.
 
@@ -175,7 +177,6 @@ says is wrong.
 | --- | --- | --- |
 | reftests/ts-import-as.html | polyfill bug | It takes the name after `as` in an import or an export for a type. |
 | reftests/scripting-disabled.html | limit of script | Where script is off, no script can highlight. |
-| reftests/color-scheme.html | polyfill gap | Chrome paints `light-dark()` in `::highlight()` with the root element's color scheme, not the code's. The polyfill could use two colors and choose one for each element. |
 | reftests/shadow-tree.html | polyfill gap | It observes and styles the document only. |
 | reftests/token-cascade.html | polyfill gap | A rule with a language is a separate highlight, which always paints on top. |
 | reftests/token-names-escapes.html | polyfill gap | It finds `::token()` with a regular expression that doesn't read CSS escapes or comments. |
@@ -200,8 +201,8 @@ says is wrong.
 To see that these tests can pass, they also ran on a scratch copy of the polyfill with the gaps mended. It passed all
 but eight of the subtests that it was run on. Four of the eight were checked against how Chrome handles the like
 features (`accessKey`, `::highlight()`): the two in idl.html, the grammar, and constructed style sheets. **Nothing has
-passed the other four yet**: reftests/color-scheme.html, reftests/scripting-disabled.html, `revert`, and the CSS-wide
-keywords.
+passed three of the other four yet**: reftests/scripting-disabled.html, `revert`, and the CSS-wide
+keywords. The fourth, reftests/color-scheme.html, passes with the polyfill since its theme matches only `code` elements.
 
 ## Mutation check
 
@@ -223,9 +224,8 @@ Questions for the spec's owner. Nothing here is tested unless it says so.
    before `(` (owner's decision, 2026-12-23).
 3. **Settled: copying the author's own attribute.** It stays as it is; only the browser mustn't add the language or the category.
 4. **Settled: the example** uses `text-decoration`, which applies to highlight pseudo-elements, and not `font-weight`.
-5. **A child element inside a token.** The default theme matches every element, so `code::token(keyword) { color: red }`
-   doesn't reach a keyword in `<code><mark>if</mark></code>`: the `<mark>` has the theme's color. The tests follow the
-   rules. Is that wanted? An author would have to write `code::token(keyword), code *::token(keyword)`.
+5. **Settled: a child element inside a token** inherits the colors of the code, because the default theme matches only the `code` element
+   (owner's decision, 2026-12-23).
 6. **Contextual keywords used as names.** Is `from` in `const from = 1` a keyword? The JavaScript table lists the words
    with no condition, but the TypeScript one has a condition.
 7. **CSS outside style rules' selectors and declarations.** What are `from` and `50%` in `@keyframes`, the parts of

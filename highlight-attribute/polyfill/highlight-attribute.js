@@ -483,7 +483,7 @@
 
   const theme = document.createElement('style');
   theme.textContent = `@layer {\n${Object.entries(THEME).map(([category, [light, dark]]) =>
-    `  ::highlight(token-${category}) { color: light-dark(${light}, ${dark}); }`).join('\n')}\n}`;
+    `  code::highlight(token-${category}) { color: light-dark(${light}, ${dark}); }`).join('\n')}\n}`;
   (document.head ?? document.documentElement).prepend(theme);
 
   for (const style of document.querySelectorAll('style')) rewriteStyle(style);

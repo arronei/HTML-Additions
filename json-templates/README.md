@@ -36,7 +36,7 @@ item's property with the same name, and its `bindattrs` attribute lists the attr
 - Data can only set or remove the attributes that the element lists in `bindattrs`. Without it, data sets text only.
 - `true` adds an attribute with an empty value, and `false` or `null` removes it, which suits `required` or `selected`.
 - Data can't add behavior: `on*` attributes, `srcdoc`, `is`, `nonce`, `http-equiv`, `javascript:` URLs, `<script>` and
-  `<base>` elements, `<meta http-equiv>`, `<meta name=referrer>`, the `name` of any `<meta>`, and the SVG animation
+  `<base>` elements, `<meta http-equiv>`, `<meta name>`, the `name` of any `<meta>`, and the SVG animation
   elements are never bound, even when listed. Text that looks like a tag is ignored in
   `<style>`, `<noscript>`, `<iframe>`, `<xmp>`, `<noembed>`, `<noframes>`, and `<plaintext>`.
 - Content Security Policy applies: `connect-src` governs the request, a bound `style` attribute counts as inline style,

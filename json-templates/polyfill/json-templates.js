@@ -327,10 +327,10 @@
     if (/^(?:on.*|srcdoc|is|nonce|http-equiv|bindattrs)$/is.test(name)) return;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg'
         && ['animate', 'animateMotion', 'animateTransform', 'set'].includes(element.localName)) return;
-    // A base element changes where the page's scripts load from, a pragma can send the page elsewhere, and a referrer
-    // meta sets the page's referrer policy.
+    // A base element changes where the page's scripts load from, a pragma can send the page elsewhere, and a meta
+    // with a name can set a policy for the whole page.
     if (element.namespaceURI === HTML_NAMESPACE && (element.localName === 'base' || (element.localName === 'meta'
-        && (name === 'name' || element.hasAttribute('http-equiv') || /^referrer$/i.test(element.getAttribute('name')))))) return;
+        && (name === 'name' || element.hasAttribute('http-equiv') || element.hasAttribute('name'))))) return;
     try {
       if (value === false || value === null) return element.removeAttribute(name);
       if (typeof value === 'object') return;

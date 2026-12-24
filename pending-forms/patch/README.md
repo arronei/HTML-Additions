@@ -187,7 +187,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows the proposal's decision on cross-origin windows (aae2319). When its navigation begins, a form stops submitting at once if the target is hidden from the form, so a page can no longer learn when a window that shows another origin got its response. Added the new targets-tab.https.html subtest. Keeps the review's fixes: :submitting is matched in NameToPseudoType, and ContextDestroyed releases registry entries.
+Follows HTML-Additions 58d37b9. A form whose document has no frame now meets only the second condition of "hidden from the form" (not the form's navigable or an ancestor). The target's origin and its parent document's origin are still compared with the form document's origin, which a frameless document keeps from the context that created it. So a same-origin target is still followed. Before, a frameless form counted as hidden whatever the target. Added the new targets-tab.https.html subtest for a form moved into a document with no navigable. Earlier: when its navigation begins, a form stops submitting at once if the target is hidden from the form (aae2319).
 
 ## Feedback
 

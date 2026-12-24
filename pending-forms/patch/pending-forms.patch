@@ -1,4 +1,4 @@
-From e3712b022ef91d4596c91d88aaba04212b6b3cb0 Mon Sep 17 00:00:00 2001
+From 04aeb846b4727b02554e43ef8b3ed1c6038ac5e1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 02:45:36 -0800
 Subject: [PATCH] [Project Incubator] Pending forms: singlesubmit, :submitting,
@@ -27,7 +27,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_form_element.h       |  21 +
  .../core/html/forms/html_form_element.idl     |   4 +
  .../core/html/forms/listed_element.cc         |   5 +
- .../html/forms/pending_form_submissions.cc    | 818 ++++++++++++++++++
+ .../html/forms/pending_form_submissions.cc    | 823 ++++++++++++++++++
  .../html/forms/pending_form_submissions.h     | 222 +++++
  .../renderer/core/html/forms/submit_event.cc  |  21 +
  .../renderer/core/html/forms/submit_event.h   |  18 +
@@ -66,13 +66,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/pending-forms/selector.html  | 191 ++++
  .../pending-forms/singlesubmit.html           | 143 +++
  .../pending-forms/submitting.html             | 156 ++++
- .../pending-forms/targets-tab.https.html      |  96 ++
+ .../pending-forms/targets-tab.https.html      | 119 +++
  .../pending-forms/targets.https.html          | 219 +++++
  .../pending-forms/time-limit-start.html       | 144 +++
  .../pending-forms/time-limit.html             |  87 ++
  .../pending-forms/wait-until.html             | 197 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 59 files changed, 5110 insertions(+)
+ 59 files changed, 5138 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/README.md
@@ -624,10 +624,10 @@ index 3b3977bd454ec..130ead81a682a 100644
      element.GetDocument().DidChangeFormRelatedElementDynamically(
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
 new file mode 100644
-index 0000000000000..f8a83506011d8
+index 0000000000000..79266858095f8
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
-@@ -0,0 +1,818 @@
+@@ -0,0 +1,823 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -741,17 +741,22 @@ index 0000000000000..f8a83506011d8
 +// mustn't tell it.
 +bool IsHiddenFromForm(const Frame& target, Document& form_document) {
 +  // "it is not the form's node navigable or an ancestor of that". A form that
-+  // was moved into a document without a frame has no node navigable, and the
-+  // other two conditions still apply.
++  // was moved into a document without a frame has no node navigable, so only
++  // this condition is met by that: the other two still compare origins.
 +  if (LocalFrame* form_frame = form_document.GetFrame();
 +      form_frame && form_frame->IsDescendantOf(&target)) {
 +    return false;
 +  }
++  // A document without a frame still has an origin: the one of the context it
++  // was created in (DOMImplementation::createHTMLDocument() and the like).
 +  ExecutionContext* form_context = form_document.GetExecutionContext();
 +  const SecurityOrigin* form_origin =
 +      form_context ? form_context->GetSecurityOrigin() : nullptr;
 +  if (!form_origin) {
-+    // Nothing to compare with: don't tell the form when the navigation ends.
++    // A document that was shut down (its frame detached) has none. The form
++    // may have moved there after it was created, so the context it observes
++    // can still be alive. Its origin is unknown, so it isn't same origin with
++    // the target: hidden, and the form doesn't tell when the navigation ends.
 +    return true;
 +  }
 +  auto same_origin = [form_origin](const Frame* frame) {
@@ -1987,7 +1992,7 @@ index 90770fa9e1fa2..3529feb8d2638 100644
        // PaymentRequest::Complete() and rejecting canMakePayment() /
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/README.md b/third_party/blink/web_tests/wpt_internal/pending-forms/README.md
 new file mode 100644
-index 0000000000000..b63362b8afff7
+index 0000000000000..121fa4ccafd24
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/pending-forms/README.md
 @@ -0,0 +1,68 @@
@@ -2040,7 +2045,7 @@ index 0000000000000..b63362b8afff7
 +
 +## Expected failures with the polyfill
 +
-+136 of the 193 subtests pass with the polyfill, and 50 are in [expected-failures.json](../polyfill/expected-failures.json). The other 7 depend on timing, and
++137 of the 194 subtests pass with the polyfill, and 50 are in [expected-failures.json](../polyfill/expected-failures.json). The other 7 depend on timing, and
 +are in [varying-results.json](../polyfill/varying-results.json). [REQUIREMENTS.md](REQUIREMENTS.md#expected-failures-with-the-polyfill) gives the reason for each.
 +
 +| Kind | Subtests | What fails |
@@ -2061,7 +2066,7 @@ index 0000000000000..b63362b8afff7
 +| [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/pending-forms/tests/manual/assistive-technology-manual.html) | With a screen reader: the submit buttons are unavailable while the form ignores them, whatever the page's own `aria-disabled` says, the form isn't busy, and the message is announced without interrupting. |
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/pending-forms/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..4fac12e910031
+index 0000000000000..0f80eb25cacd4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/pending-forms/REQUIREMENTS.md
 @@ -0,0 +1,328 @@
@@ -2080,7 +2085,7 @@ index 0000000000000..4fac12e910031
 +Summary: 99 requirements. **81 covered**, **0 proxy**, **15 partly** (the user's Stop button, `beforeunload`, `mailto:`, the message, the computer's clock, and what assistive
 +technology is told need a person), **0 gaps**, **3 untestable** (advice and requirements for authors, and another proposal).
 +
-+Before this work there were 28 subtests in 4 files, none of which passed in a browser without the feature. Now there are 193 in 17 files, and
++Before this work there were 28 subtests in 4 files, none of which passed in a browser without the feature. Now there are 194 in 17 files, and
 +still none does.
 +
 +How the tests tell that a navigation is over: except in the older subtests, no time is guessed. In `*.https.html` files a service worker
@@ -2124,7 +2129,7 @@ index 0000000000000..4fac12e910031
 +| PF-28 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over: its navigable went away because the target frame was removed. | targets.https.html: "removing the target frame ends the submission" | automated | covered |
 +| PF-93 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over: its navigable went away because the tab was closed. | targets-tab.https.html: "closing the tab ends the submission"; native demo | testdriver | covered (closed by script; the browser's own Close button is a step in the native demo) |
 +| PF-29 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | If the target is a new tab, the form is submitting until the tab has the response. "The initial `about:blank` document of a new navigable doesn't count." | targets-tab.https.html: "a form that opens a new tab is submitting until the new tab has the response", "a form that opens a new tab is submitting for as long as the response takes", "a 204 response in another tab ends the submission" | testdriver | covered (whether the page may learn when the response came is an open issue: see ambiguity 3) |
-+| PF-99 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over as soon as the navigation begins, if its navigable is "hidden from the form": it shows another origin, and is neither the form's own or an ancestor, nor in an element of a same origin document. The page must not learn when it gets a new document. | targets-tab.https.html: "a form whose target is a tab that shows another origin stops submitting when the navigation begins"; targets.https.html, for a frame of another origin in the form's page, which isn't hidden | testdriver | covered (a frame nested in a frame of another origin follows the same rule, and has no subtest) |
++| PF-99 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over as soon as the navigation begins, if its navigable is "hidden from the form": it shows another origin, and is neither the form's own or an ancestor, nor in an element of a same origin document. The page must not learn when it gets a new document. | targets-tab.https.html: "a form whose target is a tab that shows another origin stops submitting when the navigation begins", "a form moved into a document with no navigable does not tell when a tab of another origin gets its response"; targets.https.html, for a frame of another origin in the form's page, which isn't hidden | testdriver | covered (a frame nested in a frame of another origin follows the same rule, and has no subtest) |
 +| PF-30 | [#patch-submit](https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit) | Step 1: a form that cannot navigate, is constructing its entry list, or is in a document sandboxed against forms returns before anything starts. | algorithm.html: "a form in a document sandboxed against submitting forms never starts submitting", "submissions that start inside submit and formdata are not counted"; fully-active.html: "a form whose document isn't fully active never starts submitting" | automated | covered |
 +| PF-31 | [#patch-submit](https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit) | A submission inside the form's own `submit` event returns, except one from `submit()`. | algorithm.html: "submissions that start inside submit and formdata are not counted", "submit() in a submit listener that doesn't cancel leaves nothing behind" | automated | covered |
 +| PF-32 | [#patch-submit](https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit) | The check for `singlesubmit` comes before user validity, constraint validation, and the `submit` event. The button's `click` event still fires. | singlesubmit.html: "the check comes before constraint validation", "a second press is ignored until the submission is over"; blocking.html: "an ignored submission fires no event, validates nothing, and moves no focus" | automated, testdriver | covered |
@@ -2213,7 +2218,7 @@ index 0000000000000..4fac12e910031
 +
 +## Expected failures with the polyfill
 +
-+136 of 193 subtests pass with the polyfill, among them the 28 that were here before. 50 fail and are in [expected-failures.json](../polyfill/expected-failures.json). Another 7 depend
++137 of 194 subtests pass with the polyfill, among them the 28 that were here before. 50 fail and are in [expected-failures.json](../polyfill/expected-failures.json). Another 7 depend
 +on timing, and are in [varying-results.json](../polyfill/varying-results.json), which the runner never writes.
 +
 +**Limit of script** (0). The [reference model](#mutation-check), which is a script, passes every subtest. For some responses the tests' own server tells it what a browser
@@ -2269,7 +2274,7 @@ index 0000000000000..4fac12e910031
 +## Mutation check
 +
 +The polyfill fails too many subtests to be a starting point, so the wrong implementations were made from a reference model instead: a separate script, outside this
-+repository, that does what the tests can see of the spec and passes all 193 subtests. It isn't a whole implementation: it shows no message, tells assistive technology nothing, and tracks
++repository, that does what the tests can see of the spec and passes all 194 subtests. It isn't a whole implementation: it shows no message, tells assistive technology nothing, and tracks
 +only the kinds of navigation that the tests start. Where a script can't know what a browser does, such as that a response is a
 +download, the tests' server tells it. So the model shows that the tests can be passed and agree with each other, not that they are right, nor that a script could do all of this: a mistake that
 +the model and the tests share goes unseen. The independent review found one (a second submission to another target ended the first), and both are fixed. Each row is one
@@ -5165,10 +5170,10 @@ index 0000000000000..ffcc989bfac5d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/targets-tab.https.html b/third_party/blink/web_tests/wpt_internal/pending-forms/targets-tab.https.html
 new file mode 100644
-index 0000000000000..264a0ace1d87a
+index 0000000000000..6cc1a6078d8a3
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/pending-forms/targets-tab.https.html
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,119 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Pending forms: forms whose target is another tab</title>
@@ -5264,6 +5269,29 @@ index 0000000000000..264a0ace1d87a
 +    await no_longer_submitting($('f'), 'the tab showed another origin when the navigation began, so the form must not tell when it gets its response (#submission-over)');
 +    assert_submitting($('f').parentNode, [], 'while the tab still waits for the response');
 +  }, 'a form whose target is a tab that shows another origin stops submitting when the navigation begins');
++
++  promise_test(async (t) => {
++    const to = server(t);
++    const name = `pending-forms-moved-${performance.now()}`;
++    const $ = fixture(t, `<button id="open">Open</button><button id="go">Go</button><form id="f" action="resources/server" target="${name}" singlesubmit>${to.field}</form>`);
++    let tab = null;
++    t.add_cleanup(() => tab?.close());
++    $('open').addEventListener('click', () => { tab = window.open(cross_origin('resources/next.html'), name); });
++    await test_driver.click($('open'));
++    assert_not_equals(tab, null, 'precondition: the tab opened');
++    const hidden = () => { try { return !tab.document; } catch { return true; } };
++    await eventually(hidden, 'the tab should show a page of another origin');
++    const form = $('f');
++    const elsewhere = document.implementation.createHTMLDocument('');
++    let during;
++    form.addEventListener('formdata', () => { during = form.submitting; });
++    $('go').addEventListener('click', () => { form.requestSubmit(); elsewhere.body.append(form); });
++    await test_driver.click($('go'));
++    assert_true(during, 'the form is submitting when its entry list is constructed (#patch-submit)');
++    assert_equals(elsewhere.defaultView, null, 'precondition: the form is in a document with no navigable');
++    await to.request(); // It isn't answered.
++    await no_longer_submitting(form, 'the form has no node navigable, and the tab showed another origin when the navigation began (#submission-over)');
++  }, 'a form moved into a document with no navigable does not tell when a tab of another origin gets its response');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/targets.https.html b/third_party/blink/web_tests/wpt_internal/pending-forms/targets.https.html
 new file mode 100644

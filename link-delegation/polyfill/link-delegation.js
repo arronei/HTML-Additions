@@ -1,9 +1,9 @@
-// Polyfill for the clickareafor attribute. See ../spec/ and README.md.
+// Polyfill for the activates attribute. See ../spec/ and README.md.
 (() => {
   'use strict';
-  if ('clickAreaForElement' in HTMLElement.prototype) return;
+  if ('activatesElement' in HTMLElement.prototype) return;
 
-  const ATTRIBUTE = 'clickareafor';
+  const ATTRIBUTE = 'activates';
 
   // Interactive content except <details>, and links with no href. A summary is added in isBuiltInControl().
   const CONTROL = `a, audio[controls], button, embed, iframe, img:is([usemap], [controls]),
@@ -163,7 +163,7 @@
 
   // ---- The IDL attribute ----
 
-  Object.defineProperty(HTMLElement.prototype, 'clickAreaForElement', {
+  Object.defineProperty(HTMLElement.prototype, 'activatesElement', {
     get() { return associatedElement(this); },
     set(value) {
       if (value === null || value === undefined) {
@@ -172,7 +172,7 @@
         return;
       }
       if (!(value instanceof HTMLElement)) {
-        throw new TypeError("Failed to set the 'clickAreaForElement' property: the value is not an HTMLElement.");
+        throw new TypeError("Failed to set the 'activatesElement' property: the value is not an HTMLElement.");
       }
       this.setAttribute(ATTRIBUTE, '');
       explicit.set(this, new WeakRef(value));
@@ -185,9 +185,9 @@
   const style = document.createElement('style');
   style.textContent = `
     @layer link-delegation-polyfill {
-      :where([clickareafor]) { cursor: pointer; }
-      :where([clickareafor=""]) { cursor: auto; }
-      :where([clickareafor] :is([tabindex], [contenteditable], :popover-open, :modal):not([clickareafor])) { cursor: auto; }
+      :where([activates]) { cursor: pointer; }
+      :where([activates=""]) { cursor: auto; }
+      :where([activates] :is([tabindex], [contenteditable], :popover-open, :modal):not([activates])) { cursor: auto; }
     }`;
   (document.head ?? document.documentElement).prepend(style);
 })();

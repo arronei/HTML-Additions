@@ -9,7 +9,7 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 
 | Test | What it checks |
 | --- | --- |
-| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/idl.html) | `clickAreaForElement`: where it is, which element it returns, connecting an element with no ID, and what it refuses. |
+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/idl.html) | `activatesElement`: where it is, which element it returns, connecting an element with no ID, and what it refuses. |
 | [delegation.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/delegation.html) | Which clicks go to the link: controls, popovers, and shadow trees in the area, selecting text, a press that starts on a button, a link outside the area, and links that can't be reached. |
 | [buttons.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/buttons.html) | Buttons as the target: disabled ones, forms, commands, circular references, and opening and closing a popover from the area. |
 | [nesting.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/nesting.html) | Areas inside areas, empty and broken attributes, and every kind of circular reference. |

@@ -41,7 +41,7 @@ Adds popover="toast": shown toasts join a per-document list that the rendering u
 - Holding by touch and hover uses capture listeners on the document, so a toast in a shadow tree is found through the retargeted target, focus through the focused element.
 - Light dismiss of dialogs is only changed on the LightDismissFromClick path.
 - A toast's inertness under a modal dialog or fullscreen element is updated at the next rendering update, not at showModal() itself.
-- The free line kept for toasts without controls is estimated from the root's line height and font size plus the popover padding and border.
+- The free line kept for toasts without controls is estimated from the root's line height and font size plus the popover padding and border. Keeping displayed toasts last in the top layer reorders it, so a modal dialog or fullscreen element inside a toast can become the active one over a newer one outside the toasts, and inertness isn't recomputed; a real fix paints toasts last without reordering. The first announcement may be lost when a waiting toast has no accessibility object yet at the moment it is displayed.
 
 ## Before you start
 

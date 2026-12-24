@@ -17,13 +17,15 @@ the range inputs inside it as thumbs on one track. The two are kept side by side
 
 - **Each thumb is an ordinary input**, with its own name, label, value, step, limits, and `disabled`. A group can have
   one thumb, two, or more, and an empty group shows an empty track.
-- **It works without support.** Such a browser shows a labeled slider for each input, and the form submits the same data.
+- **It works without support.** Such a browser shows a labeled slider for each input, and the form
+  submits the same data as long as each input repeats the group's `min` and `max`.
 - **The group sets the track** with `min` and `max`. An input that leaves out its own takes the group's, and one with
   tighter limits stops short of the ends.
 - **`collision` says what happens when thumbs meet.** With `stop`, the default, a thumb stops at its neighbor. With `push`
   it pushes its neighbor along. With `overlap` it passes over it. `stepbetween="10"` keeps thumbs at least 10 apart
   when they stop or push.
-- **Values set by markup or script are left as they are**, so the submitted data never depends on support.
+- **Values set by markup or script are left as they are**, so what the form submits doesn't depend on the order they were
+  set in.
 - **Script:** `group.inputs` is the inputs, and `group.values` reads and sets all the numbers. `input` and `change` fire
   at the input that moved and bubble through the group.
 - **Styling:** `::slider-track`, `::slider-thumb(1)`, `::slider-thumb(*)`, and `::slider-segment(2)`, with states such as

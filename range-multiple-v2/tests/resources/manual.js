@@ -1,6 +1,7 @@
 // Runs a manual test page. Each <div class="step" id="name"> with an <h2> is one step, and gets Pass and Fail buttons.
 //   data-group:     the id of the <rangegroup> it shows
 //   data-values:    the values that group must have, which proves that the browser implements the feature
+//   data-optional:  adds a button for testers without the hardware the step needs
 //   data-selectors: selectors that must parse, separated by "|"
 'use strict';
 for (const step of document.querySelectorAll('.step')) {
@@ -18,7 +19,7 @@ for (const step of document.querySelectorAll('.step')) {
     precondition = error;
   }
   const answer = new Promise((resolve, reject) => {
-    const [pass, fail] = ['Pass', 'Fail'].map((text) => {
+    const [pass, fail, skip] = ['Pass', 'Fail', ...('optional' in step.dataset ? ['Can\'t check'] : [])].map((text) => {
       const button = document.createElement('button');
       button.textContent = text;
       button.disabled = !!precondition;
@@ -27,6 +28,12 @@ for (const step of document.querySelectorAll('.step')) {
     });
     pass.onclick = () => { step.dataset.result = 'pass'; resolve(); };
     fail.onclick = () => { step.dataset.result = 'fail'; reject(new Error('the tester saw something other than the step describes')); };
+    if (skip) {
+      skip.onclick = () => {
+        step.dataset.result = 'skip';
+        try { assert_implements_optional(false, 'the tester has no way to check this'); } catch (error) { reject(error); }
+      };
+    }
     if (precondition) {
       step.dataset.result = 'fail';
       const note = document.createElement('p');

@@ -14,7 +14,7 @@
 <script>
   'use strict';
 
-  const { HOME, END, LEFT, RIGHT, PAGE_UP } = KEY;
+  const { HOME, END, LEFT, RIGHT } = KEY;
   // Thumbs with the given values, in a group 400px wide. An item is a value, or a value and more attributes.
   const group = (attributes, ...thumbs) => `<rangegroup id="group" style="width: 400px" ${attributes}>${thumbs.map((thumb, i) => {
     const [value, more = ''] = [thumb].flat();
@@ -57,12 +57,11 @@
   }, 'push moves the neighbor along, both ways');
 
   promise_test(async (t) => {
-    const $ = fixture(t, group('collision="push" stepbetween="5"', 10, 20, 30, 80));
+    const $ = fixture(t, group('collision="push" stepbetween="5"', 15, 20, 25, 80));
     $('a').focus();
-    await press(PAGE_UP);
-    values($, [20, 25, 30, 80], 'only as many thumbs as need to move are pushed (#neighbor-limits)');
-    $('group').values = [10, 20, 30, 80];
-    await press(END);
+    await press(RIGHT);
+    values($, [16, 21, 26, 80], 'only as many thumbs as need to move are pushed (#neighbor-limits)');
+        await press(END);
     values($, [85, 90, 95, 100], 'a push goes on through every thumb (#neighbor-limits)');
   }, 'push goes through several thumbs');
 
@@ -82,10 +81,10 @@
   }, 'push stops at a disabled thumb');
 
   promise_test(async (t) => {
-    const $ = fixture(t, group('collision="push" stepbetween="4"', 10, [20, 'step="10"']));
+    const $ = fixture(t, group('collision="push" stepbetween="4"', 16, [20, 'step="10"']));
     $('a').focus();
-    await press(PAGE_UP);
-    values($, [20, 30], 'a pushed thumb goes to the next number its own step allows (#neighbor-limits)');
+    await press(RIGHT);
+    values($, [17, 30], 'a pushed thumb goes to the next number its own step allows (#neighbor-limits)');
     await press(END);
     values($, [96, 100], 'which counts at the end of the track too (#neighbor-limits)');
   }, 'a pushed thumb keeps to its own step');
@@ -138,6 +137,9 @@
     assert_array_equals(seen.slice(-2), ['change a', 'change b'], 'change fires once at each when the drag ends (#events)');
     assert_equals(seen.filter((entry) => entry.startsWith('change')).length, 2, 'and at no other (#events)');
     assert_true(seen.includes('input b'), 'input fires at the pushed input during the drag (#events)');
+    seen.forEach((entry, i) => {
+      if (entry === 'input b') assert_equals(seen[i - 1], 'input a', 'each time right after the dragged one (#events)');
+    });
   }, 'a drag pushes');
 
   promise_test(async (t) => {
@@ -193,4 +195,46 @@
     await press(HOME);
     values($, [0, 100], 'and so does overlap (#neighbor-limits)');
   }, 'a change to collision applies to the next move');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group('collision="push"', 50, 50, 50));
+    const seen = [];
+    for (const type of ['input', 'change']) $('group').addEventListener(type, (event) => seen.push(`${type} ${event.target.id}`));
+    $('c').focus();
+    await press(LEFT);
+    values($, [49, 49, 49], 'the third pushes both (#neighbor-limits)');
+    assert_array_equals(seen, ['input c', 'input a', 'input b', 'change c', 'change a', 'change b'],
+      'events fire at the moved input, then the others in tree order, all input events first (#events)');
+  }, 'the events of several pushed thumbs are in tree order');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group('collision="push" stepbetween="4"', [20, 'step="10"'], 24));
+    $('b').focus();
+    await press(LEFT);
+    values($, [10, 23], 'pushed down, a thumb goes to the next lower number its step allows (#neighbor-limits)');
+  }, 'a thumb pushed down keeps to its own step');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group('collision="push"', [30, 'min="20"'], 60));
+    $('b').focus();
+    await press(HOME);
+    values($, [20, 20], 'a pushed thumb stops at its own minimum, and so does the one pushing (#neighbor-limits)');
+  }, 'pushing down stops at the pushed thumb\'s own minimum');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<rangegroup id="group" collision="push"><input type="range" id="a" value="20">
+      <fieldset disabled><input type="range" id="b" value="50"></fieldset></rangegroup>`);
+    await settled();
+    $('a').focus();
+    await press(END);
+    values($, [50, 50], 'a thumb that a fieldset disables isn\'t pushed (#neighbor-limits)');
+  }, 'push stops at a thumb in a disabled fieldset');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, group('collision="push"', 20, [50, 'style="display: none"'], 80));
+    await settled();
+    $('a').focus();
+    await press(END);
+    values($, [100, 100, 100], 'a thumb that isn\'t rendered is pushed like any other (#rendering, #neighbor-limits)');
+  }, 'an input with display: none is pushed');
 </script>

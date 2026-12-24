@@ -84,8 +84,16 @@
     el.setAttribute('value', value ?? '');
     if (value === null) el.removeAttribute('value');
   }
-  function adopt(el, group) {
+  // The lowest number the thumb can have. The browser counts steps from the min attribute, so writing this one there
+  // keeps the thumb's own steps when its min is below the group's.
+  function firstStep(el, group) {
     const { min, max } = thumbRange(el, group);
+    const first = toStep(el, group, min, Math.ceil);
+    return first > max ? min : first;
+  }
+  function adopt(el, group) {
+    const { max } = thumbRange(el, group);
+    const min = firstStep(el, group);
     const same = (name, n) => (parse(authorValue(el, name)) === n ? authorValue(el, name) : String(n));
     manage(el, 'min', same('min', min));
     manage(el, 'max', same('max', max));
@@ -168,12 +176,11 @@
     }
     return false;
   }
-  function spreadDisabled(group) {
-    for (const el of group.querySelectorAll(CONTROLS)) {
-      const author = authorValue(el, 'disabled');
-      manage(el, 'disabled', author === null && disabledByGroup(el) ? '' : author);
-    }
+  function updateDisabled(el) {
+    const author = authorValue(el, 'disabled');
+    manage(el, 'disabled', author === null && disabledByGroup(el) ? '' : author);
   }
+  const spreadDisabled = (group) => group.querySelectorAll(CONTROLS).forEach(updateDisabled);
   const isDisabled = (group) => {
     const thumbs = thumbsOf(group);
     return group.hasAttribute('disabled') || disabledByGroup(group) || !!group.closest('fieldset:disabled') ||
@@ -242,7 +249,8 @@
     const ratio = (n) => (span > 0 ? (n - lowest) / span : 0);
     const thumbs = thumbsOf(group);
     for (const el of thumbs) {
-      const { min, max } = thumbRange(el, group);
+      const { max } = thumbRange(el, group);
+      const min = firstStep(el, group);
       toggle(el, 'data-rangegroup-thumb', true);
       setStyle(el, '--range-start', ratio(min));
       setStyle(el, '--range-size', ratio(max) - ratio(min));
@@ -322,6 +330,12 @@
     get() { return managed.get(this)?.disabled ? authorValue(this, 'disabled') !== null : old.get.call(this); },
   }));
 
+  const legendForm = Object.getOwnPropertyDescriptor(HTMLLegendElement.prototype, 'form');
+  Object.defineProperty(HTMLLegendElement.prototype, 'form', {
+    ...legendForm,
+    get() { return isGroup(this.parentElement) ? this.parentElement.form : legendForm.get.call(this); },
+  });
+
   const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
 
   const collections = new WeakMap();
@@ -339,6 +353,7 @@
           if (typeof key === 'symbol') return Reflect.get(HTMLCollection.prototype, key);
           return /^\d+$/.test(key) ? thumbsOf(group)[key] : own.namedItem(key) ?? undefined;
         },
+        has: (target, key) => (/^\d+$/.test(String(key)) ? Number(key) < thumbsOf(group).length : Reflect.has(target, key)),
       }));
     }
     return collections.get(group);
@@ -391,7 +406,8 @@
       get() { return isGroup(this) ? get.call(this) : undefined; },
       set(value) {
         if (!isGroup(this)) Object.defineProperty(this, name, { value, configurable: true, enumerable: true, writable: true });
-        else set?.call(this, value);
+        else if (set) set.call(this, value);
+        else throw new TypeError(`Cannot set property ${name} of a rangegroup, which has only a getter`);
       },
     });
   }
@@ -515,6 +531,8 @@
   new MutationObserver((records) => {
     for (const { removedNodes } of records) {
       for (const node of removedNodes) {
+        if (node.matches?.(CONTROLS)) updateDisabled(node);
+        node.querySelectorAll?.(CONTROLS).forEach(updateDisabled);
         for (const el of node.querySelectorAll?.('input') ?? []) if (!groupOf(el)) release(el);
         if (isRange(node) && !groupOf(node)) release(node);
       }

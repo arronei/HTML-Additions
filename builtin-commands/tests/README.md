@@ -44,8 +44,8 @@ or shows the command working in a positive control, so it fails in a browser wit
 | [share.optional.https.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/share.optional.https.html) | The link `share` builds: the page's URL with the target's `id` as the fragment, or no fragment; a link's or area's own URL, resolved; not for an `<a>` without a valid `href` or another element with an `href` attribute; the document's URL, not its base URL, for an element, and the base URL for a link. Each button is in a frame whose `web-share` permissions policy is `'none'`, so the browser can't share and should copy the link instead, which script can read. That step is a "should", so the file is `.optional`. Also: no user activation, an expired (only sticky) activation, canceling, and the `clipboard-write` policy. With no `commandfor` attribute it shares the page's URL with no fragment. The fallback copy fires `copied` at the button (bubbling, not cancelable), and no `copied` event fires when share neither shares nor copies. |
 | [steps.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/steps.html) | `step-up` and `step-down` on every type with steps: the button's `value` as the number of steps, `min` and `max`, `input` and `change` events only when the value changed, user validity, and nothing on a control that is disabled, read-only, or has no steps. |
 
-Without the feature, in stock Chromium, 5 of the 204 subtests pass, all guards in baseline-passes.json. With the
-polyfill, the runner passes 197 of 204. The 7 in [expected-failures.json](../polyfill/expected-failures.json) are
+Without the feature, in stock Chromium, 5 of the 224 subtests pass, all guards in baseline-passes.json. With the
+polyfill, the runner passes 217 of 224. The 7 in [expected-failures.json](../polyfill/expected-failures.json) are
 listed in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 
 | Subtest | Kind |
@@ -54,7 +54,7 @@ listed in the polyfill README's [differences](../polyfill/README.md#where-the-po
 | copy.https.html: "The copied event is trusted" | limit of script: the same |
 | print.html: "print on a cross-origin iframe prints the frame's document" | limit of script: script can't print a cross-origin frame |
 | openable.html: "An open openable element matches :open" | limit of script: script can't make an element match a pseudo-class |
-| steps.html: "A step sets the control's user validity" | limit of script: script can't set user validity |
+| steps.html: "A step sets the control's user validity" | polyfill gap: the polyfill doesn't set user validity |
 | events.html: "The command event for a new keyword is composed, like the event for an existing one" | polyfill gap: the polyfill's event isn't composed |
 | events.html: "A print button in a shadow tree, with no commandfor attribute, targets the document element" | polyfill gap: the polyfill doesn't see buttons in shadow trees |
 

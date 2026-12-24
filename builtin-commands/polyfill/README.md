@@ -77,7 +77,8 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
    fails until it is closed.
 9. **The `copied` event** is fired from script, so it is untrusted, and it fires when the clipboard write's promise
    resolves instead of from a queued task. The conformance test copy.https.html: "The copied event is trusted" fails for
-   this reason; script can't fire a trusted event, so this is a limit of script.
+   this reason; script can't fire a trusted event, so this is a limit of script. The `input` and `change` events of a
+   step aren't trusted either.
 10. **A target shown fullscreen.** For an element in a closed shadow tree inside the target, script sees only its
     host as the fullscreen element. The host is still inside the target, so the result is the same.
 11. **`commandForElement`** is left as the browser has it: `null` for a print or share button with no `commandfor`,
@@ -91,8 +92,8 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
 13. **Openable elements don't match `:open`.** Script can't make an element match a pseudo-class, so the polyfill sets a
     `data-openable-open` attribute on an open element; style that instead of `:open`. The conformance test
     openable.html: "An open openable element matches :open" fails for this reason.
-14. **User validity.** Script can't mark a control as changed by the user, so after `step-up` or `step-down` an invalid
-    control doesn't match `:user-invalid`. The conformance test steps.html: "A step sets the control's user validity"
+14. **User validity.** Script has no direct way to mark a control as changed by the user, and the polyfill doesn't, so
+    after `step-up` or `step-down` an invalid control doesn't match `:user-invalid`. The conformance test steps.html: "A step sets the control's user validity"
     fails for this reason.
 
 Of the conformance tests that fail with the polyfill, differences 1, 5, 9, 13, and 14 are limits of script, and 8 and 12

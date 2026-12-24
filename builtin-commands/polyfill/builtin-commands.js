@@ -171,7 +171,7 @@
   function runTheStepCommand(keyword, target, button) {
     if (target.matches(':disabled') || (target.readOnly && target.type !== 'range')) return; // Not mutable.
     const parsed = /^[\t\n\f\r ]*\+?(\d+)/.exec(button.getAttribute('value') ?? '');
-    const count = Number(parsed?.[1]) || 1;
+    const count = Math.min(Number(parsed?.[1]) || 1, 2 ** 31 - 1); // stepUp() takes a long, which would wrap around.
     const oldValue = target.value;
     try {
       if (keyword === 'step-up') target.stepUp(count);
@@ -180,7 +180,7 @@
       return; // The type has no steps, or step="any".
     }
     if (target.value === oldValue) return;
-    // TODO: arronei: script can't set the control's user validity, so :user-invalid doesn't follow the command.
+    // TODO: arronei: this doesn't set the control's user validity, so :user-invalid doesn't follow the command.
     announce(target.value);
     target.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     target.dispatchEvent(new Event('change', { bubbles: true }));

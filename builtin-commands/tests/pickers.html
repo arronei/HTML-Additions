@@ -60,32 +60,73 @@
     }, `show-picker does nothing on ${name}`);
   }
 
+  for (const type of ['file', 'color', 'date']) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<input id="x" type="${type}" hidden><button id="b" commandfor="x" command="show-picker">Pick</button>`);
+      const events = recordCommands($('x'));
+      let clicks = 0;
+      $('x').addEventListener('click', () => clicks++);
+      await test_driver.click($('b'));
+      assert_command_fired(events, 'show-picker', `show-picker on a hidden ${type} input`);
+      assert_equals(clicks, 0, 'the command shows the picker without clicking the control (#pickers)');
+      assert_false(navigator.userActivation.isActive,
+        'only a select element must be rendered, so a hidden input shows its picker, which consumes the activation (#pickers, #example-show-picker)');
+    }, `show-picker works on a hidden ${type} input`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<fieldset disabled><input id="x" type="date"></fieldset><button id="b" commandfor="x" command="show-picker">Pick</button>');
+    const events = recordCommands($('x'));
+    await test_driver.click($('b'));
+    assert_command_fired(events, 'show-picker', 'show-picker on an input in a disabled fieldset');
+    assert_true(navigator.userActivation.isActive, 'a control in a disabled fieldset isn\'t mutable, so no picker is shown and the activation is left (#pickers)');
+  }, 'show-picker does nothing on an input in a disabled fieldset');
+
   // A sandboxed frame has an opaque origin, so it is cross-origin with this page. Its one button fills it, and it reports
   // each command event, and whether the activation is still there afterward.
-  promise_test(async (t) => {
+  async function activeAfterPickerInCrossOriginFrame(t, control) {
     const polyfill = new URLSearchParams(location.search).has('polyfill')
       ? `<script src="${new URL('../polyfill/builtin-commands.js', location.href)}"><\/script>` : '';
     const frame = document.createElement('iframe');
     frame.sandbox = 'allow-scripts';
     frame.style.cssText = 'width: 200px; height: 100px; border: 0';
-    frame.srcdoc = `<!doctype html>${polyfill}<body style="margin: 0"><input id="d" type="date" style="position: absolute; opacity: 0">
+    frame.srcdoc = `<!doctype html>${polyfill}<body style="margin: 0">${control}
       <button commandfor="d" command="show-picker" style="position: absolute; inset: 0">Pick</button>
       <script>
         const commands = [];
         document.getElementById('d').addEventListener('command', (event) => commands.push(event.command));
         document.querySelector('button').addEventListener('click', () => setTimeout(() =>
           parent.postMessage({ commands, origin, active: navigator.userActivation.isActive }, '*')));
+        requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('painted', '*')));
       <\/script>`;
-    const loaded = frameLoaded(frame);
+    const message = () => new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
+    const painted = message();
     document.body.append(frame);
     t.add_cleanup(() => frame.remove());
-    await loaded;
-    const answer = new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
+    // The frame can be in another process, where a click reaches it only once both documents have painted.
+    await painted;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const answer = message();
     await test_driver.click(frame);
     const { commands, origin, active } = await answer;
     assert_equals(origin, 'null', 'precondition: the frame has an opaque origin');
-    assert_array_equals(commands, ['show-picker'], 'the command event fires in the frame (#valid-commands)');
-    assert_true(active, 'a date picker isn\'t shown in a cross-origin frame, so the activation isn\'t consumed (#pickers)');
+    assert_array_equals(commands, ['show-picker'], 'precondition: the command event fires in the frame (#valid-commands)');
+    return active;
+  }
+  for (const type of ['file', 'color']) {
+    promise_test(async (t) => {
+      assert_false(await activeAfterPickerInCrossOriginFrame(t, `<input id="d" type="${type}" style="position: absolute; opacity: 0">`),
+        `a ${type} picker is allowed in a cross-origin frame, and showing it consumes the activation (#pickers)`);
+    }, `show-picker shows a ${type} picker in a cross-origin frame`);
+  }
+  promise_test(async (t) => {
+    assert_true(await activeAfterPickerInCrossOriginFrame(t, '<select id="d" style="position: absolute; opacity: 0"><option>A</select>'),
+      'a select element\'s picker isn\'t shown in a cross-origin frame, so the activation is left (#pickers)');
+  }, 'show-picker shows no select picker in a cross-origin frame');
+
+  promise_test(async (t) => {
+    assert_true(await activeAfterPickerInCrossOriginFrame(t, '<input id="d" type="date" style="position: absolute; opacity: 0">'),
+      'a date picker isn\'t shown in a cross-origin frame, so the activation isn\'t consumed (#pickers)');
   }, 'show-picker shows no date picker in a cross-origin frame');
 
   promise_test(async (t) => {

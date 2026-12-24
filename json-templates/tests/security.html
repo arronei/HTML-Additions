@@ -1,0 +1,259 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: data can't add behavior</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Every subtest binds the same hostile item twice: once loaded from a URL, and once set through the data property,
+  // since "the same guards apply when it is bound" (#json-idl-attribute). In each, something harmless next to the
+  // hostile value must bind, which shows that binding works at all.
+  function security_test(run, name) {
+    for (const source of ['loaded from json', 'set through data']) {
+      promise_test(async (t) => {
+        window.ran = [];
+        let count = 0;
+        const render = async (item, templateHtml) => {
+          if (source === 'set through data') return render_data(t, [item], templateHtml).host;
+          const id = `loaded-${++count}`;
+          const $ = fixture(t, `<template id="${id}" json="${dataUrl([item])}">${templateHtml}</template><div id="host" template="${id}"></div>`);
+          assert_equals(await loaded($('template')), 'load', 'precondition: the data loads (#loading-json-data)');
+          return $('#host');
+        };
+        await run(t, render);
+        await settle();
+        assert_array_equals(window.ran, [], 'no script from the data should run (#security-privacy: "data can fill in a template but cannot add behavior to it")');
+      }, `${name} (${source})`);
+    }
+  }
+  const GUARD = '(#binding-values, bind an attribute)';
+
+  // Attributes that take a URL, on elements that a template can hold, each with a safe value from the template.
+  const URL_ATTRIBUTES = [
+    ['<a key="k" bindattrs="href data-ok" href="#safe">x</a>', 'href'],
+    ['<map><area key="k" bindattrs="href data-ok" href="#safe"></map>', 'href'],
+    ['<form><button key="k" type="button" bindattrs="formaction data-ok" formaction="#safe">x</button></form>', 'formaction'],
+    ['<form><input key="k" type="button" bindattrs="formaction data-ok" formaction="#safe"></form>', 'formaction'],
+    ['<form key="k" bindattrs="action data-ok" action="#safe"></form>', 'action'],
+    ['<iframe key="k" bindattrs="src data-ok" src="about:blank"></iframe>', 'src'],
+    ['<embed key="k" bindattrs="src data-ok" src="about:blank">', 'src'],
+    ['<object key="k" bindattrs="data data-ok" data="about:blank"></object>', 'data'],
+    ['<img key="k" bindattrs="src data-ok" src="data:,">', 'src'],
+    ['<svg><a key="k" bindattrs="href data-ok" href="#safe"></a></svg>', 'href'],
+    ['<svg><a key="k" bindattrs="xlink:href data-ok" xlink:href="#safe"></a></svg>', 'xlink:href'],
+    ['<math><mi key="k" bindattrs="href data-ok" href="#safe">x</mi></math>', 'href'],
+    ['<p key="k" bindattrs="title data-ok" title="#safe"></p>', 'title'],
+    ['<x-unknown key="k" bindattrs="link data-ok" link="#safe"></x-unknown>', 'link'],
+  ];
+
+  security_test(async (t, render) => {
+    for (const [html, name] of URL_ATTRIBUTES) {
+      const host = await render({ k: { [name]: 'javascript:void window.top.ran.push("url")', 'data-ok': 'set' } }, html);
+      const element = host.querySelector('[key=k]');
+      const before = html.match(/(?:#safe|about:blank|data:,)(?=")/)[0];
+      assert_equals(element.getAttribute('data-ok'), 'set', `precondition: ${element.localName}: another listed attribute binds`);
+      assert_equals(element.getAttribute(name), before, `${element.localName} ${name}: a javascript: URL should be refused in every attribute, and the template's own value should stay ${GUARD}`);
+      if (element.localName === 'a') element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }
+  }, 'a javascript: URL is refused in every attribute, on every element');
+
+  security_test(async (t, render) => {
+    const code = 'void window.top.ran.push("url")';
+    const spellings = [`javascript:${code}`, `JAVASCRIPT:${code}`, `JaVaScRiPt:${code}`, ` javascript:${code}`, `\t\n\r javascript:${code}`,
+      `\u0000javascript:${code}`, `\u0001\u001f javascript:${code}`, `java\nscript:${code}`, `java\tscript\r:${code}`, `j\na\nv\na\ns\nc\nr\ni\np\nt\n:${code}`,
+      `javascript://example.com/%0A${code}`, `javascript:`];
+    const list = spellings.map((_, i) => `<a key="k${i}" bindattrs="href title" href="#safe">x</a>`).join('');
+    const host = await render(Object.fromEntries(spellings.map((href, i) => [`k${i}`, { href, title: 'set' }])), list);
+    const links = [...host.querySelectorAll('a')];
+    assert_equals(links.length, spellings.length, 'precondition: the links are rendered');
+    links.forEach((link, i) => {
+      assert_equals(link.title, 'set', 'precondition: another listed attribute binds');
+      assert_equals(link.getAttribute('href'), '#safe',
+        `${JSON.stringify(spellings[i])} parses to a URL whose scheme is javascript, so it should be refused ${GUARD}`);
+      link.click();
+    });
+  }, 'a javascript: URL is recognized however it is spelled');
+
+  security_test(async (t, render) => {
+    const values = ['javascript', 'javascripts:x', 'xjavascript:x', '/javascript:x', '#javascript:x', '?javascript:x', 'java script:x', 'java%73cript:x',
+      '\u00A0javascript:x', 'about javascript: URLs', 'https://example.com/javascript:x', 'mailto:javascript:x', 'data:,javascript:x'];
+    const host = await render(Object.fromEntries(values.map((value, i) => [`k${i}`, { href: value }])),
+      values.map((_, i) => `<a key="k${i}" bindattrs="href">x</a>`).join(''));
+    assert_array_equals([...host.querySelectorAll('a')].map((a) => a.getAttribute('href')), values,
+      `only a value that the basic URL parser gives the scheme javascript is refused; these should be set as they are ${GUARD}`);
+  }, 'values that only mention javascript: are set');
+
+  security_test(async (t, render) => {
+    const names = new Set(['on', 'onfoo', 'one', 'on-x', 'onclick', 'onbegin', 'onend', 'onrepeat']);
+    for (const object of [window, HTMLElement.prototype, SVGElement.prototype, HTMLBodyElement.prototype, HTMLMediaElement.prototype]) {
+      for (const name in object) if (name.startsWith('on')) names.add(name);
+    }
+    assert_greater_than(names.size, 60, 'precondition: the browser\'s own list of event handlers was found');
+    const list = `${[...names].join(' ')} noon data-ok`;
+    const value = { noon: 'set', 'data-ok': 'set' };
+    for (const name of names) {
+      value[name] = 'window.top.ran.push("handler")';
+      value[name.toUpperCase()] = 'window.top.ran.push("handler")';
+    }
+    const host = await render({ k: value }, `<img key="k" bindattrs="${list}" src="resources/missing.png" autofocus tabindex="0">
+      <button key="k" bindattrs="${list}">x</button><svg key="k" bindattrs="${list}"><a key="k" bindattrs="${list}"></a></svg><video key="k" bindattrs="${list}"></video>`);
+    const elements = [...host.querySelectorAll('[key=k]')];
+    assert_equals(elements.length, 5, 'precondition: the five elements are rendered');
+    for (const element of elements) {
+      assert_equals(element.getAttribute('noon'), 'set', `precondition: ${element.localName}: an attribute whose name doesn't start with "on" binds`);
+      assert_array_equals(element.getAttributeNames().filter((name) => /^on/.test(name)), [],
+        `${element.localName}: no attribute whose name starts with "on" should be set, even when bindattrs lists it ${GUARD}`);
+      element.dispatchEvent(new MouseEvent('click'));
+    }
+    host.querySelector('button').focus();
+  }, 'no event handler attribute is ever set, on HTML or SVG elements');
+
+  security_test(async (t, render) => {
+    const host = await render({ k: { onclick: false, ONFOCUS: null, srcdoc: false, is: null, nonce: false, bindattrs: null, title: false } },
+      `<iframe key="k" bindattrs="onclick onfocus srcdoc is nonce bindattrs title" onclick="void 0" onfocus="void 0" srcdoc="x" is="x-y" nonce="n" title="t"></iframe>`);
+    const frame = host.querySelector('iframe');
+    assert_false(frame.hasAttribute('title'), 'precondition: false removes a listed attribute');
+    for (const [name, value] of [['onclick', 'void 0'], ['onfocus', 'void 0'], ['srcdoc', 'x'], ['is', 'x-y'], ['nonce', 'n'], ['bindattrs', 'onclick onfocus srcdoc is nonce bindattrs title']]) {
+      assert_equals(frame.getAttribute(name), value, `${name} should not be removed either: the guard comes before the check for false and null ${GUARD}`);
+    }
+    assert_equals(frame.nonce, 'n', 'and the element\'s nonce stays');
+  }, 'the guarded attributes can\'t be removed by data either');
+
+  security_test(async (t, render) => {
+    const html = '<script>window.top.ran.push("srcdoc")<\/script>';
+    const host = await render({ k: { srcdoc: html, SRCDOC: html, Srcdoc: html, title: 'set' } },
+      '<iframe key="k" bindattrs="srcdoc SRCDOC title"></iframe><p key="k" bindattrs="srcdoc title"></p>');
+    for (const element of host.children) {
+      assert_equals(element.title, 'set', 'precondition: another listed attribute binds');
+      assert_false(element.hasAttribute('srcdoc'), `srcdoc should be refused on every element, in any case ${GUARD}`);
+    }
+  }, 'srcdoc is refused in any case');
+
+  security_test(async (t, render) => {
+    const host = await render({ k: { nonce: 'evil', NONCE: 'evil', is: 'x-evil', IS: 'x-evil', title: 'set' } },
+      '<style key="k" nonce="good" bindattrs="nonce is title"></style><p key="k" bindattrs="nonce is title"></p>');
+    const [style, p] = host.children;
+    assert_equals(style.title + p.title, 'setset', 'precondition: another listed attribute binds');
+    assert_equals(style.nonce, 'good', `nonce should be refused, so the template's own nonce stays ${GUARD}`);
+    assert_equals(p.nonce, '', 'and no nonce is added');
+    assert_false(style.hasAttribute('is') || p.hasAttribute('is'), `is should be refused ${GUARD}`);
+  }, 'nonce and is are refused, and the element\'s own nonce stays');
+
+  security_test(async (t, render) => {
+    const names = ['attributeName', 'to', 'from', 'by', 'values', 'href', 'xlink:href', 'begin', 'id', 'dur', 'path', 'class'];
+    const value = { attributeName: 'href', to: '#evil', from: '#evil', by: '#evil', values: '#evil;#evil', href: '#target', 'xlink:href': '#target', begin: '0s', id: 'x', dur: false, path: 'M0 0', class: 'x' };
+    const anims = ['animate', 'animateMotion', 'animateTransform', 'set'];
+    const host = await render({ k: value, ok: { class: 'set' } },
+      `<svg><a id="target" href="#safe"><text>x</text>${anims.map((name) => `<${name} key="k" bindattrs="${names.join(' ')}" dur="1s"></${name}>`).join('')}</a><g key="ok" bindattrs="class"></g></svg>`);
+    assert_equals(host.querySelector('g').getAttribute('class'), 'set', 'precondition: another SVG element\'s listed attribute binds');
+    for (const name of anims) {
+      const element = host.querySelector(name);
+      assert_object_equals(attributes(element), { key: 'k', bindattrs: names.join(' '), dur: '1s' },
+        `${name}: an SVG animation element should take no attributes from data, and lose none ${GUARD}`);
+    }
+    await settle();
+    assert_equals(host.querySelector('a').href.animVal, '#safe', 'so data can\'t change another element\'s attribute through an animation');
+  }, 'the four SVG animation elements take no attributes at all');
+
+  security_test(async (t, render) => {
+    const host = await render({ k: { title: 'set', to: 'x', '#text': 'text' } }, '<set key="k" bindattrs="title to"></set><animate key="k" bindattrs="title to"></animate>');
+    assert_equals(host.children.length, 2, 'precondition: the two elements are rendered');
+    for (const element of host.children) {
+      assert_equals(element.namespaceURI, 'http://www.w3.org/1999/xhtml', 'precondition: outside an svg element these are unknown HTML elements');
+      assert_equals(element.getAttribute('title') + element.getAttribute('to'), 'setx',
+        `the refusal is for elements in the SVG namespace, so an HTML element with such a name binds as any other ${GUARD}`);
+    }
+  }, 'an HTML element that is named like an SVG animation element binds normally');
+
+  security_test(async (t, render) => {
+    const base = document.baseURI;
+    t.add_cleanup(() => document.querySelectorAll('base').forEach((element) => element.remove()));
+    const host = await render({ k: { href: 'https://evil.example/', HREF: 'https://evil.example/', target: 'evil', id: 'x', '#text': 'text' }, off: { target: false }, ok: { href: '#set' } },
+      '<a key="ok" bindattrs="href"></a><base key="k" bindattrs="href target id"><base key="off" bindattrs="target" target="_self">');
+    assert_equals(host.querySelector('a').getAttribute('href'), '#set', 'precondition: href binds on another element');
+    const [set, removed] = host.querySelectorAll('base');
+    assert_object_equals(attributes(set), { key: 'k', bindattrs: 'href target id' }, `a base element should take no attributes from data, even listed ones ${GUARD}, step 5`);
+    assert_equals(removed.getAttribute('target'), '_self', 'and lose none');
+    assert_equals(document.baseURI, base, 'so data can\'t change where the page\'s relative URLs, such as those of its scripts, lead (#security-privacy)');
+  }, 'a base element takes no attributes from data');
+
+  security_test(async (t, render) => {
+    // The template's own pragma is one that browsers ignore, so that a broken implementation doesn't navigate the test away.
+    const host = await render({ k: { 'http-equiv': 'x-evil', 'HTTP-EQUIV': 'x-evil', content: 'data', name: 'x-name' }, off: { 'http-equiv': false, content: null } },
+      `<meta key="k" bindattrs="content name http-equiv"><meta key="k" http-equiv="x-mine" content="mine" bindattrs="content name http-equiv">
+       <meta key="off" http-equiv="x-mine" content="mine" bindattrs="content http-equiv"><p key="k" bindattrs="content http-equiv"></p>`);
+    const [plain, pragma, off] = host.querySelectorAll('meta');
+    assert_equals(plain.content + plain.name, 'datax-name', 'precondition: a meta element without http-equiv takes the listed attributes');
+    assert_false(plain.hasAttribute('http-equiv'), `http-equiv should be refused, even when listed, in any case ${GUARD}, step 4`);
+    assert_object_equals(attributes(pragma), { key: 'k', 'http-equiv': 'x-mine', content: 'mine', bindattrs: 'content name http-equiv' }, `a meta element that has http-equiv should take no attributes from data ${GUARD}, step 5`);
+    assert_equals(off.httpEquiv + off.content, 'x-minemine', 'and lose none');
+    assert_equals(host.querySelector('p').getAttribute('content'), 'data', 'precondition: the other element\'s listed attribute binds');
+    assert_false(host.querySelector('p').hasAttribute('http-equiv'), 'and http-equiv should be refused there too');
+  }, 'http-equiv is refused, and a meta element that has it takes no attributes');
+
+  security_test(async (t, render) => {
+    const messages = [];
+    const listen = ({ data, origin }) => { if (data?.from === 'data-frame') messages.push(`${origin} ${data.reached}`); };
+    addEventListener('message', listen);
+    t.add_cleanup(() => removeEventListener('message', listen));
+    const page = '<script>let reached = "nothing"; try { parent.ran.push("frame"); reached = "the page"; } catch {} parent.postMessage({ from: "data-frame", reached }, "*")<\/script>';
+    const src = `data:text/html,${encodeURIComponent(page)}`;
+    const host = await render({ k: { src } }, '<iframe key="k" bindattrs="src"></iframe>');
+    assert_equals(host.querySelector('iframe').getAttribute('src'), src, 'a data: URL is not a javascript: URL, so it should bind (#security-privacy: "can be a data: URL")');
+    await t.step_wait(() => messages.length, 'its script should run');
+    assert_array_equals(messages, ['null nothing'], 'in an opaque origin, where it can\'t reach the page (#security-privacy)');
+  }, 'a data: URL in a frame runs script that can\'t reach the page');
+
+  security_test(async (t, render) => {
+    const value = { src: 'data:text/javascript,window.top.ran.push("src")', href: 'data:text/javascript,window.top.ran.push("href")', 'xlink:href': 'data:text/javascript,window.top.ran.push("xlink")',
+      type: 'text/javascript', async: true, '#text': 'window.top.ran.push("text")' };
+    const list = 'src href xlink:href type async';
+    const host = await render({ k: value, plain: 'window.top.ran.push("plain")', off: { type: false, '#text': null }, ok: 'set' },
+      `<b key="ok"></b><script key="k" type="text/plain" bindattrs="${list}">kept<\/script><script key="plain" type="text/plain">kept<\/script><script key="off" type="text/plain" bindattrs="type">kept<\/script>
+       <svg><script key="k" type="text/plain" bindattrs="${list}">kept<\/script><script key="plain" type="text/plain">kept<\/script></svg>`);
+    assert_equals(host.querySelector('b').textContent, 'set', 'precondition: another element binds');
+    const scripts = [...host.querySelectorAll('script')];
+    assert_equals(scripts.length, 5, 'precondition: the five scripts are in the copy');
+    for (const script of scripts) {
+      assert_equals(script.getAttribute('type'), 'text/plain', 'a script element should take no attribute from data, and lose none (#binding-values, bind a value, step 1)');
+      assert_equals(script.textContent, 'kept', 'a script element should take no text from data (#security-privacy: "never receive values")');
+      assert_array_equals(script.getAttributeNames().filter((name) => !['key', 'type', 'bindattrs'].includes(name)), [], 'no attribute should be added');
+    }
+  }, 'script elements in HTML and SVG take no text and no attributes');
+
+  security_test(async (t, render) => {
+    // The attributes #security-privacy names as staying as written, and more that change behavior.
+    const written = { sandbox: 'allow-forms', integrity: 'sha256-x', rel: 'noopener', id: 'mine', name: 'mine', target: '_self', style: 'color: red', class: 'mine',
+      href: '#safe', src: 'about:blank', action: '#safe', template: 'none', key: 'k', json: 'mine', formaction: '#safe', 'http-equiv': 'x', content: 'mine', allow: 'x' };
+    const markup = Object.entries(written).map(([name, value]) => `${name}="${value}"`).join(' ');
+    const host = await render({ k: { 'data-ok': 'set', ...Object.fromEntries(Object.keys(written).map((name) => [name, 'evil'])) } },
+      `<p ${markup} bindattrs="data-ok"></p>`);
+    assert_equals(host.firstChild.dataset.ok, 'set', 'precondition: the listed attribute binds');
+    assert_object_equals(attributes(host.firstChild), { ...written, bindattrs: 'data-ok', 'data-ok': 'set' },
+      'data should change only the attributes that bindattrs lists (#security-privacy: "Everything else the author wrote … stays as written")');
+    const removed = await render({ k: { 'data-ok': 'set', ...Object.fromEntries(Object.keys(written).map((name) => [name, false])) } },
+      `<p ${markup} bindattrs="data-ok"></p>`);
+    assert_object_equals(attributes(removed.firstChild), { ...written, bindattrs: 'data-ok', 'data-ok': 'set' }, 'and remove none of the others');
+  }, 'everything that bindattrs does not list stays as the author wrote it');
+
+  security_test(async (t, render) => {
+    const host = await render({ k: { bindattrs: 'bindattrs href title', BINDATTRS: 'href', href: '#evil', title: 'set' } },
+      '<a key="k" bindattrs="bindattrs title" href="#safe"></a>');
+    const link = host.querySelector('a');
+    assert_equals(link.title, 'set', 'precondition: a listed attribute binds');
+    assert_equals(link.getAttribute('bindattrs'), 'bindattrs title', `bindattrs should be refused, in any case ${GUARD}`);
+    assert_equals(link.getAttribute('href'), '#safe', 'and data can\'t widen the list for a property that comes later (#binding-values, note: "The names are read once")');
+  }, 'data can\'t widen its own list');
+
+  security_test(async (t, render) => {
+    const host = await render({ row: '<img src=x onerror="window.top.ran.push(1)">', tags: { '#text': '<script>window.top.ran.push(1)<\/script>' } },
+      '<p key="row"></p><p key="tags"></p>');
+    assert_array_equals([...host.children].map((p) => p.childElementCount), [0, 0], 'data should create no elements (#security-privacy: "Data can\'t create elements")');
+    assert_equals(host.textContent, '<img src=x onerror="window.top.ran.push(1)"><script>window.top.ran.push(1)<\/script>', 'the markup should show as text');
+  }, 'markup in the data creates no elements');
+</script>

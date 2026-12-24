@@ -1,0 +1,231 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: when hosts render, in detail</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#when-to-render">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#rendering-a-template">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-content-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const WHEN = '(#when-to-render)';
+  // A template with data, set by script, and the markup after it.
+  function page(t, html, items = [{ v: 'A' }]) {
+    assert_json_templates_supported();
+    const $ = fixture(t, `<template id="t"><i key="v"></i></template>${html}`);
+    $('template').data = items;
+    return $;
+  }
+  const A = '<i key="v">A</i>';
+
+  promise_test(async (t) => {
+    const $ = page(t, '<div></div>');
+    const host = document.createElement('p');
+    host.setAttribute('template', 't');
+    host.textContent = 'fallback';
+    $('div').append(host);
+    await microtasks();
+    assert_equals(host.textContent, 'fallback', `a host that becomes connected should render from a task, not in a microtask ${WHEN}, "queue an element task"`);
+    await t.step_wait(() => host.innerHTML === A, 'and then render');
+  }, 'a host that becomes connected renders from a task');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p>fallback</p>');
+    $('p').setAttribute('template', 't');
+    await microtasks();
+    assert_equals($('p').textContent, 'fallback', `setting template should render the host from a task, not in a microtask ${WHEN}`);
+    await t.step_wait(() => $('p').innerHTML === A, 'and then render');
+  }, 'setting the template attribute renders from a task');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<section></section><aside></aside>');
+    $('template').innerHTML = '<input key="v" bindattrs="value">';
+    const host = document.createElement('p');
+    host.setAttribute('template', 't');
+    $('section').append(host);
+    $('template').data = [{ v: { value: 'A' } }];
+    const input = $('p input');
+    assert_equals(input?.value, 'A', 'precondition: setting data renders the host at once (#json-idl-attribute)');
+    input.value = 'typed';
+    await settle();
+    assert_equals($('p input'), input, `the task that was queued when the host became connected should not render it again: it shows the template's data (#rendering-a-template, step 4)`);
+    $('p').setAttribute('template', 't');
+    await settle();
+    assert_equals($('p input'), input, 'nor should setting template to the value it has');
+    $('aside').append($('p'));
+    await settle();
+    assert_equals($('aside input'), input, 'nor should moving the host');
+    $('aside').append($('template'));
+    await settle();
+    assert_equals($('aside input'), input, 'nor should moving the template');
+    assert_equals(input.value, 'typed', 'so the reader\'s text stays');
+    $('template').data = $('template').data;
+    assert_not_equals($('aside input'), input, 'but data that script sets, even equal data, should render again (#rendering-a-template, note)');
+    assert_equals($('aside input').value, 'A', 'with the bound value');
+  }, 'a host that shows the template\'s data does not render again until there is new data');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p template="t">fallback</p>');
+    const other = fixture(t, '<template id="u"><b key="v"></b></template>')('template');
+    other.data = [{ v: 'B' }];
+    assert_equals($('p').innerHTML, A, 'precondition: the host renders');
+    $('p').template = 'u';
+    await t.step_wait(() => $('p').innerHTML === '<b key="v">B</b>', 'a host that names another template should render it');
+    $('p').template = 't';
+    await t.step_wait(() => $('p').innerHTML === A, `and the first one again when it goes back, since it shows the other's data ${WHEN}`);
+  }, 'a host that goes back to a template renders it again');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<div></div>');
+    const template = $('template');
+    template.before(Object.assign(document.createElement('b'), { id: 't' }));
+    const host = document.createElement('p');
+    host.setAttribute('template', 't');
+    host.textContent = 'fallback';
+    $('div').append(host);
+    await settle();
+    assert_equals(host.templateElement, $('b'), 'precondition: the first element with the ID isn\'t the template (#template-content-attribute)');
+    $('b').remove();
+    assert_equals(host.templateElement, template, 'precondition: and once it is gone, the template is');
+    await settle();
+    assert_equals(host.textContent, 'fallback', `removing the first element with the ID should render nothing ${WHEN}, note`);
+    template.parentNode.append(template);
+    await t.step_wait(() => host.innerHTML === A, `until the template becomes connected again ${WHEN}`);
+  }, 'an element that becomes the first with an ID renders nothing by itself');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p template="t">fallback</p><p id="named" template="new">fallback</p>');
+    assert_equals($('p').innerHTML, A, 'precondition: the host renders');
+    $('p').textContent = 'edited';
+    $('template').id = 'new';
+    await microtasks();
+    assert_equals($('#named').textContent, 'fallback', `changing the template's id should render its hosts from a task ${WHEN}`);
+    await t.step_wait(() => $('#named').innerHTML === A, 'and then render the host that names the new ID');
+    assert_equals($('p').textContent, 'edited', 'a host that no longer refers to the template should stay as it is');
+    $('#named').textContent = 'edited';
+    $('template').removeAttribute('id');
+    await settle();
+    assert_equals($('#named').textContent, 'edited', 'and removing the id leaves no host to render');
+  }, 'changing the template\'s id renders the hosts that name the new ID, from a task');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p>fallback</p>');
+    $('p').templateElement = $('template');
+    await t.step_wait(() => $('p').innerHTML === A, 'precondition: the host renders');
+    for (const change of [() => { $('template').id = 'renamed'; }, () => $('template').removeAttribute('id')]) {
+      $('p').textContent = 'edited';
+      change();
+      await settle();
+      assert_equals($('p').textContent, 'edited', 'a host set through templateElement still refers to the template, and already shows its data, so it should not render again (#rendering-a-template, step 4)');
+    }
+    $('template').data = [{ v: 'B' }];
+    assert_equals($('p').textContent, 'B', 'and new data should render it');
+  }, 'changing or removing the template\'s id leaves a host that refers to the element itself as it is');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<section><p template="t">fallback</p></section><aside></aside>');
+    assert_equals($('p').innerHTML, A, 'precondition: the host renders');
+    $('p').textContent = 'edited';
+    $('p').removeAttribute('template');
+    await settle();
+    assert_equals($('p').textContent, 'edited', 'removing the template attribute should change nothing: only setting or changing it renders');
+    $('template').data = [{ v: 'B' }];
+    assert_equals($('p').textContent, 'edited', 'and new data should not reach an element that has no template attribute');
+    $('p').setAttribute('template', 't');
+    await t.step_wait(() => $('p').innerHTML === '<i key="v">B</i>', `until the attribute is back ${WHEN}`);
+  }, 'removing the template attribute changes nothing');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p template="t">fallback</p><svg><g template="t"><text>fallback</text></g></svg>');
+    assert_equals($('p').innerHTML, A, 'precondition: the HTML host renders');
+    $('g').setAttribute('template', 't');
+    $('svg').append($('g'));
+    await settle();
+    assert_equals($('g').textContent, 'fallback', 'an SVG element is no host: only an HTML element has a referenced template (#template-content-attribute)');
+  }, 'an SVG element with a template attribute renders nothing');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p template="t">fallback</p>');
+    const detached = document.createElement('p');
+    detached.textContent = 'fallback';
+    detached.setAttribute('template', 't');
+    await settle();
+    assert_equals(detached.textContent, 'fallback', `a host that isn't connected should not render ${WHEN}`);
+    $('p').after(detached);
+    await t.step_wait(() => detached.innerHTML === A, 'until it is');
+  }, 'a host renders only once it is connected');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p template="t"><b>one</b>two<b>three</b></p>');
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    t.add_cleanup(() => observer.disconnect());
+    observer.observe($('p'), { childList: true, subtree: true, attributes: true, characterData: true });
+    $('template').data = [{ v: 'A' }, { v: 'B' }, { v: 'C' }];
+    records.push(...observer.takeRecords());
+    assert_equals(records.length, 1, 'rendering should be one "replace all", so one mutation record: the copies are filled in before they are inserted (#rendering-a-template)');
+    assert_equals(records[0].target, $('p'), 'at the host');
+    assert_equals(records[0].removedNodes.length, 1, 'with everything the host held removed');
+    assert_array_equals([...records[0].addedNodes].map((node) => node.outerHTML), ['A', 'B', 'C'].map((v) => `<i key="v">${v}</i>`), 'and one filled-in copy added for each item, in order');
+  }, 'rendering is one mutation, with the copies already filled in');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div><p id="p1" template="t"></p><section id="p2" template="t"></section></div>
+      <template id="t" json="${dataUrl([{ v: 'A' }])}"><i key="v"></i></template><p id="p3" template="t"></p>`);
+    const log = [];
+    const observer = new MutationObserver((records) => log.push(...records.map((record) => record.target.id)));
+    t.add_cleanup(() => observer.disconnect());
+    observer.observe($('div').parentNode, { childList: true, subtree: true });
+    let atLoad;
+    $('template').addEventListener('load', () => { atLoad = [...log, ...observer.takeRecords().map((record) => record.target.id)]; });
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_array_equals(atLoad, ['p1', 'p2', 'p3'], 'the hosts should render once each, in tree order, before load fires (#loading-json-data; #template-content-attribute, "in shadow-including tree order")');
+  }, 'hosts render once each, in tree order, before load');
+
+  test((t) => {
+    const html = '\n  <!-- c --><b key="v" class="x"></b> text\n  <i data-a="1"></i>\n';
+    const $ = render_data(t, [{ v: 1 }, { v: 2 }], html);
+    assert_equals($.host.innerHTML, [1, 2].map((v) => html.replace('></b>', `>${v}</b>`)).join(''),
+      'a copy should have everything the template\'s contents have, white space and comments too, and copies follow each other directly (#rendering-a-template)');
+  }, 'copies are exact, with white space and comments');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="a"><b key="v"></b><div template="b">wait</div></template>
+      <template id="b"><u key="v"></u><p template="a">stop</p></template><section template="a"></section>`);
+    assert_json_templates_supported();
+    $('#b').data = [{ v: 'B' }];
+    $('#a').data = [{ v: 'A' }];
+    await t.step_wait(() => $('section u'), 'precondition: the nested host for the other template renders');
+    await settle();
+    assert_equals($('section').innerHTML, '<b key="v">A</b><div template="b"><u key="v">B</u><p template="a">stop</p></div>',
+      'a host inside a copy of the same template, at any depth, should not render (#rendering-a-template, step 3: "a shadow-including ancestor whose referenced template is template")');
+  }, 'two templates that contain hosts for each other stop at the first repeat');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t"><b key="v"></b></template><div template="other"><p id="in" template="t">fallback</p></div><p id="next" template="t">fallback</p>
+      <div template="t"><p id="inner" template="t">fallback</p></div>`);
+    assert_json_templates_supported();
+    const inner = $('#inner');
+    $('template').data = [{ v: 'A' }];
+    assert_equals($('#in').textContent, 'A', 'an ancestor that is a host for another template should not stop a host from rendering (#rendering-a-template, step 3)');
+    assert_equals($('#next').textContent, 'A', 'nor should a sibling that is a host for the same template');
+    assert_equals(inner.textContent, 'fallback', 'but an ancestor that is a host for the same template should, even one the author wrote');
+    assert_false(inner.isConnected, 'and rendering that ancestor replaces the inner host');
+  }, 'only an ancestor that is a host for the same template stops a host');
+
+  promise_test(async (t) => {
+    const $ = page(t, '<p template="t">fallback</p><div id="d"></div>');
+    assert_equals($('p').innerHTML, A, 'precondition: the host renders');
+    $('p').textContent = 'edited';
+    $('p').templateElement = $('#d');
+    assert_equals($('p').templateElement, $('#d'), 'precondition: templateElement can be set to any element (#template-idl-attribute, note)');
+    await settle();
+    assert_equals($('p').textContent, 'edited', 'an element that isn\'t a template is not a referenced template, so nothing should render (#template-content-attribute)');
+    $('p').templateElement = null;
+    await settle();
+    assert_equals($('p').textContent, 'edited', 'and removing the reference should render nothing');
+  }, 'a templateElement that isn\'t a template renders nothing');
+</script>

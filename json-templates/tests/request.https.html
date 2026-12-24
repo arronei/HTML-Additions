@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: the request, and what the response decides</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // These tests put the templates in a page that a service worker controls (resources/sw/host.html). The worker
+  // stands in for the server: it sees every request the page makes, and answers with the status and body the test asks
+  // for. A page needs a secure context to have a service worker, which is why this file's name has .https.
+  const REQUEST = '(#loading-json-data, step 7)';
+  const row = '<b key="v"></b>';
+  const page = (url, extra = '') => `<template id="a" json="${url.replaceAll('&', '&amp;')}">${row}</template><p template="a">fallback</p>${extra}`;
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'yes' });
+    const host = await hostPage(t, page(url, '<p template="a">fallback</p>'));
+    assert_true(await host.logged('load a'), 'precondition: the template loads what the worker serves (#loading-json-data)');
+    assert_array_equals([...host.doc.querySelectorAll('p')].map((p) => p.textContent), ['yes', 'yes'], 'precondition: both hosts render');
+    const requests = await worker.requestsFor(url);
+    assert_equals(requests.length, 1, 'exactly one request should be sent, however many hosts there are (#loading-json-data, note)');
+    assert_equals(requests[0].method, 'GET', `the request's method should be GET, the default ${REQUEST}`);
+    assert_equals(requests[0].mode, 'cors', `the request's mode should be "cors" ${REQUEST}`);
+    assert_equals(requests[0].credentials, 'same-origin', `the request's credentials mode should be "same-origin" ${REQUEST}; #security-privacy: "credentials are sent only to the page's own origin"`);
+  }, 'the request is one CORS GET with same-origin credentials');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'yes' });
+    const host = await hostPage(t, page(url));
+    assert_true(await host.logged('load a'), 'precondition: the template loads (#loading-json-data)');
+    const [request] = await worker.requestsFor(url);
+    assert_equals(request.destination, 'json', `the request's destination should be "json" ${REQUEST}`);
+    assert_equals(request.accept, 'application/json,*/*;q=0.5', 'so Fetch gives it the Accept header for that destination');
+  }, 'the request\'s destination is json');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const good = swCrossOriginData({ v: 'yes' });
+    const bad = swCrossOriginData({ v: 'yes' }, { nocors: '' });
+    const host = await hostPage(t, page(good, `<template id="b" json="${bad.replaceAll('&', '&amp;')}">${row}</template><i template="b">fallback</i>`));
+    assert_true(await host.logged('load a'), 'a cross-origin resource that CORS allows should load (#security-privacy, "Loading the data")');
+    assert_equals(host.$('p').textContent, 'yes', 'and its host should render');
+    assert_true(await host.logged('error b'), 'a network error should fire error (#loading-json-data)');
+    assert_equals(host.$('i').textContent, 'fallback', 'and its host should keep its contents');
+    for (const url of [good, bad]) {
+      const [request] = await worker.requestsFor(url);
+      assert_equals(`${request.mode} ${request.credentials}`, 'cors same-origin', `a request to another origin should also use CORS and send no credentials there ${REQUEST}`);
+    }
+  }, 'data from another origin loads if CORS allows it');
+
+  for (const [name, status, options, expected] of [['a 500 status', 500, {}, 'error'], ['a 404 status', 404, {}, 'error'], ['a 201 status', 201, {}, 'load'], ['a 299 status', 299, {}, 'load'],
+    ['a 204 status, which has no body,', 204, {}, 'error'], ['a body that breaks off', 200, { break: '' }, 'error']]) {
+    promise_test(async (t) => {
+      await serviceWorker(t);
+      const host = await hostPage(t, page(swData({ v: 'yes' }, { status, ...options })));
+      assert_true(await host.logged(`${expected} a`), `${name} should fire ${expected}: only an ok status (200 to 299) with a whole body of JSON loads (#loading-json-data)`);
+      assert_equals(host.$('p').textContent, expected === 'load' ? 'yes' : 'fallback', expected === 'load' ? 'and the host should render' : 'and the host should keep its contents, though the body is good JSON');
+    }, `a response with ${name} fires ${expected}`);
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const host = await hostPage(t, '<template id="a" json="data?body=%7B%7D&q=caf\u00E9"></template>', 'host-windows-1252.html');
+    assert_equals(host.doc.characterSet, 'windows-1252', 'precondition: the page is in windows-1252');
+    assert_true(await host.logged('load a'), 'precondition: the template loads (#loading-json-data)');
+    const [request] = (await worker.requests()).filter(({ url }) => url.includes('/data?'));
+    assert_true(request.url.endsWith('q=caf%E9'), `the URL's query should be encoded with the document's encoding, since json is encoding-parsed (#loading-json-data, step 5): ${request.url}`);
+  }, 'json is parsed with the document\'s encoding');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const host = await hostPage(t, '<base href="nowhere/"><template id="a" json="../data?body=%7B%22v%22%3A1%7D"><b key="v"></b></template><p template="a"></p>');
+    assert_true(await host.logged('load a'), 'json should be parsed relative to the document\'s base URL (#loading-json-data, step 5)');
+    assert_equals(host.$('p').textContent, '1', 'and the host should render');
+    assert_equals((await worker.requestsFor('data?body=%7B%22v%22%3A1%7D')).length, 1, 'with one request, for the URL the base gives');
+  }, 'json is relative to the document\'s base URL');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'yes' });
+    const other = swData({ v: 'no' });
+    const host = await hostPage(t, page(url));
+    assert_true(await host.logged('load a'), 'precondition: the template loads (#loading-json-data)');
+    const template = host.$('#a');
+    const events = record_events(template);
+    const count = async () => (await worker.requestsFor(url)).length;
+    assert_equals(await count(), 1, 'precondition: one request was sent');
+    template.data = [{ v: 'mine' }];
+    host.$('p').setAttribute('template', 'a');
+    host.doc.body.append(host.doc.createElement('p'));
+    const detached = host.doc.createElement('template');
+    detached.setAttribute('json', other);
+    detached.reload();
+    await settle();
+    assert_equals(await count(), 1, 'setting data, and rendering a host again, should send no request (#json-idl-attribute)');
+    assert_equals((await worker.requestsFor(other)).length, 0, 'nor should a template that is not connected, even with reload()');
+    template.reload();
+    await t.step_wait(() => events.length === 1, 'reload() fires load');
+    assert_equals(await count(), 2, 'reload() should send another request ("The data is fetched again", #json-idl-attribute)');
+    host.doc.body.append(template);
+    await t.step_wait(() => events.length === 2, 'moving the template fires load');
+    assert_equals(await count(), 3, 'and so should moving the template (#loading-json-data, note)');
+  }, 'a request is sent for each load, and for nothing else');
+</script>

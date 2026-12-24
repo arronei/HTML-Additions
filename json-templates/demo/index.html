@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON templates: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="JSON templates (the json, template, key and bindattrs attributes)"
+        data-native="'json' in HTMLTemplateElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<script>
+  // Listen from the start: the templates written in this page begin loading as the parser reaches them, and neither
+  // event bubbles, so they are caught on their way down.
+  window.demoPageEvents = [];
+  for (const type of ['load', 'error']) {
+    document.addEventListener(type, (event) => {
+      if (event.target.localName === 'template' && event.target.id) demoPageEvents.push(`${type} ${event.target.id}`);
+    }, true);
+  }
+</script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, select { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  table { border-collapse: collapse; }
+  caption { text-align: start; font-weight: 600; }
+  th, td { padding: 0.25rem 0.75rem; border-bottom: 1px solid #8884; text-align: start; }
+  td img { display: block; width: 64px; height: 40px; }
+  /* Where the automated checks build their own templates and frames. Nothing in it can be seen, clicked, or reached by
+     Tab or a screen reader. */
+  .scratch { position: fixed; inset: auto 0 0 auto; inline-size: 400px; block-size: 300px; overflow: hidden; opacity: 0;
+             pointer-events: none; z-index: -1; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>JSON templates: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation against the <a href="../spec/index.html">JSON Templates spec</a>.
+    It loads <strong>no polyfill</strong>. In a browser without the feature, every example below shows its fallback,
+    every check of the feature reads <strong>NOT SUPPORTED</strong>, the check of behavior the feature must not change
+    reads <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads; <strong>Run the checks again</strong> repeats
+    them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY
+    EYE</strong> are for you: follow the instruction, compare with the reference, and press Pass or Fail. The data is in
+    <a href="json/cities.json">json/</a>. Serve this folder over http or https; opened from a file, nothing can be
+    fetched.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="rows-heading">
+    <h2 id="rows-heading">Rows from a file</h2>
+    <p class="spec">The template loads <code>json/cities.json</code> and is rendered into the table’s body once for
+      each item. A property goes to the elements with the same <code>key</code>: text, and the attributes that
+      <code>bindattrs</code> lists. The data also has a <code>style</code> for Portland, which the template doesn’t
+      list, and no photo for Boise, which keeps the template’s own.</p>
+    <div class="example">
+      <template id="cityRow" json="json/cities.json">
+        <tr>
+          <td><img key="photo" bindattrs="src alt" src="photos/none.svg" alt="No photo"></td>
+          <td><a key="city" bindattrs="href title"></a></td>
+          <td key="state"></td>
+        </tr>
+      </template>
+      <table id="cities">
+        <caption>Cities</caption>
+        <thead><tr><th scope="col">Photo</th><th scope="col">City</th><th scope="col">State</th></tr></thead>
+        <tbody template="cityRow"><tr><td colspan="3">Fallback: the cities are loading</td></tr></tbody>
+      </table>
+    </div>
+    <div id="rows-checks"></div>
+  </section>
+
+  <section aria-labelledby="guards-heading">
+    <h2 id="guards-heading">What data can’t do</h2>
+    <p class="spec">Data sets text and the attributes the template lists, and nothing else. Event handler attributes,
+      <code>srcdoc</code>, <code>is</code>, <code>nonce</code>, <code>http-equiv</code>, <code>bindattrs</code> itself,
+      and <code>javascript:</code> URLs are refused even when they are listed. Scripts, <code>base</code> elements,
+      <code>meta</code> elements that have <code>http-equiv</code>, and the four SVG animation elements take no
+      attributes at all. Markup in the data shows as text.</p>
+    <div id="guards-checks"></div>
+  </section>
+
+  <section aria-labelledby="select-heading">
+    <h2 id="select-heading">Options for a select</h2>
+    <p class="spec">Each option lists <code>value</code> and <code>selected</code>. The file has
+      <code>"selected": true</code> for Washington.</p>
+    <div class="example">
+      <form id="state-form">
+        <template id="stateOption" json="json/states.json"><option key="state" bindattrs="value selected"></option></template>
+        <label>State <select name="state" template="stateOption"><option>Fallback: loading</option></select></label>
+      </form>
+    </div>
+    <div id="select-checks"></div>
+  </section>
+
+  <section aria-labelledby="fallback-heading">
+    <h2 id="fallback-heading">When the data can’t be loaded</h2>
+    <p class="spec">This template’s file doesn’t exist. <code>error</code> fires at the template, and the host keeps
+      its contents.</p>
+    <div class="example">
+      <template id="missing" json="json/missing.json"><li key="city"></li></template>
+      <ul template="missing" id="missing-host"><li>Fallback: this file doesn’t exist, so this text stays.</li></ul>
+    </div>
+    <div id="fallback-checks"></div>
+  </section>
+
+  <section aria-labelledby="script-heading">
+    <h2 id="script-heading">Data from script</h2>
+    <p class="spec"><code>template.data = […]</code> renders data the page already has, at once and with no request.
+      <code>template.reload()</code> fetches the file again; the hosts keep what they show until it arrives.</p>
+    <div class="example">
+      <template id="tasks"><li key="task"></li></template>
+      <ol template="tasks" id="tasks-host"><li>Fallback: no tasks</li></ol>
+      <p><button type="button" id="add-task">Add a task</button></p>
+    </div>
+    <div id="script-checks"></div>
+  </section>
+
+  <section aria-labelledby="hosts-heading">
+    <h2 id="hosts-heading">Several hosts, and hosts inside templates</h2>
+    <p class="spec">Any number of elements can render one template, with one request. A template can hold hosts for
+      other templates. A host inside a copy of its own template stays as it is, so nothing renders forever.</p>
+    <div id="hosts-checks"></div>
+  </section>
+
+  <section aria-labelledby="csp-heading">
+    <h2 id="csp-heading">Content Security Policy</h2>
+    <p class="spec">When the page’s policy gives scripts a nonce, a template needs that nonce to load data.
+      <code>connect-src</code> decides where data may come from. A script in a copy needs the nonce as well, even if the
+      policy has <code>'strict-dynamic'</code>.</p>
+    <div id="csp-checks"></div>
+  </section>
+
+  <section aria-labelledby="interface-heading">
+    <h2 id="interface-heading">The interface, and what doesn’t change</h2>
+    <div id="interface-checks"></div>
+  </section>
+</main>
+
+<div class="scratch" id="scratch" aria-hidden="true" inert></div>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const $ = (id) => document.getElementById(id);
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const supported = D.supported;
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const dataUrl = (value) => `data:application/json,${encodeURIComponent(JSON.stringify(value))}`;
+  const fired = (event) => (event === 'no event' ? 'no event fired' : `${event} fired`);
+
+  // Resolves with 'load' or 'error', whichever the template fires first, or 'no event'. A browser without the feature
+  // fires neither, so there it doesn't wait.
+  const settled = (template, ms = 4000) => new Promise((resolve) => {
+    if (!supported) { resolve('no event'); return; }
+    template.addEventListener('load', () => resolve('load'), { once: true });
+    template.addEventListener('error', () => resolve('error'), { once: true });
+    setTimeout(() => resolve('no event'), ms);
+  });
+  // Waits for a template written in this page: its event may have fired before the checks start.
+  async function pageTemplate(id, ms = 4000) {
+    for (const start = performance.now(); supported && performance.now() - start < ms; await pause(25)) {
+      const entry = demoPageEvents.find((event) => event.endsWith(` ${id}`));
+      if (entry) return entry.split(' ')[0];
+    }
+    return 'no event';
+  }
+  const until = async (test, ms = 3000) => {
+    for (const start = performance.now(); supported && performance.now() - start < ms; await pause(25)) if (test()) return true;
+    return !!test();
+  };
+  // Puts this markup in the scratch area for one check, and removes it afterward.
+  async function scratch(html, run) {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    $('scratch').append(box);
+    try { return await run((selector) => box.querySelector(selector), box); } finally { box.remove(); }
+  }
+
+  // ---------- Rows from a file ----------
+  D.check('One row for each item replaces the fallback, and load fires at the template', spec('rendering-a-template'), async () => {
+    const event = await pageTemplate('cityRow');
+    const rows = [...$('cities').tBodies[0].rows].map((row) => row.textContent.replace(/\s+/g, ' ').trim());
+    const expected = ['Seattle Washington', 'Portland Oregon', 'Boise Idaho'];
+    return { pass: event === 'load' && rows.join('; ') === expected.join('; '), expected: `load fired; rows: ${expected.join('; ')}`, actual: `${fired(event)}; rows: ${rows.join('; ')}` };
+  }, { in: '#rows-checks' });
+
+  D.check('Only the attributes that bindattrs lists are bound, and missing data keeps the template’s own', spec('bindattrs-content-attribute'), async () => {
+    await pageTemplate('cityRow');
+    const [seattle, portland, boise] = [...$('cities').tBodies[0].rows].map((row) => ({ link: row.querySelector('a'), image: row.querySelector('img') }));
+    const actual = `Seattle: href ${seattle?.link?.getAttribute('href')}, title ${seattle?.link?.hasAttribute('title') ? 'set' : 'missing'}, alt “${seattle?.image?.alt}”; Portland: style ${portland?.link?.hasAttribute('style') ? 'set' : 'not set'}, href ${portland?.link?.getAttribute('href')}; Boise: src ${boise?.image?.getAttribute('src')}`;
+    const expected = 'Seattle: href #seattle, title set, alt “Seattle, on green”; Portland: style not set, href #portland; Boise: src photos/none.svg';
+    return { pass: actual === expected, expected, actual };
+  }, { in: '#rows-checks' });
+
+  D.look('The table looks like the reference', spec('example-intro-attributes'), {
+    in: '#rows-checks',
+    precondition: () => $('cities').tBodies[0].rows.length === 3 || 'The template hasn’t rendered in this browser, so there are no rows to look at.',
+    instruction: '<p>Look at the table at the top of this section. It should have three rows, with the pictures SEA, PDX and “?”, as in the reference. The city names are links, in this page’s ordinary link color and size: Portland must not be large or red. It should not say “Fallback”.</p>',
+    reference: `<table style="border-collapse: collapse; font: 1rem/1.5 system-ui">
+      ${[['SEA', '#116329', 'Seattle', 'Washington'], ['PDX', '#0550ae', 'Portland', 'Oregon'], ['?', '#59636e', 'Boise', 'Idaho']].map(([code, color, city, state]) => `<tr><td style="padding: 4px 12px"><span style="display: grid; place-items: center; width: 64px; height: 40px; background: ${color}; color: white; font: 18px sans-serif">${code}</span></td><td style="padding: 4px 12px"><a href="#rows-heading">${city}</a></td><td style="padding: 4px 12px">${state}</td></tr>`).join('')}</table>`,
+  });
+
+  // ---------- What data can't do ----------
+  D.check('Event handlers, javascript: URLs, srcdoc, is, nonce and bindattrs are refused, even when listed', spec('binding-values'), () => {
+    window.demoRan = 0;
+    return scratch(`<template id="s-guard"><a key="k" href="#safe" bindattrs="href onclick is nonce bindattrs title">link</a><iframe key="k" bindattrs="srcdoc onload title"></iframe></template><div template="s-guard"></div>`, async (q) => {
+      q('template').data = [{ k: { href: 'java\nscript:void(demoRan++)', onclick: 'demoRan++', ONLOAD: 'demoRan++', srcdoc: '<script>parent.demoRan++<\/script>', is: 'x-y', nonce: 'x', bindattrs: 'style', style: 'color: red', title: 'bound' } }];
+      const link = q('div a');
+      const frame = q('div iframe');
+      link?.click();
+      await pause(100);
+      const actual = link ? `title: ${link.title}, ${frame.title}; href: ${link.getAttribute('href')}; other attributes on the link: ${link.getAttributeNames().filter((name) => !['key', 'href', 'bindattrs', 'title'].includes(name)).join(', ') || 'none'}; on the frame: ${frame.getAttributeNames().filter((name) => !['key', 'bindattrs', 'title'].includes(name)).join(', ') || 'none'}; script ran ${demoRan} times` : 'nothing was rendered';
+      const expected = 'title: bound, bound; href: #safe; other attributes on the link: none; on the frame: none; script ran 0 times';
+      return { pass: actual === expected, expected, actual };
+    });
+  }, { in: '#guards-checks' });
+
+  D.check('Scripts and SVG animation elements take nothing from data', spec('binding-values'), () => {
+    window.demoRan = 0;
+    return scratch('<template id="s-inert"><b key="ok"></b><script key="k" type="text/plain" bindattrs="type src">kept<\/script><svg><a href="#safe"><animate key="k" bindattrs="attributeName to begin"></animate><set key="k" bindattrs="attributeName to begin"></set></a></svg></template><div template="s-inert"></div>', async (q) => {
+      q('template').data = [{ ok: 'bound', k: { type: 'text/javascript', src: 'data:text/javascript,parent.demoRan++', '#text': 'demoRan++', attributeName: 'href', to: '#evil', begin: '0s' } }];
+      await pause(100);
+      const list = (selector) => q(`div ${selector}`)?.getAttributeNames().filter((name) => !['key', 'bindattrs'].includes(name)).join(', ') || 'none';
+      const actual = `text beside them: ${q('div b')?.textContent ?? 'missing'}; script: ${q('div script')?.type} “${q('div script')?.textContent}”; attributes on animate: ${list('animate')}, on set: ${list('set')}; script ran ${demoRan} times`;
+      const expected = 'text beside them: bound; script: text/plain “kept”; attributes on animate: none, on set: none; script ran 0 times';
+      return { pass: actual === expected, expected, actual };
+    });
+  }, { in: '#guards-checks' });
+
+  D.check('A base element and a meta element with http-equiv take nothing from data', spec('binding-values'), () => {
+    const before = document.baseURI;
+    return scratch('<template id="s-base"><b key="ok"></b><base key="k" bindattrs="href target"><meta key="k" bindattrs="content name http-equiv"><meta key="k" http-equiv="x-mine" content="mine" bindattrs="content http-equiv"></template><div template="s-base"></div>', (q, box) => {
+      q('template').data = [{ ok: 'bound', k: { href: 'https://example.com/elsewhere/', target: 'x', 'http-equiv': 'x-data', content: 'data', name: 'x-name' } }];
+      const list = (element) => element?.getAttributeNames().filter((name) => !['key', 'bindattrs'].includes(name)).sort().map((name) => `${name}="${element.getAttribute(name)}"`).join(' ') || 'none';
+      const [plain, pragma] = box.querySelectorAll('div meta');
+      const actual = `text beside them: ${q('div b')?.textContent ?? 'missing'}; attributes on base: ${list(q('div base'))}, on a plain meta: ${list(plain)}, on one with http-equiv: ${list(pragma)}; the page’s base URL ${document.baseURI === before ? 'is the same' : 'changed'}`;
+      const expected = 'text beside them: bound; attributes on base: none, on a plain meta: content="data" name="x-name", on one with http-equiv: content="mine" http-equiv="x-mine"; the page’s base URL is the same';
+      return { pass: actual === expected, expected, actual };
+    });
+  }, { in: '#guards-checks' });
+
+  D.check('Markup in the data is text', spec('security-privacy'), () =>
+    scratch('<template id="s-text"><p key="k"></p></template><div template="s-text"></div>', (q) => {
+      const value = '<b>Seattle</b> & <img src=x>';
+      q('template').data = [{ k: value }];
+      const p = q('div p');
+      return { pass: p?.textContent === value && p.childElementCount === 0, expected: `text “${value}”, 0 elements`, actual: p ? `text “${p.textContent}”, ${p.childElementCount} elements` : 'nothing was rendered' };
+    }), { in: '#guards-checks' });
+
+  D.check('How each kind of value binds', spec('example-binding-table'), () =>
+    scratch('<template id="s-values"><input key="field" bindattrs="value maxlength required aria-invalid" aria-invalid="true"></template><div template="s-values"></div>', (q) => {
+      const values = [{ value: 'Seattle' }, { maxlength: 3 }, { required: true }, { required: false }, { 'aria-invalid': null }, { 'aria-invalid': 'false' }, { pattern: 'x' }];
+      q('template').data = values.map((field) => ({ field }));
+      const seen = [...q('div').querySelectorAll('input')].map((input) => input.getAttributeNames().filter((name) => !['key', 'bindattrs'].includes(name)).sort().map((name) => `${name}="${input.getAttribute(name)}"`).join(' ') || 'none');
+      const wanted = ['aria-invalid="true" value="Seattle"', 'aria-invalid="true" maxlength="3"', 'aria-invalid="true" required=""', 'aria-invalid="true"', 'none', 'aria-invalid="false"', 'aria-invalid="true"'];
+      const say = (list) => values.map((value, i) => `${JSON.stringify(value)} → ${list[i] ?? 'nothing rendered'}`).join('; ');
+      return { pass: seen.join() === wanted.join(), expected: say(wanted), actual: say(seen) };
+    }), { in: '#guards-checks' });
+
+  // ---------- Options for a select ----------
+  D.check('The options have the bound values and labels, and the bound one is selected', spec('example-select'), async () => {
+    const event = await pageTemplate('stateOption');
+    return scratch(`<template id="s-options" json="json/states.json?check"><option key="state" bindattrs="value selected"></option></template><form><select name="state" template="s-options"><option>fallback</option></select></form>`, async (q) => {
+      const own = await settled(q('template'));
+      const actual = `${fired(event)} in the example; ${[...q('select').options].map((option) => `${option.value}: ${option.text}`).join(', ')}; the form sends ${new URLSearchParams(new FormData(q('form')))}`;
+      const expected = 'load fired in the example; ID: Idaho, OR: Oregon, WA: Washington; the form sends state=WA';
+      return { pass: own === 'load' && actual === expected, expected, actual };
+    });
+  }, { in: '#select-checks' });
+
+  D.look('The select shows the rendered options', spec('example-select'), {
+    in: '#select-checks',
+    precondition: () => $('state-form').state.options.length === 3 || 'The template hasn’t rendered in this browser, so there are no options to open.',
+    instruction: '<p>The select in this section should show <strong>Washington</strong> after you reload the page. Open it: it should list Idaho, Oregon and Washington, and you should be able to pick another one, as with the reference.</p>',
+    reference: '<label style="font: 1rem system-ui">State <select style="font: inherit"><option>Idaho</option><option>Oregon</option><option selected>Washington</option></select></label>',
+  });
+
+  // ---------- When the data can't be loaded ----------
+  D.check('error fires for a missing file, bad JSON, and a bad URL, and the hosts keep their contents. JSON that is only null fires load and empties the host', spec('loading-json-data'), async () => {
+    const page = await pageTemplate('missing');
+    return scratch(`<template id="s-json" json="data:application/json,%7Bbroken"></template><p template="s-json">fallback</p><template id="s-null" json="data:application/json,null"></template><b template="s-null">fallback</b><template id="s-url" json="http://example.com:port/"></template><i template="s-url">fallback</i>`, async (q) => {
+      const [json, empty, url] = await Promise.all(['json', 'null', 'url'].map((id) => settled(q(`#s-${id}`))));
+      const kept = $('missing-host').textContent.includes('Fallback') && ['p', 'i'].every((name) => q(name).textContent === 'fallback') && q('b').textContent === '';
+      const say = (a, b, n, c, d) => `a missing file: ${a}; bad JSON: ${b}; null: ${n}; a bad URL: ${c}; ${d ? 'the fallbacks are kept, and the host of null is empty' : 'a fallback was replaced, or the host of null isn’t empty'}`;
+      return { pass: page === 'error' && json === 'error' && empty === 'load' && url === 'error' && kept, expected: say('error', 'error', 'load', 'error', true), actual: say(page, json, empty, url, kept) };
+    });
+  }, { in: '#fallback-checks' });
+
+  // ---------- Data from script ----------
+  const tasks = ['Water the plants', 'Feed the cat', 'Read the spec', 'Write a test'];
+  let added = 0;
+  $('add-task').addEventListener('click', () => {
+    if (!supported) return;
+    $('tasks').data = [...($('tasks').data ?? []), { task: tasks[added++ % tasks.length] }];
+  });
+
+  D.check('Setting data renders at once, with no event, and the getter returns a copy', spec('json-idl-attribute'), () =>
+    scratch('<template id="s-data"><li key="v"></li></template><ul template="s-data"><li>fallback</li></ul>', async (q) => {
+      let events = 0;
+      for (const type of ['load', 'error']) q('template').addEventListener(type, () => events++);
+      const mine = [{ v: 'one' }];
+      q('template').data = mine;
+      const first = q('ul').textContent;
+      const copy = q('template').data !== mine && Array.isArray(q('template').data);
+      q('template').data = [...(q('template').data ?? []), { v: 'two' }];
+      const second = [...q('ul').children].map((li) => li.textContent).join(', ');
+      q('template').data = null;
+      await pause(50);
+      const actual = `after the first: ${first}; ${copy ? 'data is a copy' : 'data is the same object'}; after adding one: ${second}; after null: ${q('template').data}; events: ${events}`;
+      const expected = 'after the first: one; data is a copy; after adding one: one, two; after null: null; events: 0';
+      return { pass: actual === expected, expected, actual };
+    }), { in: '#script-checks' });
+
+  D.check('reload() fetches again, and the host keeps its contents until the data arrives', spec('json-idl-attribute'), () =>
+    scratch('<template id="s-reload" json="json/states.json?reload"><li key="state"></li></template><ul template="s-reload"><li>fallback</li></ul>', async (q) => {
+      const template = q('template');
+      const first = await settled(template);
+      const text = q('ul').textContent;
+      template.data = [{ state: 'Mine' }];
+      const again = settled(template);
+      template.reload?.();
+      const during = q('ul').textContent;
+      const second = await again;
+      const say = (a, b, c, d, e) => `${a}, with ${b}; while reloading: ${c}; ${d}, with ${e}`;
+      const all = 'IdahoOregonWashington';
+      return { pass: first === 'load' && text === all && during === 'Mine' && second === 'load' && q('ul').textContent === all, expected: say('load', all, 'Mine', 'load', all), actual: say(first, text, during, second, q('ul').textContent) };
+    }), { in: '#script-checks' });
+
+  D.look('The button adds one task each time', spec('example-script-data'), {
+    in: '#script-checks',
+    precondition: () => 'data' in HTMLTemplateElement.prototype || 'This browser’s templates have no data property, so the button can do nothing.',
+    instruction: '<p>Press <strong>Add a task</strong> three times. The first press replaces the fallback with “Water the plants”; each press after that adds one numbered line, without the list flashing or being empty in between.</p>',
+    reference: '<ol style="font: 1rem/1.5 system-ui"><li>Water the plants</li><li>Feed the cat</li><li>Read the spec</li></ol>',
+    referenceCaption: 'Reference: the list after three presses',
+  });
+
+  // ---------- Several hosts ----------
+  D.check('Two hosts share one request, and a host that is added later renders too', spec('example-shared'), () => {
+    const url = `json/states.json?shared-${Math.random()}`;
+    return scratch(`<p id="s-one" template="s-shared">fallback</p><template id="s-shared" json="${url}"><i key="state"></i></template><p id="s-two" template="s-shared">fallback</p>`, async (q, box) => {
+      const event = await settled(q('template'));
+      const late = document.createElement('p');
+      late.setAttribute('template', 's-shared');
+      box.append(late);
+      await until(() => late.children.length === 3);
+      const requests = performance.getEntriesByName(new URL(url, document.baseURI).href).length;
+      const say = (e, a, b, c, n) => `${e}; copies in the first host: ${a}, the second: ${b}, the late one: ${c}; requests: ${n}`;
+      const seen = [q('#s-one'), q('#s-two'), late].map((host) => host.children.length);
+      return { pass: event === 'load' && seen.join() === '3,3,3' && requests === 1, expected: say('load', 3, 3, 3, 1), actual: say(event, ...seen, requests) };
+    });
+  }, { in: '#hosts-checks' });
+
+  D.check('Hosts inside copies render, and a template that contains its own host stops', spec('rendering-a-template'), () =>
+    scratch('<template id="s-outer"><li><b key="v"></b><i template="s-inner">x</i><u template="s-outer">stop</u></li></template><template id="s-inner"><s key="n"></s></template><ul template="s-outer"></ul>', async (q) => {
+      q('#s-inner').data = [{ n: 1 }, { n: 2 }];
+      q('#s-outer').data = [{ v: 'a' }, { v: 'b' }];
+      await until(() => q('ul').querySelectorAll('s').length === 4);
+      const actual = [...q('ul').children].map((li) => li.textContent).join(', ') || 'nothing rendered';
+      return { pass: actual === 'a12stop, b12stop', expected: 'a12stop, b12stop', actual };
+    }), { in: '#hosts-checks' });
+
+  D.check('A host that is moved keeps its copies, with what was typed into them', spec('rendering-a-template'), () =>
+    scratch('<template id="s-move"><input key="v" bindattrs="value" aria-label="Name"></template><p template="s-move"></p><section></section>', async (q) => {
+      q('template').data = [{ v: { value: 'bound' } }];
+      const input = q('p input');
+      if (input) input.value = 'typed';
+      q('section').append(q('p'));
+      await pause(100);
+      const moved = q('p input');
+      q('template').data = [{ v: { value: 'new' } }];
+      const say = (a, b, c) => `after moving the host: ${a}, ${b}; after new data: ${c}`;
+      return { pass: !!input && moved === input && moved.value === 'typed' && q('p input').value === 'new', expected: say('the same field', 'typed', 'new'),
+        actual: say(input ? (moved === input ? 'the same field' : 'another field') : 'nothing was rendered', moved?.value ?? 'no text', q('p input')?.value ?? 'nothing') };
+    }), { in: '#hosts-checks' });
+
+  // ---------- Content Security Policy ----------
+  // Loads the page with the policy, waits until its four templates are done, and runs a check on it.
+  async function cspFrame(run) {
+    const frame = document.createElement('iframe');
+    frame.title = 'A page with a nonce policy';
+    frame.src = 'csp-frame.html';
+    $('scratch').append(frame);
+    try {
+      await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+      const log = () => [...new Set(frame.contentWindow.demoLog ?? [])].sort();
+      await until(() => log().length >= 4);
+      await pause(100);
+      return run(frame.contentDocument, log(), frame.contentWindow);
+    } finally { frame.remove(); }
+  }
+
+  D.check('Under a policy with a nonce, only a template with the nonce loads, from where connect-src allows', spec('template-nonce'), () =>
+    cspFrame((doc, log) => {
+      const say = (events, a, b) => `events: ${events || 'none'}; items in the host with the nonce: ${a}; the host without it shows: ${b}`;
+      const actual = say(log.join(', '), doc.querySelector('ul').children.length, doc.querySelector('ol').textContent.trim());
+      const expected = say('error elsewhere, error injected, load scripts, load vouched', 3, 'fallback');
+      return { pass: actual === expected, expected, actual };
+    }), { in: '#csp-checks' });
+
+  D.check('Scripts in the copies need the nonce too, also under strict-dynamic', spec('scripts-in-copies'), () =>
+    cspFrame((doc, log, win) => {
+      const say = (copies, scripts) => `items in the host: ${copies}; scripts that ran: ${scripts || 'none'}`;
+      const actual = say(doc.querySelectorAll('div i').length, [...new Set(win.demoScripts)].sort().join(', '));
+      const expected = say(3, 'with the nonce');
+      return { pass: actual === expected, expected, actual };
+    }), { in: '#csp-checks' });
+
+  // ---------- The interface ----------
+  D.check('json, template, key and bindAttrs reflect their attributes, and templateElement refers to an element', spec('template-idl-attribute'), () =>
+    scratch('<template id="s-idl" json="json/cities.json"></template><p template="s-idl" key="k" bindattrs="href title"></p>', (q) => {
+      const p = q('p');
+      const actual = `json: ${q('template').json === new URL('json/cities.json', document.baseURI).href ? 'the absolute URL' : q('template').json}; template: ${p.template}; key: ${p.key}; bindAttrs: ${p.bindAttrs instanceof DOMTokenList ? [...p.bindAttrs].join(', ') : p.bindAttrs}; templateElement: ${p.templateElement === q('template') ? 'the template' : p.templateElement}`;
+      const expected = 'json: the absolute URL; template: s-idl; key: k; bindAttrs: href, title; templateElement: the template';
+      return { pass: actual === expected, expected, actual };
+    }), { in: '#interface-checks' });
+
+  D.check('A template with none of the new attributes stays inert', spec('json-content-attribute'), () =>
+    scratch('<template id="s-plain"><p key="k">inert</p></template><div>contents</div>', async (q) => {
+      let events = 0;
+      for (const type of ['load', 'error']) q('template').addEventListener(type, () => events++);
+      await pause(50);
+      const actual = `template content: ${q('template').content.textContent}; children: ${q('template').childNodes.length}; the element after it: ${q('div').textContent}; events: ${events}`;
+      const expected = 'template content: inert; children: 0; the element after it: contents; events: 0';
+      return { pass: actual === expected, expected, actual };
+    }), { in: '#interface-checks', unchanged: true });
+
+  D.look('A screen reader reads the rendered rows as rows of the table', spec('a11y'), {
+    in: '#interface-checks',
+    precondition: () => $('cities').tBodies[0].rows.length === 3 || 'The template hasn’t rendered in this browser, so there are no rows to listen to.',
+    instruction: '<p>Turn on a screen reader and move through the table in the first section with its table commands. It should announce a table named “Cities” with 4 rows and 3 columns, read the pictures as “Seattle, on green”, “Portland, on blue” and “No photo”, and the cities as links, as it does for any table.</p>',
+    reference: '<table><caption>Cities</caption><tr><th>City</th><th>State</th></tr><tr><td><a href="#cities">Seattle</a></td><td>Washington</td></tr></table>',
+    referenceCaption: 'Reference: a table written in the page, which should be announced the same way',
+  });
+</script>
+</html>

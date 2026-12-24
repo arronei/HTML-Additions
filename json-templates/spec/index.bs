@@ -28,8 +28,13 @@ spec:html; type:element; text:script
 spec:html; type:element; text:iframe
 spec:html; type:element; text:a
 spec:html; type:element; text:img
+spec:html; type:element; text:base
+spec:html; type:element; text:meta
+spec:html; type:element; text:style
 spec:html; type:dfn; text:template contents
 spec:html; type:dfn; text:reflect
+spec:html; type:dfn; text:prepare the script element
+spec:dom; type:dfn; text:attribute
 spec:dom; type:dfn; text:element
 spec:dom; type:dfn; text:ID; for:Element
 spec:infra; type:dfn; text:list
@@ -48,10 +53,25 @@ spec: dom; urlPrefix: https://dom.spec.whatwg.org/
         text: valid attribute local name; url: #valid-attribute-local-name
         text: shadow-including descendant; url: #concept-shadow-including-descendant
         text: shadow-including tree order; url: #concept-shadow-including-tree-order
+        text: shadow-including ancestor; url: #concept-shadow-including-ancestor
+        text: change an attribute; url: #concept-element-attributes-change
+        text: append an attribute; url: #concept-element-attributes-append
 spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: common-dom-interfaces.html
         type: dfn
             text: get the attr-associated element; url: #get-the-attr-associated-element
+    urlPrefix: infrastructure.html
+        type: dfn
+            text: becomes browsing-context connected; url: #becomes-browsing-context-connected
+            text: becomes browsing-context disconnected; url: #becomes-browsing-context-disconnected
+            text: browsing-context connected; url: #browsing-context-connected
+    urlPrefix: parsing.html
+        type: dfn
+            text: duplicate-attribute; url: #parse-error-duplicate-attribute
+spec: csp3; urlPrefix: https://w3c.github.io/webappsec-csp/
+    type: dfn
+        text: Is element nonceable?; url: #is-element-nonceable
+        text: Does element match source list for type and source?; url: #match-element-to-source-list
 </pre>
 
 
@@ -184,7 +204,7 @@ or a [=fetch controller=]. It is initially null.
 <xmp class=idl>
 partial interface HTMLTemplateElement {
   [CEReactions, ReflectURL] attribute USVString json;
-  attribute any data;
+  [CEReactions] attribute any data;
   undefined reload();
 };
 </xmp>
@@ -195,8 +215,9 @@ The <dfn attribute for=HTMLTemplateElement>json</dfn> IDL attribute must [=refle
 The <dfn method for=HTMLTemplateElement>reload()</dfn> method steps are to [=update the JSON data=]
 of [=this=]. The data is fetched again, every [=template hosts|host=] renders again when it
 arrives, and <code>load</code> or <code>error</code> fires as for the first load. Until then the
-hosts keep what they show. If the element is not [=connected=] or has no <{template/json}>
-attribute, the method leaves the template with no data and fetches nothing.
+hosts keep what they show. If the element is not [=browsing-context connected=] or has no
+<{template/json}> attribute, the method leaves the template with no data, fetches nothing, and fires
+nothing.
 
 Each <{template}> element has a <dfn for=template>data object</dfn>, a JavaScript value, initially
 null.
@@ -213,30 +234,40 @@ The <dfn attribute for=HTMLTemplateElement>data</dfn> getter steps are:
 
 The {{HTMLTemplateElement/data}} setter steps, given a value |value|, are:
 
+1. Let |list| be null.
+
+1. If |value| is neither null nor undefined:
+
+    1. Let |bytes| be the result of
+        [=serialize a JavaScript value to JSON bytes|serializing=] |value| to JSON bytes. Rethrow any
+        exceptions.
+
+    1. Let |parsed| be the result of [=parse JSON bytes to an Infra value|parsing=] |bytes|.
+
+    1. If |parsed| is a [=list=], then set |list| to |parsed|. Otherwise, set |list| to
+        « |parsed| ».
+
 1. If [=this=]'s [=template/JSON fetch controller=] is not null, then [=fetch controller/abort=] it,
     and set it to null.
 
-1. Set [=this=]'s [=template/data object=] to null.
+1. Set [=this=]'s [=template/JSON data=] to |list|, and its [=template/data object=] to null.
 
-1. If |value| is null or undefined, then set [=this=]'s [=template/JSON data=] to null, and return.
-
-1. Let |bytes| be the result of
-    [=serialize a JavaScript value to JSON bytes|serializing=] |value| to JSON bytes. Rethrow any
-    exceptions.
-
-1. Let |parsed| be the result of [=parse JSON bytes to an Infra value|parsing=] |bytes|.
-
-1. If |parsed| is a [=list=], then set [=this=]'s [=template/JSON data=] to |parsed|. Otherwise,
-    set it to « |parsed| ».
+1. If |list| is null, then return.
 
 1. [=list/For each=] |host| of [=this=]'s [=template hosts=], [=render a template|render=] |host|.
 
 Note: Script-supplied data is treated exactly as loaded data is: it is copied through JSON, so later
 changes to the object don't change what is rendered, and the same guards apply when it is bound.
 The getter returns the template's own copy, always as an array, whether the data was loaded or set.
-Setting the data fires no event. A template needs no <{template/json}> attribute to be given data.
-The data is replaced by the next load: when the <{template/json}> attribute changes, when the
-template is moved, or when {{HTMLTemplateElement/reload()}} is called.
+Setting the data fires no event, and a value that throws changes nothing.
+
+Note: A template needs no <{template/json}> attribute to be given data. Without the attribute, a
+template keeps its data when it is inserted, moved, or removed. With the attribute, the next load
+replaces the data: when the attribute changes, when the template is inserted or moved, or when
+{{HTMLTemplateElement/reload()}} is called.
+
+Note: The setter also renders hosts in a [=tree=] that isn't [=connected=], and in a document that
+has no [=/browsing context=]. Nothing else does.
 
 <div class=example id=example-script-data>
     <xmp highlight=js>
@@ -257,7 +288,8 @@ See [[#alt-no-script-api]] for the other choices.
 
 <h3 id=loading-json-data>Loading the data</h3>
 
-When a <{template}> element [=becomes connected=] or becomes disconnected, and when its
+When a <{template}> element that has a <{template/json}> attribute [=becomes browsing-context
+connected=] or [=becomes browsing-context disconnected=], and when a <{template}> element's
 <{template/json}> attribute is set, changed, or removed, the user agent must [=update the JSON
 data=] of the element.
 
@@ -269,15 +301,17 @@ data=] of the element.
 
     1. Set |template|'s [=template/JSON data=] and [=template/data object=] to null.
 
-    1. If |template| is not [=connected=], or it does not have a <{template/json}> attribute, then
-        return.
+    1. If |template| is not [=browsing-context connected=], or it does not have a <{template/json}>
+        attribute, then return.
 
     1. If |template| [=lacks a required nonce=], then [=queue an element task=] on the
         [=DOM manipulation task source=] given |template| to [=fire an event=] named
         <code>error</code> at |template|, and return.
 
-    1. Let |url| be the result of [=encoding-parsing a URL=] given the value of |template|'s
-        <{template/json}> attribute, relative to |template|'s [=Node/node document=].
+    1. If the value of |template|'s <{template/json}> attribute is empty or only [=ASCII
+        whitespace=], then let |url| be failure. Otherwise, let |url| be the result of
+        [=encoding-parsing a URL=] given that value, relative to |template|'s
+        [=Node/node document=].
 
     1. If |url| is failure, then [=queue an element task=] on the [=DOM manipulation task source=]
         given |template| to [=fire an event=] named <code>error</code> at |template|, and return.
@@ -313,6 +347,13 @@ data=] of the element.
 Note: A template loads its data once, however many elements render it. Moving a template to another
 place in the document loads the data again, and so does {{HTMLTemplateElement/reload()}}.
 
+Note: A template loads nothing in a document that has no [=/browsing context=], such as one that
+{{DOMParser}} makes.
+
+Note: An empty list renders no copies, which empties the hosts. So does JSON that is only
+<code>null</code>, a string, a number, or a boolean, because it has nothing to bind. The template
+fires <code>load</code> in both cases.
+
 Note: Loading a template's data does not <a href="https://html.spec.whatwg.org/multipage/parsing.html#delay-the-load-event">delay the load event</a> of the document. The data loads
 as a <code>fetch()</code> call's does: a slow API doesn't hold back the page's <code>load</code>
 event, and the host's original contents show meanwhile. The template's own <code>load</code> event
@@ -332,6 +373,14 @@ that was injected into the page from bringing its own template and its own data.
 <div algorithm>
     A <{template}> element |template| <dfn>lacks a required nonce</dfn> if these steps return true:
 
+    1. Let |nonce| be |template|'s <code>&#91;&#91;CryptographicNonce]]</code>.
+
+    1. If |template| had a [=duplicate-attribute=] parse error during tokenization, or if the
+        name or the value of any of its [=Element/attribute list|attributes=] contains an
+        [=ASCII case-insensitive=] match for "<code>&lt;link</code>", "<code>&lt;script</code>",
+        "<code>&lt;style</code>", or "<code>&lt;template</code>", then set |nonce| to the empty
+        string.
+
     1. [=list/For each=] |policy| of the
         <a href="https://w3c.github.io/webappsec-csp/#global-object-csp-list">CSP list</a> of
         |template|'s [=relevant global object=]:
@@ -346,8 +395,8 @@ that was injected into the page from bringing its own template and its own data.
             <a href="https://w3c.github.io/webappsec-csp/#grammardef-nonce-source">nonce-source</a>
             expression, then [=iteration/continue=].
 
-        1. If |template|'s <code>&#91;&#91;CryptographicNonce]]</code> is not the nonce of any nonce-source
-            expression in |directive|'s value, then return true.
+        1. If |nonce| is not the nonce of any nonce-source expression in |directive|'s value, then
+            return true.
 
     1. Return false.
 </div>
@@ -371,6 +420,11 @@ that was injected into the page from bringing its own template and its own data.
     </xmp>
 </div>
 
+Note: Step 2 is the check that Content Security Policy makes of a <{script}> element's nonce in
+<a href="https://w3c.github.io/webappsec-csp/#is-element-nonceable">Is element nonceable?</a>. A tag
+that injected markup leaves open takes in the page's next tag, with its nonce, as attributes. The
+nonce of such a template doesn't count.
+
 Note: A document whose policy has no nonce for scripts, and a document with no policy, load every
 template. The <code>nonce</code> attribute is the existing global attribute, so it is hidden from
 selectors and from <code>getAttribute()</code> in the same way as on a <{script}> element.
@@ -384,7 +438,7 @@ The <dfn element-attr for=html-global>template</dfn> content attribute can be sp
 [=HTML element=]. If present, its value must be the [=Element/ID=] of a <{template}> element in the
 same [=tree=].
 
-The <dfn>referenced template</dfn> of an [=element=] |host| is found by these steps:
+The <dfn>referenced template</dfn> of an [=HTML element=] |host| is found by these steps:
 
 1. Let |candidate| be the result of running [=get the attr-associated element=] given |host| and
     <code>template</code>.
@@ -396,7 +450,7 @@ Note: [=Get the attr-associated element=] returns the element set through
 in |host|'s [=tree/root=] whose [=Element/ID=] is the attribute's value. It returns null when the
 attribute is missing or names no element.
 
-The <dfn>template hosts</dfn> of a <{template}> element |template| are the [=elements=], in
+The <dfn>template hosts</dfn> of a <{template}> element |template| are the [=HTML elements=], in
 [=shadow-including tree order=], among the [=shadow-including descendants=] of |template|'s
 [=tree/root=] whose [=referenced template=] is |template|.
 
@@ -409,7 +463,7 @@ in a tree that contains its own, as the attr-associated element allows.
 <xmp class=idl>
 partial interface HTMLElement {
   [CEReactions, Reflect] attribute DOMString template;
-  [CEReactions] attribute Element? templateElement;
+  [CEReactions, Reflect="template"] attribute Element? templateElement;
 };
 </xmp>
 
@@ -445,7 +499,7 @@ element. Only the [=referenced template=] checks the element's type.
 <h3 id=key-content-attribute>The content attribute</h3>
 
 The <dfn element-attr for=html-global>key</dfn> content attribute can be specified on any
-[=HTML element=]. Its value is any string. It marks an element in a template's
+[=element=], including SVG and MathML elements. Its value is any string. It marks an element in a template's
 [=template contents=] as the place where the item property with the same name is bound. Outside a
 template's contents, and in copies that have already been rendered, the attribute has no effect.
 
@@ -486,7 +540,7 @@ The <dfn attribute for=HTMLElement>key</dfn> IDL attribute must [=reflect=] the
 <h3 id=bindattrs-content-attribute>The content attribute</h3>
 
 The <dfn element-attr for=html-global>bindattrs</dfn> content attribute can be specified on any
-[=HTML element=] that has a <{html-global/key}> attribute. Its value must be a
+[=element=] that has a <{html-global/key}> attribute. Its value must be a
 [=set of space-separated tokens=], each of which is the name of an attribute that data is allowed to
 set or remove on the element.
 
@@ -530,7 +584,7 @@ and reading the attribute shows everything data can set. See [[#alt-patterns]].
 
 <xmp class=idl>
 partial interface HTMLElement {
-  [SameObject, PutForwards=value] readonly attribute DOMTokenList bindAttrs;
+  [SameObject, PutForwards=value, Reflect] readonly attribute DOMTokenList bindAttrs;
 };
 </xmp>
 
@@ -557,26 +611,35 @@ See [[#alt-bindattrs-string]].
 <h3 id=when-to-render>When to render</h3>
 
 The user agent must [=queue an element task=] on the [=DOM manipulation task source=] given an
-[=element=] |host| to [=render a template|render=] |host| when either of these happens:
+[=HTML element=] |host| to [=render a template|render=] |host| when either of these happens:
 
 * |host| [=becomes connected=] while it has a <{html-global/template}> attribute; or
 * |host|'s <{html-global/template}> attribute is set or changed while |host| is [=connected=].
 
-When a <{template}> element's <code>id</code> attribute is set, changed, or removed while the
-element is [=connected=], the user agent must [=queue an element task=] on the
+When a <{template}> element [=becomes connected=], and when its <code>id</code> attribute is set,
+changed, or removed while it is [=connected=], the user agent must [=queue an element task=] on the
 [=DOM manipulation task source=] given the element to [=render a template|render=] each of its
 [=template hosts=].
 
+Note: Nothing renders when the first element with an ID is removed and another element becomes the
+first one. The hosts that name the ID keep what they show until something above happens.
+
 <h3 id=rendering-a-template>Rendering a template</h3>
 
+Each [=HTML element=] has a <dfn for="HTML element">rendered data</dfn>, which is either null or a
+[=list=]. It is initially null.
+
 <div algorithm>
-    To <dfn export>render a template</dfn> into an [=element=] |host|:
+    To <dfn export>render a template</dfn> into an [=HTML element=] |host|:
 
     1. Let |template| be |host|'s [=referenced template=].
 
     1. If |template| is null, or |template|'s [=template/JSON data=] is null, then return.
 
-    1. If |host| has an [=ancestor=] whose [=referenced template=] is |template|, then return.
+    1. If |host| has a [=shadow-including ancestor=] whose [=referenced template=] is |template|,
+        then return.
+
+    1. If |host|'s [=HTML element/rendered data=] is |template|'s [=template/JSON data=], then return.
 
     1. Let |fragment| be a new {{DocumentFragment}} whose [=Node/node document=] is |host|'s
         [=Node/node document=].
@@ -588,6 +651,9 @@ element is [=connected=], the user agent must [=queue an element task=] on the
         1. Let |clone| be the result of [=clone a node|cloning=] |template|'s [=template contents=],
             with <i>document</i> set to |host|'s [=Node/node document=] and <i>subtree</i> set to
             true.
+
+        1. For each HTML or SVG <code>script</code> element |script| among the [=shadow-including
+            descendants=] of |clone|, set |script|'s [=script/from a template=] to true.
 
         1. Let |keyed| be a [=list=] of the [=elements=] among the [=descendants=] of |clone| that
             have a <{html-global/key}> attribute, in [=tree order=].
@@ -601,11 +667,39 @@ element is [=connected=], the user agent must [=queue an element task=] on the
 
         1. [=Append=] |clone| to |fragment|.
 
+    1. Set |host|'s [=HTML element/rendered data=] to |template|'s [=template/JSON data=].
+
     1. [=Node/Replace all=] with |fragment| within |host|.
 </div>
 
-Note: The ancestor check stops a template that contains its own host from rendering forever. A
-template can contain hosts for other templates, and those render normally.
+Note: The ancestor check stops a template that contains its own host, also in the shadow tree of an
+element in it, from rendering forever. A template can contain hosts for other templates, and those
+render normally.
+
+Note: The check of the [=HTML element/rendered data=] is for the same list, not for an equal one.
+Every load, and every value assigned to {{HTMLTemplateElement/data}}, makes a new list, so every
+host renders again. A host that is moved, or whose <{html-global/template}> attribute is set to the
+value it has, already shows the template's data. It keeps its copies, with the reader's focus and
+typed text in them.
+
+<h3 id=scripts-in-copies>Scripts in the copies</h3>
+
+Each HTML and SVG <code>script</code> element has a <dfn for=script>from a template</dfn> boolean,
+initially false. It isn't copied when the element is [=clone a node|cloned=].
+
+A script in a copy runs when the copy is inserted, as any <{script}> element that is inserted does.
+If its [=script/from a template=] is true:
+
+* [=Prepare the script element=] sets <var ignore>parser metadata</var> to
+    "<code>parser-inserted</code>".
+* Content Security Policy's
+    <a href="https://w3c.github.io/webappsec-csp/#match-element-to-source-list">Does element match source list for type and source?</a>
+    treats the element as [=script/parser-inserted=].
+
+Note: <code>'strict-dynamic'</code> trusts the scripts that trusted script inserts. The scripts in a
+copy come from the page's markup, so they are judged as if they were written in the page: each needs
+a nonce or hash that the policy allows, or, without <code>'strict-dynamic'</code>, a source that it
+allows.
 
 <h3 id=binding-values>Binding values</h3>
 
@@ -632,8 +726,8 @@ template can contain hosts for other templates, and those render normally.
 Note: The names are read once, before any property is bound, so data can't add to them.
 
 Note: The text's property is named <code>#text</code>, the DOM's own name for a text node. A
-<code>#</code> can't appear in an attribute name that markup can write, so the name never collides
-with an attribute: a property named <code>content</code>, <code>text</code>, or
+<code>#</code> isn't in the name of any HTML, SVG, or MathML attribute, so the name never collides
+with one of them: a property named <code>content</code>, <code>text</code>, or
 <code>value</code> is an attribute like any other and needs listing in
 <{html-global/bindattrs}>. See [[#alt-text-name]].
 
@@ -666,11 +760,16 @@ with an attribute: a property named <code>content</code>, <code>text</code>, or
     1. If |allowed| does not [=set/contain=] |name|, then return.
 
     1. If |name| [=string/starts with=] "<code>on</code>", or is "<code>srcdoc</code>",
-        "<code>is</code>", "<code>nonce</code>", or "<code>bindattrs</code>", then return.
+        "<code>is</code>", "<code>nonce</code>", "<code>http-equiv</code>", or
+        "<code>bindattrs</code>", then return.
 
-    1. If |element|'s [=Element/namespace=] is the [=SVG namespace=] and its [=Element/local name=]
-        is <code>animate</code>, <code>animateMotion</code>, <code>animateTransform</code>, or
-        <code>set</code>, then return.
+    1. If any of these are true, then return:
+
+        * |element|'s [=Element/namespace=] is the [=SVG namespace=] and its [=Element/local name=]
+            is <code>animate</code>, <code>animateMotion</code>, <code>animateTransform</code>, or
+            <code>set</code>;
+        * |element| is a <{base}> element; or
+        * |element| is a <{meta}> element that has an <{meta/http-equiv}> attribute.
 
     1. If |value| is false or null, then [=remove an attribute by name=] given |name| and |element|,
         and return.
@@ -683,7 +782,10 @@ with an attribute: a property named <code>content</code>, <code>text</code>, or
     1. If the result of running the [=basic URL parser=] on |text| is not failure, and its
         [=url/scheme=] is "<code>javascript</code>", then return.
 
-    1. [=Set an attribute value=] given |element|, |name|, and |text|.
+    1. If |element| has an [=attribute=] whose [=Attr/qualified name=] is |name|, then
+        [=change an attribute|change=] the first such attribute to |text|. Otherwise,
+        [=append an attribute|append=] a new [=attribute=] whose [=Attr/local name=] is |name| and
+        whose [=Attr/value=] is |text| to |element|.
 </div>
 
 <div class=example id=example-binding-table>
@@ -714,8 +816,16 @@ data reach behavior the author didn't list. Event handler attributes and <code>s
 script. <code>is</code> chooses which custom element class runs. <code>nonce</code> vouches for
 scripts, styles, and templates under a Content Security Policy. The SVG animation elements set
 other attributes on other elements, whatever those elements list, so they take no attributes from
-data at all. <code>javascript:</code> URLs are refused in every attribute. See
+data at all. Nor does a <{base}> element, which changes where every relative URL in the page leads,
+its scripts' too, or a <{meta}> element with <code>http-equiv</code>, which can send the page to
+another address. <code>javascript:</code> URLs are refused in every attribute. See
 [[#alt-fewer-guards]].
+
+Note: Every name that starts with <code>on</code> is refused, also one that isn't an event handler,
+such as <code>one</code>, so an event handler that is added to HTML later is refused too.
+
+Note: Attributes are found by their qualified names, as <code>setAttribute()</code> finds them, so
+data can change an <code>xlink:href</code> attribute that the template gives an SVG element.
 
 Note: <code>true</code> and <code>false</code> map to the presence and absence of an attribute, which
 suits boolean attributes such as <code>required</code>, <code>checked</code>, and
@@ -767,12 +877,26 @@ those characters, and is never parsed as markup.
 :: Copies are new elements, so binding <code>value</code>, <code>checked</code>, or
     <code>selected</code> sets what the control shows, when the template lists those names in
     <{html-global/bindattrs}>.
+: Moving a host
+:: A host that is moved keeps its copies. They aren't rendered again until the template has new data.
 : Custom elements
 :: Custom elements in the copies are upgraded when the copies are inserted, as with any other
     inserted content.
 : Script
 :: The <code>load</code> and <code>error</code> events on the template tell scripts when rendering
     finishes or fails. After rendering, the copies are ordinary DOM that scripts can change.
+: <code>&lt;template for></code>
+:: The two do different jobs. HTML's
+    <a href="https://html.spec.whatwg.org/multipage/scripting.html#attr-template-for"><code>for</code></a>
+    attribute names a <code>&lt;?marker></code> or <code>&lt;?start></code> processing instruction,
+    and the parser moves the template's contents there, once, as the page arrives. This
+    specification's <{html-global/template}> attribute names a template that stays in the page, to
+    be copied for each item of data, into any number of hosts.
+:: A template can have both attributes. If the parser finds the marker, it uses the template up: the
+    contents go where the marker was, as written, and the template itself is never inserted. It never
+    [=becomes connected=], so its <{template/json}> attribute loads nothing, and no host can refer to
+    it. If there is no such marker, or script creates the template, <code>for</code> does nothing and
+    <{template/json}> works as on any other template.
 
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
@@ -782,9 +906,11 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 1. In <a href="https://html.spec.whatwg.org/multipage/scripting.html#the-template-element">the
     <code>template</code> element</a>:
     * Add <{template/json}> to the element's content attributes.
-    * Add the <code>json</code> IDL attribute to the {{HTMLTemplateElement}} interface.
-    * Add the [=template/JSON data=] and [=template/JSON fetch controller=] concepts, and the
-        [=update the JSON data=] algorithm and the conditions that run it.
+    * Add the <code>json</code> and <code>data</code> IDL attributes and the <code>reload()</code>
+        method to the {{HTMLTemplateElement}} interface.
+    * Add the [=template/JSON data=], [=template/JSON fetch controller=], and
+        [=template/data object=] concepts, and the [=update the JSON data=] algorithm and the
+        conditions that run it.
 1. In <a href="https://html.spec.whatwg.org/multipage/dom.html#global-attributes">global
     attributes</a>, add <{html-global/template}>, <{html-global/key}>, and
     <{html-global/bindattrs}>, and add the <code>template</code>, <code>templateElement</code>,
@@ -792,6 +918,9 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 1. Add [[#template-content-attribute]], [[#key-content-attribute]],
     [[#bindattrs-content-attribute]], [[#template-nonce]], and [[#rendering]] as a new subsection
     after the <code>template</code> element.
+1. In <a href="https://html.spec.whatwg.org/multipage/scripting.html#the-script-element">the
+    <code>script</code> element</a>, add the [=script/from a template=] boolean and its effect on
+    [=prepare the script element=] ([[#scripts-in-copies]]).
 1. In the description of the <code>nonce</code> attribute, add the <{template}> element's data to
     the things a nonce can allow.
 1. In the index of element attributes, add these rows:
@@ -799,12 +928,26 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
         the template with"; value "Valid non-empty URL potentially surrounded by spaces".
     * attribute <code>template</code>; elements "HTML elements"; description "Template to render
         into the element"; value "ID of a <code>template</code> element".
-    * attribute <code>key</code>; elements "HTML elements"; description "Name of the data property
+    * attribute <code>key</code>; elements "All elements"; description "Name of the data property
         bound to the element"; value "Text".
-    * attribute <code>bindattrs</code>; elements "HTML elements"; description "Attributes that
+    * attribute <code>bindattrs</code>; elements "All elements"; description "Attributes that
         data may set on the element"; value "Unordered set of unique space-separated tokens".
 1. In the index of events, add <code>load</code> and <code>error</code> as fired at
     <code>template</code> elements.
+
+<h2 id=changes-to-csp>Changes to Content Security Policy</h2>
+
+In Content Security Policy [[!CSP3]], make these changes:
+
+1. In <a href="https://w3c.github.io/webappsec-csp/#match-element-to-source-list">Does element match
+    source list for type and source?</a>, treat a <code>script</code> element whose
+    [=script/from a template=] is true as [=script/parser-inserted=].
+1. In <a href="https://w3c.github.io/webappsec-csp/#is-element-nonceable">Is element nonceable?</a>,
+    add "<code>&lt;template</code>" to the strings that an attribute's name or value must not contain.
+
+Note: The second change is for scripts. Once templates carry nonces, an injected
+<code>&lt;script src=https://evil.example/x.js</code> that is left open can take the nonce of a
+<{template}> tag after it.
 
 
 <h2 id=a11y>Accessibility considerations</h2>
@@ -838,8 +981,8 @@ it:
     <code>name</code>, stays as written. An attribute that is added to HTML later is not bindable
     until an author lists it.
 
-Three guards apply even to attributes the author listed, so a careless list can't turn data into
-script:
+These guards apply even to attributes the author listed, so a careless list can't turn data into
+script in the page:
 
 * Event handler attributes, whose names start with <code>on</code>, are ignored.
 * <code>srcdoc</code> is ignored, because it would put markup from the data into an
@@ -848,6 +991,14 @@ script:
     turn a link, form action, or frame into script.
 * <{script}> elements, in HTML and SVG, never receive values, so data can't set a script's source
     or text.
+* The SVG animation elements never receive attributes, so data can't set another element's
+    attributes through them.
+* <{base}> elements never receive attributes, so data can't change where the page's relative URLs,
+    such as those of its scripts, lead.
+* <code>http-equiv</code> is ignored, and <{meta}> elements that have it never receive attributes,
+    so data can't send the page to another address.
+* <code>is</code> and <code>nonce</code> are ignored, so data can't choose a custom element's class
+    or vouch for a script, a style, or a template.
 * <{html-global/bindattrs}> itself is never bound, so data can't widen its own list.
 
 Some risks remain, and authors should consider them before listing an attribute for data they don't
@@ -857,17 +1008,33 @@ control:
     how the page looks, and CSS can be used to leak information.
 * A bound <code>href</code> or <code>src</code> can point anywhere other than a
     <code>javascript:</code> URL, including tracking pixels and phishing pages.
+* A bound URL for a frame, such as the <code>src</code> of an <{iframe}> or the <code>data</code> of
+    an <code>object</code> element, can be a <code>data:</code> URL, and scripts in that document
+    run. They have an [=opaque origin=], so they can't reach the page.
 
-Content Security Policy narrows each of these, with no new directive:
+Content Security Policy narrows these, with no new directive:
 
 * A bound <code>style</code> attribute is an inline style. A policy whose <code>style-src</code> or
     <code>style-src-attr</code> doesn't allow <code>'unsafe-inline'</code> stops it from applying.
+    Text bound into a <{style}> element that has the policy's nonce does apply, because the nonce
+    allows the whole element.
 * A bound URL is checked when it is used, by the directive for that use: <code>img-src</code> for
-    an image, <code>frame-src</code> for a frame, <code>form-action</code> for a form, and so on.
+    an image, <code>frame-src</code> for a frame, <code>object-src</code> for an
+    <code>object</code> element, <code>form-action</code> for a form, and so on.
 * When the policy has a nonce for scripts, only templates with that nonce load data
     ([[#template-nonce]]). Markup injected into the page can't bring its own template, data, and
     list of bindable attributes. It can still add a host for a template the author wrote, which
     shows the author's own data in a second place.
+* Scripts in the copies need a nonce, a hash, or a source that the policy allows, also under
+    <code>'strict-dynamic'</code> ([[#scripts-in-copies]]). So a template that injected markup puts
+    in the place of the author's, by taking its ID, runs no script even when the page's script gives
+    it data.
+
+When the page has no policy, or a policy with no nonce for scripts, injected markup can bring a template
+even if it can't bring script. That template can load data from the page's own origin, with the user's
+credentials, and bind it into a link or a form that leads elsewhere. A sanitizer that allows
+<{template}> elements should remove the <{template/json}>, <{html-global/template}>,
+<{html-global/key}>, and <{html-global/bindattrs}> attributes from markup the page doesn't trust.
 
 Loading the data:
 
@@ -876,6 +1043,8 @@ Loading the data:
     origin. The page learns nothing that <code>fetch()</code> couldn't already tell it.
 * The request happens without script, like an image or a stylesheet. It reveals no more about the
     user than those requests do.
+* Nothing is requested in a document that has no [=/browsing context=], so parsing markup with
+    {{DOMParser}} to inspect or clean it loads nothing.
 * The request is subject to Content Security Policy like <code>fetch()</code>: the
     <code>connect-src</code> directive governs it ([[#template-nonce]]).
 
@@ -1050,6 +1219,36 @@ It renders the same rows as the <a href="#example-intro-attributes">second intro
 * Data from APIs and spreadsheets is usually already a list of objects, so it would need converting
     first.
 
+<h3 id=alt-template-for>The template names the element (<code>&lt;template for></code>)</h3>
+
+The reference could go the other way. Instead of the element naming its template, the template would
+name the element to fill, by its ID, in a <code>for</code> attribute:
+
+<xmp highlight=html>
+<template for="cityRows" json="./json/cities.json">
+  <tr><td key="city"></td><td key="state"></td></tr>
+</template>
+
+<table>
+  <tbody id="cityRows"></tbody>
+</table>
+</xmp>
+
+The element then needs no new attribute, only an ID, and the template says both where its data comes
+from and where it goes. The element picks its template instead
+([[#template-content-attribute]]), because:
+
+* A template could fill only one element, since <code>for</code> holds one ID. With the reference on
+    the element, any number of elements can share a template and its one request
+    (as <a href="#example-shared">in this example</a>).
+* Hosts inside a template's copies would need IDs, and the copies would repeat them
+    ([[#other-features]]). With the reference on the element, every copy can name the same template.
+* HTML already has a <code>for</code> attribute on <{template}>, and it means something else. Its
+    value is not an ID but the <code>name</code> of a <code>&lt;?marker></code> or
+    <code>&lt;?start></code> processing instruction, and the parser uses such a template up: the
+    contents go where the marker was, and the template never gets into the page. One attribute would
+    have two meanings, and a page with a marker and an element of the same name would mean both.
+
 <h3 id=alt-bind-anything>Binding any attribute except a blocked list</h3>
 
 An earlier draft had no <code>bindattrs</code> attribute. Data could set or remove every attribute
@@ -1063,8 +1262,7 @@ URL:
 With <code>{ "href": "/x", "rel": false, "style": "position: fixed; inset: 0" }</code>, the link
 would lose its <code>rel</code> and cover the page. Templates are shorter this way, and nothing has
 to be listed twice. The cost is that the specification has to know every dangerous attribute, now
-and in the future, and that data can undo what the author wrote. The three guards from that draft
-remain as a backstop.
+and in the future, and that data can undo what the author wrote. The guards remain as a backstop.
 
 <h3 id=alt-longer-blocklist>A longer blocked list</h3>
 
@@ -1130,9 +1328,10 @@ data may set, and a wildcard weakens that for a small saving in typing.
 
 Only event handlers, <code>srcdoc</code>, and <code>javascript:</code> URLs were refused in the
 earlier draft, and listing anything else was the author's decision. <code>is</code>,
-<code>nonce</code>, and the SVG animation elements are now refused too ([[#binding-values]]).
-The shorter list is easier to remember, but an author who lists <code>nonce</code> or binds into an
-<code>animate</code> element has almost certainly not seen what that allows.
+<code>nonce</code>, <code>http-equiv</code>, <{base}> elements, and the SVG animation elements are
+refused too ([[#binding-values]]). The shorter list is easier to remember, but an author who lists
+<code>nonce</code> or binds into an <code>animate</code> element has almost certainly not seen what
+that allows.
 
 <h3 id=alt-bindattrs-string>A string for <code>bindAttrs</code></h3>
 
@@ -1196,8 +1395,8 @@ elements. Is refusing the whole element right, or should only <code>attributeNam
 <code>to</code>, <code>from</code>, <code>by</code>, <code>values</code>, and <code>href</code> be
 refused?
 
-Issue: <strong>Attribute guards.</strong> Authors now list what data may set, and three guards stay
-on top of that list. Should binding also integrate with Trusted Types and the HTML Sanitizer API's
+Issue: <strong>Attribute guards.</strong> Authors list what data may set, and the guards apply on top
+of that list. Should binding also integrate with Trusted Types and the HTML Sanitizer API's
 configuration, so that a page's existing rules apply to bound values?
 
 Issue: <strong>A directive for templates.</strong> The data request follows
@@ -1211,15 +1410,7 @@ Issue: <strong>Report-only policies.</strong> A template that lacks a required n
 report-only policy still loads. Should it send a violation report, and what would the report name as
 the blocked resource?
 
-Issue: <strong>Attribute names.</strong> Are <code>template</code> and <code>key</code> safe as new
-global attributes and {{HTMLElement}} properties, given that some libraries and custom elements
-already use properties with those names?
-
-Issue: <strong>The names <code>template</code> and <code>key</code>.</strong> As global attributes,
-<code>key</code> is a special property in React and Vue, and <code>template</code> is a common
-property name in libraries. Both need a check against existing pages.
-
-Issue: <strong>Relation to <code>&lt;template for></code>.</strong> <code>&lt;template for></code>
-is now in the HTML Standard, and points from a template to the element it fills, where this
-proposal's <code>template</code> attribute points from the element to its template. The spec should
-say how the two relate, and whether the direction here should change to match.
+Issue: <strong>The names <code>template</code> and <code>key</code>.</strong> As global attributes and
+{{HTMLElement}} properties, <code>key</code> is a special property in React and Vue, and
+<code>template</code> is a common property name in libraries and custom elements. Both need a check
+against existing pages.

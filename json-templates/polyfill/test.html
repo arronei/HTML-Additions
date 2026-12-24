@@ -42,7 +42,8 @@
     template.addEventListener('load', () => { clearTimeout(timer); (expectError ? reject : resolve)(new Error('load fired')); }, { once: true });
     template.addEventListener('error', () => { clearTimeout(timer); (expectError ? resolve : reject)(new Error('error fired')); }, { once: true });
   });
-  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  // Hosts render from a task that a mutation observer queues, so wait for the one after it.
+  const tick = () => new Promise((resolve) => setTimeout(() => setTimeout(resolve)));
   const cells = (element) => [...element.querySelectorAll('tr')].map((tr) => [...tr.cells].map((td) => td.textContent));
 
   (async () => {
@@ -152,6 +153,37 @@
       assertEqual([...$('div').querySelectorAll('script')].map((s) => [s.hasAttribute('src'), s.textContent]), [[false, ''], [false, '']], 'scripts');
       assertEqual($('b').textContent, 'fine', 'invalid attribute name skipped');
       assertEqual(window.pwned, false, 'nothing ran');
+    });
+
+    await test('guards: base elements, http-equiv, and meta elements that have it take nothing', async () => {
+      const $ = fixture(`<template id="t"><base key="k" bindattrs="href"><meta key="k" bindattrs="content http-equiv">
+        <meta key="k" http-equiv="x-mine" content="mine" bindattrs="content"></template><p template="t"></p>`);
+      const before = document.baseURI;
+      $('template').data = { k: { 'http-equiv': 'x-data', content: 'data', href: 'https://example.com/' } };
+      const [plain, pragma] = document.querySelectorAll('#fixture p meta');
+      assertEqual([$('p base').hasAttribute('href'), document.baseURI === before], [false, true], 'base');
+      assertEqual([plain.content, plain.hasAttribute('http-equiv'), pragma.content], ['data', false, 'mine'], 'meta');
+    });
+
+    await test('JSON that is only null fires load and empties the host', async () => {
+      const $ = fixture(`<template id="t" json="${dataUrl('null')}"><b key="x"></b></template><p template="t">fallback</p>`);
+      await settled($('template'));
+      assertEqual($('p').textContent, '', 'the host is empty');
+    });
+
+    await test('data set before the template is inserted renders, and a host that is moved keeps its copies', async () => {
+      const $ = fixture('<p template="t">fallback</p><section></section>');
+      const template = document.createElement('template');
+      template.id = 't';
+      template.innerHTML = '<i key="v"></i>';
+      template.data = [{ v: 'mine' }];
+      $('p').after(template);
+      await tick();
+      const copy = $('p').firstChild;
+      assertEqual($('p').innerHTML, '<i key="v">mine</i>', 'rendered');
+      $('section').append($('p'));
+      await tick();
+      assertEqual($('section i') === copy, true, 'the same copy after the move');
     });
 
     await test('invalid JSON fires error and keeps the fallback', async () => {

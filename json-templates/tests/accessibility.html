@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: rendered content in the accessibility tree</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = render_data(t, [{ city: 'Seattle' }, { city: 'Boise' }], '<li key="city"></li>', 'ul');
+    await settle();
+    assert_equals($.host.children.length, 2, 'precondition: two copies render');
+    assert_equals(await test_driver.get_computed_role($.host), 'list', 'the host keeps its own role (#a11y: "Rendered content is ordinary DOM")');
+    for (const li of $.host.children) assert_equals(await test_driver.get_computed_role(li), 'listitem', 'and each copy is one of its items');
+  }, 'rendered list items are items of the host\'s list');
+
+  promise_test(async (t) => {
+    const $ = render_data(t, [{ link: { href: '#x', 'aria-label': 'Seattle details' }, photo: { alt: 'Seattle skyline' }, text: { href: '#y', '#text': 'Plain' } }, { photo: null }],
+      '<a key="link" bindattrs="href aria-label">→</a><img key="photo" bindattrs="src alt" src="data:," alt="A city"><a key="text" bindattrs="href"></a>');
+    await settle();
+    const [link, photo, text, , fallback] = $.host.children;
+    assert_equals(link.outerHTML, '<a key="link" bindattrs="href aria-label" href="#x" aria-label="Seattle details">→</a>', 'precondition: the first link is bound');
+    assert_equals(await test_driver.get_computed_role(link), 'link', 'a bound href should make it a link');
+    assert_equals(await test_driver.get_computed_label(link), 'Seattle details', 'and a bound aria-label should name the link (#a11y)');
+    assert_equals(await test_driver.get_computed_label(photo), 'Seattle skyline', 'a bound alt should name the image (#a11y)');
+    assert_equals(await test_driver.get_computed_label(text), 'Plain', 'bound text should name a link');
+    assert_equals(await test_driver.get_computed_label(fallback), 'A city', 'and the template\'s own alt should name an image whose data has none ("a sensible default")');
+  }, 'bound attributes and text name elements');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ city: 'Seattle' }])}" onload="this.nextElementSibling.querySelector('tbody').removeAttribute('aria-busy')"><tr><td key="city"></td></tr></template>
+      <table><caption>Cities</caption><thead><tr><th>City</th></tr></thead><tbody template="t" aria-busy="true"><tr><td>Loading</td></tr></tbody></table>`);
+    assert_equals($('tbody').ariaBusy, 'true', 'precondition: the host starts busy');
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_equals($('tbody').ariaBusy, null, 'a load listener can remove aria-busy, as #a11y advises');
+    assert_equals(await test_driver.get_computed_role($('td[key]')), 'cell', 'the rendered cell is a cell');
+    assert_equals($('td[key]').textContent, 'Seattle', 'with the data');
+  }, 'aria-busy on the host until load fires');
+</script>

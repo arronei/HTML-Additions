@@ -1,0 +1,211 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: loading the data, in detail</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const LOAD = '(#loading-json-data)';
+  const markup = (url, id = 't') => `<template id="${id}" json="${url}"><i key="v"></i></template><p template="${id}">fallback</p>`;
+
+  // The first load or error event itself.
+  async function firstEvent(template) {
+    assert_json_templates_supported();
+    return new Promise((resolve, reject) => {
+      for (const type of ['load', 'error']) template.addEventListener(type, resolve, { once: true });
+      step_timeout(() => reject(new Error(`the template fired neither load nor error ${LOAD}`)), 3000);
+    });
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, markup(dataUrl({ v: 1 }), 'good') + markup('resources/invalid.json', 'bad'));
+    const bubbled = [];
+    for (const type of ['load', 'error']) $('#good').parentNode.addEventListener(type, () => bubbled.push(type));
+    const [load, error] = await Promise.all([firstEvent($('#good')), firstEvent($('#bad'))]);
+    assert_equals(load.type, 'load', `load should fire for data that loads ${LOAD}`);
+    assert_equals(error.type, 'error', `error should fire for data that can't be parsed ${LOAD}`);
+    for (const event of [load, error]) {
+      assert_equals(Object.getPrototypeOf(event), Event.prototype, `${event.type} should be a plain Event ("fire an event")`);
+      assert_false(event.bubbles, `${event.type} should not bubble`);
+      assert_false(event.cancelable, `${event.type} should not be cancelable`);
+    }
+    assert_array_equals(bubbled, [], 'and the container should not see them');
+  }, 'load and error are plain events that don\'t bubble and can\'t be canceled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, markup(dataUrl({ v: 1 }), 'good') + markup('resources/invalid.json', 'bad'));
+    const events = await Promise.all([firstEvent($('#good')), firstEvent($('#bad'))]);
+    assert_array_equals(events.map((event) => event.isTrusted), [true, true], `the user agent fires them, so they should be trusted ${LOAD}`);
+  }, 'load and error are trusted events');
+
+  promise_test(async (t) => {
+    assert_json_templates_supported();
+    window.handled = [];
+    t.add_cleanup(() => { delete window.handled; });
+    fixture(t, `<template id="a" json="${dataUrl({ v: 1 })}" onload="handled.push('load a')" onerror="handled.push('error a')"></template>
+      <template id="b" json="resources/invalid.json" onload="handled.push('load b')" onerror="handled.push('error b')"></template>`);
+    await t.step_wait(() => handled.length >= 2, `both templates should fire an event ${LOAD}`);
+    await settle();
+    assert_array_equals([...handled].sort(), ['error b', 'load a'], 'the onload and onerror attributes should handle the template\'s events, once each');
+  }, 'onload and onerror attributes on the template handle its events');
+
+  promise_test(async (t) => {
+    await control_template_loads(t);
+    const template = document.createElement('template');
+    template.setAttribute('json', 'http://example.com:port/');
+    const events = record_events(template);
+    document.body.append(template);
+    t.add_cleanup(() => template.remove());
+    await microtasks();
+    assert_array_equals(events, [], `the error for a URL that can't be parsed should not fire in a microtask ${LOAD}, step 6: "queue an element task"`);
+    await settle();
+    assert_array_equals(events, ['error'], 'it should fire once, later');
+  }, 'the error for a URL that can\'t be parsed waits for a task');
+
+  const types = { 'no MIME type': 'data:,', 'text/plain': 'data:text/plain,', 'text/html': 'data:text/html,', 'image/png': 'data:image/png,', 'application/ld+json': 'data:application/ld+json,' };
+  for (const [name, prefix] of Object.entries(types)) {
+    promise_test(async (t) => {
+      const $ = fixture(t, markup(prefix + encodeURIComponent('[{"v":"yes"}]')));
+      assert_equals(await loaded($('template')), 'load', `the response's type isn't checked, only whether its body is JSON ${LOAD}`);
+      assert_equals($('p').textContent, 'yes', 'and the host renders');
+    }, `JSON served as ${name} loads`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${markup('data:application/json;charset=windows-1252,%5B%7B%22v%22%3A%22caf%C3%A9%22%7D%5D', 'charset')}
+      ${markup('data:application/json,%EF%BB%BF%5B%7B%22v%22%3A%22bom%22%7D%5D', 'bom')}
+      ${markup('data:application/json,%5B%7B%22v%22%3A%22a%FFb%22%7D%5D', 'bytes')}`);
+    assert_array_equals(await Promise.all(['#charset', '#bom', '#bytes'].map((id) => loaded($(id)))), ['load', 'load', 'load'], 'precondition: the three load');
+    assert_equals($('[template=charset]').textContent, 'caf\u00E9', `the bytes should be decoded as UTF-8, whatever charset the response names ${LOAD}, "parse JSON bytes"`);
+    assert_equals($('[template=bom]').textContent, 'bom', 'a UTF-8 byte order mark should be skipped');
+    assert_equals($('[template=bytes]').textContent, 'a\uFFFDb', 'bytes that aren\'t UTF-8 should become U+FFFD');
+  }, 'the data is decoded as UTF-8');
+
+  for (const [name, body] of Object.entries({ 'an empty body': '', 'a trailing comma': '[{"v":1},]', 'a comment': '/**/[]', 'single quotes': "[{'v':1}]", 'two values': '[] []', 'NaN': '[NaN]', 'JSON lines': '{"v":1}\n{"v":2}' })) {
+    promise_test(async (t) => {
+      const $ = fixture(t, markup(`data:application/json,${encodeURIComponent(body)}`));
+      assert_equals(await loaded($('template')), 'error', `a body that JSON.parse() rejects should fire error ${LOAD}`);
+      assert_equals($('p').textContent, 'fallback', 'and the host should keep its contents (#other-features, "Fallback content")');
+      assert_equals($('template').data, null, 'and there should be no data');
+    }, `error fires for ${name}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl('{"v":"first","v":"last"}')}"><i key="v"></i></template><p template="t"></p>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_equals($('p').innerHTML, '<i key="v">last</i>', `a property that appears twice should have its last value, as with JSON.parse() ${LOAD}`);
+  }, 'the last of two properties with the same name wins');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ['[]', '[1, null, []]'].map((body, i) => markup(dataUrl(body), `t${i}`)).join(''));
+    const templates = [0, 1].map((i) => $(`#t${i}`));
+    assert_array_equals(await Promise.all(templates.map(loaded)), ['load', 'load'], `a list is data, whatever is in it, so load should fire ${LOAD}`);
+    for (let i = 0; i < 2; i++) {
+      assert_equals($(`[template=t${i}]`).childNodes.length, 0, `${JSON.stringify(templates[i].data)}: with no item that is an object, the host's contents should be replaced with nothing (#rendering-a-template)`);
+    }
+  }, 'a list with no objects in it empties the hosts and fires load');
+
+  promise_test(async (t) => {
+    const bodies = ['null', '"text"', '3', '0', 'true', 'false', '""'];
+    const $ = fixture(t, bodies.map((body, i) => markup(dataUrl(body), `t${i}`)).join('') + markup(dataUrl('{"v":"object"}'), 'object'));
+    assert_equals(await loaded($('#object')), 'load', 'precondition: an object loads');
+    for (const [i, body] of bodies.entries()) {
+      const template = $(`#t${i}`);
+      template.reload();
+      assert_equals(await loaded(template), 'load', `${body} is valid JSON, so load should fire ${LOAD}`);
+      assert_equals(JSON.stringify(template.data), `[${body}]`, `${body}: the data should be a list of that value ${LOAD}, "Otherwise, set it to « value »"`);
+      assert_equals($(`[template=t${i}]`).childNodes.length, 0, `${body}: with no item that is an object, the host's contents should be replaced with nothing (#rendering-a-template)`);
+    }
+  }, 'JSON that is neither a list nor an object empties the hosts and fires load');
+
+  promise_test(async (t) => {
+    for (const value of ['', ' \n\t ']) {
+      performance.clearResourceTimings();
+      const $ = fixture(t, markup(value));
+      assert_equals(await loaded($('template')), 'error', `${JSON.stringify(value)} is no URL, so error should fire ${LOAD}, step 5`);
+      await control_template_loads(t);
+      assert_equals($('p').textContent, 'fallback', 'and the host should keep its contents');
+      assert_array_equals(performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.startsWith(location.href.split('#')[0])), [],
+        'and the page itself, which an empty URL names, should not be requested');
+    }
+  }, 'an empty json fires error and requests nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, markup(` \n resources/rows.json?spaces \t `));
+    assert_equals(await loaded($('template')), 'load', 'white space around the URL should be ignored (#json-content-attribute, "potentially surrounded by spaces")');
+  }, 'white space around the URL is ignored');
+
+  promise_test(async (t) => {
+    const url = `resources/rows.json?same-${Math.random()}`;
+    const $ = fixture(t, markup(url));
+    const template = $('template');
+    const events = record_events(template);
+    assert_equals(await loaded(template), 'load', 'precondition: the data loads');
+    template.setAttribute('json', url);
+    assert_equals(await loaded(template), 'load', `setting json to the value it has should load again ("when its json attribute is set") ${LOAD}`);
+    template.id = 'other';
+    template.setAttribute('title', 'x');
+    template.content.append('x');
+    await settle();
+    assert_array_equals(events, ['load', 'load'], 'and changing anything else should not');
+  }, 'setting json to the same value loads again, and other changes don\'t');
+
+  promise_test(async (t) => {
+    const template = document.createElement('template');
+    const events = record_events(template);
+    template.setAttribute('json', dataUrl({ v: 1 }));
+    document.body.append(template);
+    template.remove();
+    t.add_cleanup(() => template.remove());
+    await control_template_loads(t);
+    assert_array_equals(events, [], `a template that is removed before its data arrives should fire nothing: its fetch is aborted ${LOAD}, step 1`);
+  }, 'a template that is removed at once never fires');
+
+  promise_test(async (t) => {
+    const url = `resources/rows.json?nested-${Math.random()}`;
+    const count = () => performance.getEntriesByName(new URL(url, document.baseURI).href).length;
+    const $ = fixture(t, `<template id="outer"><section><template json="${url}"></template></section></template><div template="outer"></div>`);
+    await control_template_loads(t);
+    assert_equals(count(), 0, `a template inside another template's contents isn't connected, so it should load nothing ${LOAD}, step 3`);
+    $('#outer').data = [{}, {}];
+    const inner = [...$('div').querySelectorAll('template')];
+    assert_equals(inner.length, 2, 'precondition: each copy has the nested template (#rendering-a-template)');
+    assert_array_equals(await Promise.all(inner.map(loaded)), ['load', 'load'], 'and the nested template in each copy should load once the copy is in the document');
+  }, 'a template nested in another one loads when a copy is rendered');
+
+  promise_test(async (t) => {
+    assert_json_templates_supported();
+    const iframe = document.createElement('iframe');
+    const polyfill = new URLSearchParams(location.search).has('polyfill') ? '<script src="../polyfill/json-templates.js"><\/script>' : '';
+    const [good, bad] = [1, 2].map((n) => `resources/${n === 1 ? 'rows' : 'invalid'}.json?parsed-${Math.random()}`);
+    iframe.srcdoc = `<!doctype html>${polyfill}<script>
+        window.frameLog = [];
+        for (const type of ['load', 'error']) document.addEventListener(type, (event) => { if (event.target.id) frameLog.push(type + ' ' + event.target.id); }, true);
+      <\/script><body><div template="good">fallback</div><template id="good" json="${good}"><i key="city"></i></template><template id="bad" json="${bad}"></template></body>`;
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+    const log = () => iframe.contentWindow.frameLog ?? [];
+    await t.step_wait(() => log().includes('load good') && log().includes('error bad'), `templates that the parser inserts should load ${LOAD}, "becomes connected"`);
+    await settle();
+    assert_equals(iframe.contentDocument.querySelector('div').textContent, 'SeattlePortland', 'and render');
+    assert_array_equals([...log()].sort(), ['error bad', 'load good'], 'each should fire one event');
+    for (const url of [good, bad]) {
+      const entries = iframe.contentWindow.performance.getEntriesByType('resource').filter(({ name }) => name.endsWith(url));
+      assert_equals(entries.length, 1, `and send one request ("A template loads its data once") ${LOAD}`);
+    }
+  }, 'a template in the page\'s markup loads once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, markup(dataUrl({ v: 'good' })));
+    const template = $('template');
+    assert_equals(await loaded(template), 'load', 'precondition: the data loads');
+    template.json = 'resources/missing.json';
+    assert_equals(await loaded(template), 'error', `precondition: the new file is missing ${LOAD}`);
+    assert_equals($('p').textContent, 'good', 'the host should keep the copies it has');
+    assert_equals(template.data, null, `and the template should have no data ${LOAD}, step 2`);
+  }, 'after a failed change of json, hosts keep their copies and the template has no data');
+</script>

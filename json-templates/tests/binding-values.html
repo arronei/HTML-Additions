@@ -1,0 +1,199 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: binding values, in detail</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#key-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#rendering-a-template">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The spec sections the assertion messages name are anchors in
+  // https://arronei.github.io/HTML-Additions/json-templates/spec/.
+  const text = (items) => items.map((item) => item.textContent);
+
+  promise_test(async (t) => {
+    // Written as JSON text, because some of these numbers don't survive JSON.stringify().
+    const names = { '-0': '0', '1.50': '1.5', '1E21': '1e+21', '1e-7': '1e-7', '100000000000000000000': '100000000000000000000', '0.1': '0.1' };
+    const item = Object.keys(names).map((number, i) => `"n${i}":${number},"a${i}":{"title":${number}}`).join();
+    const $ = fixture(t, `
+      <template id="t" json="${dataUrl(`[{${item}}]`)}">${Object.keys(names).map((_, i) => `<i key="n${i}"></i><b key="a${i}" bindattrs="title"></b>`).join('')}</template>
+      <div template="t"></div>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_array_equals(text([...$('div').querySelectorAll('i')]), Object.values(names),
+      'a number should bind as the result of ToString (#binding-values, bind text)');
+    assert_array_equals([...$('div').querySelectorAll('b')].map((b) => b.title), Object.values(names),
+      'a number should set an attribute to the result of ToString (#binding-values, bind an attribute)');
+  }, 'numbers bind as JavaScript converts them to strings, in text and in attributes');
+
+  test((t) => {
+    const $ = render_data(t, [{ k: { hidden: true, title: true, lang: false, dir: null, class: false } }],
+      '<p key="k" bindattrs="hidden title lang dir class" title="was" lang="en" dir="rtl"></p>');
+    assert_object_equals(attributes($('p')), { key: 'k', bindattrs: 'hidden title lang dir class', hidden: '', title: '' },
+      'true should set the attribute to the empty string, and false and null should remove it (#binding-values)');
+  }, 'true sets an attribute to the empty string, and false and null remove one that the template gave');
+
+  test((t) => {
+    const $ = render_data(t, [{ k: { title: ['x'], lang: { x: 1 }, 'data-ok': 'set', '#text': ['x'] }, m: { '#text': { x: 1 }, 'data-ok': 'set' } }],
+      '<p key="k" bindattrs="title lang data-ok" title="was">text</p><b key="m" bindattrs="data-ok">text</b>');
+    assert_object_equals(attributes($('p')), { key: 'k', bindattrs: 'title lang data-ok', title: 'was', 'data-ok': 'set' },
+      'a list or an object should leave the attribute as the template wrote it, set or absent (#binding-values, bind an attribute)');
+    assert_equals($('p').textContent, 'text', 'a #text that is a list should leave the text (#binding-values, bind text)');
+    assert_equals($('b').textContent, 'text', 'a #text that is an object should leave the text');
+    assert_equals($('b').dataset.ok, 'set', 'and the other properties still bind');
+  }, 'a list or an object as an attribute or as #text leaves what the template wrote');
+
+  test((t) => {
+    const $ = render_data(t, [{ nil: { '#text': null }, empty: '', yes: { '#text': true }, no: { '#text': false }, zero: { '#text': 0 }, attr: { title: '' } }],
+      '<i key="nil"><b>x</b></i><i key="empty"><b>x</b></i><i key="yes"></i><i key="no">x</i><i key="zero"></i><i key="attr" bindattrs="title"></i>');
+    assert_array_equals(text([...$.host.querySelectorAll('i')]), ['', '', 'true', 'false', '0', ''],
+      'null and "" should empty the element, and true, false and 0 should bind as text (#binding-values, bind text)');
+    assert_equals($('[key=nil]').childNodes.length, 0, 'null should leave no child nodes (string replace all with the empty string)');
+    assert_equals($('[key=empty]').childNodes.length, 0, 'the empty string should leave no child nodes');
+    assert_equals($('[key=attr]').getAttribute('title'), '', 'the empty string should set an attribute to the empty string');
+  }, 'null, the empty string, booleans and zero as text');
+
+  test((t) => {
+    const markup = '<b>x</b>&amp;<script>window.ran = true</' + 'script><!--';
+    const $ = render_data(t, [{ k: markup, a: { title: markup } }],
+      '<p key="k"></p><i key="a" bindattrs="title"></i><textarea key="k"></textarea><style key="k" media="not all"></style><xmp key="k"></xmp><noscript key="k"></noscript><svg><text key="k"></text><title key="k"></title></svg>');
+    const elements = $.host.querySelectorAll('[key=k]');
+    assert_equals(elements.length, 7, 'precondition: the copy has the template\'s seven elements');
+    for (const element of elements) {
+      assert_equals(element.childNodes.length, 1, `${element.localName}: the value should become one text node (#security-privacy: "never parsed as markup")`);
+      assert_equals(element.firstChild.nodeType, Node.TEXT_NODE, `${element.localName}: the child should be a Text node`);
+      assert_equals(element.firstChild.data, markup, `${element.localName}: the text should be the value, character for character`);
+    }
+    assert_equals($('i').title, markup, 'an attribute should hold the value, character for character');
+  }, 'a value is one text node, never markup, in every kind of element');
+
+  test((t) => {
+    const $ = render_data(t, [{ k: { 'a=b': 'x', 'c/d': 'x', 'e>f': 'x', '': 'x', 'g h': 'x', 'data-ok': 'set', '#text': 'text' } }],
+      '<p key="k" bindattrs="a=b c/d e>f g h data-ok"></p>');
+    assert_object_equals(attributes($('p')), { key: 'k', bindattrs: 'a=b c/d e>f g h data-ok', 'data-ok': 'set' },
+      'a name that is not a valid attribute local name (empty, or with "/", "=", ">", or white space) should be skipped (#binding-values, bind an attribute, step 1)');
+    assert_equals($('p').textContent, 'text', 'and the properties after it should still bind');
+  }, 'names that are not valid attribute names are skipped, and the rest still bind');
+
+  test((t) => {
+    const names = ['1x', '@click', ':y', '-z', 'é', 'a"b', 'a<b', 'x.y'];
+    const $ = render_data(t, [{ k: Object.fromEntries(names.map((name) => [name, 'set'])) }], `<p key="k" bindattrs='${names.join(' ')}'></p>`);
+    for (const name of names) {
+      assert_equals($('p').getAttributeNS(null, name), 'set', `"${name}" is a valid attribute local name, so it should be set (#binding-values; DOM's "valid attribute local name")`);
+    }
+  }, 'every valid attribute local name can be listed and bound');
+
+  test((t) => {
+    const $ = render_data(t, [{ a: { TITLE: 'first', title: 'last' }, b: { title: 'first', TITLE: 'last' }, c: { Title: false }, d: { title: 'first', TITLE: null } }],
+      '<i key="a" bindattrs="title"></i><i key="b" bindattrs="title"></i><i key="c" bindattrs="tItLe" title="was"></i><i key="d" bindattrs="title"></i>');
+    assert_equals($('[key=a]').getAttribute('title'), 'last', 'properties should bind in the order of the data, so the last one wins (#binding-values)');
+    assert_equals($('[key=b]').getAttribute('title'), 'last', 'and names are lowercased on HTML elements, so TITLE is title');
+    assert_false($('[key=c]').hasAttribute('title'), 'the lowercased name should be removed too');
+    assert_false($('[key=d]').hasAttribute('title'), 'a later null should remove what an earlier property set');
+  }, 'properties bind in the order of the data, after lowercasing their names');
+
+  test((t) => {
+    // U+212A KELVIN SIGN lowercases to "k" with String.prototype.toLowerCase(), but not with ASCII lowercasing.
+    const $ = render_data(t, [{ a: { 'data-\u212A': 'x', 'data-ok': 'set' }, b: { 'data-k': 'x', 'data-ok': 'set' } }],
+      '<i key="a" bindattrs="data-k data-ok"></i><i key="b" bindattrs="data-\u212A data-ok"></i>');
+    for (const element of $.host.children) {
+      assert_equals(element.dataset.ok, 'set', 'precondition: a listed attribute binds');
+      assert_false(element.hasAttribute('data-k'), 'names should be ASCII lowercased, so data-\u212A isn\'t data-k (#bindattrs-content-attribute, #binding-values)');
+    }
+  }, 'names are lowercased as ASCII only');
+
+  test((t) => {
+    const $ = render_data(t, [{ city: 'lower', City: 'upper', ' city': 'space', '': 'empty' }],
+      '<i key="city">-</i><i key="City">-</i><i key=" city">-</i><i key="CITY">-</i><i key="city ">-</i><i key="">-</i><i key>-</i>');
+    assert_array_equals(text([...$.host.children]), ['lower', 'upper', 'space', '-', '-', 'empty', 'empty'],
+      'a key should match the property with exactly that name: case, spaces and the empty string count (#rendering-a-template, "If item[key] exists")');
+  }, 'keys match property names exactly');
+
+  promise_test(async (t) => {
+    const names = ['toString', 'constructor', 'hasOwnProperty', '__proto__', 'valueOf'];
+    const marked = names.map((name) => `<i key="${name}">kept</i>`).join('');
+    const $ = fixture(t, `
+      <template id="none" json="${dataUrl('[{"city":"Seattle"}]')}"><b key="city"></b>${marked}</template><div id="n" template="none"></div>
+      <template id="own" json="${dataUrl(`[{${names.map((name) => `"${name}":"own"`)}}]`)}">${marked}</template><div id="o" template="own"></div>`);
+    assert_array_equals(await Promise.all([loaded($('#none')), loaded($('#own'))]), ['load', 'load'], 'precondition: both templates load');
+    assert_equals($('#n b').textContent, 'Seattle', 'precondition: the item\'s property binds');
+    assert_array_equals(text([...$('#n').querySelectorAll('i')]), names.map(() => 'kept'),
+      'an item has only the properties in the JSON, not those that JavaScript objects inherit (#rendering-a-template: item is an ordered map)');
+    assert_array_equals(text([...$('#o').querySelectorAll('i')]), names.map(() => 'own'), 'and a JSON property with such a name should bind like any other');
+  }, 'names that JavaScript objects inherit, such as constructor and __proto__, are ordinary property names');
+
+  test((t) => {
+    const $ = render_data(t, [{ k: 'outer' }], '<p key="k"></p><template id="inner"><p key="k">kept</p></template>');
+    assert_equals($('p').textContent, 'outer', 'precondition: a keyed element in the copy is bound');
+    assert_equals($('template').content.querySelector('p').textContent, 'kept',
+      'a nested template\'s contents are not descendants of the copy, so nothing in them should be bound (#rendering-a-template)');
+  }, 'keyed elements inside a nested template\'s contents are not bound');
+
+  test((t) => {
+    const $ = fixture(t, '<p key="k" id="outside">outside</p><template id="t"><p key="k"></p></template><div template="t"><i>fallback</i></div>');
+    assert_json_templates_supported();
+    const before = $('template').innerHTML;
+    $('template').data = [{ k: 'one' }, { k: 'two' }, {}];
+    assert_array_equals(text([...$('div').children]), ['one', 'two', ''],
+      'each copy should be bound from its own item (#rendering-a-template)');
+    assert_equals($('#outside').textContent, 'outside', 'a key outside a template\'s contents should have no effect (#key-content-attribute)');
+    assert_equals($('template').innerHTML, before, 'the template\'s own contents should not change');
+    $('div').firstChild.textContent = 'edited';
+    $('div').firstChild.setAttribute('key', 'other');
+    assert_equals($('div').firstChild.textContent, 'edited', 'a key in a copy that is already rendered should have no effect (#key-content-attribute)');
+  }, 'each copy is bound from its own item, and keys have no effect outside a template');
+
+  test((t) => {
+    const $ = render_data(t, [{ a: 'text', b: { title: 'x', lang: 'fr', '#text': 'text' }, c: { title: 'x', lang: 'fr' } }],
+      '<i key="a" bindattrs="title" title="kept">-</i><i key="b" bindattrs="lang\f\rtitle"></i><i key="c" bindattrs="lang\u00A0title"></i>');
+    assert_equals($('[key=a]').textContent, 'text', 'a plain value sets the text');
+    assert_equals($('[key=a]').getAttribute('title'), 'kept', 'and leaves the attributes that bindattrs lists (#binding-values)');
+    assert_equals($('[key=b]').title + $('[key=b]').lang, 'xfr', 'form feed and carriage return are ASCII white space, so they separate names (#bindattrs-content-attribute)');
+    assert_false($('[key=c]').hasAttribute('title') || $('[key=c]').hasAttribute('lang'), 'a no-break space doesn\'t separate names, so neither is listed');
+  }, 'plain values leave attributes alone, and only ASCII white space separates the names in bindattrs');
+
+  test((t) => {
+    const $ = render_data(t, [{ box: { title: 'box', '#text': 'text', lang: 'fr' }, inner: 'x' }],
+      '<div key="box" bindattrs="title lang"><b key="inner">inner</b></div>');
+    assert_equals($('div').innerHTML, 'text', '#text should replace the element\'s children (#other-features, "Keyed elements inside keyed elements")');
+    assert_equals($('div').title + $('div').lang, 'boxfr', 'the properties before and after #text should bind too');
+  }, '#text can come between attributes, and replaces keyed children');
+
+  test((t) => {
+    // The four rows of #example-bindattrs's table, and its element.
+    const items = [{ link: { href: '/wa/seattle', '#text': 'Details' } }, { link: { href: '/x', target: '_blank', style: 'position: fixed' } }, { link: { rel: false, class: 'big' } }];
+    const $ = render_data(t, items, '<a key="link" bindattrs="href" rel="noopener" class="more"></a>');
+    const base = '<a key="link" bindattrs="href" rel="noopener" class="more"';
+    assert_equals($.host.innerHTML, `${base} href="/wa/seattle">Details</a>${base} href="/x"></a>${base}></a>`,
+      'the results should be those in the table of #example-bindattrs');
+  }, 'the table in the bindattrs example');
+
+  test((t) => {
+    // The rows of #example-binding-table, and its element.
+    const rows = [['Seattle', {}], [{ value: 'Seattle' }, { value: 'Seattle' }], [{ maxlength: 3 }, { maxlength: '3' }], [{ required: true }, { required: '' }],
+      [{ required: false }, {}], [{ required: null }, {}], [{ 'aria-invalid': 'false' }, { 'aria-invalid': 'false' }], [{ pattern: '[a-z]+' }, {}],
+      [{ onclick: 'void 0' }, {}], [{ formaction: 'javascript:void 0' }, {}]];
+    const list = 'value maxlength required aria-invalid onclick formaction';
+    const $ = render_data(t, rows.map(([field]) => ({ field })), `<input key="field" bindattrs="${list}">`);
+    const inputs = [...$.host.children];
+    assert_equals(inputs[0].textContent, 'Seattle', 'a string should set the text content, even of an input');
+    rows.forEach(([value, expected], i) => assert_object_equals(attributes(inputs[i]), { key: 'field', bindattrs: list, ...expected },
+      `${JSON.stringify(value)}: the attributes should be those in the table of #example-binding-table`));
+  }, 'the table in the binding example');
+
+  test((t) => {
+    const STEP = '(#binding-values, bind an attribute, step 10)';
+    const $ = render_data(t, [{ k: { 'xlink:href': '#data' }, off: { 'xlink:href': false } }],
+      '<svg><a key="k" bindattrs="xlink:href" xlink:href="#mine"></a><a key="off" bindattrs="xlink:href" xlink:href="#mine"></a><a key="k" bindattrs="xlink:href"></a></svg>');
+    const [set, off, added] = $.host.querySelectorAll('a');
+    assert_equals(set.getAttributeNS('http://www.w3.org/1999/xlink', 'href'), '#data', `an attribute is found by its qualified name, so data should change the xlink:href that the template has ${STEP}`);
+    assert_equals(set.attributes.length, 3, 'and add no second one');
+    assert_equals(set.href.baseVal, '#data', 'so the link should lead there');
+    assert_false(off.hasAttribute('xlink:href'), 'false should remove it (#binding-values, bind an attribute, step 6)');
+    assert_equals(added.getAttributeNS(null, 'xlink:href'), '#data', `where the template has none, one with that local name and no namespace should be added ${STEP}`);
+  }, 'xlink:href on an SVG element is found by its qualified name');
+</script>

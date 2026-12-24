@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: a template with both for and json</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
+<link rel="help" href="https://html.spec.whatwg.org/multipage/scripting.html#attr-template-for">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // HTML's <template for> works in the parser, so each subtest gives this markup to the parser, in a frame of its own.
+  // The frame has a control template, which loads, and records the events its templates fire.
+  const BOTH = '(#other-features, "<template for>")';
+  async function frame(t, html) {
+    assert_json_templates_supported();
+    const polyfill = new URLSearchParams(location.search).has('polyfill') ? '<script src="../polyfill/json-templates.js"><\/script>' : '';
+    const iframe = document.createElement('iframe');
+    iframe.srcdoc = `<!doctype html>${polyfill}<script>
+        window.frameLog = [];
+        for (const type of ['load', 'error']) document.addEventListener(type, (event) => { if (event.target.localName === 'template') frameLog.push(type + ' ' + event.target.id); }, true);
+      <\/script><body><section>${html}</section><template id="control" json="${dataUrl({ v: 1 })}"></template></body>`;
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+    const log = () => [...new Set(iframe.contentWindow.frameLog ?? [])].sort();
+    await t.step_wait(() => log().includes('load control'), 'precondition: the control template in the same page loads (#loading-json-data)');
+    await settle();
+    return { $: (selector) => iframe.contentDocument.querySelector(selector), log,
+      requests: (url) => iframe.contentWindow.performance.getEntriesByType('resource').filter(({ name }) => name.endsWith(url)).length };
+  }
+  const HTML_HAS_FOR = 'htmlFor' in HTMLTemplateElement.prototype;
+
+  promise_test(async (t) => {
+    assert_json_templates_supported();
+    assert_implements_optional(HTML_HAS_FOR, 'this browser has no <template for>, from the HTML Standard');
+    for (const [name, marker] of [['a marker', '<?marker name="spot"?>'], ['a range', '<?start name="spot"?>old<?end?>']]) {
+      const url = `resources/rows.json?for-${Math.random()}`;
+      const { $, log, requests } = await frame(t, `<div>${marker}</div><p template="both">fallback</p><template id="both" for="spot" json="${url}"><b key="city">as written</b></template>`);
+      assert_equals($('div').innerHTML, '<b key="city">as written</b>', `${name}: the template's contents should take the marker's place, as written, with nothing bound ${BOTH}`);
+      assert_equals($('#both'), null, `${name}: the template should not be inserted ${BOTH}`);
+      assert_array_equals(log(), ['load control'], `${name}: so its json attribute should load nothing and fire nothing (#loading-json-data, "becomes connected")`);
+      assert_equals(requests(url), 0, `${name}: and no request should be made`);
+      assert_equals($('p').textContent, 'fallback', `${name}: and a host that names it should keep its contents`);
+    }
+  }, 'a template that the parser puts at a marker loads no data and has no hosts');
+
+  promise_test(async (t) => {
+    const { $, log } = await frame(t, `<div id="spot">x</div><p template="both">fallback</p><template id="both" for="spot" json="resources/rows.json"><b key="city"></b></template>`);
+    await t.step_wait(() => log().includes('load both'), `without a marker of that name, json should work as on any other template ${BOTH}`);
+    assert_equals($('p').textContent, 'SeattlePortland', 'and its host should render');
+    assert_equals($('#spot').textContent, 'x', 'and for, which doesn\'t name an ID, should not fill the element with that ID');
+  }, 'a template whose for names no marker loads and renders as any other');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="spot">x</div><p template="t">fallback</p>');
+    assert_json_templates_supported();
+    $('div').append(document.createProcessingInstruction('marker', 'name="spot"'));
+    const template = document.createElement('template');
+    template.id = 't';
+    template.setAttribute('for', 'spot');
+    template.setAttribute('json', dataUrl([{ v: 'A' }]));
+    template.innerHTML = '<i key="v"></i>';
+    $('p').after(template);
+    assert_equals(await loaded(template), 'load', `for does nothing on a template that script creates, so json should load ${BOTH}`);
+    assert_equals($('p').innerHTML, '<i key="v">A</i>', 'and its host should render');
+    assert_equals($('div').textContent, 'x', 'and nothing should be put at the marker');
+  }, 'for does nothing on a template that script creates, and json works');
+</script>

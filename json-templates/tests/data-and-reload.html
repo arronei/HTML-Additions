@@ -1,0 +1,182 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: data and reload(), in detail</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#json-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const DATA = '(#json-idl-attribute)';
+  const json = (template) => JSON.stringify(template.data);
+
+  test((t) => {
+    const $ = render_data(t, [{ v: 'a' }], '<i key="v"></i>');
+    for (const [value, expected] of [[{ v: 1 }, '[{"v":1}]'], [{}, '[{}]'], [[], '[]'], [[null, 1, [2]], '[null,1,[2]]'], [new Map(), '[{}]'],
+      ['text', '["text"]'], [0, '[0]'], [false, '[false]'], [NaN, '[null]']]) {
+      $.template.data = value;
+      assert_equals(json($.template), expected, `a list should be the data, and any other value a list of that value ${DATA}, data setter`);
+      assert_true(Array.isArray($.template.data), `the getter should return an array ${DATA}`);
+    }
+    $.template.data = undefined;
+    assert_equals($.template.data, null, `undefined should clear the data, as null does ${DATA}`);
+  }, 'a list is the data, any other value is a list of one, and undefined clears it');
+
+  test((t) => {
+    const $ = render_data(t, [{ v: 'a' }], '<i key="v"></i>');
+    const thrown = new RangeError('from toJSON');
+    const cycle = {};
+    cycle.self = cycle;
+    for (const [value, what] of [[() => {}, 'a function'], [Symbol('x'), 'a symbol'], [1n, 'a BigInt'], [cycle, 'a cycle']]) {
+      assert_throws_js(TypeError, () => { $.template.data = value; }, `${what} has no JSON form, so the setter should throw ${DATA}`);
+      assert_equals(json($.template), '[{"v":"a"}]', `${what}: the data should stay what it was, since the setter throws before it sets the JSON data ${DATA}`);
+    }
+    assert_throws_exactly(thrown, () => { $.template.data = { toJSON() { throw thrown; } }; }, `the setter should "rethrow any exceptions" ${DATA}`);
+    assert_equals($.host.innerHTML, '<i key="v">a</i>', 'and nothing should be rendered again');
+  }, 'a value that has no JSON form throws and leaves the data as it was');
+
+  test((t) => {
+    const date = new Date(0);
+    const $ = render_data(t, [{ v: date, gone: undefined, f() {}, nan: NaN, own: { toJSON: () => 'from toJSON' } }],
+      '<i key="v"></i><i key="gone">kept</i><i key="f">kept</i><i key="nan">x</i><i key="own"></i>');
+    assert_array_equals([...$.host.children].map((i) => i.textContent), [date.toISOString(), 'kept', 'kept', '', 'from toJSON'],
+      `the value should be "copied through JSON": toJSON() is called, undefined and functions are left out, and NaN is null ${DATA}`);
+  }, 'data is copied through JSON');
+
+  test((t) => {
+    const $ = render_data(t, [{ v: 'a' }], '<i key="v"></i>');
+    const copy = $.template.data;
+    assert_equals($.template.data, copy, `precondition: the getter returns the same object each time ${DATA}`);
+    copy[0].v = 'edited';
+    copy.push({ v: 'added' });
+    assert_equals($.host.textContent, 'a', 'changing the returned object should not change what is rendered');
+    $.template.data = copy;
+    assert_equals($.host.textContent, 'editedadded', `assigning it back should render it, as in #example-script-data`);
+    assert_not_equals($.template.data, copy, `and the getter should then return a new object ${DATA}, data setter step 4`);
+    assert_equals(json($.template), '[{"v":"edited"},{"v":"added"}]', 'with the same contents');
+  }, 'the object data returns can be changed and assigned back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ v: 'loaded' }])}"><i key="v"></i></template><p template="t"></p>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    const copy = $('template').data;
+    copy[0].v = 'edited';
+    const late = document.createElement('p');
+    late.setAttribute('template', 't');
+    $('p').after(late);
+    await t.step_wait(() => late.textContent !== '', 'precondition: a host that is added later renders');
+    assert_equals(late.textContent, 'loaded', `the getter returns a converted copy, so changing it should not change the JSON data ${DATA}`);
+  }, 'changing the object data returns does not change what later hosts render');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ v: 'one' }])}"><i key="v"></i></template><p template="t"></p>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_equals(json($('template')), '[{"v":"one"}]', 'precondition: data returns it');
+    const again = loaded($('template'));
+    assert_equals($('template').reload(), undefined, `reload() returns nothing ${DATA}`);
+    assert_equals($('template').data, null, 'reload() updates the JSON data, which sets it to null until the new data arrives (#loading-json-data, step 2)');
+    assert_equals($('p').textContent, 'one', `and the hosts keep what they show ${DATA}`);
+    assert_equals(await again, 'load', 'then load fires again');
+    assert_equals(json($('template')), '[{"v":"one"}]', 'and the data is back');
+  }, 'data is null while reload() fetches');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ v: 'one' }])}"><i key="v"></i></template><p template="t"></p>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_not_equals($('template').data, null, 'precondition: there is data');
+    const again = loaded($('template'));
+    $('template').json = dataUrl([{ v: 'two' }]);
+    assert_equals($('template').data, null, 'setting json should update the JSON data at once, which sets it to null (#loading-json-data, steps 1 and 2)');
+    await again;
+    $('template').removeAttribute('json');
+    assert_equals($('template').data, null, 'and so should removing json (#loading-json-data, step 3)');
+  }, 'data is null as soon as json is changed or removed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ v: 'one' }])}"><i key="v"></i></template><p template="t"></p>`);
+    const template = $('template');
+    assert_equals(await loaded(template), 'load', 'precondition: the data loads');
+    const events = record_events(template);
+    template.remove();
+    await microtasks();
+    assert_equals(template.data, null, 'a template that is disconnected should have no data (#loading-json-data, "or becomes disconnected")');
+    template.reload();
+    await control_template_loads(t);
+    assert_array_equals(events, [], `reload() on a template that isn't connected should fetch nothing and fire nothing ${DATA}`);
+    assert_equals($('p').textContent, 'one', 'and the hosts keep their copies');
+  }, 'a disconnected template has no data, and reload() does nothing for it');
+
+  promise_test(async (t) => {
+    assert_json_templates_supported();
+    const $ = fixture(t, '<p template="t">fallback</p><section></section>');
+    const template = document.createElement('template');
+    template.id = 't';
+    template.innerHTML = '<i key="v"></i>';
+    template.data = [{ v: 'mine' }];
+    $('p').after(template);
+    assert_equals(json(template), '[{"v":"mine"}]', `a template with no json attribute should keep its data when it is inserted ${DATA}, note`);
+    await t.step_wait(() => $('p').textContent === 'mine', 'and its hosts should render, because the template becomes connected (#when-to-render)');
+    $('section').append(template);
+    await settle();
+    assert_equals(json(template), '[{"v":"mine"}]', 'and when it is moved');
+    template.remove();
+    await settle();
+    assert_equals(json(template), '[{"v":"mine"}]', 'and when it is removed');
+    assert_equals($('p').textContent, 'mine', 'and the host keeps its copies');
+  }, 'data set by script stays when a template with no json is inserted, moved or removed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p template="t">fallback</p>');
+    assert_json_templates_supported();
+    const template = document.createElement('template');
+    template.id = 't';
+    template.innerHTML = '<i key="v"></i>';
+    template.json = dataUrl([{ v: 'loaded' }]);
+    template.data = [{ v: 'mine' }];
+    $('p').after(template);
+    assert_equals(await loaded(template), 'load', 'a template with json should load when it is inserted (#loading-json-data)');
+    assert_equals(json(template), '[{"v":"loaded"}]', `and the loaded data should replace what script set before ${DATA}, note`);
+    assert_equals($('p').textContent, 'loaded', 'and its host should show it');
+  }, 'the load of a template that has json replaces data that was set before it was inserted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ v: 'one' }])}"><i key="v"></i></template><p template="t"></p>`);
+    const template = $('template');
+    assert_equals(await loaded(template), 'load', 'precondition: the data loads');
+    template.setAttribute('json', 'http://example.com:port/');
+    assert_equals(await loaded(template), 'error', 'precondition: the new URL can\'t be parsed');
+    const events = record_events(template);
+    template.reload();
+    assert_array_equals(events, [], 'error should not fire inside reload() (#loading-json-data, step 6: "queue an element task")');
+    await microtasks();
+    assert_array_equals(events, [], 'nor in a microtask');
+    await settle();
+    assert_array_equals(events, ['error'], 'it should fire once, from a task');
+  }, 'reload() with a URL that can\'t be parsed fires error from a task');
+
+  test((t) => {
+    assert_json_templates_supported();
+    const tree = document.createElement('div');
+    tree.innerHTML = '<p template="t">fallback</p><template id="t"><i key="v"></i></template><p template="t">fallback</p><p template="other">fallback</p>';
+    tree.querySelector('template').data = [{ v: 'a' }];
+    assert_array_equals([...tree.querySelectorAll('p')].map((p) => p.textContent), ['a', 'a', 'fallback'],
+      'the setter renders each of the template\'s hosts, which are the elements in its tree, connected or not (#json-idl-attribute, last step; #template-content-attribute, "template hosts")');
+  }, 'setting data renders the hosts in a tree that isn\'t connected');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t"><i key="v"></i></template><p template="t">fallback</p>');
+    await control_template_loads(t);
+    const events = record_events($('template'));
+    $('template').data = [{ v: 1 }];
+    $('template').data = [];
+    assert_equals($('p').childNodes.length, 0, 'an empty list should render no copies, and replace what the host held (#rendering-a-template)');
+    $('template').data = [{ v: 2 }];
+    $('template').data = null;
+    assert_equals($('p').textContent, '2', `null should clear the data without rendering ${DATA}, data setter step 5`);
+    await settle();
+    assert_array_equals(events, [], `setting data should fire no event ${DATA}`);
+  }, 'an empty list empties the hosts, and null doesn\'t');
+</script>

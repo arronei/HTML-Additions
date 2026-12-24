@@ -15,7 +15,11 @@
   // so the nonce on this script's own tag stands in for it: a page that gives its scripts a nonce gives it here too.
   // TODO: arronei: a policy with a nonce that this script's tag doesn't carry goes unnoticed.
   const requiredNonce = document.currentScript?.nonce || '';
-  const lacksARequiredNonce = (template) => requiredNonce !== '' && template.nonce !== requiredNonce;
+  const lacksARequiredNonce = (template) => requiredNonce !== '' && (template.nonce !== requiredNonce || nonceMayBeStolen(template));
+  // A tag that injected markup left open takes in the page's next tag, and its nonce, as attributes.
+  // TODO: arronei: the spec also refuses a tag that had an attribute twice, which script can't see.
+  const nonceMayBeStolen = (element) =>
+    [...element.attributes].some(({ name, value }) => /<(link|script|style|template)/i.test(`${name} ${value}`));
 
   // §2.2, §3.2, §4.2, and §5.2 The IDL attributes
   Object.defineProperty(HTMLTemplateElement.prototype, 'json', {
@@ -26,14 +30,17 @@
       if (value === null) return '';
       try { return new URL(value.trim(), this.baseURI).href; } catch { return value; }
     },
-    set(value) { this.setAttribute('json', value); },
+    set(value) { this.setAttribute('json', `${value}`.toWellFormed()); },
   });
   for (const [name, attribute] of [['template', 'template'], ['key', 'key']]) {
     Object.defineProperty(HTMLElement.prototype, name, {
       configurable: true,
       enumerable: true,
       get() { return this.getAttribute(attribute) ?? ''; },
-      set(value) { this.setAttribute(attribute, value); },
+      set(value) {
+        if (attribute === 'template') explicitlySet.delete(this);
+        this.setAttribute(attribute, value);
+      },
     });
   }
 
@@ -50,7 +57,9 @@
   class BindAttrsList {
     #element;
     constructor(element) { this.#element = element; }
-    #set(tokens) { this.#element.setAttribute('bindattrs', tokens.join(' ')); }
+    #set(tokens) {
+      if (tokens.length || this.#element.hasAttribute('bindattrs')) this.#element.setAttribute('bindattrs', tokens.join(' '));
+    }
     get length() { return tokensOf(this.#element).length; }
     get value() { return this.#element.getAttribute('bindattrs') ?? ''; }
     set value(value) { this.#element.setAttribute('bindattrs', value); }
@@ -149,17 +158,31 @@
       return dataObjects.get(this);
     },
     set(value) {
+      let list;
+      if (value !== null && value !== undefined) {
+        const text = JSON.stringify(value); // Throws for cycles and BigInt, as the spec's serializing does.
+        if (text === undefined) throw new TypeError('The value can\'t be serialized to JSON.');
+        list = toList(JSON.parse(text));
+      }
       controllers.get(this)?.abort();
       controllers.delete(this);
       dataObjects.delete(this);
-      if (value === null || value === undefined) { jsonData.delete(this); return; }
-      const text = JSON.stringify(value); // Throws for cycles and BigInt, as the spec's serializing does.
-      if (text === undefined) throw new TypeError('The value can\'t be serialized to JSON.');
-      const parsed = JSON.parse(text);
-      jsonData.set(this, Array.isArray(parsed) ? parsed : [parsed]);
+      if (!list) { jsonData.delete(this); return; }
+      jsonData.set(this, list);
       for (const host of templateHosts(this)) renderTemplate(host);
     },
   });
+
+  // A list is the data, and any other value is a list of one.
+  const toList = (value) => (Array.isArray(value) ? value : [value]);
+
+  // The template's URL, or null. An anchor in the same document parses it with that document's encoding and base URL.
+  function dataUrl(template) {
+    const value = template.getAttribute('json').trim();
+    const anchor = template.ownerDocument.createElement('a');
+    anchor.setAttribute('href', value);
+    return value ? URL.parse(anchor.href)?.href : null;
+  }
 
   // §2.3 Update the JSON data
   async function updateJsonData(template) {
@@ -167,20 +190,21 @@
     controllers.delete(template);
     jsonData.delete(template);
     dataObjects.delete(template);
-    if (!template.isConnected || !template.hasAttribute('json')) return;
-    if (lacksARequiredNonce(template)) {
-      queueMicrotask(() => template.dispatchEvent(new Event('error')));
+    // A document with no browsing context, such as DOMParser's, has no defaultView.
+    if (!template.isConnected || !template.ownerDocument.defaultView || !template.hasAttribute('json')) return;
+    const url = lacksARequiredNonce(template) ? null : dataUrl(template);
+    if (!url) {
+      setTimeout(() => template.dispatchEvent(new Event('error')));
       return;
     }
 
     const controller = new AbortController();
     controllers.set(template, controller);
-    let value;
+    let list;
     try {
-      const response = await fetch(new URL(template.getAttribute('json').trim(), template.baseURI),
-        { mode: 'cors', credentials: 'same-origin', signal: controller.signal });
+      const response = await fetch(url, { mode: 'cors', credentials: 'same-origin', signal: controller.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      value = await response.json();
+      list = toList(await response.json());
     } catch {
       if (controller.signal.aborted) return;
       controllers.delete(template);
@@ -189,54 +213,88 @@
     }
     if (controller.signal.aborted) return;
     controllers.delete(template);
-    jsonData.set(template, Array.isArray(value) ? value : [value]);
+    jsonData.set(template, list);
     for (const host of templateHosts(template)) renderTemplate(host);
     template.dispatchEvent(new Event('load'));
   }
 
   // §3.1 Referenced template and template hosts
+  const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
   function referencedTemplate(host) {
-    if (!host.isConnected) return null;
+    if (host.namespaceURI !== HTML_NAMESPACE) return null;
     const candidate = getTheAttrAssociatedElement(host);
     return candidate instanceof HTMLTemplateElement ? candidate : null;
   }
 
-  // TODO: arronei: searches the template's own tree, not the shadow trees inside it.
-  function templateHosts(template) {
-    const root = template.getRootNode();
-    if (!root.querySelectorAll) return [];
-    return [...root.querySelectorAll('[template]')].filter((host) => referencedTemplate(host) === template);
+  // In shadow-including tree order: an element, its shadow tree, its children.
+  // TODO: arronei: closed shadow trees can't be searched.
+  function templateHosts(template, tree = template.getRootNode()) {
+    return [...tree.querySelectorAll('*')].flatMap((element) => [
+      ...(element.hasAttribute('template') && referencedTemplate(element) === template ? [element] : []),
+      ...(element.shadowRoot ? templateHosts(template, element.shadowRoot) : []),
+    ]);
   }
 
-  // §6.2 Render a template
+  // §6.2 Render a template. renderedData holds the list that each host shows.
+  const renderedData = new WeakMap();
   function renderTemplate(host) {
     const template = referencedTemplate(host);
     const items = template && jsonData.get(template);
     if (!items) return;
-    for (let ancestor = host.parentElement; ancestor; ancestor = ancestor.parentElement) {
-      if (ancestor.hasAttribute('template') && referencedTemplate(ancestor) === template) return;
+    // A shadow root's parent, for this check, is its host.
+    for (let ancestor = host.parentNode ?? host.host; ancestor; ancestor = ancestor.parentNode ?? ancestor.host) {
+      if (ancestor instanceof Element && ancestor.hasAttribute('template') && referencedTemplate(ancestor) === template) return;
     }
+    if (renderedData.get(host) === items) return;
 
     const fragment = new DocumentFragment();
     for (const item of items) {
       if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
-      const clone = document.importNode(template.content, true);
+      const clone = host.ownerDocument.importNode(template.content, true);
+      guardScripts(clone);
       for (const element of clone.querySelectorAll('[key]')) {
         const key = element.getAttribute('key');
         if (Object.hasOwn(item, key)) bindValue(element, item[key]);
       }
       fragment.append(clone);
     }
+    renderedData.set(host, items);
     host.replaceChildren(fragment);
   }
 
-  // §5.1 Bindable attribute names
-  function bindableAttributeNames(element) {
-    const names = (element.getAttribute('bindattrs') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean);
-    return new Set(element instanceof HTMLElement ? names.map((name) => name.toLowerCase()) : names);
+  // §6.3 Scripts in the copies. This script inserts them, so 'strict-dynamic' would trust them. On a page with a
+  // policy, one that doesn't carry the nonce is replaced by one that never runs: a script that innerHTML makes is inert.
+  // TODO: arronei: script can't read the policy, so one that the policy allows by its URL or hash doesn't run either.
+  const policyBlocksInlineScript = () => { // Such a policy blocks event handler attributes too, and those can be tried.
+    const probe = document.createElement('p');
+    probe.setAttribute('onclick', '0');
+    return probe.onclick === null;
+  };
+  function guardScripts(tree) {
+    for (const element of tree.querySelectorAll('*')) {
+      if (element.shadowRoot) guardScripts(element.shadowRoot);
+      if (element.localName !== 'script') continue;
+      if (requiredNonce === '' ? !policyBlocksInlineScript() : element.nonce === requiredNonce && !nonceMayBeStolen(element)) continue;
+      const holder = document.createElement('template');
+      holder.innerHTML = element.namespaceURI === HTML_NAMESPACE ? '<script></script>' : '<svg><script></script></svg>';
+      const inert = holder.content.querySelector('script');
+      for (const attribute of element.attributes) inert.setAttributeNode(attribute.cloneNode());
+      inert.append(...element.childNodes);
+      element.replaceWith(inert);
+    }
   }
 
-  // §6.3 Binding values
+  // §5.1 Bindable attribute names
+  // Names are ASCII lowercased on an HTML element in an HTML document.
+  const attributeName = (element, name) => (element.namespaceURI === HTML_NAMESPACE && element.ownerDocument.contentType === 'text/html'
+    ? name.replace(/[A-Z]+/g, (letters) => letters.toLowerCase()) : name);
+
+  function bindableAttributeNames(element) {
+    const names = (element.getAttribute('bindattrs') ?? '').split(/[\t\n\f\r ]+/).filter(Boolean);
+    return new Set(names.map((name) => attributeName(element, name)));
+  }
+
+  // §6.4 Binding values
   const isMap = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
   function bindValue(element, value) {
@@ -255,11 +313,14 @@
   }
 
   function bindAttribute(element, name, value, allowed) {
-    if (element instanceof HTMLElement) name = name.toLowerCase();
+    name = attributeName(element, name);
     if (!allowed.has(name)) return;
-    if (name.startsWith('on') || ['srcdoc', 'is', 'nonce', 'bindattrs'].includes(name)) return;
+    if (name.startsWith('on') || ['srcdoc', 'is', 'nonce', 'http-equiv', 'bindattrs'].includes(name)) return;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg'
         && ['animate', 'animateMotion', 'animateTransform', 'set'].includes(element.localName)) return;
+    // A base element changes where the page's scripts load from, and a pragma can send the page elsewhere.
+    if (element.namespaceURI === HTML_NAMESPACE
+        && (element.localName === 'base' || (element.localName === 'meta' && element.hasAttribute('http-equiv')))) return;
     try {
       if (value === false || value === null) return element.removeAttribute(name);
       if (typeof value === 'object') return;
@@ -269,39 +330,38 @@
     } catch {} // TODO: arronei: setAttribute throwing stands in for the spec's "valid attribute local name" check.
   }
 
-  // When to load and render. Rendering is queued (a microtask here), never run inside insertion.
+  // §2.3 and §6.1 When to load and render. Rendering waits for a task, and never runs inside insertion.
   // TODO: arronei: observes the document only; templates and hosts inside shadow roots aren't picked up.
-  function connected(node) {
-    if (!(node instanceof Element) || !node.isConnected) return;
-    for (const element of [node, ...node.querySelectorAll('template[json], [template]')]) {
-      if (element instanceof HTMLTemplateElement && element.hasAttribute('json')) updateJsonData(element);
-      if (element.hasAttribute('template')) renderTemplate(element);
-    }
+  const templatesIn = (node) => elementsIn(node, 'template');
+  const elementsIn = (node, selector) => (node instanceof Element
+    ? [node, ...node.querySelectorAll(selector)].filter((element) => element.matches(selector)) : []);
+
+  // Loads and renders for a set of changes, once for each element, however many of the changes touch it.
+  function update(templates, hosts) {
+    for (const template of templates) updateJsonData(template);
+    if (hosts.size) setTimeout(() => hosts.forEach((host) => { if (host.isConnected) renderTemplate(host); }));
   }
 
   new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === 'childList') {
-        record.addedNodes.forEach(connected);
-        // A removed template stops loading; its data is simply dropped, as the spec requires.
-        for (const node of record.removedNodes) {
-          if (node instanceof Element && !node.isConnected) {
-            for (const t of [node, ...node.querySelectorAll('template[json]')]) {
-              if (t instanceof HTMLTemplateElement) updateJsonData(t);
-            }
-          }
+    const templates = new Set();
+    const hosts = new Set();
+    for (const { type, target, attributeName, addedNodes, removedNodes } of records) {
+      if (type === 'childList') {
+        // A template with json loads when it is inserted, and drops its data when it is removed. One without keeps it.
+        for (const node of [...addedNodes, ...removedNodes]) {
+          for (const template of templatesIn(node)) if (template.hasAttribute('json')) templates.add(template);
         }
-        continue;
-      }
-      const element = record.target;
-      if (!element.isConnected) continue;
-      if (record.attributeName === 'json' && element instanceof HTMLTemplateElement) updateJsonData(element);
-      else if (record.attributeName === 'template' && element.hasAttribute('template')) renderTemplate(element);
-      else if (record.attributeName === 'id' && element instanceof HTMLTemplateElement) {
-        templateHosts(element).forEach(renderTemplate);
-      }
+        for (const node of addedNodes) {
+          for (const host of elementsIn(node, '[template]')) hosts.add(host);
+          for (const template of templatesIn(node)) if (template.isConnected) templateHosts(template).forEach((host) => hosts.add(host));
+        }
+      } else if (attributeName === 'json' && target instanceof HTMLTemplateElement) templates.add(target);
+      else if (attributeName === 'template') hosts.add(target);
+      else if (attributeName === 'id' && target instanceof HTMLTemplateElement) templateHosts(target).forEach((host) => hosts.add(host));
     }
+    update(templates, hosts);
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['json', 'template', 'id'] });
 
-  connected(document.documentElement);
+  update(templatesIn(document.documentElement).filter((template) => template.hasAttribute('json')),
+    new Set(elementsIn(document.documentElement, '[template]')));
 })();

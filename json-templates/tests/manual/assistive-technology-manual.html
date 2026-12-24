@@ -1,0 +1,128 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: what a screen reader says (manual)</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script>setup({ explicit_timeout: true });</script>
+<script src="/resources/testharnessreport.js"></script>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; max-inline-size: 45rem; margin: 1rem auto; padding-inline: 1rem; }
+  .step { border: 1px solid; padding: 0 1em 1em; margin-block: 1em; }
+  .step button { font: inherit; margin-inline-end: 0.5em; }
+  .step[data-result="pass"] { border-inline-start: 0.5em solid #1a7f37; }
+  .step[data-result="fail"] { border-inline-start: 0.5em solid #a40e26; }
+  .precondition { font-weight: bold; color: light-dark(#a40e26, #ff7b72); }
+  .example { padding: 0.5em 1em; background: #8882; }
+  :root { color-scheme: light dark; }
+</style>
+<body>
+<h1>What a screen reader says</h1>
+<p>
+  The automated tests check computed roles and names. This page checks what a person hears. Turn on a screen reader
+  (NVDA, JAWS, Narrator, VoiceOver, TalkBack, or Orca) and do the steps in order. Before each step unlocks, script
+  checks that this browser has JSON templates and that the step's host is in the state the step needs. In a browser
+  without the feature every step fails at once and its buttons stay disabled.
+</p>
+
+<div class="step" data-template="cities" data-event="load" data-shows="SeattlePortland">
+  <h2>1. Rendered rows are read as rows of the table</h2>
+  <div class="example">
+    <template id="cities" json="../resources/rows.json?manual"><tr><td key="city"></td><td key="state"></td></tr></template>
+    <table>
+      <caption>Cities</caption>
+      <thead><tr><th scope="col">City</th><th scope="col">State</th></tr></thead>
+      <tbody template="cities" id="cities-host"><tr><td colspan="2">Loading</td></tr></tbody>
+    </table>
+  </div>
+  <p>Move through the table with the screen reader's table commands. It should announce a table named
+    <strong>Cities</strong> with <strong>3 rows and 2 columns</strong>, and read "Seattle" under City and "Washington"
+    under State. It should not say "Loading".</p>
+</div>
+
+<div class="step" data-template="broken" data-event="error" data-shows="Get the list as a file">
+  <h2>2. When the data can't be loaded, the fallback is read</h2>
+  <div class="example">
+    <template id="broken" json="../resources/missing.json?manual"><li key="city"></li></template>
+    <ul template="broken" id="broken-host"><li><a href="#broken-host">Get the list as a file</a></li></ul>
+  </div>
+  <p>Move to the box above. The screen reader should read a list with one item, the link
+    <strong>Get the list as a file</strong>.</p>
+</div>
+
+<div class="step" data-template="quiet" data-button="render-quiet" data-shows="Boise">
+  <h2>3. Rendering is not announced on its own</h2>
+  <div class="example">
+    <template id="quiet"><p key="city"></p></template>
+    <div template="quiet" id="quiet-host"><p>Nothing yet</p></div>
+    <p><button id="render-quiet">Render here</button></p>
+  </div>
+  <p>Activate "Render here". The text above the button changes to "Boise". The screen reader should say
+    <strong>nothing</strong> about the change; moving the cursor up then reads "Boise".</p>
+</div>
+
+<div class="step" data-template="live" data-button="render-live" data-shows="Boise">
+  <h2>4. In a live region, rendering is announced once</h2>
+  <div class="example">
+    <template id="live"><p key="city"></p></template>
+    <div template="live" id="live-host" aria-live="polite"><p>Nothing yet</p></div>
+    <p><button id="render-live">Render in the live region</button></p>
+  </div>
+  <p>Activate "Render in the live region". The screen reader should announce <strong>Boise</strong> once, without your
+    moving the cursor.</p>
+</div>
+
+<script>
+  'use strict';
+  const supported = 'json' in HTMLTemplateElement.prototype;
+  // Listen from the start: the templates begin loading as the parser reaches them.
+  const first = new Map([...document.querySelectorAll('template[json]')].map((template) => [template.id, new Promise((resolve) => {
+    if (!supported) { resolve('no event (this browser has no JSON templates)'); return; }
+    template.addEventListener('load', () => resolve('load'), { once: true });
+    template.addEventListener('error', () => resolve('error'), { once: true });
+    setTimeout(() => resolve('no event'), 5000);
+  })]));
+  const shown = (step) => document.getElementById(`${step.dataset.template}-host`).textContent.replace(/\s+|Washington|Oregon/g, '');
+
+  for (const step of document.querySelectorAll('.step')) {
+    const title = step.querySelector('h2').textContent.replace(/^\d+\.\s*/, '');
+    const pass = document.createElement('button');
+    const fail = document.createElement('button');
+    const note = document.createElement('p');
+    pass.textContent = 'Pass';
+    fail.textContent = 'Fail';
+    pass.disabled = fail.disabled = true;
+    note.className = 'precondition';
+    step.append(pass, fail, note);
+    const answer = new Promise((resolve, reject) => {
+      pass.onclick = () => { step.dataset.result = 'pass'; pass.disabled = fail.disabled = true; resolve(); };
+      fail.onclick = () => {
+        step.dataset.result = 'fail';
+        pass.disabled = fail.disabled = true;
+        reject(new Error('the tester heard something else than the step describes'));
+      };
+    });
+    answer.catch(() => {});
+    const outcome = (async () => {
+      try {
+        assert_true(supported, 'precondition: the browser implements JSON templates (json is in HTMLTemplateElement.prototype, #json-idl-attribute)');
+        const { template, event, button, shows } = step.dataset;
+        if (event) assert_equals(await first.get(template), event, `precondition: the step's template fires ${event} (#loading-json-data)`);
+        if (button) {
+          note.textContent = 'Pass and Fail unlock once you have activated the button and the host has rendered.';
+          await new Promise((resolve) => document.getElementById(button).addEventListener('click', resolve, { once: true }));
+          document.getElementById(template).data = [{ city: 'Boise' }];
+          note.textContent = '';
+        }
+        assert_equals(shown(step), shows.replace(/\s+/g, ''), 'precondition: the step\'s host shows what the step describes (#rendering-a-template)');
+      } catch (error) {
+        step.dataset.result = 'fail';
+        note.textContent = `Failed before you could check it: ${error.message}`;
+        throw error;
+      }
+      pass.disabled = fail.disabled = false;
+      return answer;
+    })();
+    outcome.catch(() => {});
+    promise_test(() => outcome, title);
+  }
+</script>

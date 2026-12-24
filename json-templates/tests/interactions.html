@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: the spec's examples, form controls, custom elements, and nested templates</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#other-features">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#more-examples">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const tidy = (element) => element.innerHTML.replace(/\s+/g, ' ').trim();
+
+  promise_test(async (t) => {
+    // #example-intro-attributes, with the target and style that the text below the example says are ignored.
+    const data = [{ city: 'Seattle', link: { href: '#wa', target: '_blank', style: 'color: red', '#text': 'Details' }, photo: { src: 'data:,', alt: 'Seattle skyline' } }];
+    const $ = fixture(t, `
+      <template id="cityRow" json="${dataUrl(data)}"><tr><td key="city"></td><td><a key="link" bindattrs="href"></a></td><td><img key="photo" bindattrs="src alt"></td></tr></template>
+      <table><tbody template="cityRow"></tbody></table>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_equals(tidy($('tbody')), '<tr><td key="city">Seattle</td><td><a key="link" bindattrs="href" href="#wa">Details</a></td><td><img key="photo" bindattrs="src alt" src="data:," alt="Seattle skyline"></td></tr>',
+      'the row should be the one in #example-intro-attributes');
+  }, 'the introduction\'s second example');
+
+  promise_test(async (t) => {
+    // #example-list
+    const data = [{ photo: { src: 'data:,ana', alt: 'Ana' }, name: { href: '#ana', '#text': 'Ana' }, role: 'Designer' }, { name: 'Bo' }];
+    const $ = fixture(t, `
+      <template id="person" json="${dataUrl(data)}"><li><img key="photo" bindattrs="src alt" src="data:,avatar" alt=""><a key="name" bindattrs="href"></a>, <span key="role"></span></li></template>
+      <ul template="person"><li><a href="#team">View the team</a></li></ul>`);
+    assert_equals($('ul').textContent, 'View the team', 'the fallback shows first (#other-features)');
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_equals($('ul').innerHTML, '<li><img key="photo" bindattrs="src alt" src="data:,ana" alt="Ana"><a key="name" bindattrs="href" href="#ana">Ana</a>, <span key="role">Designer</span></li>'
+      + '<li><img key="photo" bindattrs="src alt" src="data:,avatar" alt=""><a key="name" bindattrs="href">Bo</a>, <span key="role"></span></li>',
+      'the list should be the one in #example-list, and an item without a photo should keep the template\'s (#other-features, "Missing properties")');
+  }, 'the list example, with defaults for missing properties');
+
+  promise_test(async (t) => {
+    // #example-select, with the template inside the select, where the parser allows it too.
+    const data = [{ state: { value: 'OR', '#text': 'Oregon' } }, { state: { value: 'WA', '#text': 'Washington', selected: true } }];
+    const $ = fixture(t, `<form>
+      <template id="stateOption" json="${dataUrl(data)}"><option key="state" bindattrs="value selected"></option></template>
+      <select name="state" template="stateOption"><option>Loading…</option></select>
+      <select name="inside"><template id="inside" json="${dataUrl(data)}"><option key="state" bindattrs="value selected"></option></template><optgroup label="States" template="inside"></optgroup></select></form>`);
+    assert_equals(await loaded($('#stateOption')), 'load', 'precondition: the data loads');
+    assert_array_equals([...$('select').options].map((option) => `${option.value} ${option.text} ${option.selected}`), ['OR Oregon false', 'WA Washington true'],
+      'the options should have the values and labels in #example-select, with Washington selected');
+    await t.step_wait(() => $('optgroup').children.length === 2, 'a template inside a select should render into a host inside it (#other-features, "Tables and selects")');
+    assert_equals(new URLSearchParams(new FormData($('form'))).toString(), 'state=WA&inside=WA', 'and the form should send the bound value');
+  }, 'the select example');
+
+  promise_test(async (t) => {
+    // #example-shared
+    const $ = fixture(t, `<template id="summary" json="${dataUrl({ count: 3 })}"><span key="count"></span> cities</template><p template="summary">…</p><footer template="summary">…</footer>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_equals($('p').innerHTML, '<span key="count">3</span> cities', 'the first host should show "3 cities", as in #example-shared');
+    assert_equals($('footer').innerHTML, '<span key="count">3</span> cities', 'and so should the second');
+  }, 'the shared template example');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<table><thead><tr><th>City</th></tr></thead><template id="t" json="${dataUrl([{ v: 'A' }, { v: 'B' }])}"><tr><td key="v"></td></tr></template><tbody template="t"></tbody></table>`);
+    assert_equals($('template').parentNode, $('table'), 'precondition: the parser keeps a template that is directly in a table there (#other-features, "Tables and selects")');
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    assert_array_equals(cells($('tbody')).flat(), ['A', 'B'], 'and its rows should render into the tbody');
+    assert_equals($('table').rows.length, 3, 'as rows of the table');
+  }, 'a template directly inside a table');
+
+  test((t) => {
+    const $ = render_data(t, [{ text: { value: 'Seattle' }, check: { checked: true }, off: { checked: false }, area: 'some\ntext', meter: { value: 0.5 }, details: { open: true } }],
+      `<input key="text" bindattrs="value"><input type="checkbox" key="check" bindattrs="checked"><input type="checkbox" key="off" bindattrs="checked" checked>
+       <textarea key="area"></textarea><meter key="meter" bindattrs="value"></meter><details key="details" bindattrs="open"></details>`);
+    assert_equals($('[key=text]').value, 'Seattle', 'binding value should set what the control shows (#other-features, "Form controls")');
+    assert_true($('[key=check]').checked, 'checked: true should check the box');
+    assert_false($('[key=off]').checked, 'checked: false should clear a box that the template checked');
+    assert_equals($('textarea').value, 'some\ntext', 'text should be the value of a textarea');
+    assert_equals($('meter').value, 0.5, 'and a number the value of a meter');
+    assert_true($('details').open, 'and true opens a details element');
+  }, 'bound values are what form controls show');
+
+  promise_test(async (t) => {
+    const log = [];
+    customElements.define('bound-probe', class extends HTMLElement {
+      static observedAttributes = ['title', 'onclick', 'lang'];
+      connectedCallback() { log.push(`connected ${this.textContent} ${this.title} ${this.lang}`); }
+    });
+    const $ = fixture(t, `<template id="t" json="${dataUrl([{ v: { title: 'one', lang: 'fr', '#text': 'A' } }, { v: { title: 'two', '#text': 'B' } }])}"><bound-probe key="v" bindattrs="title"></bound-probe></template><div template="t"></div>`);
+    assert_equals(await loaded($('template')), 'load', 'precondition: the data loads');
+    await settle();
+    assert_array_equals(log, ['connected A one ', 'connected B two '],
+      'a custom element in a copy should be connected once, with its text and its listed attributes already bound (#rendering-a-template: bound before "replace all")');
+  }, 'custom elements in the copies are connected with their data already bound');
+
+  promise_test(async (t) => {
+    const url = `resources/rows.json?inner-${Math.random()}`;
+    const $ = fixture(t, `
+      <template id="outer"><li><b key="name"></b><ol key="list" bindattrs="template" template="cities"></ol></li></template>
+      <template id="cities" json="${url}"><li key="city"></li></template><template id="other"><li>other</li></template><ul template="outer"></ul>`);
+    assert_equals(await loaded($('#cities')), 'load', 'precondition: the inner template loads');
+    $('#other').data = [{}];
+    $('#outer').data = [{ name: 'a' }, { name: 'b' }, { name: 'c', list: { template: 'other' } }];
+    await t.step_wait(() => $('ul').querySelectorAll('ol > li').length === 5, 'the hosts in the copies should render as they become connected (#when-to-render)');
+    assert_array_equals([...$('ul').querySelectorAll('ol')].map((ol) => ol.textContent), ['SeattlePortland', 'SeattlePortland', 'other'],
+      'each host should render its own template, and data can choose which one when bindattrs lists template');
+    assert_equals(performance.getEntriesByName(new URL(url, document.baseURI).href).length, 1, 'with one request for the shared inner template (#other-features, "Several hosts")');
+  }, 'hosts in the copies share a template, and data can choose the template');
+
+  test((t) => {
+    const $ = render_data(t, [{ v: 'a' }, { v: 'b' }], '<i key="v" id="copied" class="x" bindattrs="title"></i>');
+    assert_equals($.host.querySelectorAll('#copied').length, 2, 'IDs should be copied unchanged, so the page has duplicates (#other-features, "IDs in the template")');
+    assert_equals(document.querySelectorAll('#host [key=v][bindattrs=title]').length, 2, 'and copies should keep key and bindattrs, so selectors can use them (#other-features, "Keys in the copies")');
+  }, 'IDs, keys and bindattrs are copied unchanged');
+</script>

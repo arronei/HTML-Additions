@@ -1,0 +1,287 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: which Content Security Policies need a nonce on templates</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-nonce">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Loads a frame whose document has these policies, in meta elements, and this markup. This page has no policy, so
+  // the frame inherits none. With the polyfill on this page, the frame loads it too, with polyfillNonce on its tag. If
+  // polyfillNonce is null, script inserts the polyfill instead, which 'strict-dynamic' allows without a nonce.
+  async function frame(t, policies, polyfillNonce = '', body = '') {
+    assert_json_templates_supported();
+    const iframe = document.createElement('iframe');
+    const polyfilled = new URLSearchParams(location.search).has('polyfill');
+    const polyfill = polyfilled && polyfillNonce !== null
+      ? `<script nonce="${polyfillNonce}" src="../polyfill/json-templates.js"><\/script>` : '';
+    iframe.srcdoc = `<!doctype html>${policies.map((policy) => `<meta http-equiv="Content-Security-Policy" content="${policy}">`).join('')}${polyfill}<body>${body}`;
+    const done = new Promise((resolve) => iframe.addEventListener('load', resolve, { once: true }));
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+    await done;
+    if (polyfilled && polyfillNonce === null) await insertScript(iframe.contentDocument, '../polyfill/json-templates.js');
+    return iframe.contentDocument;
+  }
+  // Inserts a script with this URL into the document, and resolves with whether it was allowed to run.
+  function insertScript(doc, src) {
+    const script = doc.createElement('script');
+    script.src = src;
+    return new Promise((resolve) => {
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      doc.head.append(script);
+    });
+  }
+  // Adds a template with this nonce, and its host, to the document, and resolves with the event it fires.
+  async function add(doc, nonce, url = 'resources/rows.json') {
+    const template = doc.createElement('template');
+    template.id = `t${doc.querySelectorAll('template').length}`;
+    template.innerHTML = '<b key="city"></b>';
+    if (nonce) template.setAttribute('nonce', nonce);
+    template.setAttribute('json', url);
+    const host = doc.createElement('p');
+    host.setAttribute('template', template.id);
+    host.textContent = 'fallback';
+    const event = loaded(template);
+    doc.body.append(host, template);
+    return { template, host, event: await event };
+  }
+  const RULE = '(#template-nonce)';
+
+  // [what the policy is, the policies, { nonce: the event a template with that nonce fires }, the polyfill's nonce]
+  const cases = [
+    ['no policy', [], { '': 'load', abc: 'load' }],
+    ['script-src without a nonce', ["script-src 'self'"], { '': 'load', abc: 'load' }],
+    ['script-src with a hash but no nonce', ["script-src 'self' 'sha256-RFWPLDbv2BY+rCkDzsE+0fr8ylGr2R2faWMhq4lfEQc='"], { '': 'load' }],
+    ['script-src with a hash and \'strict-dynamic\' but no nonce', ["script-src 'sha256-RFWPLDbv2BY+rCkDzsE+0fr8ylGr2R2faWMhq4lfEQc=' 'strict-dynamic'"], { '': 'load' }, null],
+    ['a nonce for styles only', ["script-src 'self'; style-src 'nonce-abc'; style-src-elem 'nonce-abc'"], { '': 'load' }],
+    ['a nonce in script-src-attr only', ["script-src 'self'; script-src-attr 'nonce-abc'"], { '': 'load' }],
+    ['default-src with a nonce, and no script-src', ["default-src 'self' 'nonce-abc'"], { '': 'error', abc: 'load', abd: 'error' }, 'abc'],
+    ['script-src without a nonce over a default-src with one', ["script-src 'self'; default-src 'self' 'nonce-abc'"], { '': 'load' }],
+    ['script-src-elem with a nonce over a script-src without one', ["script-src 'self'; script-src-elem 'nonce-abc'"], { '': 'error', abc: 'load' }, 'abc'],
+    ['script-src-elem without a nonce over a script-src with one', ["script-src 'nonce-abc'; script-src-elem 'self'"], { '': 'load' }],
+    ['a nonce next to \'unsafe-inline\', \'self\' and \'strict-dynamic\'', ["script-src 'self' 'unsafe-inline' 'strict-dynamic' 'nonce-abc'"], { '': 'error', abc: 'load' }, 'abc'],
+    ['a nonce that differs only in case', ["script-src 'nonce-abc'"], { ABC: 'error', abc: 'load' }, 'abc'],
+    ['two policies, of which the second has a nonce', ["script-src 'self' 'unsafe-inline'", "script-src 'nonce-abc'"], { '': 'error', abc: 'load' }, 'abc'],
+    ['two policies that share one of two nonces', ["script-src 'nonce-abc' 'nonce-def'", "script-src 'nonce-def'"], { abc: 'error', def: 'load' }, 'def'],
+  ];
+  for (const [name, policies, results, polyfillNonce] of cases) {
+    promise_test(async (t) => {
+      const doc = await frame(t, policies, polyfillNonce);
+      // The ones that load come first: they show that templates work under this policy at all.
+      for (const [nonce, expected] of Object.entries(results).sort(([, a], [, b]) => b.localeCompare(a))) {
+        const { host, event } = await add(doc, nonce);
+        assert_equals(event, expected, `a template with ${nonce ? `the nonce "${nonce}"` : 'no nonce'} should fire ${expected} under ${policies.join(' and ') || 'no policy'} ${RULE}`);
+        assert_equals(host.textContent, expected === 'load' ? 'SeattlePortland' : 'fallback', expected === 'load' ? 'and its host should render' : 'and its host should keep its contents');
+      }
+    }, `which templates load: ${name}`);
+  }
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc' 'nonce-def'"], 'abc');
+    for (const nonce of ['abc', 'def']) {
+      const { event } = await add(doc, nonce);
+      assert_equals(event, 'load', `any nonce that the directive lists should do ("the nonce of any nonce-source expression"): ${nonce} ${RULE}`);
+    }
+  }, 'which templates load: two nonces in one directive');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc'"], 'abc');
+    const urls = [];
+    doc.defaultView.performance.clearResourceTimings();
+    const good = await add(doc, 'abc', `resources/rows.json?good-${Math.random()}`);
+    assert_equals(good.event, 'load', `precondition: a template with the nonce loads ${RULE}`);
+    const bad = await add(doc, '', `resources/rows.json?bad-${Math.random()}`);
+    assert_equals(bad.event, 'error', `a template without it should fire error ${RULE}`);
+    // A request shows in the timings once it is done, so load another file first: a request for the bad one would be done by then.
+    assert_equals((await add(doc, 'abc', `resources/rows.json?later-${Math.random()}`)).event, 'load', 'precondition: a later template with the nonce loads');
+    await settle();
+    for (const { name } of doc.defaultView.performance.getEntriesByType('resource')) urls.push(name.replace(/.*\?|-.*/g, ''));
+    assert_true(urls.includes('good') && urls.includes('later'), 'precondition: the requests for the good templates are in the frame\'s resource timings');
+    assert_false(urls.includes('bad'), 'no request should be made for a template that lacks the nonce (#example-nonce: "the request … is never made")');
+  }, 'a template that lacks the nonce makes no request');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc'"], 'abc');
+    const { template: good, event } = await add(doc, 'abc');
+    assert_equals(event, 'load', `precondition: a template with the nonce loads ${RULE}`);
+    const template = doc.createElement('template');
+    template.setAttribute('json', 'resources/rows.json');
+    const events = record_events(template);
+    doc.body.append(template);
+    assert_array_equals(events, [], 'error should not fire while the template is being inserted (#loading-json-data, step 4: "queue an element task")');
+    await microtasks();
+    assert_array_equals(events, [], 'nor in a microtask');
+    await settle();
+    assert_array_equals(events, ['error'], 'it should fire once, from a task');
+    assert_equals(good.data.length, 2, 'the other template keeps its data');
+  }, 'the error for a missing nonce waits for a task');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc'"], 'abc');
+    const { template, host, event } = await add(doc, '');
+    assert_equals(event, 'error', `precondition: a template without the nonce fires error ${RULE}`);
+    template.nonce = 'abc';
+    template.reload();
+    assert_equals(await loaded(template), 'load', `the nonce should be checked at each load, so reload() works once script has given the template the nonce ${RULE}`);
+    assert_equals(host.textContent, 'SeattlePortland', 'and its host should render');
+    template.nonce = 'other';
+    template.reload();
+    assert_equals(await loaded(template), 'error', 'and fail again once it is taken away');
+    template.data = [{ city: 'Mine' }];
+    assert_equals(host.textContent, 'Mine', 'data that script supplies needs no nonce, because the nonce only decides which templates load (#json-idl-attribute, data setter)');
+  }, 'the nonce is checked at each load, and data from script needs none');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["default-src 'none'; script-src 'nonce-abc'"], 'abc');
+    const { host, event } = await add(doc, 'abc');
+    assert_equals(event, 'error', `with no connect-src, default-src should decide which URLs a template may load, even one with the nonce ${RULE}`);
+    assert_equals(host.textContent, 'fallback', 'and its host should keep its contents');
+    const other = await frame(t, ["default-src 'none'; script-src 'nonce-abc'; connect-src 'self'"], 'abc');
+    assert_equals((await add(other, 'abc')).event, 'load', 'and connect-src should allow it when there is one');
+  }, 'default-src governs the request when there is no connect-src');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["img-src 'none'"]);
+    const violations = [];
+    doc.addEventListener('securitypolicyviolation', (event) => violations.push(event.effectiveDirective));
+    const { template, host } = await add(doc, '');
+    assert_equals(host.textContent, 'SeattlePortland', 'precondition: the template loads');
+    template.innerHTML = '<img key="photo" bindattrs="src alt">';
+    template.data = [{ photo: { src: new URL('resources/missing.png?csp', location.href).href, alt: 'photo' } }];
+    assert_equals(host.firstChild.alt, 'photo', 'precondition: the attributes bind');
+    await t.step_wait(() => violations.length, 'a bound URL should be checked by the directive for its use (#security-privacy)');
+    assert_array_equals(violations, ['img-src'], 'which for an image is img-src (#security-privacy: "A bound URL is checked when it is used")');
+  }, 'a bound image URL is checked against img-src');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["frame-src 'none'"]);
+    const violations = [];
+    doc.addEventListener('securitypolicyviolation', (event) => violations.push(event.effectiveDirective));
+    const { template, host } = await add(doc, '');
+    assert_equals(host.textContent, 'SeattlePortland', 'precondition: the template loads');
+    template.innerHTML = '<iframe key="frame" bindattrs="src title"></iframe>';
+    template.data = [{ frame: { src: 'data:text/html,x', title: 'frame' } }];
+    assert_equals(host.firstChild.title, 'frame', 'precondition: the attributes bind');
+    await t.step_wait(() => violations.length, 'a bound URL should be checked by the directive for its use (#security-privacy)');
+    assert_array_equals(violations, ['frame-src'], 'which for a frame is frame-src (#security-privacy: "frame-src for a frame"), also for a data: URL');
+  }, 'a bound frame URL is checked against frame-src');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["style-src 'nonce-abc'"], '', `<template id="t"><style key="css">#x {}</style><style key="css" nonce="abc">#x {}</style><b>x</b></template><p template="t"></p>`);
+    for (const [value, expected] of [['b { position: fixed }', 'fixed'], ['b { position: static }', 'static']]) {
+      doc.querySelector('template').data = [{ css: value }];
+      assert_equals(doc.querySelector('p style').textContent, value, 'precondition: the text binds');
+      assert_equals(doc.defaultView.getComputedStyle(doc.querySelector('p b')).position, expected,
+        'text bound into a style element that has the nonce should apply (#security-privacy: "because the nonce allows the whole element")');
+    }
+    doc.querySelector('template').content.querySelector('style[nonce]').remove();
+    doc.querySelector('template').data = [{ css: 'b { position: fixed }' }];
+    assert_equals(doc.defaultView.getComputedStyle(doc.querySelector('p b')).position, 'static', 'and text bound into one that lacks it should not');
+  }, 'text bound into a style element applies only if the element has the nonce');
+
+  // Four scripts for a template's contents: from a URL and inline, without and with the nonce. Each logs its name.
+  const log = (name) => `(window.ran ??= []).push('${name}')`;
+  const url = (name) => `data:text/javascript,${encodeURIComponent(log(name)).replaceAll("'", '%27')}`;
+  const SCRIPTS = `<b key="city"></b><script src="${url('src')}"><\/script><script nonce="abc" src="${url('src nonce')}"><\/script>
+    <script>${log('inline')}<\/script><script nonce="abc">${log('inline nonce')}<\/script>`;
+  const COPIES = '(#scripts-in-copies)';
+  // Which of them ran in the frame, once a script that is inserted now has run.
+  async function ran(t, doc) {
+    await control_template_loads(t);
+    await settle();
+    return [...new Set(doc.defaultView.ran ?? [])].sort();
+  }
+
+  promise_test(async (t) => {
+    const doc = await frame(t, [], '', `<template id="t">${SCRIPTS}</template><p template="t"></p>`);
+    doc.querySelector('template').data = [{ city: 'A' }];
+    assert_equals(doc.querySelector('p b').textContent, 'A', 'precondition: the host renders');
+    assert_array_equals(await ran(t, doc), ['inline', 'inline nonce', 'src', 'src nonce'], `with no policy, scripts in a copy should run when it is inserted ${COPIES}`);
+  }, 'scripts in the copies run when there is no policy');
+
+  for (const [source, attributes] of [['loaded from json', 'json="resources/rows.json"'], ['set through data', '']]) {
+    promise_test(async (t) => {
+      const doc = await frame(t, ["script-src 'nonce-abc' 'strict-dynamic'"], 'abc', `<template id="t" nonce="abc" ${attributes}>${SCRIPTS}</template><p template="t"></p>`);
+      assert_true(await insertScript(doc, url('inserted')), 'precondition: \'strict-dynamic\' allows a script that script inserts, without the nonce');
+      if (!attributes) doc.querySelector('template').data = [{ city: 'A' }];
+      await t.step_wait(() => doc.querySelector('p b'), 'precondition: the host renders');
+      await t.step_wait(() => doc.defaultView.ran?.includes('src nonce'), `a script with the nonce should run ${COPIES}`);
+      assert_array_equals(await ran(t, doc), ['inline nonce', 'inserted', 'src nonce'],
+        `the scripts in a copy should count as parser-inserted, so 'strict-dynamic' should not allow the ones without the nonce ${COPIES}`);
+    }, `'strict-dynamic' does not allow scripts in the copies that lack the nonce (${source})`);
+  }
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'sha256-RFWPLDbv2BY+rCkDzsE+0fr8ylGr2R2faWMhq4lfEQc=' 'strict-dynamic'"], null, `<template id="t">${SCRIPTS}</template><p template="t"></p>`);
+    assert_true(await insertScript(doc, url('inserted')), 'precondition: \'strict-dynamic\' allows a script that script inserts');
+    doc.querySelector('template').data = [{ city: 'A' }];
+    assert_equals(doc.querySelector('p b').textContent, 'A', 'precondition: the host renders');
+    assert_array_equals(await ran(t, doc), ['inserted'], `under a policy with hashes, no script in a copy should run without one ${COPIES}`);
+  }, '\'strict-dynamic\' with a hash and no nonce does not allow scripts in the copies');
+
+  promise_test(async (t) => {
+    // The clone of a template's contents also clones the shadow trees in it that are clonable.
+    const doc = await frame(t, ["script-src 'nonce-abc' 'strict-dynamic'"], 'abc',
+      `<template id="t"><section></section></template><template id="source">${SCRIPTS}</template><p template="t"></p>`);
+    const section = doc.querySelector('template').content.querySelector('section');
+    section.attachShadow({ mode: 'open', clonable: true }).append(doc.querySelector('#source').content);
+    doc.querySelector('template').data = [{}];
+    assert_equals(doc.querySelector('p section').shadowRoot?.querySelectorAll('script').length, 4, 'precondition: the copy has the shadow tree');
+    await t.step_wait(() => doc.defaultView.ran?.includes('src nonce'), `a script with the nonce should run ${COPIES}`);
+    assert_array_equals(await ran(t, doc), ['inline nonce', 'src nonce'], 'and one without it should not: the scripts are "among the shadow-including descendants" of the copy (#rendering-a-template)');
+  }, '\'strict-dynamic\' does not allow scripts in a copy\'s shadow trees that lack the nonce');
+
+  promise_test(async (t) => {
+    // Injected markup comes first and takes the ID of the author's template. The page's script then sets the data.
+    const doc = await frame(t, ["script-src 'nonce-abc' 'strict-dynamic'"], 'abc',
+      `<template id="t"><b key="city"></b><script src="${url('evil')}"><\/script><img src="x:" onerror="${log('evil')}"></template>
+       <template id="t" nonce="abc"><b key="city"></b></template><p template="t"></p>`);
+    doc.getElementById('t').data = [{ city: 'A' }];
+    assert_equals(doc.querySelector('p b').textContent, 'A', 'precondition: the host renders the first template with its ID');
+    assert_equals(doc.querySelectorAll('p script').length, 1, 'precondition: with its script');
+    assert_array_equals(await ran(t, doc), [], 'the injected script should not run (#security-privacy: "runs no script even when the page\'s script gives it data")');
+  }, 'an injected template that takes the ID of the author\'s runs no script');
+
+  // Adds this markup to the frame, and resolves with the event that its first template fires.
+  async function addMarkup(doc, html) {
+    const box = doc.createElement('div');
+    box.innerHTML = html;
+    doc.body.append(box);
+    return loaded(box.querySelector('template'));
+  }
+  const STOLEN = '(#template-nonce, step 2)';
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc'"], 'abc');
+    for (const [html, expected, what] of [
+      ['nonce="abc" title="a &lt; b, script, &lt; script"', 'load', 'ordinary attributes'],
+      ['<script nonce="abc"', 'error', 'an unclosed tag that takes in a script tag'],
+      ['x="" <template nonce="abc" id="y"', 'error', 'an unclosed tag that takes in a template tag'],
+      ['<style nonce="abc"', 'error', 'an unclosed tag that takes in a style tag'],
+      ['<link nonce="abc" rel="stylesheet"', 'error', 'an unclosed tag that takes in a link tag'],
+      ['title="</p><SCRIPT" nonce="abc"', 'error', 'an unclosed attribute that takes in the start of a script tag'],
+      ['title="</p><Template json=x" nonce="abc"', 'error', 'an unclosed attribute that takes in the start of a template tag'],
+    ]) {
+      assert_equals(await addMarkup(doc, `<template json="resources/rows.json" ${html}></template>`), expected, `${what}: ${expected === 'load' ? 'the nonce should count' : 'the nonce may be another element\'s, so it should not count'} ${STOLEN}`);
+    }
+  }, 'a nonce that a template may have taken from another tag does not count');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc'"], 'abc');
+    assert_equals(await addMarkup(doc, '<template json="resources/rows.json" x="1" nonce="abc"></template>'), 'load', 'precondition: with each attribute once, the template loads');
+    assert_equals(await addMarkup(doc, '<template json="resources/rows.json" x="1" x= <template nonce="abc"></template>'), 'error',
+      `a tag that had an attribute twice may hide the tag it took in, so its nonce should not count ${STOLEN}, "duplicate-attribute"`);
+  }, 'the nonce of a template that had an attribute twice does not count');
+
+  promise_test(async (t) => {
+    const doc = await frame(t, ["script-src 'nonce-abc'"], 'abc', `<script nonce="abc" src="${url('good')}"><\/script>
+      <script src="${url('evil src')}" <template nonce="abc"><\/script><script <template nonce="abc">${log('evil inline')}<\/script>`);
+    assert_equals(doc.querySelectorAll('script[nonce=abc]').length - (doc.querySelector('script[src*=polyfill]') ? 1 : 0), 3, 'precondition: the two unclosed script tags took in the nonce');
+    assert_array_equals(await ran(t, doc), ['good'], 'a script that took in a template tag should not run with its nonce (#changes-to-csp, 2)');
+  }, 'a script can\'t take its nonce from a template tag');
+</script>

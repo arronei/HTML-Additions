@@ -1,0 +1,167 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: while the data is on its way</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#json-idl-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/sw/control.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The service worker holds a response back until the test releases it. It needs a secure context, which is why this
+  // file's name has .https. See resources/sw/worker.js.
+  const STEP1 = '(#loading-json-data, step 1: "abort it")';
+  const attribute = (url) => url.replaceAll('&', '&amp;');
+  const page = (url) => `<template id="a" json="${attribute(url)}"><b key="v"></b></template><p template="a">fallback</p>`;
+  // Waits until the worker has the request, so that the fetch really is in progress.
+  const requested = async (t, worker, url) => {
+    for (let i = 0; i < 100; i++) {
+      if ((await worker.requestsFor(url)).length) return;
+      await new Promise((resolve) => t.step_timeout(resolve, 20));
+    }
+    assert_unreached('precondition: the template requests its data (#loading-json-data)');
+  };
+  // Shows that a template that starts now loads and renders in that page, so whatever was released before it has arrived.
+  async function control(host) {
+    const template = host.doc.createElement('template');
+    template.id = 'control';
+    template.setAttribute('json', swData({ v: 'control' }));
+    host.doc.body.append(template);
+    assert_true(await host.logged('load control'), 'precondition: a control template that starts now loads');
+    await settle();
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'yes' }, { hold: 'a' });
+    const host = await hostPage(t, page(url));
+    await requested(t, worker, url);
+    assert_true(await host.logged('window load'), 'the window\'s load event should not wait for template data (#loading-json-data, note: "does not delay the load event of the document")');
+    assert_equals(host.$('p').textContent, 'fallback', 'the host should keep its contents while the data is on its way (#other-features, "Fallback content")');
+    assert_equals(host.$('#a').data, null, 'and there is no data yet');
+    assert_false(host.log().includes('load a'), 'precondition: the data has not arrived');
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'the template should load once the response arrives');
+    assert_equals(host.$('p').textContent, 'yes', 'and the host should render');
+  }, 'the window\'s load event doesn\'t wait for the data, and the fallback shows until it arrives');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const [first, second] = [swData({ v: 'first' }, { hold: 'first' }), swData({ v: 'second' }, { hold: 'second' })];
+    const host = await hostPage(t, page(first));
+    await requested(t, worker, first);
+    host.$('#a').setAttribute('json', second);
+    await requested(t, worker, second);
+    await worker.release('first');
+    await control(host);
+    assert_equals(host.$('p').textContent, 'fallback', `the response for the old URL should never render ${STEP1}`);
+    assert_false(host.log().some((entry) => / a$/.test(entry)), 'and should fire nothing');
+    await worker.release('second');
+    assert_true(await host.logged('load a'), 'the new URL should load');
+    assert_equals(host.$('p').textContent, 'second', 'and render');
+    await settle();
+    assert_equals(host.log().filter((entry) => / a$/.test(entry)).length, 1, 'with one event in all');
+  }, 'changing json aborts the fetch in progress');
+
+  const stops = {
+    'removing json': (template) => template.removeAttribute('json'),
+    'removing the template': (template) => template.remove(),
+  };
+  for (const [name, stop] of Object.entries(stops)) {
+    promise_test(async (t) => {
+      const worker = await serviceWorker(t);
+      const url = swData({ v: 'yes' }, { hold: 'a' });
+      const host = await hostPage(t, page(url));
+      await requested(t, worker, url);
+      const template = host.$('#a');
+      const events = record_events(template);
+      stop(template);
+      await settle();
+      await worker.release('a');
+      await control(host);
+      assert_array_equals(events, [], `${name} should abort the fetch, which then fires nothing ${STEP1}`);
+      assert_equals(host.$('p').textContent, 'fallback', 'and the host should keep its contents');
+      assert_equals(template.data, null, 'and there should be no data');
+    }, `${name} aborts the fetch in progress`);
+  }
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'loaded' }, { hold: 'a' });
+    const host = await hostPage(t, page(url));
+    await requested(t, worker, url);
+    const events = record_events(host.$('#a'));
+    host.$('#a').data = [{ v: 'mine' }];
+    assert_equals(host.$('p').textContent, 'mine', 'data set while a fetch is in progress should render at once (#json-idl-attribute)');
+    await worker.release('a');
+    await control(host);
+    assert_equals(host.$('p').textContent, 'mine', 'setting data should abort the fetch, so its response never replaces it (#json-idl-attribute, data setter step 3)');
+    assert_equals(JSON.stringify(host.$('#a').data), '[{"v":"mine"}]', 'and the data stays');
+    assert_array_equals(events, [], 'and no event should fire');
+  }, 'setting data aborts the fetch in progress');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'loaded' }, { hold: 'a' });
+    const host = await hostPage(t, page(url));
+    await requested(t, worker, url);
+    const events = record_events(host.$('#a'));
+    host.$('#a').data = null;
+    await worker.release('a');
+    await control(host);
+    assert_array_equals(events, [], 'setting data to null should abort the fetch too (#json-idl-attribute, data setter steps 3 and 5)');
+    assert_equals(host.$('p').textContent, 'fallback', 'so the host keeps its contents');
+  }, 'setting data to null aborts the fetch in progress');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'loaded' }, { hold: 'a' });
+    const host = await hostPage(t, page(url));
+    await requested(t, worker, url);
+    for (const value of [Symbol('x'), 1n]) {
+      assert_throws_js(host.doc.defaultView.TypeError, () => { host.$('#a').data = value; }, 'precondition: the setter throws (#json-idl-attribute, data setter step 2)');
+    }
+    await worker.release('a');
+    assert_true(await host.logged('load a'), 'a value that throws should change nothing, so the fetch should go on (#json-idl-attribute, data setter: step 2 comes before step 3)');
+    assert_equals(host.$('p').textContent, 'loaded', 'and its data should render');
+  }, 'a value that throws does not abort the fetch in progress');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const url = swData({ v: 'loaded' }, { hold: 'a' });
+    const host = await hostPage(t, page(url));
+    await requested(t, worker, url);
+    const events = record_events(host.$('#a'));
+    host.$('#a').reload();
+    host.$('#a').reload();
+    await settle();
+    await worker.release('a');
+    await t.step_wait(() => events.length > 0, 'the last fetch should finish (#json-idl-attribute)');
+    await control(host);
+    assert_array_equals(events, ['load'], `reload() should abort the fetch in progress, so three fetches end in one load event ${STEP1}`);
+    assert_equals(host.$('p').textContent, 'loaded', 'and the host renders');
+  }, 'reload() aborts the fetch in progress');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const host = await hostPage(t, page(swData({ v: 'old' })));
+    assert_true(await host.logged('load a'), 'precondition: the first data loads');
+    const next = swData({ v: 'new' }, { hold: 'next' });
+    host.$('#a').setAttribute('json', next);
+    await requested(t, worker, next);
+    const late = host.doc.createElement('p');
+    late.id = 'late';
+    late.textContent = 'fallback';
+    late.setAttribute('template', 'a');
+    host.doc.body.append(late);
+    await settle();
+    assert_equals(host.$('p').textContent, 'old', 'the copies from before should stay while the new data is on its way (#json-idl-attribute: "Until then the hosts keep what they show")');
+    assert_equals(host.$('#late').textContent, 'fallback', 'a host that is added meanwhile should keep its contents, since the template has no data (#rendering-a-template, step 2)');
+    await worker.release('next');
+    await t.step_wait(() => host.$('#late').textContent === 'new', 'both hosts should render when the data arrives');
+    assert_equals(host.$('p').textContent, 'new', 'both hosts should render when the data arrives (#loading-json-data)');
+  }, 'hosts keep their copies while new data is on its way, and a host added meanwhile waits for it');
+</script>

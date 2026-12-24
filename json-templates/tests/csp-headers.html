@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: Content Security Policy headers</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-nonce">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Loads resources/csp-frame.html with this header, and waits for both of its templates.
+  async function frame(t, header, policy) {
+    assert_json_templates_supported();
+    const iframe = document.createElement('iframe');
+    const polyfill = new URLSearchParams(location.search).has('polyfill') ? 'polyfill&' : '';
+    iframe.src = `resources/csp-frame.html?${polyfill}pipe=${encodeURIComponent(`header(${header},${policy})`)}`;
+    document.body.append(iframe);
+    t.add_cleanup(() => iframe.remove());
+    const log = () => [...new Set(iframe.contentWindow.frameLog ?? [])].sort();
+    await t.step_wait(() => log().length >= 2, 'precondition: both templates in the frame fire load or error (#loading-json-data)');
+    return { doc: iframe.contentDocument, log: log() };
+  }
+
+  promise_test(async (t) => {
+    const { doc, log } = await frame(t, 'Content-Security-Policy', "script-src 'nonce-abc'");
+    assert_array_equals(log, ['error without', 'load with'], 'with a policy from a header, only the template with the nonce should load (#template-nonce)');
+    assert_equals(doc.querySelector('p').textContent, 'SeattlePortland', 'its host should render');
+    assert_equals(doc.querySelector('i').textContent, 'fallback', 'and the other host should keep its contents');
+  }, 'a policy from a header');
+
+  promise_test(async (t) => {
+    const { doc, log } = await frame(t, 'Content-Security-Policy', "script-src 'nonce-abc'");
+    const template = doc.querySelector('#with');
+    assert_true(log.includes('load with'), 'precondition: the template with the nonce loads (#template-nonce)');
+    assert_equals(template.getAttribute('nonce'), '', 'the nonce should be hidden from getAttribute(), as on a script element (#template-nonce, last note)');
+    assert_equals(doc.querySelector('template[nonce=abc]'), null, 'and from selectors');
+    assert_equals(template.nonce, 'abc', 'while the nonce property still has it');
+    template.setAttribute('json', 'rows.json?again');
+    assert_equals(await loaded(template), 'load', 'and loading again should use the hidden nonce, not the attribute (#template-nonce: "[[CryptographicNonce]]")');
+  }, 'the nonce is hidden, and still counts');
+
+  promise_test(async (t) => {
+    const { doc, log } = await frame(t, 'Content-Security-Policy-Report-Only', "script-src 'nonce-abc'");
+    assert_array_equals(log, ['load with', 'load without'], 'a policy whose disposition is "report" should block no template (#template-nonce, step 3.1)');
+    assert_equals(doc.querySelector('i').textContent, 'SeattlePortland', 'so the host of the template with no nonce should render');
+  }, 'a report-only policy blocks no template');
+</script>

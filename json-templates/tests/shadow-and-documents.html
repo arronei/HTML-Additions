@@ -1,0 +1,164 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: shadow trees and other documents</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-content-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-content-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const HOSTS = '(#template-content-attribute)';
+  // A shadow root that holds this markup, attached to an element of the document.
+  function shadow(t, html) {
+    const host = fixture(t, '<div></div>')('div');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = html;
+    return root;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template id="t"><i key="v"></i></template><p template="t">fallback</p>');
+    const root = shadow(t, '<p template="t">fallback</p>');
+    assert_json_templates_supported();
+    $('template').data = [{ v: 'A' }];
+    await settle();
+    assert_equals($('p').textContent, 'A', 'precondition: the host in the template\'s own tree renders');
+    assert_equals(root.querySelector('p').templateElement, null, `an ID should only reach a template in the host's own tree ${HOSTS}, first note`);
+    assert_equals(root.querySelector('p').textContent, 'fallback', 'so the host in the shadow tree should not render');
+  }, 'an ID in a shadow tree doesn\'t reach a template outside it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<template><i key="v"></i></template>');
+    const root = shadow(t, '<p>fallback</p>');
+    assert_json_templates_supported();
+    $('template').data = [{ v: 'A' }];
+    const p = root.querySelector('p');
+    p.templateElement = $('template');
+    assert_equals(p.templateElement, $('template'), `templateElement can refer to a template in a tree that contains the host's ${HOSTS}, second note`);
+    await t.step_wait(() => p.textContent === 'A', 'setting templateElement should render the host in the shadow tree (#when-to-render)');
+  }, 'templateElement renders a template from an outer tree in a shadow tree');
+
+  test((t) => {
+    const $ = fixture(t, '<template><i key="v"></i></template>');
+    const root = shadow(t, '<p>fallback</p>');
+    assert_json_templates_supported();
+    root.querySelector('p').templateElement = $('template');
+    $('template').data = [{ v: 'A' }];
+    assert_equals(root.querySelector('p').textContent, 'A',
+      `a template's hosts are found "among the shadow-including descendants" of its root, so setting data should render the one in the shadow tree ${HOSTS}`);
+  }, 'setting data renders hosts in shadow trees that refer to the template');
+
+  test((t) => {
+    const $ = fixture(t, '<template><i key="v"></i></template><p id="before"></p><div><b></b></div><p id="after"></p>');
+    assert_json_templates_supported();
+    const root = $('div').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p id="shadow"></p>';
+    const hosts = [$('#after'), root.querySelector('p'), $('b'), $('#before')];
+    for (const host of hosts) host.templateElement = $('template');
+    const observer = new MutationObserver(() => {});
+    t.add_cleanup(() => observer.disconnect());
+    for (const host of hosts) observer.observe(host, { childList: true });
+    $('template').data = [{ v: 'A' }];
+    assert_array_equals(observer.takeRecords().map(({ target }) => target.id || target.localName), ['before', 'shadow', 'b', 'after'],
+      `setting data should render the hosts in shadow-including tree order, so the one in the shadow tree comes before its shadow host's children ${HOSTS}`);
+  }, 'hosts in and around a shadow tree render in shadow-including tree order');
+
+  test((t) => {
+    const root = shadow(t, '<template id="t"><i key="v"></i></template><p template="t">fallback</p>');
+    assert_json_templates_supported();
+    root.querySelector('template').data = [{ v: 'A' }];
+    assert_equals(root.querySelector('p').textContent, 'A', `a template and a host in the same shadow tree should work as in the document ${HOSTS}`);
+  }, 'setting data renders a host in the same shadow tree');
+
+  promise_test(async (t) => {
+    const root = shadow(t, '<template><i key="v"></i></template><p>fallback</p>');
+    const $ = fixture(t, '<p>fallback</p>');
+    assert_json_templates_supported();
+    const template = root.querySelector('template');
+    for (const p of [$('p'), root.querySelector('p')]) p.templateElement = template;
+    template.data = [{ v: 'A' }];
+    await settle();
+    assert_equals(root.querySelector('p').textContent, 'A', 'precondition: the host in the template\'s own tree renders');
+    assert_equals($('p').templateElement, null, 'a host should not reach a template inside another element\'s shadow tree (HTML, "get the attr-associated element")');
+    assert_equals($('p').textContent, 'fallback', 'so it should not render');
+  }, 'templateElement doesn\'t reach into a shadow tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<template id="t"><section><b key="v"></b></section></template><div template="t"></div>`);
+    assert_json_templates_supported();
+    // The section in the template's contents gets a shadow root that is cloned with it, with a keyed element in it.
+    $('template').content.querySelector('section').attachShadow({ mode: 'open', clonable: true }).innerHTML = '<b key="v">kept</b>';
+    $('template').data = [{ v: 'A' }];
+    const section = $('div section');
+    assert_equals(section.querySelector('b').textContent, 'A', 'precondition: the keyed element in the copy itself binds');
+    assert_equals(section.shadowRoot.querySelector('b').textContent, 'kept', 'a shadow tree\'s elements are not descendants of the copy, so they should not be bound (#rendering-a-template)');
+  }, 'keyed elements in a copy\'s shadow trees are not bound');
+
+  test(() => {
+    assert_json_templates_supported();
+    const doc = new DOMParser().parseFromString('<template id="t"><b key="v"></b></template><p template="t">fallback</p>', 'text/html');
+    doc.querySelector('template').data = [{ v: 'A' }];
+    const copy = doc.querySelector('p').firstChild;
+    assert_equals(copy.nodeName + copy.textContent, 'BA', 'the host in the other document should render (#json-idl-attribute, data setter)');
+    assert_equals(copy.ownerDocument, doc, 'and the copies should belong to the host\'s node document (#rendering-a-template)');
+  }, 'copies belong to the host\'s document');
+
+  test(() => {
+    assert_json_templates_supported();
+    const doc = new DOMParser().parseFromString(`<html xmlns="http://www.w3.org/1999/xhtml"><body>
+      <template id="t"><b key="v" bindattrs="TITLE lang ONCLICK"/></template><p template="t">fallback</p></body></html>`, 'application/xhtml+xml');
+    doc.querySelector('template').data = [{ v: { TITLE: 'upper', title: 'lower', LANG: 'upper', lang: 'lower', ONCLICK: 'void 0', '#text': 'A' } }];
+    const copy = doc.querySelector('p').firstChild;
+    assert_equals(copy.textContent, 'A', 'precondition: the host in the XML document renders (#json-idl-attribute, data setter)');
+    assert_equals(copy.getAttributeNS(null, 'TITLE'), 'upper', 'in an XML document names keep their case, in bindattrs (#bindattrs-content-attribute, step 3) and in the data (#binding-values, bind an attribute, step 2)');
+    assert_equals(copy.getAttributeNS(null, 'title'), null, 'so title isn\'t listed');
+    assert_equals(copy.getAttributeNS(null, 'lang'), 'lower', 'and only the property with exactly the listed name sets it');
+  }, 'names keep their case in an XML document');
+
+  promise_test(async (t) => {
+    // Each element makes a shadow tree with a host for the template that made the element. If that host renders, it
+    // makes another element, and so on; the count stops a browser that gets this wrong.
+    const $ = fixture(t, '<template id="t"><x-nest></x-nest></template><template id="u"><i key="v"></i></template><div template="t"></div>');
+    assert_json_templates_supported();
+    const roots = [];
+    customElements.define('x-nest', class extends HTMLElement {
+      connectedCallback() {
+        if (this.shadowRoot || roots.length >= 6) return;
+        const root = this.attachShadow({ mode: 'open' });
+        roots.push(root);
+        root.innerHTML = '<p>stop</p><b>fallback</b>';
+        root.querySelector('p').templateElement = $('#t');
+        root.querySelector('b').templateElement = $('#u');
+      }
+    });
+    $('#t').data = [{}];
+    assert_equals(roots.length, 1, 'precondition: the copy holds the custom element');
+    $('#u').data = [{ v: 'A' }];
+    assert_equals(roots[0].querySelector('b').textContent, 'A', 'precondition: a host for another template in its shadow tree renders (#template-content-attribute)');
+    await settle();
+    assert_equals(roots.length, 1, 'a host with a shadow-including ancestor that is a host for the same template should not render (#rendering-a-template, step 3)');
+    assert_equals(roots[0].querySelector('p').textContent, 'stop', 'so it keeps its contents');
+  }, 'a host in the shadow tree of an element in the template\'s own copy does not render');
+
+  promise_test(async (t) => {
+    assert_json_templates_supported();
+    const url = `resources/rows.json?inert-${Math.random()}`;
+    const requests = () => performance.getEntriesByName(new URL(url, document.baseURI).href).length;
+    const doc = new DOMParser().parseFromString(`<template id="t" json="${url}"><b key="city"></b></template><p template="t">fallback</p>`, 'text/html');
+    const template = doc.querySelector('template');
+    const events = record_events(template);
+    template.reload();
+    doc.body.append(template);
+    await control_template_loads(t);
+    assert_equals(requests(), 0, 'a template in a document that has no browsing context should request nothing, when it is parsed, moved or told to reload (#loading-json-data, step 3)');
+    assert_array_equals(events, [], 'and fire nothing');
+    assert_equals(template.data, null, 'and have no data');
+    const $ = fixture(t, '<p template="t">fallback</p>');
+    $('p').after(template);
+    assert_equals(await loaded(template), 'load', 'and load once it is in a document that has one (#loading-json-data, "becomes browsing-context connected")');
+    assert_equals($('p').textContent, 'SeattlePortland', 'and render there');
+  }, 'a template in a document with no browsing context loads nothing');
+</script>

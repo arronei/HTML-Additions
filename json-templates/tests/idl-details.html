@@ -1,0 +1,177 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>JSON templates: the IDL attributes, in detail</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#json-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#key-idl-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-idl-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const BIND = '(#bindattrs-idl-attribute)';
+
+  test(() => {
+    for (const [prototype, name, writable] of [[HTMLTemplateElement.prototype, 'json', true], [HTMLTemplateElement.prototype, 'data', true],
+      [HTMLElement.prototype, 'template', true], [HTMLElement.prototype, 'templateElement', true], [HTMLElement.prototype, 'key', true], [HTMLElement.prototype, 'bindAttrs', true]]) {
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+      assert_true(!!descriptor, `${name} should be on ${prototype[Symbol.toStringTag]}'s prototype, as the IDL says`);
+      assert_equals(typeof descriptor.get, 'function', `${name} should have a getter`);
+      assert_equals(typeof descriptor.set, 'function', `${name} should have a setter (for bindAttrs, [PutForwards=value])`);
+      assert_true(descriptor.enumerable && descriptor.configurable, `${name} should be enumerable and configurable`);
+    }
+    assert_equals(HTMLTemplateElement.prototype.reload.length, 0, 'reload() takes no arguments');
+    assert_equals(document.createElement('p').data, undefined, 'data and reload() are on templates only');
+    for (const element of [document.createElement('x-y'), document.createElement('unknown'), document.createElement('template')]) {
+      assert_equals(element.template + element.key, '', `${element.localName} should have template and key, as every HTML element does`);
+    }
+  }, 'the attributes are accessors on the interfaces that the IDL names');
+
+  test(() => {
+    const template = document.createElement('template');
+    template.json = 'a\uD800b';
+    assert_equals(template.getAttribute('json'), 'a\uFFFDb', 'json is a USVString, so the setter should turn a lone surrogate into U+FFFD (#json-idl-attribute)');
+  }, 'json is a USVString');
+
+  test(() => {
+    assert_json_templates_supported();
+    const doc = new DOMParser().parseFromString('<base href="https://example.com/dir/"><template json="x.json"></template>', 'text/html');
+    assert_equals(doc.querySelector('template').json, 'https://example.com/dir/x.json', 'json should be resolved against the element\'s own node document (#json-idl-attribute, "reflect … as a URL")');
+    const template = document.createElement('template');
+    template.setAttribute('json', '');
+    assert_equals(template.json, document.URL, 'an empty json attribute parses to the document\'s own URL (HTML, reflecting a USVString treated as a URL)');
+    template.json = '  x.json ';
+    assert_equals(template.getAttribute('json'), '  x.json ', 'and the setter should store the value as given');
+  }, 'json resolves against the element\'s own document');
+
+  test((t) => {
+    const log = [];
+    const names = ['json', 'template', 'key', 'bindattrs'];
+    customElements.define('reaction-probe', class extends HTMLElement {
+      static observedAttributes = names;
+      attributeChangedCallback(name, before, after) { log.push(`${name}=${after}`); }
+    });
+    const element = document.createElement('reaction-probe');
+    const take = () => log.splice(0).join();
+    element.template = 't';
+    assert_equals(take(), 'template=t', 'setting template should run custom element reactions before it returns ([CEReactions], #template-idl-attribute)');
+    element.templateElement = document.createElement('template');
+    assert_equals(take(), 'template=', 'and so should templateElement, which sets the attribute to the empty string');
+    element.templateElement = null;
+    assert_equals(take(), 'template=null', 'and null, which removes it');
+    element.key = 'k';
+    assert_equals(take(), 'key=k', 'and key (#key-idl-attribute)');
+    element.bindAttrs = 'href';
+    assert_equals(take(), 'bindattrs=href', `and assigning to bindAttrs ${BIND}`);
+    element.bindAttrs.add('title');
+    assert_equals(take(), 'bindattrs=href title', 'and DOMTokenList\'s methods');
+  }, 'the setters run custom element reactions before they return');
+
+  test(() => {
+    const log = [];
+    customElements.define('template-probe', class extends HTMLTemplateElement {
+      static observedAttributes = ['json'];
+      attributeChangedCallback(name, before, after) { log.push(`${name}=${after}`); }
+    }, { extends: 'template' });
+    document.createElement('template', { is: 'template-probe' }).json = 'x.json';
+    assert_array_equals(log, ['json=x.json'], 'setting json should run custom element reactions before it returns ([CEReactions], #json-idl-attribute)');
+  }, 'setting json runs custom element reactions before it returns');
+
+  test(() => {
+    const a = document.createElement('a');
+    const list = a.bindAttrs;
+    a.bindAttrs = 'href title';
+    assert_equals(a.bindAttrs, list, `assigning a string should keep the same list ([SameObject, PutForwards=value]) ${BIND}`);
+    assert_equals(list[0], 'href', 'the list is indexed, as every DOMTokenList is');
+    assert_equals(list[1], 'title', 'the second token');
+    assert_equals(list[2], undefined, 'past the end');
+    assert_equals(list.item(1), 'title', 'item()');
+    assert_equals(list.item(2), null, 'item() past the end');
+  }, 'bindAttrs is the same list after an assignment, and is indexed');
+
+  test(() => {
+    const a = document.createElement('a');
+    assert_equals(a.bindAttrs.length, 0, `the list is empty without the attribute ${BIND}`);
+    assert_false(a.hasAttribute('bindattrs'), 'reading it adds no attribute');
+    a.bindAttrs.remove('x');
+    assert_false(a.hasAttribute('bindattrs'), 'removing a token from an element with no attribute should add none (DOM\'s update steps)');
+    a.bindAttrs.add('href', 'title', 'href');
+    assert_equals(a.getAttribute('bindattrs'), 'href title', 'add() should add each token once');
+    assert_true(a.bindAttrs.replace('href', 'src'), 'replace() returns true when the token was there');
+    assert_equals(a.getAttribute('bindattrs'), 'src title', 'and keeps the order');
+    assert_false(a.bindAttrs.replace('none', 'x'), 'replace() returns false when it was not');
+    assert_true(a.bindAttrs.toggle('alt', true), 'toggle() with true');
+    assert_equals(`${a.bindAttrs}`, 'src title alt', 'the list converts to the attribute\'s value');
+    assert_equals([...a.bindAttrs.entries()].join(), '0,src,1,title,2,alt', 'the list iterates');
+    assert_throws_dom('SyntaxError', () => a.bindAttrs.add(''), 'an empty token');
+    assert_throws_dom('InvalidCharacterError', () => a.bindAttrs.add('a b'), 'a token with white space');
+    a.setAttribute('bindattrs', 'x');
+    assert_equals(a.bindAttrs.value, 'x', 'a change to the content attribute shows in the list');
+    assert_equals(document.createElement('a').bindAttrs.length, 0, 'and each element has its own list');
+  }, 'bindAttrs has DOMTokenList\'s methods and errors');
+
+  test((t) => {
+    const $ = fixture(t, '<template id="t"></template><p template="t"></p><svg id="svg"></svg>');
+    assert_json_templates_supported();
+    const p = $('p');
+    for (const value of ['t', {}, 1, document]) {
+      assert_throws_js(TypeError, () => { p.templateElement = value; }, `templateElement accepts only an Element or null (#template-idl-attribute): ${typeof value}`);
+    }
+    assert_equals(p.templateElement, $('template'), 'and a value that throws changes nothing');
+    p.templateElement = $('#svg');
+    assert_equals(p.templateElement, $('#svg'), 'any Element can be set, even one that isn\'t an HTML element');
+    p.templateElement = undefined;
+    assert_false(p.hasAttribute('template'), 'undefined converts to null, which removes the attribute');
+  }, 'templateElement accepts an Element, null or undefined, and nothing else');
+
+  test((t) => {
+    const $ = fixture(t, '<template id="t"></template><template id="u"></template><p></p>');
+    assert_json_templates_supported();
+    $('p').templateElement = $('#t');
+    assert_equals($('p').templateElement, $('#t'), 'precondition: the element is set');
+    $('p').setAttribute('template', '');
+    assert_equals($('p').templateElement, null, 'setting the content attribute, even to the empty string it already has, should forget the element (HTML, reflecting an element)');
+  }, 'setting template to the empty string forgets an element set through templateElement');
+
+  test((t) => {
+    const $ = fixture(t, '<template id="t"></template><p></p>');
+    assert_json_templates_supported();
+    $('p').templateElement = $('#t');
+    $('#t').remove();
+    assert_equals($('p').templateElement, null, 'an element that has left the tree should not be returned');
+    $('p').before(document.createElement('hr'));
+    const template = document.createElement('template');
+    $('p').templateElement = template;
+    assert_equals($('p').templateElement, null, 'nor one that isn\'t in the tree yet');
+    $('p').after(template);
+    assert_equals($('p').templateElement, template, 'until it is inserted (HTML, "get the attr-associated element")');
+  }, 'templateElement returns only an element in a tree that contains the host');
+
+  promise_test(async (t) => {
+    // #example-template-element
+    const $ = fixture(t, `<template id="cityRow"></template><table><tbody template="cityRow"></tbody></table>`);
+    const body = $('tbody');
+    assert_equals(body.template, 'cityRow', 'template should be the ID, as in #example-template-element');
+    assert_equals(body.templateElement, $('#cityRow'), 'templateElement should be the template');
+    const rows = document.createElement('template');
+    rows.json = dataUrl([{ state: 'Oregon' }, { state: 'Idaho' }]);
+    rows.innerHTML = '<tr><td key=state></td></tr>';
+    $('table').after(rows);
+    body.templateElement = rows;
+    assert_equals(body.getAttribute('template'), '', 'the content attribute becomes ""');
+    assert_equals(await loaded(rows), 'load', 'the template loads (#loading-json-data)');
+    assert_array_equals(cells(body).flat(), ['Oregon', 'Idaho'], 'and renders into the body');
+  }, 'the templateElement example');
+
+  test((t) => {
+    assert_json_templates_supported();
+    const log = [];
+    customElements.define('x-data-reaction', class extends HTMLElement { connectedCallback() { log.push(this.textContent); } });
+    const $ = fixture(t, '<template id="t"><x-data-reaction key="v"></x-data-reaction></template><p template="t"></p>');
+    $('template').data = [{ v: 'A' }, { v: 'B' }];
+    assert_array_equals(log, ['A', 'B'], 'data is [CEReactions], so the reactions of the elements that the setter inserts should run before it returns (#json-idl-attribute)');
+  }, 'setting data runs custom element reactions before it returns');
+</script>

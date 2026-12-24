@@ -5,6 +5,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/helpers.js"></script>
 <body>
@@ -29,4 +30,32 @@
     assert_equals($('e').getClientRects().length, 0, 'and has no box');
     assert_equals(document.activeElement, $('a'), 'the control has focus');
   }, 'a fielderror in a hidden section reports but is not rendered');
+
+  // Added by the requirement-by-requirement pass; see REQUIREMENTS.md.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div id="s" style="height: 400px; overflow: auto; border: 1px solid"><div style="height: 1500px"></div>
+      <input id="i" required style="display: block; height: 30px; box-sizing: border-box; margin: 0"><div style="height: 290px"></div>
+      <fielderror id="e" for="i" style="height: 40px">m</fielderror><div style="height: 1500px"></div></div>`);
+    $('s').scrollTop = 0;
+    assert_not_reported($('e'), 'before');
+    $('i').reportValidity();
+    await new Promise((resolve) => t.step_timeout(resolve, 500)); // For a browser that scrolls smoothly.
+    assert_reported($('e'), 'precondition');
+    const [view, field, message] = ['s', 'i', 'e'].map((id) => $(id).getBoundingClientRect());
+    assert_greater_than_equal(field.top, view.top - 1, 'the control is in view');
+    assert_less_than_equal(field.bottom, view.bottom + 1, 'the control is in view');
+    assert_less_than_equal(message.bottom, view.bottom + 1, 'its message should be in view too, because both fit: 360 of 400 pixels (#bubble)');
+    assert_greater_than_equal(message.top, view.top - 1, 'its message should be in view too, because both fit (#bubble)');
+  }, 'scrolling a reported control into view brings its message into view too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="a" required><fielderror id="ea" for="a">m</fielderror><input id="b"><button id="go">Go</button></form>`);
+    await test_driver.click($('go'));
+    await frames();
+    assert_reported($('ea'), 'the control has a message, so the browser shows no bubble for it (#bubble)');
+    assert_equals(document.activeElement, $('a'), 'but it still moves the focus to it (#bubble)');
+    await press(TAB);
+    assert_equals(document.activeElement, $('b'), 'a message is not a stop for the Tab key');
+  }, 'a control with a message still gets the focus after a submission');
 </script>

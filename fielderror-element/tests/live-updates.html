@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: messages follow every change at once</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#when">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#which">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#the-reported-pseudo-class">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  define_field();
+  // Each case is reported first, so the message shows. Then `hide` makes a change after which the element is not reporting,
+  // and `show` one after which it is again: at once, with the style read before anything else is asked.
+  const INPUT = '<input id="i" required><fielderror id="e" for="i">m</fielderror>';
+  const CASES = {
+    'the control\'s value': [INPUT, ($) => { $('i').value = 'x'; }, ($) => { $('i').value = ''; }],
+    'the control\'s value attribute': [INPUT, ($) => $('i').setAttribute('value', 'x'), ($) => $('i').removeAttribute('value')],
+    'the control\'s value, with setRangeText()': [INPUT, ($) => $('i').setRangeText('x'), ($) => $('i').setRangeText('', 0, 1)],
+    'the control\'s required attribute': [INPUT, ($) => $('i').removeAttribute('required'), ($) => $('i').setAttribute('required', '')],
+    'the control\'s pattern attribute': ['<input id="i" value="a" pattern="b"><fielderror id="e" for="i">m</fielderror>',
+      ($) => $('i').setAttribute('pattern', 'a'), ($) => $('i').setAttribute('pattern', 'b')],
+    'the control\'s max attribute': ['<input id="i" type="number" value="5" max="4"><fielderror id="e" for="i">m</fielderror>',
+      ($) => $('i').setAttribute('max', '6'), ($) => $('i').setAttribute('max', '4')],
+    'the control\'s type': ['<input id="i" type="email" value="sam"><fielderror id="e" for="i">m</fielderror>',
+      ($) => { $('i').type = 'text'; }, ($) => { $('i').type = 'email'; }],
+    'the control\'s custom message': ['<input id="i"><fielderror id="e" for="i">m</fielderror>',
+      ($) => $('i').setCustomValidity(''), ($) => $('i').setCustomValidity('No.'), ($) => $('i').setCustomValidity('No.')],
+    'the control\'s disabled attribute': [INPUT, ($) => $('i').setAttribute('disabled', ''), ($) => $('i').removeAttribute('disabled')],
+    'the control\'s readonly attribute': [INPUT, ($) => $('i').setAttribute('readonly', ''), ($) => $('i').removeAttribute('readonly')],
+    'the disabled attribute of a fieldset around the control': [`<fieldset id="set">${INPUT}</fieldset>`,
+      ($) => { $('set').disabled = true; }, ($) => { $('set').disabled = false; }],
+    'the control\'s place, into a datalist and out of it': [`<datalist id="list"></datalist><div id="box">${INPUT}</div>`,
+      ($) => $('list').append($('i')), ($) => $('box').prepend($('i'))],
+    'whether the control is in the tree': [`<div id="box">${INPUT}</div>`, ($) => { $.control = $('i'); $('i').remove(); }, ($) => $('box').prepend($.control)],
+    'the control\'s ID': [INPUT, ($) => { $('i').id = 'other'; }, ($) => { $('other').id = 'i'; }],
+    'an earlier element with the control\'s ID': [INPUT, ($) => { $.first = document.createElement('span'); $.first.id = 'i'; $('i').before($.first); },
+      ($) => $.first.remove()],
+    'the message\'s for attribute': [INPUT, ($) => $('e').setAttribute('for', 'none'), ($) => $('e').setAttribute('for', 'i')],
+    'the message\'s for attribute, with htmlFor': [INPUT, ($) => { $('e').htmlFor = ''; }, ($) => { $('e').htmlFor = 'i'; }],
+    'the message\'s match attribute': [INPUT, ($) => $('e').setAttribute('match', 'tooShort'), ($) => $('e').removeAttribute('match')],
+    'the message\'s match attribute, with match': [INPUT, ($) => { $('e').match = 'badInput'; }, ($) => { $('e').match = 'VALUEMISSING'; }],
+    'an earlier message for the same control': [INPUT,
+      ($) => { $.first = document.createElement('fielderror'); $.first.htmlFor = 'i'; $('i').before($.first); }, ($) => $.first.remove()],
+    'the match attribute of an earlier message': ['<input id="i" required><fielderror id="first" for="i" match="tooShort">1</fielderror><fielderror id="e" for="i">m</fielderror>',
+      ($) => { $('first').match = 'valueMissing'; }, ($) => { $('first').match = 'tooLong'; }],
+    'a checkbox': ['<input id="i" type="checkbox" required><fielderror id="e" for="i">m</fielderror>',
+      ($) => { $('i').checked = true; }, ($) => { $('i').checked = false; }],
+    'another radio button of the group': ['<input id="i" type="radio" name="r" required><input id="r2" type="radio" name="r"><fielderror id="e" for="i">m</fielderror>',
+      ($) => { $('r2').checked = true; }, ($) => { $('r2').checked = false; }],
+    'the selected option of a select': ['<select id="i" required><option value="">Choose<option id="o">x</select><fielderror id="e" for="i">m</fielderror>',
+      ($) => { $('o').selected = true; }, ($) => { $('i').selectedIndex = 0; }],
+    'the text of a textarea': ['<textarea id="i" required></textarea><fielderror id="e" for="i">m</fielderror>',
+      ($) => { $('i').textContent = 'x'; }, ($) => { $('i').textContent = ''; }],
+    'the validity of a custom element': ['<test-control id="i" tabindex="0">c</test-control><fielderror id="e" for="i">m</fielderror>',
+      ($) => $('i').internals.setValidity({}), ($) => $('i').internals.setValidity({ badInput: true }, 'No.')],
+  };
+  // The same changes, once more with a rendering update in between: this tells a browser that is late from one that never
+  // follows the change.
+  for (const when of ['at once', 'by the next frame']) {
+    const [shows, doesnt] = when === 'at once' ? [assert_reported_at_once, assert_not_reported_at_once] : [assert_reported, assert_not_reported];
+    for (const [name, [html, hide, show, prepare]] of Object.entries(CASES)) {
+      promise_test(async (t) => {
+        const $ = await fixture(t, html);
+        prepare?.($);
+        const [control, error] = [$('i'), $('e')];
+        assert_not_reported(error, 'precondition: before the report');
+        (control.internals ?? control).reportValidity();
+        assert_reported(error, 'precondition: after the report');
+        hide($);
+        if (when !== 'at once') await frames(); // "At once" has no await at all, not even for a microtask.
+        doesnt(error, 'after the change (#when, #which)');
+        await frames();
+        show($);
+        if (when !== 'at once') await frames();
+        shows(error, 'after the change back (#when, #which)');
+      }, `the message follows a change of ${name} ${when}`);
+    }
+  }
+</script>

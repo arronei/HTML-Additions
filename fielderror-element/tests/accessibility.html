@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: the control's accessible name and ARIA attributes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#a11y">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // testdriver.js can ask for an element's role and name, but not for its description or whether it is exposed as invalid.
+  // manual/assistive-technology-manual.html checks those.
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<label for="i">Email</label><input id="i" required><fielderror id="e" for="i">Enter your email address.</fielderror>`);
+    const role = await test_driver.get_computed_role($('i'));
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_equals(await test_driver.get_computed_label($('i')), 'Email', 'the message is added to the control\'s description, not to its name (#a11y)');
+    assert_equals(await test_driver.get_computed_role($('i')), role, 'the control\'s role doesn\'t change');
+  }, 'a message is not part of its control\'s name');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<span id="hint">hint</span><input id="i" required aria-describedby="hint" aria-invalid="false">
+      <fielderror id="e" for="i">m</fielderror><input id="j" required><fielderror for="j" class="second">m</fielderror>`);
+    $('i').reportValidity();
+    $('j').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_reported($('e').parentNode.querySelector('.second'), 'precondition');
+    assert_equals($('i').getAttribute('aria-describedby'), 'hint', 'the user agent changes the description, not the author\'s attribute (#a11y)');
+    assert_equals($('i').getAttribute('aria-invalid'), 'false', 'an author\'s own aria-invalid is not changed (#a11y)');
+    for (const name of ['aria-describedby', 'aria-invalid', 'aria-errormessage']) {
+      assert_false($('j').hasAttribute(name), `no ${name} attribute is added (#a11y)`);
+    }
+    assert_equals($('j').ariaInvalid, null, 'ariaInvalid reflects the attribute, which is not there');
+  }, 'the control\'s ARIA attributes are not changed while its message shows');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="own" for="i">Enter your email address.</fielderror>
+      <input id="j" required><fielderror id="empty" for="j"></fielderror>`);
+    $('i').reportValidity();
+    $('j').reportValidity();
+    for (const [id, what] of [['own', 'with its own message'], ['empty', 'with the browser\'s message']]) {
+      assert_reported($(id), `precondition: ${what}`);
+      assert_equals(await test_driver.get_computed_role($(id)), 'generic', `${what}: the element has no role of its own, such as alert or status (#a11y)`);
+      for (const name of ['role', 'aria-live']) assert_false($(id).hasAttribute(name), `${what}: no ${name} attribute is added`);
+    }
+  }, 'the element has no role of its own');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<span id="hint">hint</span><input id="i" required aria-describedby="hint e"><fielderror id="e" for="i">m</fielderror>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_equals($('i').getAttribute('aria-describedby'), 'hint e', 'the attribute already names the element, and nothing is added (#a11y)');
+    $('i').value = 'x';
+    assert_not_reported($('e'), 'precondition: the message is gone');
+    assert_equals($('i').getAttribute('aria-describedby'), 'hint e', 'the author\'s own reference stays (#a11y)');
+  }, 'an aria-describedby attribute that names the message already is not changed');
+</script>

@@ -63,4 +63,111 @@
     inside.htmlFor = 'b';
     assert_equals(inside.control, root.querySelector('input'), 'in the same shadow tree');
   }, 'control is looked up in the element\'s own tree');
+
+  // Added by the requirement-by-requirement pass; see REQUIREMENTS.md.
+
+  test(() => {
+    const { prototype } = HTMLFieldErrorElement;
+    assert_equals(Object.getPrototypeOf(prototype), HTMLElement.prototype, 'inherits from HTMLElement (#the-dom-interface)');
+    assert_equals(Object.getPrototypeOf(HTMLFieldErrorElement), HTMLElement, 'the interface object inherits too');
+    for (const [name, writable] of [['htmlFor', true], ['match', true], ['control', false]]) {
+      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+      assert_not_equals(descriptor, undefined, `${name} is on the prototype (#the-dom-interface)`);
+      assert_equals(typeof descriptor.get, 'function', `${name} has a getter`);
+      assert_equals(typeof descriptor.set, writable ? 'function' : 'undefined', `${name} is ${writable ? 'writable' : 'read-only'} (#the-dom-interface)`);
+      assert_true(descriptor.enumerable, `${name} is enumerable`);
+      assert_throws_js(TypeError, () => prototype[name], `${name} needs a fielderror element`);
+    }
+    assert_equals(Object.prototype.toString.call(document.createElement('fielderror')), '[object HTMLFieldErrorElement]');
+  }, 'the interface has the attributes the spec gives it, with control read-only');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<p id="p"><FieldError id="e"></FieldError></p>');
+    assert_true($('e') instanceof HTMLFieldErrorElement, 'made by the parser (#the-fielderror-element)');
+    assert_true(document.createElement('FIELDERROR') instanceof HTMLFieldErrorElement, 'made by createElement(), in uppercase');
+    assert_true(document.createElementNS('http://www.w3.org/1999/xhtml', 'fielderror') instanceof HTMLFieldErrorElement, 'made by createElementNS()');
+    assert_true($('e').cloneNode() instanceof HTMLFieldErrorElement, 'made by cloneNode()');
+    assert_false(document.createElementNS('http://www.w3.org/2000/svg', 'fielderror') instanceof HTMLFieldErrorElement, 'an SVG element with the name');
+  }, 'the parser and every way to create an element make HTMLFieldErrorElement objects, in the HTML namespace only');
+
+  test(() => {
+    const error = document.createElement('fielderror');
+    assert_true(error instanceof HTMLFieldErrorElement, 'precondition');
+    for (const [property, attribute] of [['htmlFor', 'for'], ['match', 'match']]) {
+      for (const [value, expected] of [[null, 'null'], [undefined, 'undefined'], [7, '7'], ['', '']]) {
+        error[property] = value;
+        assert_equals(error.getAttribute(attribute), expected, `${property} = ${value} (#the-dom-interface)`);
+      }
+      error.removeAttribute(attribute);
+      assert_equals(error[property], '', `${property} without the attribute`);
+    }
+  }, 'htmlFor and match convert any value to a string');
+
+  test(() => {
+    let changes = [];
+    class Test extends HTMLFieldErrorElement {
+      static observedAttributes = ['for', 'match'];
+      attributeChangedCallback(name, from, to) { changes.push(`${name} ${to}`); }
+    }
+    customElements.define('test-fielderror', Test, { extends: 'fielderror' });
+    const error = new Test();
+    assert_equals(error.localName, 'fielderror', 'HTMLConstructor makes a fielderror element (#the-dom-interface)');
+    error.htmlFor = 'a';
+    changes.push('returned');
+    error.match = 'b';
+    changes.push('returned');
+    assert_array_equals(changes, ['for a', 'returned', 'match b', 'returned'], 'CEReactions run before the setters return (#the-dom-interface)');
+  }, 'the interface can be extended, and its setters run custom element reactions');
+
+  promise_test(async (t) => {
+    define_field();
+    if (!customElements.get('plain-element')) customElements.define('plain-element', class extends HTMLElement {});
+    const $ = await fixture(t, `<input id="hidden" type="hidden"><input id="off" disabled><button id="reset" type="reset"></button>
+      <test-control id="field"></test-control><plain-element id="plain"></plain-element><object id="object"></object><meter id="meter"></meter>
+      <progress id="progress"></progress><label id="label"><input></label><option id="option"></option><form id="form"></form>
+      <svg><a id="dup"></a></svg><input id="dup"><input id="sp aced"><fielderror id="e"></fielderror>`);
+    const error = $('e');
+    for (const id of ['hidden', 'off', 'reset', 'field', 'sp aced']) {
+      error.htmlFor = id;
+      assert_equals(error.control, $(id), `${id}: a submittable element, whatever its state (#the-for-attribute)`);
+    }
+    for (const id of ['plain', 'object', 'meter', 'progress', 'label', 'option', 'form', 'e']) {
+      error.htmlFor = id;
+      assert_equals(error.control, null, `${id}: not a submittable element (#the-for-attribute)`);
+    }
+    error.htmlFor = 'dup';
+    assert_equals(error.control, null, 'the first element with the ID is not submittable, though a later one is (#the-for-attribute)');
+    for (const id of [' hidden', 'hidden ', 'hidden off']) {
+      error.htmlFor = id;
+      assert_equals(error.control, null, `${JSON.stringify(id)}: the whole value is the ID, not trimmed or split (#the-for-attribute)`);
+    }
+  }, 'control is any submittable element, whatever its state, and nothing else');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a"><fielderror id="e" for="a"></fielderror>');
+    const [first, error] = [$('a'), $('e')];
+    assert_equals(error.control, first, 'precondition');
+    const earlier = document.createElement('textarea');
+    earlier.id = 'a';
+    first.before(earlier);
+    assert_equals(error.control, earlier, 'an earlier element with the ID was inserted (#the-for-attribute)');
+    earlier.id = 'b';
+    assert_equals(error.control, first, 'its ID changed (#the-for-attribute)');
+    first.remove();
+    assert_equals(error.control, null, 'the control was removed (#the-for-attribute)');
+    earlier.id = 'a';
+    assert_equals(error.control, earlier, 'another element got the ID (#the-for-attribute)');
+  }, 'control follows IDs and the tree at once');
+
+  test(() => {
+    const box = document.createElement('div');
+    box.innerHTML = '<fielderror for="a"></fielderror><input id="a">';
+    const [error, input] = box.children;
+    assert_equals(error.control, input, 'in a tree that is not in the document (#the-for-attribute)');
+    const fragment = document.createDocumentFragment();
+    fragment.append(error);
+    assert_equals(error.control, null, 'the control is now in another tree (#the-for-attribute)');
+    fragment.append(input);
+    assert_equals(error.control, input, 'in a document fragment (#the-for-attribute)');
+  }, 'control is looked up in the element\'s tree also when that tree is not in the document');
 </script>

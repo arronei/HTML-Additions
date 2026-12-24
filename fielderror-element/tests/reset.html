@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: resetting a form</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#when">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  define_field();
+
+  for (const [name, control, spoil = () => {}] of [
+    ['input', '<input id="c" required>'],
+    ['textarea', '<textarea id="c" required></textarea>'],
+    ['select', '<select id="c" required><option value="">Choose<option>x</select>'],
+    ['form-associated custom element', '<test-control id="c" tabindex="0">c</test-control>'],
+    ['button', '<button id="c">c</button>', (c) => c.setCustomValidity('No.')],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<form id="f">${control}<fielderror id="e" for="c">m</fielderror></form>`);
+      const validity = $('c').internals ?? $('c');
+      spoil($('c'));
+      for (const [how, report] of [
+        ['reportValidity()', () => validity.reportValidity()],
+        ['a submission', () => $('f').requestSubmit()],
+      ]) {
+        report();
+        assert_reported($('e'), `after ${how}`);
+        $('f').reset();
+        assert_false(validity.validity.valid, 'precondition: the control is still not valid after the reset');
+        assert_not_reported($('e'), `a reset sets the report requested and the user validity of every submittable element that the form owns to false, after ${how} (#when, #bubble)`);
+      }
+      validity.reportValidity();
+      assert_reported($('e'), 'a report after the reset shows it again (#when)');
+    }, `resetting the form hides the message of a ${name} that is still not valid`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="a" required><fielderror id="ea" for="a">A</fielderror><button id="r" type="reset">Reset</button></form>
+      <input id="linked" form="f" required><fielderror id="el" for="linked">L</fielderror>
+      <form id="other"><input id="o" required><fielderror id="eo" for="o">O</fielderror></form>
+      <input id="none" required><fielderror id="en" for="none">N</fielderror>`);
+    for (const id of ['a', 'linked', 'o', 'none']) $(id).reportValidity();
+    for (const id of ['ea', 'el', 'eo', 'en']) assert_reported($(id), 'before the reset');
+    await test_driver.click($('r'));
+    await frames();
+    assert_not_reported($('ea'), 'a control of the form (#bubble)');
+    assert_not_reported($('el'), 'a control that the form owns through its form attribute (#bubble)');
+    assert_reported($('eo'), 'a control of another form keeps its message (#bubble)');
+    assert_reported($('en'), 'a control with no form keeps its message (#bubble)');
+  }, 'a reset button hides the messages of its own form\'s controls only');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="a" type="email"><fielderror id="ea" for="a">A</fielderror></form>`);
+    await type($('a'), 'sam');
+    assert_reported($('ea'), 'after leaving the field');
+    $('f').reset();
+    assert_not_reported($('ea'), 'after the reset');
+    await test_driver.click($('a'));
+    await test_driver.send_keys($('a'), 'pat');
+    assert_not_reported($('ea'), 'typing again after a reset: user validity is false until the user leaves the field (#when)');
+    $('a').blur();
+    await frames();
+    assert_reported($('ea'), 'after leaving it again (#when)');
+  }, 'after a reset, a field starts over: no message until the user leaves it with a value that is not valid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="i" required><fielderror id="e" for="i">m</fielderror></form>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition: after reportValidity(), so only report requested is true');
+    $('f').addEventListener('reset', (event) => event.preventDefault(), { once: true });
+    $('f').reset();
+    assert_reported($('e'), 'the form was not reset, so report requested is still true (#bubble)');
+    $('f').reset();
+    assert_not_reported($('e'), 'after a reset that is not canceled (#bubble)');
+  }, 'a reset that is canceled leaves the message of an earlier reportValidity()');
+</script>

@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The fielderror element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the fielderror element"
+        data-native="'HTMLFieldErrorElement' in window &amp;&amp; CSS.supports('selector(:reported)')"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; margin-block: 0.75rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .field { margin-block-end: 0.75rem; }
+  .field > label:first-child { display: block; font-weight: 600; }
+  /* The spec's styling example (#example-styling): the field and its message together. */
+  input:user-invalid { border-color: crimson; }
+  /* The spec's example that keeps room for a message (#example-reserve-space). */
+  .room fielderror, .room fielderror:not(:reported) { display: block; min-block-size: 1lh; }
+  .room fielderror:not(:reported) { visibility: hidden; }
+  .flex fielderror:reported { display: flex; }
+  .always fielderror { display: block; }
+  .tall { min-block-size: 6rem; }
+  /* The spec's advice for browsers without support (#older-browsers). */
+  @supports not selector(:reported) { fielderror { display: none; } }
+  /* Controls for the automated checks: focusable, so the browser can report a problem on them, but not seen. */
+  .scratch { font-family: Arial, "Liberation Sans", "DejaVu Sans", sans-serif; position: fixed; top: 0; left: 0; width: 700px; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>The fielderror element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>&lt;fielderror&gt;</code> element against the
+    <a href="../spec/index.html">Fielderror Element spec</a>. It loads <strong>no polyfill</strong>. In a browser
+    without the feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the
+    feature must not change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in
+    any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on controls of their own, so typing in the
+    examples doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you:
+    follow the instruction, compare with the reference, and press Pass or Fail. Each row links to the part of the spec it
+    checks. The browser’s own messages are in the browser’s language, so their words can differ from the references.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="own-heading">
+    <h2 id="own-heading">The browser’s message, in the page</h2>
+    <p class="spec">An empty <code>fielderror</code> shows the browser’s own message for the control that <code>for</code>
+      names. It is hidden until that control has a problem to report, and hides again as soon as the value is valid. The
+      message isn’t added to the document.</p>
+    <form class="example" id="email-form">
+      <div class="field"><label for="email">Email</label> <input id="email" type="email" required autocomplete="off">
+        <fielderror for="email"></fielderror></div>
+      <button>Subscribe</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <div id="own-checks"></div>
+  </section>
+
+  <section aria-labelledby="match-heading">
+    <h2 id="match-heading">Your words, for each kind of problem</h2>
+    <p class="spec"><code>match</code> names the kinds of problem an element is for, as in <code>ValidityState</code>. The
+      first element that matches shows, and only that one. One with contents shows those.</p>
+    <form class="example" id="code-form">
+      <div class="field"><label for="code">Booking code</label>
+        <input id="code" required minlength="6" pattern="[A-Z0-9]+" autocomplete="off">
+        <fielderror for="code" match="valueMissing">Enter the code from your confirmation email.</fielderror>
+        <fielderror for="code" match="patternMismatch">Use only capital letters and digits.</fielderror>
+        <fielderror for="code"></fielderror></div>
+      <button>Find booking</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <div id="match-checks"></div>
+  </section>
+
+  <section aria-labelledby="when-heading">
+    <h2 id="when-heading">When a message shows</h2>
+    <p class="spec">After the user changes a value and leaves the field, for every field when the form is submitted, and after
+      <code>reportValidity()</code>. When a press or a tap moves the focus out of a field, the field’s message waits until the
+      click is over, so the button under the pointer doesn’t move.</p>
+    <form class="example" id="book-form">
+      <div class="field"><label for="guest-email">Email</label> <input id="guest-email" type="email" required autocomplete="off">
+        <fielderror for="guest-email" class="tall">Enter an address like name@example.com. (This message is tall on purpose.)</fielderror></div>
+      <div class="field"><label for="guests">Guests</label> <input id="guests" type="number" min="1" max="8" required>
+        <fielderror for="guests" match="rangeUnderflow rangeOverflow">We can seat 1 to 8 guests.</fielderror>
+        <fielderror for="guests">Enter the number of guests.</fielderror></div>
+      <fieldset class="field"><legend>Delivery</legend>
+        <label><input type="radio" name="when" value="am" id="when-am" required> Morning</label>
+        <label><input type="radio" name="when" value="pm"> Afternoon</label>
+        <fielderror for="when-am">Choose when we should deliver.</fielderror></fieldset>
+      <button>Book</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <div id="when-checks"></div>
+  </section>
+
+  <section aria-labelledby="bubble-heading">
+    <h2 id="bubble-heading">The browser’s bubble</h2>
+    <p class="spec">The browser shows no bubble for a control whose message is in the page. It still moves the focus and blocks
+      the submission. A control with no message, or one that the author hid, gets the bubble as before. For a group of radio
+      buttons, a message for any button of the group is enough.</p>
+    <form class="example" id="mixed-form">
+      <div class="field"><label>Name <input id="mixed-name" required autocomplete="off"></label></div>
+      <div class="field"><label for="mixed-email">Email</label> <input id="mixed-email" type="email" required autocomplete="off">
+        <fielderror for="mixed-email"></fielderror></div>
+      <button>Send (form A)</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <form class="example" id="hidden-form">
+      <div class="field"><label for="hidden-email">Email</label> <input id="hidden-email" type="email" required autocomplete="off"></div>
+      <div style="display: none"><fielderror for="hidden-email">This message is in a section that isn’t displayed.</fielderror></div>
+      <button>Send (form B)</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <form class="example" id="invisible-form">
+      <div class="field"><label for="invisible-email">Email</label> <input id="invisible-email" type="email" required autocomplete="off"></div>
+      <div style="visibility: hidden"><fielderror for="invisible-email">This message is in a section that isn’t visible.</fielderror></div>
+      <button>Send (form C)</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <form class="example" id="group-form">
+      <fieldset class="field"><legend>Delivery</legend>
+        <label><input type="radio" name="when" value="am" required> Morning</label>
+        <label><input type="radio" name="when" value="pm" id="group-pm"> Afternoon</label>
+        <fielderror for="group-pm">Choose when we should deliver.</fielderror></fieldset>
+      <button>Send (form D)</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <div id="bubble-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">Styling with <code>:reported</code></h2>
+    <p class="spec"><code>:reported</code> matches the elements that are showing. Hiding is a rule of the browser’s default style
+      sheet, so an author can show the element another way, or keep room for it.</p>
+    <form class="example room" id="room-form">
+      <div class="field"><label for="room-name">Name (keeps room for its message)</label> <input id="room-name" required autocomplete="off">
+        <fielderror for="room-name">Enter your name.</fielderror></div>
+      <button>Send</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <div id="style-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">The DOM interface</h2>
+    <p class="spec"><code>HTMLFieldErrorElement</code> has <code>htmlFor</code>, <code>match</code>, and
+      <code>control</code>, the first element with the ID in the same tree, if it is a submittable element.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="same-heading">
+    <h2 id="same-heading">What doesn’t change</h2>
+    <p class="spec">A form with <code>fielderror</code> elements accepts and blocks exactly the same values as one without
+      them, and the parser needs no change.</p>
+    <div id="same-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">Assistive technology</h2>
+    <p class="spec">While a message shows, its text is at the end of the control’s accessible description, and the control is
+      exposed as invalid. A message that appears after the user left a field is announced politely; one that appears because
+      of a submission is read once, with the control that gets the focus.</p>
+    <form class="example" id="at-form">
+      <div class="field"><label for="at-email">Email</label> <input id="at-email" type="email" required autocomplete="off" aria-describedby="at-hint">
+        <span id="at-hint">We only use it for the receipt.</span>
+        <fielderror for="at-email">Enter an address like name@example.com.</fielderror></div>
+      <button>Send</button> <button type="reset">Reset</button> <span role="status"></span>
+    </form>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  for (const form of document.querySelectorAll('form.example')) {
+    const status = form.querySelector('[role="status"]');
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      status.textContent = 'Submitted.';
+    });
+    form.addEventListener('reset', () => { status.textContent = ''; });
+    form.addEventListener('input', () => { status.textContent = ''; });
+  }
+
+  // Each automated check builds its own controls in a box at the end of the page and removes it before it returns. It first asks
+  // whether an element matches :reported, which throws in a browser without the feature. So nothing is ever reported
+  // there, and no bubble appears.
+  function scratch(html, fn, tag = 'form') {
+    const box = document.createElement(tag);
+    box.className = 'scratch';
+    box.innerHTML = html;
+    if (tag === 'form') box.addEventListener('submit', (event) => event.preventDefault());
+    document.body.append(box);
+    try {
+      box.matches(':reported');
+      return fn((id) => box.querySelector(`#x-${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const state = (el) => (el.matches(':reported') ? (el.getClientRects().length ? 'showing' : 'reporting, not displayed')
+    : el.getClientRects().length ? 'displayed, not reporting' : 'hidden');
+  const ONE = '<input id="x-i" required><fielderror id="x-e" for="x-i">m</fielderror>';
+  // What the checks by eye need: a message that shows when its control is reported, and not before.
+  const works = () => scratch(ONE, ($) => {
+    const before = state($('e'));
+    $('i').reportValidity();
+    const after = state($('e'));
+    return (before === 'hidden' && after === 'showing') ||
+      `A message should be hidden, and show after reportValidity(). Here it is ${before}, then ${after}.`;
+  });
+  function widthOf(beside, text) {
+    const probe = document.createElement('div');
+    probe.style.width = 'max-content';
+    probe.textContent = text;
+    beside.after(probe);
+    const { width } = probe.getBoundingClientRect();
+    probe.remove();
+    return width;
+  }
+
+  // The browser's message.
+  D.check('Hidden at first, shows after reportValidity(), and hides as soon as the value is valid', spec('when'), () => scratch(ONE, ($) => {
+    const got = [state($('e'))];
+    $('i').reportValidity();
+    got.push(state($('e')));
+    $('i').value = 'x';
+    got.push(state($('e')));
+    return D.same('at first: hidden; reported: showing; valid: hidden', `at first: ${got[0]}; reported: ${got[1]}; valid: ${got[2]}`);
+  }), { in: '#own-checks' });
+  D.check('An empty element shows validationMessage, and follows setCustomValidity()', spec('what'),
+    () => scratch('<input id="x-i"><fielderror id="x-e" for="x-i" style="width: max-content"></fielderror>', ($) => {
+      const messages = ['No.', 'That name is already taken by someone else.'];
+      const got = messages.map((message) => {
+        $('i').setCustomValidity(message);
+        $('i').reportValidity();
+        return Math.abs($('e').getBoundingClientRect().width - widthOf($('e'), message)) <= 1 ? 'as wide as the message' : `${Math.round($('e').getBoundingClientRect().width)}px wide, not ${Math.round(widthOf($('e'), message))}px`;
+      });
+      return D.same(messages.map((m) => `“${m}”: as wide as the message`).join('; '), messages.map((m, i) => `“${m}”: ${got[i]}`).join('; '));
+    }), { in: '#own-checks' });
+  D.check('Showing the message adds nothing to the document', spec('what'), () => scratch('<input id="x-i" required><fielderror id="x-e" for="x-i"></fielderror>', ($, box) => {
+    const before = box.innerHTML;
+    $('i').reportValidity();
+    const { height } = $('e').getBoundingClientRect();
+    return { pass: height > 0 && box.innerHTML === before && !$('e').shadowRoot, expected: 'a message that takes up space, and the same markup as before',
+      actual: `${Math.round(height)}px high; markup ${box.innerHTML === before ? 'the same as before' : `now ${box.innerHTML}`}` };
+  }), { in: '#own-checks' });
+  D.look('Leaving the field shows the browser’s message under it, and no bubble', spec('example-intro'), {
+    in: '#own-checks', precondition: works,
+    instruction: '<p>In the first example, click “Email”, type <code>sam</code>, and press <kbd>Tab</kbd>. The browser’s own message should ' +
+      'appear under the field, in the browser’s error color and in your browser’s language, and the field’s border turns red (a style of this page). Nothing should have shown while you were typing. ' +
+      'Go back and finish the address, for example <code>sam@example.com</code>: the message should go away as soon as the address is ' +
+      'valid, before you leave the field. Then press “Reset”, press “Subscribe” with the field empty, and look for a bubble: there should be none.</p>',
+    reference: '<label style="display:block;font-weight:600">Email</label><input value="sam" style="font:inherit;border:2px inset crimson">' +
+      '<div style="color:light-dark(#b3261e,#ffb4ab)">Please include an \'@\' in the email address. \'sam\' is missing an \'@\'.</div>',
+    referenceCaption: 'Reference: after leaving the field (the words and the error color are the browser’s)',
+  });
+
+  // Which element shows.
+  D.check('The first element that matches the problem shows, and only that one', spec('which'),
+    () => scratch(`<input id="x-i" type="number" min="1" max="8" step="1" required>
+        <fielderror id="x-missing" for="x-i" match="valueMissing">1</fielderror><fielderror id="x-range" for="x-i" match="rangeUnderflow RANGEOVERFLOW">2</fielderror>
+        <fielderror id="x-any" for="x-i">3</fielderror><fielderror id="x-late" for="x-i" match="valueMissing">4</fielderror>`, ($) => {
+      $('i').reportValidity();
+      const shown = () => ['missing', 'range', 'any', 'late'].filter((id) => state($(id)) === 'showing').join(' and ') || 'none';
+      const got = ['', '0', '9', '2.5', '4'].map((value) => {
+        $('i').value = value;
+        return `${value || 'empty'}: ${shown()}`;
+      });
+      return D.same('empty: missing; 0: range; 9: range; 2.5: any; 4: none', got.join('; '));
+    }), { in: '#match-checks' });
+  D.check('An element with contents shows those, whatever message script set', spec('what'),
+    () => scratch('<input id="x-i"><fielderror id="x-e" for="x-i" style="width: max-content"><b>No.</b></fielderror>', ($) => {
+      $('i').setCustomValidity('That name is already taken by someone else.');
+      $('i').reportValidity();
+      const own = Math.round($('e').firstChild.getBoundingClientRect().width);
+      const width = Math.round($('e').getBoundingClientRect().width);
+      $('e').replaceChildren();
+      const emptied = $('e').getBoundingClientRect().width > width;
+      return D.same('as wide as its contents; wider once emptied, with the custom message',
+        `${own > 0 && width === own ? 'as wide as its contents' : `${width}px wide, contents ${own}px`}; ${emptied ? 'wider once emptied, with the custom message' : 'not wider once emptied'}`);
+    }), { in: '#match-checks' });
+  D.look('Each kind of problem has its own words', spec('example-order'), {
+    in: '#match-checks', precondition: works,
+    instruction: '<p>In the “Booking code” example, press “Find booking” with the field empty: “Enter the code from your confirmation email.” ' +
+      'should show. Type <code>ab-1</code> and press <kbd>Tab</kbd>: “Use only capital letters and digits.” Replace it with <code>AB1</code> ' +
+      'and press <kbd>Tab</kbd>: now only the length is wrong, and the browser’s own message about the length should show. There should be one message at a time.</p>',
+    reference: '<label style="display:block;font-weight:600">Booking code</label><input value="ab-1" style="font:inherit">' +
+      '<div style="color:light-dark(#b3261e,#ffb4ab)">Use only capital letters and digits.</div>',
+    referenceCaption: 'Reference: the second step',
+  });
+
+  // When.
+  D.check('A submission shows every message at once', spec('when'), () => scratch(`<input id="x-a" required><fielderror id="x-ea" for="x-a">m</fielderror>
+      <input id="x-b" required value="x"><fielderror id="x-eb" for="x-b">m</fielderror><input id="x-c" required><fielderror id="x-ec" for="x-c">m</fielderror>`, ($, form) => {
+    form.requestSubmit();
+    return D.same('first: showing; second, valid: hidden; third: showing', `first: ${state($('ea'))}; second, valid: ${state($('eb'))}; third: ${state($('ec'))}`);
+  }), { in: '#when-checks' });
+  D.check('checkValidity() shows nothing; a reset hides the message', spec('bubble'), () => scratch(ONE, ($, form) => {
+    $('i').checkValidity();
+    const got = [`checkValidity(): ${state($('e'))}`];
+    $('i').reportValidity();
+    got.push(`reportValidity(): ${state($('e'))}`);
+    form.reset();
+    got.push(`reset, still empty: ${state($('e'))}`);
+    return D.same('checkValidity(): hidden; reportValidity(): showing; reset, still empty: hidden', got.join('; '));
+  }), { in: '#when-checks' });
+  D.check('Canceling the invalid event stops the message of reportValidity(), and not that of a submission', spec('other-features'), () => scratch(ONE, ($, form) => {
+    $('i').addEventListener('invalid', (event) => event.preventDefault());
+    $('i').reportValidity();
+    const report = state($('e'));
+    form.requestSubmit();
+    return D.same('reportValidity(): hidden; submission: showing', `reportValidity(): ${report}; submission: ${state($('e'))}`);
+  }), { in: '#when-checks' });
+  D.check('form.reportValidity() shows every message in one step, after the last invalid event', spec('bubble'), () => scratch(`${ONE}
+      <input id="x-j" required><fielderror id="x-ej" for="x-j">m</fielderror>`, ($, form) => {
+    const got = [];
+    const both = () => `${state($('e'))}, ${state($('ej'))}`;
+    form.addEventListener('invalid', () => got.push(both()), true);
+    form.reportValidity();
+    return D.same('first event: hidden, hidden; second event: hidden, hidden; after: showing, showing', `first event: ${got[0]}; second event: ${got[1]}; after: ${both()}`);
+  }), { in: '#when-checks' });
+  D.check('A button and a custom element show their message after a submission, also when the invalid event is canceled, and a reset hides it', spec('when'), () => {
+    if (!customElements.get('demo-control')) {
+      customElements.define('demo-control', class extends HTMLElement {
+        static formAssociated = true;
+        constructor() {
+          super();
+          this.attachInternals().setValidity({ customError: true }, 'Not good.');
+        }
+      });
+    }
+    return scratch('<button id="x-b">b</button><fielderror id="x-eb" for="x-b">m</fielderror><demo-control id="x-c" tabindex="0"></demo-control><fielderror id="x-ec" for="x-c">m</fielderror>', ($, form) => {
+      $('b').setCustomValidity('No.');
+      form.addEventListener('invalid', (event) => event.preventDefault(), true);
+      const got = [];
+      const add = (when) => got.push(`${when}: ${state($('eb'))}, ${state($('ec'))}`);
+      add('before');
+      form.requestSubmit();
+      add('submission');
+      form.reset();
+      add('reset');
+      return D.same('before: hidden, hidden; submission: showing, showing; reset: hidden, hidden', got.join('; '));
+    });
+  }, { in: '#when-checks' });
+  D.check('Disabled, read-only, and optional controls have no message', spec('when'), () => scratch(ONE, ($) => {
+    $('i').reportValidity();
+    const got = [`reported: ${state($('e'))}`];
+    for (const [name, off, on] of [['disabled', true, false], ['readOnly', true, false], ['required', false, true]]) {
+      $('i')[name] = off;
+      got.push(`${name} = ${off}: ${state($('e'))}`);
+      $('i')[name] = on;
+    }
+    got.push(`all back: ${state($('e'))}`);
+    return D.same('reported: showing; disabled = true: hidden; readOnly = true: hidden; required = false: hidden; all back: showing', got.join('; '));
+  }), { in: '#when-checks' });
+  D.look('Pressing the button straight from a field works, although the message moves the button', spec('when'), {
+    in: '#when-checks', precondition: works,
+    instruction: '<p>In the “Email”, “Guests”, “Delivery” example, press “Reset”. Click “Email”, type <code>sam</code>, and then, without pressing ' +
+      '<kbd>Tab</kbd>, press the mouse button on “Book” and hold it for two seconds. While you hold it, no message should show and ' +
+      '“Book” should stay under the pointer. Release it: all three messages should show at once, the button moves down, and the focus goes to one of the fields. ' +
+      'It fails if a message shows while you hold the button, or if after you let go only the “Email” message shows, because the click was lost.</p>',
+  });
+  D.look('Tapping the button straight from a field works too', spec('when'), {
+    in: '#when-checks', precondition: works,
+    instruction: '<p>This needs a touch screen, or a browser that can emulate one. Skip it otherwise. In the same example, press “Reset”, tap “Email”, type <code>sam</code>, and then tap “Book” once. ' +
+      'All three messages should show at once. It fails if only the “Email” message shows: then the message moved “Book” away from under your finger, and the tap was lost.</p>',
+  });
+
+  // The bubble.
+  D.check('The focus still moves to a control with a problem, message or not', spec('bubble'),
+    () => scratch(`${ONE}<input id="x-j" required><fielderror id="x-ej" for="x-j">m</fielderror>`, ($, form) => {
+      form.requestSubmit();
+      const focus = [$('i'), $('j')].includes(document.activeElement) ? 'one of the two controls' : document.activeElement?.localName ?? 'nothing';
+      return D.same('message: showing; focus: one of the two controls', `message: ${state($('e'))}; focus: ${focus}`);
+    }), { in: '#bubble-checks' });
+  D.check('A message that the author hides is reporting, but isn’t displayed', spec('bubble'),
+    () => scratch('<input id="x-i" required><div style="display: none"><fielderror id="x-e" for="x-i">m</fielderror></div>', ($, form) => {
+      $('i').addEventListener('invalid', (event) => event.preventDefault()); // So that no bubble appears while the page loads.
+      form.requestSubmit();
+      return D.same('reporting, not displayed', state($('e')));
+    }), { in: '#bubble-checks' });
+  D.look('Form A: a bubble on “Name” only', spec('example-mixed'), {
+    in: '#bubble-checks', precondition: works,
+    instruction: '<p>Press “Send (form A)” with both fields empty. The focus should move to “Name”, with the browser’s bubble, and the “Email” message should show ' +
+      'in the page at the same time. Then type a name and press the button again: the focus should move to “Email”, with <strong>no</strong> bubble.</p>',
+    reference: '<div>Name <input style="font:inherit;outline:2px solid Highlight"></div><div style="display:inline-block;margin:0.25rem 0 0.5rem 3rem;padding:0.25rem 0.5rem;' +
+      'border:1px solid GrayText;border-radius:0.25rem;box-shadow:0 1px 4px #0004;background:Canvas">⚠ Please fill out this field.</div>' +
+      '<div><b>Email</b><br><input style="font:inherit"><div style="color:light-dark(#b3261e,#ffb4ab)">Please fill out this field.</div></div>',
+    referenceCaption: 'Reference: after the first press (the words and the look of the bubble are the browser’s)',
+  });
+  D.look('Form B: a bubble, because its message isn’t displayed', spec('bubble'), {
+    in: '#bubble-checks', precondition: works,
+    instruction: '<p>Press “Send (form B)” with the field empty. Its message is in a section with <code>display: none</code>, so the browser’s bubble ' +
+      'should appear at “Email”, as in a form without <code>fielderror</code>. It fails if the form doesn’t submit and nothing says why.</p>',
+  });
+  D.look('Form C: a bubble, because its message isn’t visible', spec('bubble'), {
+    in: '#bubble-checks', precondition: works,
+    instruction: '<p>Press “Send (form C)” with the field empty. Its message is in a section with <code>visibility: hidden</code>, so an empty line may open under the field, and the browser’s ' +
+      'bubble should appear at “Email”. It fails if the form doesn’t submit and nothing says why.</p>',
+  });
+  D.look('Form D: no bubble for a group of radio buttons, whichever button the message names', spec('bubble'), {
+    in: '#bubble-checks', precondition: works,
+    instruction: '<p>Press “Send (form D)” without choosing. The message is for “Afternoon”, the last button of the group. It should show, with <strong>no</strong> bubble at “Morning” or “Afternoon”.</p>',
+  });
+  D.look('The message comes into view with its field', spec('bubble'), {
+    in: '#bubble-checks', precondition: works,
+    instruction: '<p>Press “Reset” in the example under “The browser’s message, in the page”. Make the window low, about as high as ten lines of text, and scroll ' +
+      'so that “Subscribe” is at the top and “Email” is above the window’s edge. Press “Subscribe”. The browser should scroll so that both the field and its ' +
+      'message are visible. (Recommended, not required: “it should bring the control’s reporting <code>fielderror</code> element into view too, if both fit”.)</p>',
+  });
+
+  // Styling.
+  D.check(':reported is a selector, and author rules can use it', spec('the-reported-pseudo-class'), () => scratch(`<div class="flex">${ONE}</div>`, ($) => {
+    const before = getComputedStyle($('e')).display;
+    $('i').reportValidity();
+    return D.same('supported: true; hidden: none; showing: flex', `supported: ${CSS.supports('selector(:reported)')}; hidden: ${before}; showing: ${getComputedStyle($('e')).display}`);
+  }), { in: '#style-checks' });
+  D.check('Hiding is a rule of the default style sheet, so an author’s display shows every message all the time', spec('default-style-sheet'), () => scratch(`<div class="always">${ONE}</div>${ONE.replaceAll('x-', 'x-2')}`, ($, box) =>
+    D.same('with an author rule: displayed, not reporting; without: hidden', `with an author rule: ${state($('e'))}; without: ${state(box.querySelector('#x-2e'))}`)), { in: '#style-checks' });
+  D.check('The default color has a contrast of at least 4.5:1 with Canvas, in light and dark', spec('default-style-sheet'), () => scratch(ONE, ($) => {
+    $('i').reportValidity();
+    if (state($('e')) !== 'showing') return { pass: false, actual: state($('e')) };
+    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const luminance = (color) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    $('i').style.background = 'Canvas';
+    const got = ['light', 'dark'].map((scheme) => {
+      $('e').style.colorScheme = $('i').style.colorScheme = scheme;
+      const [high, low] = [getComputedStyle($('e')).color, getComputedStyle($('i')).backgroundColor].map(luminance).sort((a, b) => b - a);
+      return (high + 0.05) / (low + 0.05);
+    });
+    return { pass: got.every((ratio) => ratio >= 4.5), expected: 'at least 4.5 in both', actual: `light: ${got[0].toFixed(1)}; dark: ${got[1].toFixed(1)}` };
+  }), { in: '#style-checks' });
+  D.look('Room kept for a message', spec('example-reserve-space'), {
+    in: '#style-checks', precondition: works,
+    instruction: '<p>In the “Name (keeps room for its message)” example there is an empty line between the field and the button. Press “Send” with the field empty: the message should ' +
+      'appear on that line, and the button and everything below it should stay where they are.</p>',
+  });
+
+  // The DOM interface.
+  D.check('fielderror elements are HTMLFieldErrorElement objects; htmlFor and match reflect', spec('the-dom-interface'), () => {
+    const error = document.createElement('fielderror');
+    error.htmlFor = 'a';
+    error.match = 'tooShort';
+    return D.same('HTMLFieldErrorElement; for="a"; match="tooShort"', `${error.constructor.name}; for="${error.getAttribute('for')}"; match="${error.getAttribute('match')}"`);
+  }, { in: '#idl-checks' });
+  D.check('control is the first element with the ID, if it is a submittable element', spec('the-for-attribute'),
+    () => scratch(`<textarea id="x-t"></textarea><button type="button" id="x-b"></button><output id="x-o"></output><p id="x-dup"></p><input id="x-dup"><fielderror id="x-e"></fielderror>`, ($) => {
+      const got = ['t', 'b', 'o', 'dup', 'none'].map((id) => {
+        $('e').htmlFor = `x-${id}`;
+        return `${id}: ${$('e').control === undefined ? 'undefined' : $('e').control?.localName ?? 'null'}`;
+      });
+      return D.same('t: textarea; b: button; o: null; dup: null; none: null', got.join('; '));
+    }), { in: '#idl-checks' });
+
+  // What doesn't change.
+  D.check('The same values are valid, and block or submit the form', spec('intro'), () => {
+    const form = document.createElement('form');
+    form.className = 'scratch';
+    form.innerHTML = '<input required minlength="2" id="x-i"><fielderror for="x-i">m</fielderror>';
+    let submits = 0;
+    form.addEventListener('submit', (event) => { event.preventDefault(); submits++; });
+    form.addEventListener('invalid', (event) => event.preventDefault(), true); // No bubble while the page loads.
+    document.body.append(form);
+    try {
+      form.requestSubmit();
+      const blocked = submits;
+      form.firstChild.value = 'ab';
+      form.requestSubmit();
+      return D.same('empty: 0 submissions; filled in: 1', `empty: ${blocked} submissions; filled in: ${submits}`);
+    } finally {
+      form.remove();
+    }
+  }, { in: '#same-checks', unchanged: true });
+  D.check('The parser treats fielderror as an ordinary element', spec('the-fielderror-element'), () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<p>a<fielderror for="x">b<p>c';
+    return D.same('<p>a<fielderror for="x">b</fielderror></p><p>c</p>', div.innerHTML);
+  }, { in: '#same-checks', unchanged: true });
+
+  // Assistive technology.
+  D.look('The message is part of the field’s description, and the field is invalid', spec('a11y'), {
+    in: '#at-checks', precondition: works,
+    instruction: '<p>With a screen reader on, or with the browser’s accessibility inspector, type <code>sam</code> in “Email” above and press “Send”. The field should be ' +
+      'announced as “Email”, invalid, with the description “We only use it for the receipt. Enter an address like name@example.com.”, in that order, and the message read once, not twice. ' +
+      'Finish the address: the field should no longer be invalid, and its description should be the first sentence alone.</p>',
+  });
+  D.look('A message that appears after leaving the field is announced, politely', spec('a11y'), {
+    in: '#at-checks', precondition: works,
+    instruction: '<p>With a screen reader on, press “Reset”, type <code>sam</code> in the same field, and press <kbd>Tab</kbd>. You should hear “Send, button” first, and then the ' +
+      'message “Enter an address like name@example.com.” (Recommended, not required: “the user agent should announce the message politely”.)</p>',
+  });
+</script>

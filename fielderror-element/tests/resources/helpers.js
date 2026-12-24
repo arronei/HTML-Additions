@@ -31,3 +31,53 @@ async function type(field, text) {
   field.blur();
   await frames();
 }
+
+// The Tab and Enter keys, as WebDriver code points.
+const TAB = '\uE004';
+const ENTER = '\uE007';
+const press = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+
+// Whether an element matches :reported, for use in an event listener: "unsupported" in a browser that doesn't know the
+// selector, where matches() would throw outside the test.
+function reported_now(element) {
+  try {
+    return element.matches(':reported');
+  } catch {
+    return 'unsupported';
+  }
+}
+
+// The style is read first, before anything asks which element is reporting, so this also fails when the browser gives the
+// right answer to matches() but forgets to restyle the element.
+function assert_reported_at_once(element, what) {
+  assert_equals(getComputedStyle(element).display, 'block', `${what}: the message should be displayed at once (#default-style-sheet)`);
+  assert_true(element.matches(':reported'), `${what}: should match :reported at once (#the-reported-pseudo-class)`);
+}
+function assert_not_reported_at_once(element, what) {
+  assert_equals(getComputedStyle(element).display, 'none', `${what}: the message should stop being displayed at once (#default-style-sheet)`);
+  assert_false(element.matches(':reported'), `${what}: should not match :reported (#the-reported-pseudo-class)`);
+}
+
+// The width that some text has in an ordinary element beside the fielderror element, for comparing with the message.
+function text_width(beside, text, style = '') {
+  const probe = document.createElement('div');
+  probe.style.cssText = `width: max-content; ${style}`;
+  probe.textContent = text;
+  beside.after(probe);
+  const { width } = probe.getBoundingClientRect();
+  probe.remove();
+  return width;
+}
+
+// A form-associated custom element, for the controls that aren't built in. It is invalid until its value is set.
+function define_field() {
+  if (customElements.get('test-control')) return;
+  customElements.define('test-control', class extends HTMLElement {
+    static formAssociated = true;
+    internals = this.attachInternals();
+    constructor() {
+      super();
+      this.internals.setValidity({ valueMissing: true }, 'Not good.');
+    }
+  });
+}

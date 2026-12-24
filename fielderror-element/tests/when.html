@@ -57,6 +57,8 @@
       <button id="b" type="button">Go</button>`);
     let clicks = 0;
     $('b').addEventListener('click', () => { clicks++; });
+    // Without :reported this throws here, in the subtest, and not later in the mouseup listener, outside it.
+    assert_not_reported($('e'), 'before typing');
     await test_driver.click($('i'));
     await test_driver.send_keys($('i'), 'sam');
     const { left, top, width, height } = $('b').getBoundingClientRect();
@@ -159,4 +161,142 @@
     $('i').internals.setValidity({});
     assert_not_reported($('e'), 'once valid');
   }, 'a form-associated custom element can have a message');
+
+  // Added by the requirement-by-requirement pass; see REQUIREMENTS.md.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" type="email" value="sam"><fielderror id="e" for="i">m</fielderror>
+      <textarea id="x" required></textarea><fielderror id="ex" for="x">m</fielderror>
+      <select id="s" required><option value="">Choose</select><fielderror id="es" for="s">m</fielderror>`);
+    for (const [control, error] of [['i', 'e'], ['x', 'ex'], ['s', 'es']]) {
+      assert_true($(control).matches(':invalid'), `precondition: the ${$(control).localName} is not valid`);
+      assert_not_reported($(error), `${$(control).localName}: a page that has just loaded shows no messages (#when)`);
+      $(control).reportValidity();
+      assert_reported($(error), `${$(control).localName}: once it is reported (#bubble)`);
+    }
+  }, 'a control that is not valid in the markup shows no message until it is reported');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" type="email"><fielderror id="e" for="i">m</fielderror><button id="b">b</button>`);
+    $('i').focus();
+    $('i').value = 'sam';
+    $('i').dispatchEvent(new Event('input', { bubbles: true }));
+    $('i').dispatchEvent(new Event('change', { bubbles: true }));
+    $('b').focus();
+    await frames();
+    assert_not_reported($('e'), 'script set the value, so user validity is still false (#when)');
+    $('i').value = '';
+    await type($('i'), 'sam');
+    assert_reported($('e'), 'once the user has typed the same value (#when)');
+  }, 'a value that script sets, with the events it dispatches, shows no message; the same value from the user does');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="i1" required><fielderror id="e1" for="i1">m</fielderror>
+      <input id="i2" required><fielderror id="e2" for="i2">m</fielderror><button id="b">Go</button></form>`);
+    $('i1').focus();
+    await press(TAB);
+    assert_equals(document.activeElement, $('i2'), 'precondition: Tab moved the focus');
+    await press(TAB);
+    assert_equals(document.activeElement, $('b'), 'precondition: Tab moved the focus to the button');
+    await frames();
+    assert_not_reported($('e1'), 'tabbing through an empty required field shows no message (#when)');
+    assert_not_reported($('e2'), 'tabbing through an empty required field shows no message (#when)');
+    await press(ENTER);
+    await frames();
+    assert_reported($('e1'), 'after Enter on the submit button (#when)');
+    assert_reported($('e2'), 'after Enter on the submit button (#when)');
+  }, 'moving through empty required fields with the Tab key shows nothing, and Enter on the submit button shows every message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    assert_not_reported($('e'), 'before typing');
+    const seen = [];
+    $('i').addEventListener('change', () => seen.push([$('i').matches(':user-invalid'), reported_now($('e'))].join()));
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while the user is still in the field');
+    await press(TAB);
+    assert_equals(document.activeElement, $('b'), 'precondition: Tab moved the focus');
+    assert_array_equals(seen, ['true,true'],
+      'in the change event, user validity is already true, so the control already has a problem to report (#when)');
+    await frames();
+    assert_reported($('e'), 'after leaving the field with Tab (#when)');
+  }, 'leaving a field with the Tab key shows the message by the time the change event is dispatched');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    await type($('i'), 'sam');
+    assert_reported($('e'), 'precondition');
+    const seen = [];
+    $('i').addEventListener('input', () => seen.push(`${$('i').value} ${reported_now($('e'))}`));
+    await test_driver.send_keys($('i'), '@a');
+    assert_array_equals(seen, ['sam@ true', 'sam@a false'], 'the message goes away as soon as the value is valid (#when)');
+    assert_not_reported($('e'), 'with a valid value');
+  }, 'the message is gone in the input event of the key that makes the value valid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    await type($('i'), 'sam');
+    assert_reported($('e'), 'after leaving the field');
+    await test_driver.send_keys($('i'), '@a');
+    await frames();
+    assert_not_reported($('e'), 'with a valid value');
+    await test_driver.send_keys($('i'), '\uE003');
+    await frames();
+    assert_equals($('i').value, 'sam@', 'precondition: Backspace deleted a character');
+    assert_equals(document.activeElement, $('i'), 'precondition: the user is still in the field');
+    assert_reported($('e'), 'user validity is still true, so the control has a problem to report again (#when)');
+  }, 'a message that went away comes back while the user is typing, if the value is not valid again');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, EMAIL);
+    const together = (what) => assert_equals($('e').matches(':reported'), $('i').matches(':user-invalid'), `${what}: together (#when)`);
+    together('on load');
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    together('while typing');
+    await press(TAB);
+    await frames();
+    assert_true($('i').matches(':user-invalid'), 'precondition: :user-invalid matches after leaving the field');
+    together('after leaving the field');
+    $('i').disabled = true;
+    together('disabled');
+    $('i').disabled = false;
+    together('enabled');
+    $('i').value = 'sam@example.com';
+    together('valid');
+    $('i').value = '';
+    together('not valid again');
+    $('f').reset();
+    together('after a reset');
+    $('f').requestSubmit();
+    assert_true($('i').matches(':user-invalid'), 'precondition: :user-invalid matches after a submission');
+    together('after a submission');
+  }, 'after what the user does, the message and :user-invalid come and go together');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="read" readonly><fielderror id="e-read" for="read">m</fielderror>
+      <input id="off" disabled><fielderror id="e-off" for="off">m</fielderror>
+      <fieldset id="set" disabled><input id="in"><fielderror id="e-in" for="in">m</fielderror></fieldset>
+      <input id="hidden" type="hidden"><fielderror id="e-hidden" for="hidden">m</fielderror>
+      <button id="plain" type="button">b</button><fielderror id="e-plain" for="plain">m</fielderror>`);
+    const allow = {
+      read: (control) => { control.readOnly = false; },
+      off: (control) => { control.disabled = false; },
+      in: () => { $('set').disabled = false; },
+      hidden: (control) => { control.type = 'text'; },
+      plain: (control) => { control.type = 'submit'; },
+    };
+    for (const [id, change] of Object.entries(allow)) {
+      const error = $(`e-${id}`);
+      assert_equals(error.control, $(id), `${id}: it is still the reported control (#the-for-attribute)`);
+      $(id).setCustomValidity('No.');
+      $(id).reportValidity();
+      assert_not_reported(error, `${id}: it is not a candidate for constraint validation (#when)`);
+      change($(id));
+      assert_not_reported(error, `${id}: now a candidate, but it was not reported while it wasn't one (#bubble)`);
+      $(id).reportValidity();
+      assert_reported(error, `${id}: a candidate, and reported`);
+    }
+  }, 'a control that is not a candidate for constraint validation never has a message, and is not remembered as reported');
 </script>

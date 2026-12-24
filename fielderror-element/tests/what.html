@@ -7,6 +7,8 @@
 <script src="/resources/testdriver.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/helpers.js"></script>
+<!-- Named fonts, because these tests compare widths, and a generic font can differ with the language of the text. -->
+<style>body { font-family: Arial, "Liberation Sans", "DejaVu Sans", sans-serif; }</style>
 <body>
 <script>
   'use strict';
@@ -46,4 +48,125 @@
     await frames();
     assert_greater_than($('e').getBoundingClientRect().width, width, 'the browser\'s message once it is empty');
   }, 'an element with contents shows those');
+
+  // Added by the requirement-by-requirement pass; see REQUIREMENTS.md.
+
+  const MAX = '<style>fielderror { width: max-content; }</style>';
+  const width_of = (element) => element.getBoundingClientRect().width;
+  const LONG = 'That name is already taken by someone else.';
+
+  for (const [name, contents, own] of [
+    ['an empty element child', '<span></span>', ''],
+    ['an element child that is not rendered', '<span hidden>No.</span>', ''],
+    ['an element child between white space', ' <b>No.</b> ', 'No.'],
+    ['a no-break space', '&nbsp;', '\u00A0'],
+    ['a vertical tab', '\v', '\v'],
+    ['text after a comment', '<!-- c -->No.', 'No.'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${MAX}<input id="i"><fielderror id="empty" for="i"></fielderror>`);
+      $('i').setCustomValidity(LONG);
+      $('i').reportValidity();
+      assert_approx_equals(width_of($('empty')), text_width($('empty'), LONG), 1, 'precondition: an empty element shows the browser message (#what)');
+      const nodes = document.createElement('template');
+      nodes.innerHTML = contents;
+      $('empty').append(nodes.content);
+      await frames();
+      assert_true($('empty').matches(':reported'), 'it still reports');
+      const probe = document.createElement('div');
+      probe.style.width = 'max-content';
+      probe.innerHTML = contents;
+      $('empty').after(probe);
+      assert_approx_equals(width_of($('empty')), width_of(probe), 1, `its own message, ${JSON.stringify(own)}, and not the browser message (#what)`);
+    }, `${name} is a message of the element's own`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${MAX}<input id="i"><fielderror id="e" for="i" style="white-space: pre">     \t     <!-- c -->\n\f</fielderror>`);
+    $('i').setCustomValidity('No.');
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_approx_equals(width_of($('e')), text_width($('e'), 'No.', 'white-space: pre'), 1,
+      'only the browser message: the child nodes are not displayed when the element has no message of its own (#what)');
+  }, 'white space in the element is not displayed with the browser\'s message, even with white-space: pre');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${MAX}<div id="box"><input id="i"><fielderror id="e" for="i"></fielderror></div>`);
+    $('i').setCustomValidity('No.');
+    const before = $('box').outerHTML;
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe($('box'), { subtree: true, childList: true, attributes: true, characterData: true });
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_approx_equals(width_of($('e')), text_width($('box'), 'No.'), 1, 'precondition: it shows the browser message');
+    await frames();
+    observer.disconnect();
+    assert_array_equals(records.map(({ type, attributeName }) => `${type} ${attributeName}`), [],
+      'the message is not added to the document, and no attribute is set (#what)');
+    assert_equals($('box').outerHTML, before, 'the markup is unchanged (#what)');
+    assert_equals($('e').textContent, '', 'textContent (#what)');
+    assert_equals($('e').shadowRoot, null, 'a user agent shadow tree is not exposed (#what)');
+    assert_true($('e').matches(':empty'), 'the element is still :empty');
+  }, 'showing the browser\'s message changes nothing in the document');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${MAX}<input id="i"><fielderror id="e" for="i"></fielderror>`);
+    $('i').setCustomValidity(LONG);
+    $('i').reportValidity();
+    assert_approx_equals(width_of($('e')), text_width($('e'), LONG), 1, 'the browser message (#what)');
+    $('e').textContent = 'No.';
+    assert_approx_equals(width_of($('e')), text_width($('e'), 'No.'), 1, 'its own message, at once (#what)');
+    $('e').firstChild.data = ' ';
+    assert_approx_equals(width_of($('e')), text_width($('e'), LONG), 1, 'only white space: the browser message again, at once (#what)');
+    $('e').firstChild.data = 'No.';
+    assert_approx_equals(width_of($('e')), text_width($('e'), 'No.'), 1, 'its own message, after a change to the text node (#what)');
+    $('e').replaceChildren();
+    assert_approx_equals(width_of($('e')), text_width($('e'), LONG), 1, 'emptied: the browser message again (#what)');
+  }, 'changing the contents of a message that shows switches between its own and the browser\'s at once');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>fielderror, .probe { width: max-content; } fielderror::before { content: "Error: "; } fielderror::after { content: " (!)"; }</style>
+      <input id="i"><fielderror id="e" for="i"></fielderror>`);
+    $('i').setCustomValidity('No.');
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_approx_equals(width_of($('e')), text_width($('e'), 'Error: No. (!)'), 1,
+      'the message is in a user agent shadow tree, so the author\'s ::before and ::after show around it (#what)');
+  }, 'the author\'s ::before and ::after show with the browser\'s message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${MAX}<input id="i" type="number" min="5" step="5" required><fielderror id="e" for="i"></fielderror>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    const messages = new Set();
+    // The messages are the browser's, in its own language, so allow for a font that differs with the language.
+    for (const value of ['', '1', '7']) {
+      $('i').value = value;
+      messages.add($('i').validationMessage);
+      const expected = text_width($('e'), $('i').validationMessage);
+      assert_approx_equals(width_of($('e')), expected, expected * 0.1, `the message for the value "${value}", at once (#what)`);
+    }
+    assert_equals(messages.size, 3, 'precondition: three different messages');
+  }, 'the browser\'s message follows when one problem turns into another while the control stays invalid');
+
+  promise_test(async (t) => {
+    define_field();
+    const $ = await fixture(t, `${MAX}<test-control id="c" tabindex="0">c</test-control><fielderror id="e" for="c"></fielderror>`);
+    const { internals } = $('c');
+    internals.reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_approx_equals(width_of($('e')), text_width($('e'), internals.validationMessage), 1, 'the message that setValidity() was given (#what)');
+    internals.setValidity({ customError: true }, LONG);
+    assert_approx_equals(width_of($('e')), text_width($('e'), LONG), 1, 'a new message, at once (#what)');
+  }, 'an empty element shows the message that a custom element gives setValidity()');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required title="A title that is a lot longer than any message of the browser's own could be, so that the widths can't be the same by accident, whatever the language of the browser is">
+      <fielderror id="e" for="i" style="width: max-content"></fielderror>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    assert_approx_equals($('e').getBoundingClientRect().width, text_width($('e'), $('i').validationMessage), 1,
+      'the message is what validationMessage returns, and not the title, which some browsers add to their bubble (#what)');
+  }, 'the browser\'s message is validationMessage alone, without the title of the control');
 </script>

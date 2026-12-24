@@ -40,4 +40,95 @@
       <input id="i" required><fielderror id="e" for="i">m</fielderror>`);
     assert_not_equals(getComputedStyle($('e')).fontSize, '1px');
   }, 'the @supports rule for browsers without support does not apply');
+
+  // Added by the requirement-by-requirement pass; see REQUIREMENTS.md.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="e" for="i">m</fielderror><p id="p">p</p>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition');
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const luminance = (color) => {
+      canvas.fillStyle = '#000';
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+      assert_equals(a, 255, `the color ${color} is opaque`);
+      const [R, G, B] = [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    };
+    for (const scheme of ['light', 'dark']) {
+      for (const id of ['e', 'p']) $(id).style.colorScheme = scheme;
+      $('p').style.backgroundColor = 'Canvas';
+      const pair = [getComputedStyle($('e')).color, getComputedStyle($('p')).backgroundColor].map(luminance).sort((a, b) => b - a);
+      assert_greater_than_equal((pair[0] + 0.05) / (pair[1] + 0.05), 4.5,
+        `color-scheme: ${scheme}: the user agent's color must have a contrast of at least 4.5:1 with Canvas (#default-style-sheet)`);
+    }
+  }, 'the default color has a contrast of at least 4.5:1 with Canvas, in light and dark color schemes');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>:where(.case fielderror) { display: inline-block; }</style><input id="i" required>
+      <fielderror id="plain" for="i">m</fielderror><div class="case"><fielderror id="e" for="i">m</fielderror></div>`);
+    assert_equals(getComputedStyle($('plain')).display, 'none', 'precondition: the default style sheet hides it (#default-style-sheet)');
+    assert_equals(getComputedStyle($('e')).display, 'inline-block', 'hiding is a user agent rule, so any author rule for display shows every message all the time (#default-style-sheet, note)');
+    assert_false($('e').matches(':reported'), 'though it is not reporting');
+    $('e').style.display = 'revert';
+    assert_equals(getComputedStyle($('e')).display, 'none', 'revert goes back to the user agent style sheet');
+  }, 'an author rule for display with no specificity shows messages that are not reporting, and revert hides them');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>
+        fielderror, fielderror:not(:reported) { display: block; min-block-size: 1lh; }
+        fielderror:not(:reported) { visibility: hidden; }
+      </style><input id="i" required><fielderror id="e" for="i">m</fielderror><p id="p">p</p>`);
+    const { top } = $('p').getBoundingClientRect();
+    assert_equals(getComputedStyle($('e')).visibility, 'hidden', 'not reporting (#example-reserve-space)');
+    assert_greater_than($('e').getBoundingClientRect().height, 0, 'it keeps room for the message (#example-reserve-space)');
+    $('i').reportValidity();
+    assert_equals(getComputedStyle($('e')).visibility, 'visible', 'reporting (#example-reserve-space)');
+    assert_equals($('p').getBoundingClientRect().top, top, 'nothing below it moves (#example-reserve-space)');
+  }, 'the style sheet in the spec that keeps room for a message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>
+        .case p { color: rgb(1, 2, 3); }
+        .case fielderror:reported + p { color: rgb(4, 5, 6); }
+        .case:has(fielderror:reported) { text-indent: 3px; }
+        .case fielderror:is(:reported) b { font-weight: 400; }
+      </style><div id="box" class="case"><input id="i" required><fielderror id="e" for="i"><b id="b">m</b></fielderror><p id="p">p</p></div>`);
+    const styles = () => [getComputedStyle($('p')).color, getComputedStyle($('box')).textIndent, getComputedStyle($('b')).fontWeight].join('; ');
+    const [off, on] = ['rgb(1, 2, 3); 0px; 700', 'rgb(4, 5, 6); 3px; 400'];
+    assert_equals(styles(), off, 'not reporting (#the-reported-pseudo-class)');
+    $('i').reportValidity();
+    assert_equals(styles(), on, 'reporting: the sibling, the ancestor with :has(), and the child, at once (#the-reported-pseudo-class)');
+    $('i').value = 'x';
+    assert_equals(styles(), off, 'valid: all of them back, at once (#the-reported-pseudo-class)');
+  }, ':reported works in sibling, :has(), :is() and descendant selectors, and the styles follow at once');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="e" for="i"><b id="b">m</b></fielderror><fielderror id="e2" for="i">m</fielderror>`);
+    const box = $('i').parentNode;
+    assert_equals(box.querySelector(':reported'), null, 'nothing is reporting');
+    $('i').reportValidity();
+    assert_array_equals(box.querySelectorAll(':reported'), [$('e')], 'querySelectorAll() (#the-reported-pseudo-class)');
+    assert_equals($('b').closest(':reported'), $('e'), 'closest()');
+    assert_true($('e2').matches('fielderror:not(:reported)'), ':not()');
+    assert_true($('e').matches('fielderror:is(:REPORTED, a)'), 'pseudo-class names are ASCII case-insensitive');
+    for (const selector of [':reported()', '::reported', ':reported(fielderror)']) {
+      assert_throws_dom('SyntaxError', () => box.querySelector(selector), `${selector} is not a selector`);
+    }
+  }, ':reported in the selector APIs, and only as a pseudo-class without arguments');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="html" for="i">m</fielderror>`);
+    const box = $('i').parentNode;
+    for (const namespace of ['http://www.w3.org/2000/svg', null]) {
+      const other = document.createElementNS(namespace, 'fielderror');
+      other.setAttribute('for', 'i');
+      box.prepend(other);
+    }
+    $('i').reportValidity();
+    assert_array_equals(box.querySelectorAll(':reported'), [$('html')],
+      'only the HTML element is a fielderror element, though the others come first and have the same name (#the-fielderror-element)');
+  }, 'an element named fielderror in another namespace is not a fielderror element');
 </script>

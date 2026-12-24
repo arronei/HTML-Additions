@@ -1,0 +1,291 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: messages wait for a click</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#when">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // The pointer is a mouse, except in tap(). After a tap, browsers send pointerup first and the mouse events after it, so the
+  // focus moves when no pointer is pressed any more.
+  const FIELD = `<input id="i" type="email"><fielderror id="e" for="i" style="height: 120px">m</fielderror>`;
+  const at = (element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return [Math.round(left + width / 2), Math.round(top + height / 2)];
+  };
+  // Records whether the message is showing in every event of these types, in the last listener that hears it.
+  function record(t, error, types) {
+    const seen = {};
+    for (const type of types) {
+      const listener = () => { (seen[type] ??= []).push(reported_now(error)); };
+      window.addEventListener(type, listener);
+      t.add_cleanup(() => window.removeEventListener(type, listener));
+    }
+    return seen;
+  }
+  // Runs a check in the page while the pointer is still down: the pointer goes down on `target` and is held.
+  async function hold(t, target, check, { release = [] } = {}) {
+    let ended = false;
+    const end = () => { ended = true; };
+    window.addEventListener('pointerup', end, true);
+    t.add_cleanup(() => window.removeEventListener('pointerup', end, true));
+    const down = new Promise((resolve) => target.addEventListener('pointerdown', resolve, { once: true }));
+    // The pause has a tick of its own: in the tick of pointerDown() it could come first.
+    let actions = new test_driver.Actions().pointerMove(...at(target)).pointerDown().addTick(500).addTick();
+    for (const point of release) actions = actions.pointerMove(...point);
+    const sent = actions.pointerUp().send();
+    await down;
+    await frames();
+    let error = null;
+    try {
+      assert_false(ended, 'precondition: the pointer is still pressed');
+      await check();
+    } catch (e) {
+      error = e;
+    }
+    await sent; // So the pointer is up again before the next subtest.
+    if (error) throw error;
+  }
+
+  // Taps with a finger, and waits for the click event, which can come after the actions are done.
+  async function tap(t, target) {
+    let type = null;
+    window.addEventListener('pointerdown', (event) => { type = event.pointerType; }, { capture: true, once: true });
+    const clicked = new Promise((resolve) => {
+      window.addEventListener('click', () => resolve(true), { once: true });
+      t.step_timeout(() => resolve(false), 2000);
+    });
+    await new test_driver.Actions().addPointer('finger', 'touch').pointerMove(...at(target)).pointerDown().pointerUp().send();
+    assert_equals(type, 'touch', 'precondition: the pointer is a finger');
+    await clicked;
+    await frames();
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<button id="b" type="button">Go</button>`);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    const seen = record(t, $('e'), ['change', 'pointerup', 'mouseup', 'click']);
+    await test_driver.click($('b'));
+    await frames();
+    assert_true($('i').matches(':user-invalid'), 'precondition: the press moved the focus out of the field');
+    assert_object_equals(seen, { change: [false], pointerup: [false], mouseup: [false], click: [false] },
+      'the message must not show until the pointer is released and the click event has been dispatched (#when)');
+    assert_reported($('e'), 'after the click (#when)');
+  }, 'the message is not showing in any event of the click that leaves the field, the click event included');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<button id="b" type="button">Go</button>`);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    await hold(t, $('b'), () => {
+      assert_true($('i').matches(':user-invalid'), 'precondition: user validity is true already');
+      assert_not_reported($('e'), 'while the pointer is pressed (#when)');
+    });
+    await frames();
+    assert_reported($('e'), 'after the click (#when)');
+  }, 'the message waits as long as the pointer is held down');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<button id="b" type="button">Go</button><p id="p">p</p>`);
+    let clicks = 0;
+    $('b').addEventListener('click', () => { clicks++; });
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    await hold(t, $('b'), () => assert_not_reported($('e'), 'while the pointer is pressed (#when)'), { release: [at($('p'))] });
+    await frames();
+    assert_equals(clicks, 0, 'precondition: the button was not clicked');
+    assert_reported($('e'), 'after the release, though no click event was dispatched at the button (#when)');
+  }, 'the message shows when the pointer is released somewhere else and the button is not clicked');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<p id="p">Not focusable.</p>`);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    await hold(t, $('p'), () => {
+      assert_not_equals(document.activeElement, $('i'), 'precondition: the press moved the focus out of the field');
+      assert_not_reported($('e'), 'while the pointer is pressed (#when)');
+    });
+    await frames();
+    assert_reported($('e'), 'after the release (#when)');
+  }, 'the message waits when the press is on something that can\'t be focused');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<button id="b" type="button">Go</button>`);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    await hold(t, $('b'), () => {
+      assert_not_reported($('e'), 'while the pointer is pressed (#when)');
+      $('i').reportValidity();
+      assert_reported($('e'), 'report requested is true, so it doesn\'t wait (#when)');
+    });
+    assert_reported($('e'), 'after the release');
+  }, 'reportValidity() shows the message at once, even while the pointer is pressed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<button id="b" type="button">Go</button>`);
+    await type($('i'), 'sam');
+    assert_reported($('e'), 'precondition: already showing');
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'x');
+    const seen = record(t, $('e'), ['change', 'pointerdown', 'pointerup', 'click']);
+    await hold(t, $('b'), () => assert_reported($('e'), 'only a message that was not showing waits (#when)'));
+    await frames();
+    assert_object_equals(seen, { change: [true], pointerdown: [true], pointerup: [true], click: [true] }, 'it shows the whole time (#when)');
+    assert_reported($('e'), 'after the click');
+  }, 'a message that is showing stays while the user presses somewhere else');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" type="email"><fielderror id="e" for="i">m</fielderror>
+      <button id="b" type="button">Go</button>`);
+    // The press leaves the focus where it is, and the Tab key moves it, with the button still held down.
+    $('b').addEventListener('mousedown', (event) => event.preventDefault());
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    let released = false;
+    window.addEventListener('pointerup', () => { released = true; }, { capture: true, once: true });
+    let during;
+    $('i').addEventListener('blur', () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      during = [released, $('i').matches(':user-invalid'), reported_now($('e'))];
+    })));
+    assert_not_reported($('e'), 'while typing');
+    await new test_driver.Actions().pointerMove(...at($('b'))).pointerDown()
+      .addTick().keyDown(TAB).addTick().keyUp(TAB).addTick(500).addTick().pointerUp().send();
+    assert_array_equals(during, [false, true, true],
+      'pointer released, :user-invalid, :reported: the wait is only for a press that itself moved the focus out of the control (#when)');
+  }, 'leaving the field with the Tab key shows the message even if a pointer happens to be pressed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="i" type="email"><fielderror id="e" for="i" style="height: 200px">m</fielderror>
+      <input id="j" required><fielderror id="ej" for="j" style="height: 100px">m</fielderror><button id="b">Go</button></form>`);
+    let clicks = 0;
+    let invalid = 0;
+    let submits = 0;
+    $('b').addEventListener('click', () => { clicks++; });
+    $('i').addEventListener('invalid', () => { invalid++; });
+    $('f').addEventListener('submit', (event) => { submits++; event.preventDefault(); });
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    await test_driver.click($('b'));
+    await frames();
+    assert_equals(clicks, 1, 'the button did not move away, so the click is not lost (#when, note)');
+    assert_equals(invalid, 1, 'and it submits the form, which is checked');
+    assert_equals(submits, 0, 'and blocked (#bubble)');
+    assert_reported($('e'), 'the field the user just left (#when)');
+    assert_reported($('ej'), 'the field that the user skipped (#when)');
+    assert_in_array(document.activeElement, [$('i'), $('j')], 'the focus moves to a control with a problem (#bubble)');
+  }, 'clicking the submit button straight from a field submits the form, although the message would have moved the button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" type="email"><fielderror id="e" for="i" style="height: 200px">m</fielderror>
+      <p><input id="j" type="email"></p><fielderror id="ej" for="j">m</fielderror><button id="b" type="button">Go</button>`);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    let clicked = 0;
+    $('j').addEventListener('click', () => { clicked++; });
+    await test_driver.click($('j'));
+    await frames();
+    assert_equals(clicked, 1, 'the next field did not move away from under the pointer (#when, note)');
+    assert_equals(document.activeElement, $('j'), 'it has the focus');
+    assert_reported($('e'), 'the message of the field the user left (#when)');
+    await test_driver.send_keys($('j'), 'pat');
+    await press(TAB);
+    assert_reported($('ej'), 'the wait is over: leaving the next field with Tab shows its message at once (#when)');
+  }, 'clicking the next field shows the message of the one before, and the wait ends with the click');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<button id="b" type="button">Go</button>`);
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    let clicks = 0;
+    $('b').addEventListener('click', () => { clicks++; });
+    const seen = record(t, $('e'), ['change', 'pointerup', 'mousedown', 'mouseup', 'click']);
+    await tap(t, $('b'));
+    assert_true($('i').matches(':user-invalid'), 'precondition: the tap moved the focus out of the field');
+    assert_equals(clicks, 1, 'the button did not move away, so the tap clicks it (#when, note)');
+    assert_false(Object.values(seen).flat().includes(true),
+      `the message must not show until the click event that results from the tap has been dispatched (#when): ${JSON.stringify(seen)}`);
+    assert_reported($('e'), 'after the click (#when)');
+  }, 'after a tap that leaves the field, the message waits for the click event, which comes after the finger is lifted');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="i" type="email"><fielderror id="e" for="i" style="height: 200px">m</fielderror>
+      <input id="j" required><fielderror id="ej" for="j" style="height: 100px">m</fielderror><button id="b">Go</button></form>`);
+    const counts = { click: 0, invalid: 0, submit: 0 };
+    $('b').addEventListener('click', () => { counts.click++; });
+    $('j').addEventListener('invalid', () => { counts.invalid++; });
+    $('f').addEventListener('submit', (event) => { counts.submit++; event.preventDefault(); });
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    await tap(t, $('b'));
+    assert_object_equals(counts, { click: 1, invalid: 1, submit: 0 },
+      'the button did not move away, so the tap clicks it, and the form is checked and blocked (#when, #bubble)');
+    assert_reported($('e'), 'the field the user just left (#when)');
+    assert_reported($('ej'), 'the field that the user skipped (#when)');
+  }, 'tapping the submit button straight from a field submits the form, although the message would have moved the button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<p id="d" draggable="true" style="width: 200px">Drag this.</p>`);
+    $('d').addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'x'));
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    const seen = record(t, $('e'), ['change', 'dragstart', 'pointerup', 'dragend', 'click']);
+    const canceled = new Promise((resolve) => window.addEventListener('pointercancel', () => resolve(true), { once: true }));
+    const [x, y] = at($('d'));
+    let actions = new test_driver.Actions().pointerMove(x, y).pointerDown();
+    for (const step of [10, 20, 30, 40]) actions = actions.addTick(20).addTick().pointerMove(x + step, y);
+    const sent = actions.addTick(500).addTick().pointerUp().send();
+    const got = await Promise.race([canceled, sent.then(() => false)]);
+    await frames();
+    const during = [got, 'pointerup' in seen || 'dragend' in seen, reported_now($('e'))];
+    await sent; // So the button is up again before the next subtest.
+    await frames();
+    assert_array_equals(during, [true, false, true],
+      'pointercancel fired, the drag ended, :reported: no click event follows, so the wait ends when the pointer is canceled, not when the drag ends (#when)');
+    assert_array_equals([...seen.change, ...seen.dragstart], [false, false], 'the message waits until then (#when)');
+    assert_false('click' in seen, 'precondition: there was no click event');
+    assert_reported($('e'), 'after the drag');
+  }, 'the wait ends when the pointer is canceled, because the press turned into a drag');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${FIELD}<form id="f"><button id="b">Go</button></form>`);
+    $('f').addEventListener('submit', (event) => event.preventDefault());
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    assert_not_reported($('e'), 'while typing');
+    const seen = record(t, $('e'), ['click', 'submit']);
+    await test_driver.click($('b'));
+    await frames();
+    assert_object_equals(seen, { click: [false], submit: [false] },
+      'the click event\'s activation behavior, which submits the other form, is part of the wait (#when)');
+    assert_reported($('e'), 'after the click (#when)');
+  }, 'the message waits for the activation behavior of the click too, such as a submission');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="first" required><fielderror id="other" for="first">m</fielderror>${FIELD}<button id="b" type="button">Go</button>`);
+    $('first').reportValidity();
+    assert_reported($('other'), 'precondition: the message of another control');
+    await test_driver.click($('i'));
+    await test_driver.send_keys($('i'), 'sam');
+    const seen = record(t, $('e'), ['change', 'pointerup', 'click']);
+    await test_driver.click($('b'));
+    await frames();
+    assert_object_equals(seen, { change: [false], pointerup: [false], click: [false] },
+      'each control waits for the click for itself, also when another message shows already (#when)');
+    assert_reported($('e'), 'after the click (#when)');
+    assert_reported($('other'), 'the other message stays');
+  }, 'a message waits for the click also when the message of another control is showing');
+</script>

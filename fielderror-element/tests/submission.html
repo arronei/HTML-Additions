@@ -1,0 +1,209 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: submitting a form</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#when">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#other-features">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  define_field();
+  const TWO = `<form id="f"><input id="a" required><fielderror id="ea" for="a">A</fielderror>
+    <input id="b" required><fielderror id="eb" for="b">B</fielderror><button id="go">Go</button></form>`;
+  const count_submits = ($) => {
+    const counter = { submits: 0 };
+    $('f').addEventListener('submit', (event) => { event.preventDefault(); counter.submits++; });
+    return counter;
+  };
+
+  for (const [name, control, fix] of [
+    ['input', '<input id="c" required>', (c) => { c.value = 'x'; }],
+    ['checkbox', '<input id="c" type="checkbox" required>', (c) => { c.checked = true; }],
+    ['radio button', '<input id="c" type="radio" name="r" required>', (c) => { c.checked = true; }],
+    ['file input', '<input id="c" type="file" required>', (c) => { c.required = false; }],
+    ['textarea', '<textarea id="c" required></textarea>', (c) => { c.value = 'x'; }],
+    ['select', '<select id="c" required><option value="">Choose<option>x</select>', (c) => { c.value = 'x'; }],
+    ['button', '<button id="c" name="c">c</button>', (c) => { c.setCustomValidity(''); }],
+    ['form-associated custom element', '<test-control id="c" tabindex="0">c</test-control>', (c) => { c.internals.setValidity({}); }],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<form id="f">${control}<fielderror id="e" for="c">m</fielderror><button id="go">Go</button></form>`);
+      const counter = count_submits($);
+      if (name === 'button') $('c').setCustomValidity('No.');
+      assert_not_reported($('e'), 'before the submission');
+      await test_driver.click($('go'));
+      await frames();
+      assert_equals(counter.submits, 0, 'the submission is blocked (#bubble)');
+      assert_reported($('e'), 'after the submission (#when)');
+      fix($('c'));
+      assert_not_reported($('e'), 'once it is valid (#when)');
+      await test_driver.click($('go'));
+      await frames();
+      assert_equals(counter.submits, 1, 'the form submits the same values as without fielderror elements (#intro)');
+      assert_not_reported($('e'), 'after a submission that was not blocked');
+    }, `submitting shows the message of a ${name}, and it goes once the control is valid`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    const counter = count_submits($);
+    assert_not_reported($('ea'), 'before the submission');
+    await test_driver.click($('b'));
+    await press(ENTER);
+    await frames();
+    assert_equals(counter.submits, 0, 'the submission is blocked (#bubble)');
+    assert_reported($('ea'), 'the first field, after Enter in the second (#when)');
+    assert_reported($('eb'), 'the field that Enter was pressed in (#when)');
+  }, 'pressing Enter in a field submits the form and shows every message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"></form><p><fielderror id="e" for="c">m</fielderror></p>
+      <input id="c" form="f" required><form id="other"><input id="o" required><fielderror id="eo" for="o">m</fielderror></form>
+      <input id="none" required><fielderror id="en" for="none">m</fielderror>`);
+    $('f').requestSubmit();
+    assert_reported($('e'), 'a control that the form owns through its form attribute, with a message outside the form (#the-for-attribute)');
+    assert_not_reported($('eo'), 'a control of another form (#when)');
+    assert_not_reported($('en'), 'a control with no form (#when)');
+  }, 'a submission shows the messages of the controls that the form owns, wherever they are, and no others');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    assert_not_reported($('ea'), 'before');
+    const seen = [];
+    $('f').addEventListener('invalid', () => seen.push([reported_now($('ea')), reported_now($('eb'))].join()), true);
+    $('f').requestSubmit();
+    assert_array_equals(seen, ['true,true', 'true,true'],
+      'a submission sets the user validity of every control before it checks them, so all have a problem to report by the first invalid event (#when)');
+    assert_reported($('ea'), 'after the submission');
+    assert_reported($('eb'), 'after the submission');
+  }, 'when a form is submitted, the messages show before the invalid events fire');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    for (const id of ['a', 'b']) $(id).addEventListener('invalid', (event) => event.preventDefault());
+    $('go').focus();
+    $('f').requestSubmit();
+    assert_reported($('ea'), 'a submission shows it whether or not the event is canceled (#other-features)');
+    assert_reported($('eb'), 'a submission shows it whether or not the event is canceled (#other-features)');
+    assert_equals(document.activeElement, $('go'), 'canceling still stops the focus change (#other-features)');
+    $('f').reset();
+    assert_not_reported($('ea'), 'after a reset: report requested was never set (#bubble)');
+  }, 'canceling every invalid event of a submission leaves the messages and stops the focus change');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><test-control id="c" tabindex="0"></test-control><fielderror id="e" for="c">m</fielderror></form>`);
+    $('f').requestSubmit();
+    assert_reported($('e'), 'precondition: a submission reports the custom element');
+    assert_false($('c').matches(':user-invalid'), 'the element has a user validity, and the submission makes it true, but that does not change what :user-invalid matches (#when)');
+  }, 'a form-associated custom element shows its message after a submission although :user-invalid never matches it');
+
+  for (const [name, markup] of [
+    ['novalidate', '<form id="f" novalidate><input id="a" required><fielderror id="ea" for="a">A</fielderror><button id="go">Go</button></form>'],
+    ['formnovalidate', '<form id="f"><input id="a" required><fielderror id="ea" for="a">A</fielderror><button id="go" formnovalidate>Go</button></form>'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, markup);
+      const counter = count_submits($);
+      let invalid = 0;
+      $('a').addEventListener('invalid', () => { invalid++; });
+      assert_not_reported($('ea'), 'before the submission');
+      await test_driver.click($('go'));
+      await frames();
+      assert_equals(counter.submits, 1, 'the form submits without checks, as before (#other-features)');
+      assert_equals(invalid, 0, 'and no invalid event fires');
+      assert_reported($('ea'), 'a submission makes user validity true even without checks, and :user-invalid matches (#when, #other-features)');
+      assert_not_equals(document.activeElement, $('a'), 'nothing is reported, so the focus does not move to the control');
+    }, `${name}: the form still submits, and a control that is not valid shows its message if the page stays`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f" novalidate><input id="a" type="email"><fielderror id="ea" for="a">A</fielderror></form>`);
+    assert_not_reported($('ea'), 'before typing');
+    await type($('a'), 'sam');
+    assert_reported($('ea'), 'messages still appear while the user fills in the form (#other-features)');
+  }, 'novalidate: a message still shows when the user leaves a field that is not valid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<iframe name="fielderror-target" hidden></iframe>
+      <form id="f" action="about:blank" target="fielderror-target"><input id="a" required><fielderror id="ea" for="a">A</fielderror></form>`);
+    $('f').submit();
+    await frames();
+    assert_not_reported($('ea'), 'submit() makes no checks and does not set user validity (#when)');
+    $('f').requestSubmit();
+    assert_reported($('ea'), 'requestSubmit() does both');
+  }, 'form.submit() shows nothing, and requestSubmit() does');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="a" required style="display: none"><fielderror id="ea" for="a">A</fielderror>
+      <input id="b" required><fielderror id="eb" for="b">B</fielderror><button id="go">Go</button></form>`);
+    await test_driver.click($('go'));
+    await frames();
+    assert_reported($('ea'), 'a control that can\'t be focused has its report requested like the others (#bubble)');
+    assert_reported($('eb'), 'the control after it (#bubble)');
+  }, 'the message of a control that is not rendered shows after a submission');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="a" required style="display: none"><fielderror id="ea" for="a">A</fielderror>
+      <input id="b" required><fielderror id="eb" for="b">B</fielderror><button id="go">Go</button></form>`);
+    await test_driver.click($('go'));
+    await frames();
+    assert_reported($('ea'), 'precondition: the first control has a problem, and a message');
+    assert_equals(document.activeElement, $('b'),
+      'the first control can\'t be focused, so the focus moves to the other control with a problem (#bubble)');
+  }, 'a submission moves the focus past a control with a message that can\'t be focused');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input type="radio" name="r" id="r1" required><input type="radio" name="r" id="r2">
+      <input type="radio" name="r" id="r3"><fielderror id="e" for="r3">Choose one.</fielderror><button id="b">Go</button></form>`);
+    assert_not_reported($('e'), 'before the submission');
+    await test_driver.click($('b'));
+    await frames();
+    assert_reported($('e'), 'every button in the group has the same problem, so for can name any one of them (#other-features)');
+    await test_driver.click($('r1'));
+    await frames();
+    assert_not_reported($('e'), 'after choosing another button of the group');
+  }, 'a message for the last radio button of a group, without a required attribute of its own, shows and goes with the group');
+
+  for (const [name, control, spoil] of [
+    ['button', '<button id="c" name="c">c</button>', (c) => c.setCustomValidity('No.')],
+    ['form-associated custom element', '<test-control id="c" tabindex="0">c</test-control>', () => {}],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<form id="f">${control}<fielderror id="e" for="c">m</fielderror><button id="go">Go</button></form>`);
+      const counter = count_submits($);
+      spoil($('c'));
+      let canceled = 0;
+      $('c').addEventListener('invalid', (event) => { event.preventDefault(); canceled++; });
+      ($('c').internals ?? $('c')).reportValidity();
+      assert_not_reported($('e'), 'after reportValidity(), canceled: neither user validity nor report requested is true (#when, #bubble)');
+      await test_driver.click($('go'));
+      await frames();
+      assert_equals(canceled, 2, 'precondition: the submission fired an invalid event too, which was canceled');
+      assert_equals(counter.submits, 0, 'the submission is blocked (#bubble)');
+      assert_reported($('e'), 'submitting sets the user validity of every submittable element to true, whether or not the event is canceled (#when)');
+      assert_false($('c').matches(':user-invalid'), ':user-invalid still matches input, textarea, and select elements only (#when)');
+      $('f').reset();
+      assert_false(($('c').internals ?? $('c')).validity.valid, 'precondition: the control is still not valid after the reset');
+      assert_not_reported($('e'), 'a reset sets the user validity of every submittable element to false (#when)');
+    }, `the message of a ${name} shows after a submission also when its invalid event is canceled, and goes with a reset`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f" novalidate><button id="b" name="b">b</button><fielderror id="eb" for="b">B</fielderror>
+      <test-control id="c" tabindex="0">c</test-control><fielderror id="ec" for="c">C</fielderror><button id="go">Go</button></form>`);
+    const counter = count_submits($);
+    $('b').setCustomValidity('No.');
+    assert_not_reported($('eb'), 'before the submission');
+    await test_driver.click($('go'));
+    await frames();
+    assert_equals(counter.submits, 1, 'the form submits without checks (#other-features)');
+    assert_reported($('eb'), 'the button: submitting sets its user validity to true, also without checks (#when)');
+    assert_reported($('ec'), 'the custom element: submitting sets its user validity to true, also without checks (#when)');
+  }, 'novalidate: a submission shows the messages of a button and a custom element too');
+</script>

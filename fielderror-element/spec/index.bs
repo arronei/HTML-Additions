@@ -55,10 +55,15 @@ spec: dom; urlPrefix: https://dom.spec.whatwg.org/
     type: dfn
         text: ID; url: #concept-id
         text: tree; url: #concept-tree
+        text: activation behavior; url: #eventtarget-activation-behavior
 spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: form-control-infrastructure.html
         type: dfn
             text: satisfies its constraints; url: #concept-fv-valid
+            text: form owner; url: #form-owner
+    urlPrefix: input.html
+        type: dfn
+            text: radio button group; url: #radio-button-group
     urlPrefix: semantics-other.html
         type: selector
             text: :user-invalid; url: #selector-user-invalid
@@ -191,10 +196,17 @@ A control <dfn export>has a problem to report</dfn> while all of these are true:
 * it does not [=satisfies its constraints|satisfy its constraints=]; and
 * its [=user validity=] is true, or its [=report requested=] is true.
 
-If a control's [=user validity=] becomes true while a pointer is pressed, because the press moved
-focus out of the control, the control must not begin to [=has a problem to report|have a problem to
-report=] until the pointer is released and any <code>click</code> event that follows has been
-dispatched, unless its [=report requested=] is true.
+Every [=submittable elements|submittable element=] has a [=user validity=] here, including a
+<{button}> and a [=form-associated custom element=]. Submitting the form sets it to true for all of
+them, as HTML's submission steps already say, and resetting the form sets it to false for all of
+them. This doesn't change what <a selector>:user-invalid</a> matches.
+
+If a control's [=user validity=] becomes true because a press or a tap moved focus out of the
+control, the control must not begin to [=has a problem to report|have a problem to report=] until the
+pointer is released or canceled and any <code>click</code> event that results from that press or tap
+has been dispatched, including its [=activation behavior=], unless its [=report requested=] is true.
+If no <code>click</code> event follows, the wait ends when the pointer is released or canceled, or at
+once if that has already happened, as after a tap.
 
 Note: Without that wait, pressing a submit button would show the message of the field the user just
 left, the message would push the button down before the user lets go, and the click would be lost.
@@ -210,7 +222,8 @@ when the form is reset. A page that has just loaded shows no messages, and neith
 through an empty required field.
 
 Note: The first two are when <a selector>:user-invalid</a> starts to match, so a red border and the
-message come and go together. {{HTMLInputElement/reportValidity()}} is the exception: it shows the
+message come and go together on an <{input}>, <{select}>, or <{textarea}>, the elements that the
+pseudo-class can match. {{HTMLInputElement/reportValidity()}} is the exception: it shows the
 browser's bubble today, but it does not make <a selector>:user-invalid</a> match.
 [=Report requested=] is there so that it shows <{fielderror}> elements too.
 {{HTMLInputElement/checkValidity()}} only asks a question, and shows nothing.
@@ -264,10 +277,11 @@ While a <{fielderror}> element is [=reporting=]:
     string the control's {{HTMLInputElement/validationMessage}} returns.
 
 The browser message is not added to the document. It is as if the element had a user agent shadow
-tree holding one <code>slot</code> element, whose fallback content is the browser message, and to
-which the element's child nodes are assigned only when it [=has its own message=]. The fallback
-content has the language of the browser message and <code>dir=auto</code>, because the message can be
-in a different language from the page.
+tree holding one <code>slot</code> element, whose fallback content is a <{span}> element holding the
+browser message, and to which the element's child nodes are assigned only when it [=has its own
+message=]. The <{span}> element has <code>dir=auto</code>, because the message can be in a different
+language from the page. Its language is that of the browser message if the user agent wrote it, and
+the [=reported control=]'s if the page did, as with {{HTMLInputElement/setCustomValidity(error)}}.
 
 Note: A message set with {{HTMLInputElement/setCustomValidity(error)}} is also what
 {{HTMLInputElement/validationMessage}} returns, so an empty <{fielderror}> element shows it. An element
@@ -280,19 +294,27 @@ constraints=] of a form or run the [=report validity steps=]. These are changed 
 
 1. Before the user agent reports any problem, set [=report requested=] to true for each control that
     is about to be reported: the controls that are not valid and whose <code>invalid</code> event
-    was not canceled.
+    was not canceled. This is one step for all of them, after the last <code>invalid</code> event has
+    been fired.
+1. Update style and layout, so that the elements that are now [=reporting=] have their boxes.
 1. The user agent must not show its own message for a control that has a <{fielderror}> element that is
-    [=reporting=] and [=being rendered=].
+    [=reporting=] and [=visibly rendered=]. For a radio button, this includes a <{fielderror}> element
+    whose [=reported control=] is another button in the same [=radio button group=].
+
+A <{fielderror}> element is <dfn>visibly rendered</dfn> if it, or the message it shows, is [=being rendered=] and the computed
+value of its 'visibility' property is <code>visible</code>.
 
 Everything else stays the same. The user agent still moves focus to a control with a problem, and
 still blocks the submission. When it scrolls that control into view, it should bring the control's
 reporting <{fielderror}> element into view too, if both fit.
 
 A <{fielderror}> element that the author hid, for example with <code>display: none</code> on its
-section, is not being rendered. The bubble then shows as before, so the user is never left with a
+section or with <code>visibility: hidden</code>, is not visibly rendered. The bubble then shows as before, so the user is never left with a
 form that won't submit and doesn't say why.
 
-A control's [=reset algorithm=] also sets its [=report requested=] to false.
+When a <{form}> is reset, set [=report requested=] to false for each [=submittable elements|submittable
+element=] whose [=form owner=] is the form. This includes a <{button}>, which has no [=reset
+algorithm=] of its own.
 
 <div class=example id=example-mixed>
     Only controls that have a <{fielderror}> element lose the bubble.
@@ -386,8 +408,8 @@ To ask whether an element is showing, use <code>fielderror.matches(":reported")<
 
 : The <code>invalid</code> event
 :: It fires as before. Canceling it still stops the focus change and the bubble for that control. It
-    doesn't stop the message after a submission, because submitting makes
-    <a selector>:user-invalid</a> match whether or not the event is canceled. A page that shows
+    doesn't stop the message after a submission, because submitting sets the [=user validity=] of
+    every control whether or not the event is canceled. A page that shows
     errors with its own script has no <{fielderror}> elements, so nothing changes for it.
 : <code>novalidate</code>
 :: The form submits without checks, as before. Messages still appear while the user fills in the
@@ -432,8 +454,10 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     [[#the-dom-interface]].
 1. In [=interactively validate the constraints=] and the [=report validity steps=], make the changes
     in [[#bubble]].
-1. In the [=reset algorithm=] of each [=submittable elements|submittable element=], and when a
-    [=form-associated custom element=] is reset, set [=report requested=] to false.
+1. Give every [=submittable elements|submittable element=] a [=user validity=], initially false, and
+    not only <{input}>, <{select}>, and <{textarea}>.
+1. In the steps to reset a <{form}>, set the [=user validity=] and [=report requested=] of each
+    [=submittable elements|submittable element=] whose [=form owner=] is the form to false.
 1. In <a href="https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes">pseudo-classes</a>,
     add <a selector>:reported</a>.
 1. In the Rendering section, add [[#default-style-sheet]].
@@ -443,10 +467,14 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 
 <h2 id=a11y>Accessibility considerations</h2>
 
-* While a <{fielderror}> element is [=reporting=] and [=being rendered=], the user agent must add its
+* The <{fielderror}> element has no role of its own (<code>generic</code>), and is not a live region.
+    The announcement below is the user agent's.
+* While a <{fielderror}> element is [=reporting=] and [=visibly rendered=], the user agent must add its
     text to the end of its [=reported control=]'s [=accessible description=], after any text from
-    <code>aria-describedby</code>, and must expose the control as invalid, as
-    <code>aria-invalid="true"</code> does. An author's own <code>aria-invalid</code> attribute wins.
+    <code>aria-describedby</code>, unless that attribute already names the element, and must expose the control as invalid, as
+    <code>aria-invalid="true"</code> does. An author's own <code>aria-invalid</code> attribute wins. If
+    the control is a radio button, the user agent must do both for every button in its [=radio button
+    group=], because focus can move to any of them.
 * The description is used, and not the relation that <code>aria-errormessage</code> makes, because
     descriptions are read when the user reaches the field.
     <a href="https://adrianroselli.com/2023/04/exposing-field-errors.html">Tests in 2023</a> found
@@ -706,7 +734,8 @@ Issue: <strong><code>novalidate</code>.</strong> Should <{fielderror}> elements 
 <code>novalidate</code>? Many pages set it only to stop the bubble, and may still want messages.
 
 Issue: <strong>Coming back while typing.</strong> Once a field has been reported, a message that went
-away can come back in the middle of typing, because <a selector>:user-invalid</a> does. Should it
+away can come back in the middle of typing, because <a selector>:user-invalid</a> does. After
+{{HTMLInputElement/reportValidity()}} the same happens, until the form is reset. Should it
 wait until the user leaves the field again?
 
 Issue: <strong>Groups of controls.</strong> A date in three fields may want one message. Should

@@ -1,0 +1,177 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: reportValidity() and report requested</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#when">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  define_field();
+  const TWO = `<form id="f"><input id="a" required><fielderror id="ea" for="a">A</fielderror>
+    <input id="b" required><fielderror id="eb" for="b">B</fielderror></form>`;
+
+  for (const [name, control, spoil, fix] of [
+    ['input', '<input id="c" required>', () => {}, (c) => { c.value = 'x'; }],
+    ['textarea', '<textarea id="c" required></textarea>', () => {}, (c) => { c.value = 'x'; }],
+    ['select', '<select id="c" required><option value="">Choose<option>x</select>', () => {}, (c) => { c.value = 'x'; }],
+    ['button', '<button id="c">c</button>', (c) => { c.setCustomValidity('No.'); }, (c) => { c.setCustomValidity(''); }],
+    ['custom element', '<test-control id="c" tabindex="0">c</test-control>', () => {}, (c) => { c.internals.setValidity({}); }],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${control}<fielderror id="e" for="c">m</fielderror>`);
+      const validity = $('c').internals ?? $('c');
+      spoil($('c'));
+      assert_not_reported($('e'), 'before');
+      assert_false(validity.checkValidity(), 'precondition: the control is not valid');
+      assert_not_reported($('e'), 'checkValidity() only asks a question, and shows nothing (#when)');
+      assert_false(validity.reportValidity(), 'reportValidity() returns false as before');
+      assert_reported($('e'), 'reportValidity() shows the message (#when)');
+      assert_false($('c').matches(':user-invalid'), 'reportValidity() does not make :user-invalid match (#when, note)');
+      fix($('c'));
+      assert_true(validity.reportValidity(), 'reportValidity() returns true as before');
+      assert_not_reported($('e'), 'a control that is valid (#when)');
+    }, `reportValidity() shows the message of a ${name} and leaves :user-invalid as it is; checkValidity() shows nothing`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    $('f').reportValidity();
+    assert_reported($('ea'), 'the first control (#bubble)');
+    assert_reported($('eb'), 'the second control, which gets neither the focus nor a bubble: report requested is set for every control that is not valid (#bubble)');
+  }, 'form.reportValidity() shows every message, not only that of the control that gets the focus');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    $('b').addEventListener('invalid', (event) => event.preventDefault());
+    $('f').reportValidity();
+    assert_reported($('ea'), 'the control whose invalid event was not canceled (#bubble)');
+    assert_not_reported($('eb'), 'the control whose invalid event was canceled (#bubble)');
+    const stop = (event) => event.preventDefault();
+    $('f').reset();
+    window.addEventListener('invalid', stop, true);
+    t.add_cleanup(() => window.removeEventListener('invalid', stop, true));
+    $('f').reportValidity();
+    assert_not_reported($('ea'), 'canceled by a listener on the window (#bubble)');
+    window.removeEventListener('invalid', stop, true);
+    $('f').reportValidity();
+    assert_reported($('ea'), 'no longer canceled (#bubble)');
+  }, 'with form.reportValidity(), canceling the invalid event of one control stops the message of that control only');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    assert_not_reported($('ea'), 'before');
+    const seen = [];
+    $('f').addEventListener('invalid', (event) => seen.push(`${event.target.id} ${reported_now($(`e${event.target.id}`))}`), true);
+    $('f').reportValidity();
+    assert_array_equals(seen, ['a false', 'b false'],
+      'whether a control is reported depends on whether its invalid event is canceled, so its message can\'t show during the event (#bubble)');
+    assert_reported($('ea'), 'when reportValidity() has returned (#bubble)');
+    assert_reported($('eb'), 'when reportValidity() has returned (#bubble)');
+  }, 'with reportValidity(), a control\'s message is not showing yet in its own invalid event');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<fieldset id="set"><input id="a" required><fielderror id="ea" for="a">A</fielderror></fieldset>`);
+    assert_true($('set').reportValidity(), 'a fieldset is never a candidate for constraint validation');
+    assert_not_reported($('ea'), 'so its reportValidity() reports none of the controls in it (#bubble)');
+    $('a').reportValidity();
+    assert_reported($('ea'), 'the control\'s own reportValidity()');
+  }, 'fieldset.reportValidity() shows no message for the controls in it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="a" required style="display: none"><fielderror id="ea" for="a">A</fielderror>`);
+    $('a').reportValidity();
+    assert_reported($('ea'), 'report requested is set whether or not the browser can focus the control or show a bubble at it (#bubble)');
+  }, 'reportValidity() on a control that is not rendered shows its message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="a" required><fielderror id="ea" for="a">A</fielderror>`);
+    $('a').reportValidity();
+    assert_reported($('ea'), 'after reportValidity()');
+    $('a').value = 'x';
+    await frames();
+    assert_not_reported($('ea'), 'with a valid value');
+    $('a').value = '';
+    await frames();
+    assert_reported($('ea'), 'report requested is still true: only a reset sets it to false (#when, #bubble)');
+    $('a').checkValidity();
+    assert_reported($('ea'), 'checkValidity() does not hide a message either');
+  }, 'once reported, a control shows its message again whenever it stops being valid');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div id="box"><input id="a" required><fielderror id="ea" for="a">A</fielderror></div>`);
+    $('a').reportValidity();
+    assert_reported($('ea'), 'precondition: the original');
+    const copy = $('box').cloneNode(true);
+    $('box').after(copy);
+    $('box').remove();
+    await frames();
+    const [input, error] = copy.children;
+    assert_equals(error.control, input, 'precondition: the copy of the message belongs to the copy of the control');
+    assert_not_reported(error, 'report requested is initially false for each element, and HTML\'s cloning steps don\'t copy it (#when)');
+    input.reportValidity();
+    assert_reported(error, 'the copy, once it is reported itself');
+  }, 'a clone of a reported control starts with no message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div id="box"><input id="a" required><fielderror id="ea" for="a">A</fielderror></div>`);
+    $('a').reportValidity();
+    assert_reported($('ea'), 'precondition');
+    const { parentNode } = $('box');
+    const [box, error] = [$('box'), $('ea')];
+    box.remove();
+    parentNode.append(box);
+    await frames();
+    assert_reported(error, 'nothing but a reset sets report requested to false (#bubble)');
+  }, 'moving a reported control and its message keeps the message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, TWO);
+    assert_not_reported($('ea'), 'before');
+    const seen = [];
+    $('f').addEventListener('invalid', (event) => seen.push([event.target.id, reported_now($('ea')), reported_now($('eb'))].join(' ')), true);
+    $('f').reportValidity();
+    assert_array_equals(seen, ['a false false', 'b false false'],
+      'the control, and :reported of both messages: report requested is set in one step for all controls, after the last invalid event (#bubble)');
+    assert_reported($('ea'), 'when reportValidity() has returned (#bubble)');
+    assert_reported($('eb'), 'when reportValidity() has returned (#bubble)');
+  }, 'with form.reportValidity(), no message shows before the last invalid event, also not that of an earlier control');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><div id="box"></div>`);
+    $('i').reportValidity();
+    $('box').innerHTML = '<fielderror id="e" for="i">m</fielderror>';
+    await frames();
+    assert_reported($('e'), 'report requested belongs to the control, and is set whether or not the control has a fielderror element at that time (#when, #bubble)');
+  }, 'a fielderror element that is inserted after the report shows');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="e" for="i">m</fielderror>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition: after a report that was not canceled');
+    $('i').addEventListener('invalid', (event) => event.preventDefault(), { once: true });
+    $('i').reportValidity();
+    assert_reported($('e'), 'canceling the invalid event stops report requested from being set to true, and doesn\'t set it to false (#bubble)');
+  }, 'a later report that is canceled doesn\'t hide the message');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="e" for="i">m</fielderror>`);
+    $('i').reportValidity();
+    assert_reported($('e'), 'precondition: after a report');
+    $('i').value = 'x';
+    assert_true($('i').reportValidity(), 'precondition: the control is valid now');
+    $('i').value = '';
+    assert_reported($('e'), 'a report that finds no problem doesn\'t set report requested to false: only a reset does (#bubble)');
+  }, 'reportValidity() on a control that is valid doesn\'t undo an earlier report');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f" novalidate><input id="i" required><fielderror id="e" for="i">m</fielderror></form>`);
+    $('f').reportValidity();
+    assert_reported($('e'), 'novalidate is about submissions, and reportValidity() reports as in any form (#bubble)');
+  }, 'form.reportValidity() shows the messages in a form with novalidate');
+</script>

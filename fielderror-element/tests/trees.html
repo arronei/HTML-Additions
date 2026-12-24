@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>fielderror element: shadow trees and trees that are not in the document</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#the-for-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/fielderror-element/spec/#which">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  for (const mode of ['open', 'closed']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, '<div id="host"></div>');
+      const root = $('host').attachShadow({ mode });
+      root.innerHTML = '<input required id="i"><fielderror id="e" for="i"></fielderror>';
+      await frames();
+      const error = root.querySelector('fielderror');
+      assert_not_reported(error, 'before');
+      root.querySelector('input').reportValidity();
+      assert_reported(error, 'a control and a message in the same shadow tree (#which)');
+      assert_greater_than(error.getBoundingClientRect().height, 0, 'the message takes up space (#what)');
+      root.querySelector('input').value = 'x';
+      assert_not_reported(error, 'with a valid value (#when)');
+    }, `a message works in a shadow tree (${mode})`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="near" for="i">m</fielderror><div id="host"></div>`);
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<fielderror for="i">m</fielderror><slot></slot>';
+    await frames();
+    $('i').reportValidity();
+    assert_reported($('near'), 'the message in the control\'s own tree (#which)');
+    assert_not_reported(root.querySelector('fielderror'), 'a message in another tree (#the-for-attribute)');
+    $('host').append($('i'));
+    await frames();
+    assert_reported($('near'), 'slotted into the other tree, the control is still in its own (#the-for-attribute)');
+    assert_not_reported(root.querySelector('fielderror'), 'a control in a slot is not in the slot\'s tree (#the-for-attribute)');
+  }, 'a message never shows for a control in another tree, slotted or not');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input id="i" required><div id="host"></div></form>
+      <fielderror id="outer" for="i">outer</fielderror>`);
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input id="i" required><fielderror for="i">inner</fielderror>';
+    await frames();
+    const inner = root.querySelector('fielderror');
+    $('f').requestSubmit();
+    assert_reported($('outer'), 'the control in the form (#when)');
+    assert_not_reported(inner, 'the control in the shadow tree has the same ID, but the form doesn\'t own it (#the-for-attribute)');
+    root.querySelector('input').reportValidity();
+    assert_reported(inner, 'once it is reported itself');
+  }, 'the same ID inside and outside a shadow tree names two controls');
+
+  test(() => {
+    const box = document.createElement('div');
+    box.innerHTML = '<input required id="i"><fielderror for="i">1</fielderror><fielderror for="i">2</fielderror>';
+    const [input, first, second] = box.children;
+    assert_false(first.matches(':reported'), 'before');
+    assert_false(input.reportValidity(), 'precondition: the report validity steps run');
+    assert_true(first.matches(':reported'), 'reporting depends on the trees, not on whether they are in the document (#which)');
+    assert_false(second.matches(':reported'), 'only the first (#which)');
+    input.value = 'x';
+    assert_false(first.matches(':reported'), 'with a valid value (#when)');
+  }, 'an element reports in a tree that is not in the document');
+</script>

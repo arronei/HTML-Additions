@@ -69,4 +69,112 @@
     $('b').reportValidity();
     assert_reported($('e'), 'for b, once reported');
   }, 'the element follows its for attribute');
+
+  // Added by the requirement-by-requirement pass; see REQUIREMENTS.md.
+
+  // A form-associated custom element can have any problem, so each flag of ValidityState can be tried alone.
+  const FLAGS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort', 'rangeUnderflow', 'rangeOverflow',
+    'stepMismatch', 'badInput', 'customError'];
+  define_field();
+  for (const flag of FLAGS) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `<test-control id="c" tabindex="0">c</test-control>
+        ${FLAGS.map((name) => `<fielderror id="${name}" for="c" match="${name}">m</fielderror>`).join('')}`);
+      const { internals } = $('c');
+      internals.setValidity({ [flag]: true }, 'No.');
+      internals.reportValidity();
+      assert_equals(shown($, FLAGS), flag, 'only the element whose token names the flag that is true (#the-match-attribute)');
+      for (const other of FLAGS.filter((name) => name !== flag)) $(other).remove();
+      $(flag).match = flag.toUpperCase();
+      assert_reported($(flag), 'the same token in uppercase (#the-match-attribute)');
+      $(flag).match = FLAGS.filter((name) => name !== flag).join(' ');
+      assert_not_reported($(flag), 'every other flag (#the-match-attribute)');
+    }, `match="${flag}" is for ${flag} and nothing else`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="i" required><fielderror id="e" for="i">m</fielderror>');
+    $('i').reportValidity();
+    for (const [match, expected, why] of [
+      ['\tvalueMissing', true, 'a tab separates tokens'],
+      ['tooShort\fvalueMissing', true, 'a form feed separates tokens'],
+      ['tooShort\rvalueMissing', true, 'a carriage return separates tokens'],
+      ['nonsense valueMissing nonsense', true, 'an unknown token is skipped, and doesn\'t void the rest'],
+      ['\t\n\f\r ', true, 'only ASCII whitespace: no tokens'],
+      ['valid valueMissing', true, '"valid" is skipped too'],
+      ['tooShort\u00A0valueMissing', false, 'a no-break space is part of a token'],
+      ['\u00A0', false, 'a no-break space is a token, one that names nothing'],
+      ['\u000B', false, 'so is a vertical tab'],
+      ['valueMi\u017F\u017Fing', false, 'U+017F is not an ASCII case-insensitive match for "s"'],
+      ['constructor', false, 'a property that isn\'t an attribute of ValidityState'],
+      ['toString __proto__', false, 'nor are inherited ones'],
+    ]) {
+      $('e').match = match;
+      assert_equals($('e').matches(':reported'), expected, `${JSON.stringify(match)}: ${why} (#the-match-attribute)`);
+    }
+  }, 'match is split on ASCII whitespace only, and names that are not problems match nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>#first { display: none !important; }</style><input id="i" required>
+      <fielderror id="first" for="i">1</fielderror><fielderror id="second" for="i">2</fielderror>`);
+    $('i').reportValidity();
+    assert_equals(shown($, ['first', 'second']), 'first', 'the first that matches, though the author hides it (#which)');
+    assert_equals($('second').getClientRects().length, 0, 'the second is not displayed in its place (#default-style-sheet)');
+    $('first').remove();
+    assert_equals(shown($, ['second']), 'second', 'once the first is gone');
+  }, 'an element that the author hides still counts as the one that shows, and the next one does not take over');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div style="display: flex; flex-direction: column">
+      <fielderror id="late" for="i" style="order: 3">1</fielderror><fielderror id="early" for="i" style="order: 1">2</fielderror>
+      <input id="i" required style="order: 2"></div>`);
+    $('i').reportValidity();
+    assert_equals(shown($, ['late', 'early']), 'late', 'tree order decides, not where the elements are displayed (#which); they can be before the control (#the-for-attribute)');
+  }, 'the first element in tree order shows, wherever it is displayed, and also before its control');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="a" required><input id="b" required>
+      <fielderror id="ea" for="a">a</fielderror><fielderror id="eb" for="b">b</fielderror>
+      <fielderror id="ea2" for="a">a</fielderror><fielderror id="eb2" for="b">b</fielderror>`);
+    const ids = ['ea', 'eb', 'ea2', 'eb2'];
+    $('a').reportValidity();
+    assert_equals(shown($, ids), 'ea', 'only the control that was reported (#which)');
+    $('b').reportValidity();
+    assert_equals(shown($, ids), 'ea eb', 'one for each control (#which)');
+    $('ea').htmlFor = 'b';
+    assert_equals(shown($, ids), 'ea ea2', 'the element now comes first for the other control, and the next one takes over for its old control (#which)');
+  }, 'at most one element shows for each control, and changing for changes both controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="guests" type="number" min="1" max="8" required>
+      <fielderror id="range" for="guests" match="rangeUnderflow rangeOverflow">We can seat 1 to 8 guests.</fielderror>
+      <fielderror id="any" for="guests"></fielderror>`);
+    const ids = ['range', 'any'];
+    $('guests').reportValidity();
+    assert_equals(shown($, ids), 'any', 'no value: a problem that match doesn\'t name');
+    for (const [value, expected] of [['0', 'range'], ['9', 'range'], ['', 'any'], ['8', ''], ['2.5', 'any']]) {
+      $('guests').value = value;
+      assert_equals(shown($, ids), expected, `the value "${value}", at once (#the-match-attribute, #example-several-kinds)`);
+    }
+  }, 'one element can be for several kinds of problem, and the choice follows when one problem turns into another');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="i" required><fielderror id="any" for="i">a</fielderror>`);
+    $('i').reportValidity();
+    assert_equals(shown($, ['any']), 'any', 'precondition');
+    const missing = document.createElement('fielderror');
+    missing.id = 'missing';
+    missing.htmlFor = 'i';
+    missing.match = 'valueMissing';
+    missing.textContent = 'm';
+    $('any').before(missing);
+    await frames();
+    assert_equals(shown($, ['any', 'missing']), 'missing', 'an element inserted before it (#which)');
+    missing.match = 'tooShort';
+    assert_equals(shown($, ['any', 'missing']), 'any', 'the inserted element no longer matches (#which)');
+    missing.match = '';
+    $('any').after(missing);
+    await frames();
+    assert_equals(shown($, ['any', 'missing']), 'any', 'moved after it (#which)');
+  }, 'inserting or moving an element changes which one shows');
 </script>

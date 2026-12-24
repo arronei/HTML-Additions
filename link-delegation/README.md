@@ -2,11 +2,11 @@
 
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
-`linkareafor` on any element holds the ID of a link, and a click anywhere in the element follows that link. It is for cards
-and table rows that should act as one big link and still have buttons in them.
+`clickfor` on any element holds the ID of a link or a button, and a click anywhere in the element goes to it. It is for
+cards and table rows that should act as one big link or button and still have other controls in them.
 
 ```html
-<article class="card" linkareafor="post-123">
+<article class="card" clickfor="post-123">
   <img src="lighthouse.jpg" alt="">
   <h3><a id="post-123" href="/posts/123">A week in a lighthouse</a></h3>
   <p>No visitors, no signal, and a lamp that must not go out.</p>
@@ -15,16 +15,17 @@ and table rows that should act as one big link and still have buttons in them.
 ```
 
 - **Controls keep their clicks.** Links, buttons, fields, and anything with `tabindex` in the area work as they always do.
-- **It is a real click on the link.** Ctrl, ⌘, and the middle button open a new tab, `target` and `download` apply, and routers
+- **It is a real click on the target.** On a link, Ctrl, ⌘, and the middle button open a new tab, `target` and `download` apply, and routers
   that listen for clicks on links keep working.
-- **Text can be selected.** Dragging to select doesn't follow the link.
-- **The link can be anywhere in the same tree**, inside the area or not, and several areas can share it.
-- **The innermost area wins.** An area with an empty `linkareafor=""` does nothing, which leaves a part of a card out.
-- **Nothing can loop.** A click is delegated at most once, and always to a link. An area is never a target, and a link is never
-  an area, so circular references are harmless.
-- **Nothing changes for the keyboard or for assistive technology.** The link is what they use.
-- `:link-delegate-hover` and `:link-delegate-active` match the link while the pointer is over, or presses, one of its areas.
-- In script, `area.linkAreaForElement = link` connects a link that has no ID.
+- **The target can be a button**, such as one that opens a dialog. A second click on the area closes a popover that the first one opened.
+- **Text can be selected.** Dragging to select doesn't count as a click.
+- **The target can be anywhere in the same tree**, inside the area or not, and several areas can share it.
+- **The innermost area wins.** An area with an empty `clickfor=""` does nothing, which leaves a part of a card out.
+- **Nothing can loop.** A click is delegated at most once, and always to a link or a button. An area is never a
+  target, and a target is never an area, so circular references are harmless.
+- **Nothing changes for the keyboard or for assistive technology.** The link or button is what they use.
+- `:delegate-hover` and `:delegate-active` match the target while the pointer is over, or presses, one of its areas.
+- In script, `area.clickForElement = link` connects an element that has no ID.
 
 It builds on Open UI's [Link Area Delegation explainer](https://open-ui.org/components/link-area-delegation.explainer/), which marks
 the area and a link inside it with an attribute each. The spec

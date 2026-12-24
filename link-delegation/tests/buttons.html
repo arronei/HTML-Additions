@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Link delegation: buttons as the target</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#activation">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/delegation.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // Counts the clicks that reach a button.
+  function counter(button) {
+    const counts = { clicks: 0 };
+    button.addEventListener('click', () => { counts.clicks++; });
+    return counts;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div clickfor="b"><p id="text">Text</p><button type="button" id="b">B</button><button type="button" id="other">O</button></div>');
+    const b = counter($('b'));
+    await test_driver.click($('text'));
+    await settle();
+    assert_equals(b.clicks, 1, 'a click in the area goes to the button, once (#activation)');
+    await test_driver.click($('b'));
+    await settle();
+    assert_equals(b.clicks, 2, 'a click on the button itself is not doubled (#circular)');
+    await test_driver.click($('other'));
+    await settle();
+    assert_equals(b.clicks, 2, 'another button keeps its click (#finding-the-area)');
+  }, 'a click in the area goes to the button');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="area" clickfor="b">Text</p><button type="button" id="b" disabled>B</button>');
+    const b = counter($('b'));
+    await test_driver.click($('area'));
+    await settle();
+    assert_equals(b.clicks, 0, 'a disabled button is not a target (#the-clickfor-attribute)');
+    $('b').disabled = false;
+    await test_driver.click($('area'));
+    assert_equals(b.clicks, 1, 'an enabled one is (#the-clickfor-attribute)');
+  }, 'a disabled button is not a target');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <div clickfor="b2"><p id="p1">1</p><button type="button" id="b1">B1</button></div>
+      <div clickfor="b1"><p id="p2">2</p><button type="button" id="b2">B2</button></div>`);
+    const [b1, b2] = [counter($('b1')), counter($('b2'))];
+    await test_driver.click($('p1'));
+    await settle();
+    assert_array_equals([b1.clicks, b2.clicks], [0, 1], 'across once (#circular)');
+  }, 'two areas that hold each other\'s buttons do not loop');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><p id="area" clickfor="b">Text</p><button id="b" name="n" value="v">Send</button></form>');
+    let submitter = null;
+    $('f').addEventListener('submit', (event) => { event.preventDefault(); submitter = event.submitter; });
+    await test_driver.click($('area'));
+    await settle();
+    assert_equals(submitter, $('b'), 'the button submits its form (#activation)');
+  }, 'a submit button submits its form');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<p id="area" clickfor="b">Text</p><button type="button" id="b" commandfor="d" command="show-modal">Open</button><dialog id="d">D</dialog>');
+    await test_driver.click($('area'));
+    await settle();
+    assert_true($('d').open, 'the command runs (#activation)');
+  }, 'a button with a command opens its dialog');
+
+  for (const [name, attributes] of [
+    ['popovertarget', 'popovertarget="menu"'],
+    ['the toggle-popover command', 'commandfor="menu" command="toggle-popover"'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<p id="area" clickfor="b">Text</p><button type="button" id="b" ${attributes}>Menu</button>
+        <div popover id="menu" style="inset: auto 0 0 auto">M</div>`);
+      for (const open of [true, false, true]) {
+        await test_driver.click($('area'));
+        await settle();
+        assert_equals($('menu').matches(':popover-open'), open, 'each click in the area opens or closes the popover (#light-dismiss)');
+      }
+    }, `an area for a button with ${name} opens and closes the popover`);
+  }
+</script>

@@ -1,4 +1,4 @@
-From c9d6a8a35d2a725eb4dd659547b51e10cbdd53bd Mon Sep 17 00:00:00 2001
+From 52dbaad15ea9c45c379d575eb7a7e3fda3618326 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 02:45:36 -0800
 Subject: [PATCH] [Project Incubator] Pending forms: singlesubmit, :submitting,
@@ -16,7 +16,7 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../blink/renderer/core/css/css_selector.cc   |  22 +
+ .../blink/renderer/core/css/css_selector.cc   |  24 +
  .../blink/renderer/core/css/css_selector.h    |   2 +
  .../rule_invalidation_data_visitor.cc         |   3 +
  .../renderer/core/css/selector_checker.cc     |   8 +
@@ -27,8 +27,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_form_element.h       |  21 +
  .../core/html/forms/html_form_element.idl     |   4 +
  .../core/html/forms/listed_element.cc         |   5 +
- .../html/forms/pending_form_submissions.cc    | 759 ++++++++++++++++++
- .../html/forms/pending_form_submissions.h     | 219 +++++
+ .../html/forms/pending_form_submissions.cc    | 767 ++++++++++++++++++
+ .../html/forms/pending_form_submissions.h     | 220 +++++
  .../renderer/core/html/forms/submit_event.cc  |  21 +
  .../renderer/core/html/forms/submit_event.h   |  18 +
  .../renderer/core/html/forms/submit_event.idl |   3 +
@@ -50,7 +50,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/pending-forms/idl.html       | 123 +++
  .../wpt_internal/pending-forms/intercept.html | 149 ++++
  .../manual/assistive-technology-manual.html   |  60 ++
- .../pending-forms/manual/message-manual.html  | 134 ++++
+ .../pending-forms/manual/message-manual.html  | 134 +++
  .../manual/over-manual.https.html             |  65 ++
  .../pending-forms/manual/steps.js             |  85 ++
  .../wpt_internal/pending-forms/message.html   |  54 ++
@@ -61,7 +61,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../pending-forms/resources/form.html         |   8 +
  .../pending-forms/resources/helpers.js        | 253 ++++++
  .../pending-forms/resources/next.html         |   4 +
- .../pending-forms/resources/restored.html     |  45 ++
+ .../pending-forms/resources/restored.html     |  45 +
  .../pending-forms/resources/server-sw.js      |  53 ++
  .../wpt_internal/pending-forms/selector.html  | 191 +++++
  .../pending-forms/singlesubmit.html           | 143 ++++
@@ -72,7 +72,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../pending-forms/time-limit.html             |  87 ++
  .../pending-forms/wait-until.html             | 197 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 59 files changed, 5025 insertions(+)
+ 59 files changed, 5036 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/README.md
@@ -157,7 +157,7 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..b17be37fc783a 100644
+index 79f07052f9900..79c384f51b4db 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -395,6 +395,9 @@ unsigned CSSSelector::SpecificityForPage() const {
@@ -170,28 +170,23 @@ index 79f07052f9900..b17be37fc783a 100644
      case kPseudoFirstLine:
        return kPseudoIdFirstLine;
      case kPseudoFirstLetter:
-@@ -792,6 +795,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
-     {"spelling-error", CSSSelector::kPseudoSpellingError},
-     {"stalled", CSSSelector::kPseudoStalled},
-     {"start", CSSSelector::kPseudoStart},
-+    {"submitting", CSSSelector::kPseudoSubmitting},
-     {"target", CSSSelector::kPseudoTarget},
-     {"target-after", CSSSelector::kPseudoTargetAfter},
-     {"target-before", CSSSelector::kPseudoTargetBefore},
-@@ -939,6 +943,12 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
-     return CSSSelector::kPseudoUnknown;
+@@ -877,6 +880,15 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
    }
- 
-+  // Project Incubator: pending forms.
-+  if (match->type == CSSSelector::kPseudoSubmitting &&
-+      !RuntimeEnabledFeatures::PendingFormsEnabled()) {
-+    return CSSSelector::kPseudoUnknown;
+   DCHECK(name.Is8Bit());
+   std::string_view latin1_name = base::as_string_view(name.Span8());
++  // Project Incubator: pending forms. Matched here rather than in
++  // kPseudoTypeWithoutArgumentsMap: stacked patches insert other names
++  // ("tab-list", "tab-panel") in the same gap of that map, and the stack would
++  // leave it unsorted (a static_assert).
++  if (!has_arguments && latin1_name == "submitting") {
++    return RuntimeEnabledFeatures::PendingFormsEnabled()
++               ? CSSSelector::kPseudoSubmitting
++               : CSSSelector::kPseudoUnknown;
 +  }
-+
-   if (match->type == CSSSelector::kPseudoHasSlotted &&
-       !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
-     return CSSSelector::kPseudoUnknown;
-@@ -1034,6 +1044,12 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+   const NameToPseudoStruct* match =
+       std::lower_bound(pseudo_type_map, pseudo_type_map_end, latin1_name,
+                        [](const NameToPseudoStruct& entry,
+@@ -1034,6 +1046,12 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
    SetValue(std::move(value));
  
    switch (GetPseudoType()) {
@@ -204,7 +199,7 @@ index 79f07052f9900..b17be37fc783a 100644
      case kPseudoAfter:
      case kPseudoBefore:
      case kPseudoFirstLetter:
-@@ -1894,6 +1910,9 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1894,6 +1912,9 @@ bool CSSSelector::IsAllowedAfterPart() const {
      return false;
    }
    switch (GetPseudoType()) {
@@ -214,7 +209,7 @@ index 79f07052f9900..b17be37fc783a 100644
      // Pseudo-elements
      //
      // All pseudo-elements other than ::part() should be allowed after
-@@ -2302,6 +2321,9 @@ CSSSelector::RelationType ConvertRelationToRelative(
+@@ -2302,6 +2323,9 @@ CSSSelector::RelationType ConvertRelationToRelative(
  // static
  bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
    switch (type) {
@@ -629,10 +624,10 @@ index 3b3977bd454ec..130ead81a682a 100644
      element.GetDocument().DidChangeFormRelatedElementDynamically(
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
 new file mode 100644
-index 0000000000000..ad3901ad2bce8
+index 0000000000000..6a196e89d4cd4
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
-@@ -0,0 +1,759 @@
+@@ -0,0 +1,767 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -863,6 +858,14 @@ index 0000000000000..ad3901ad2bce8
 +  list_.clear();
 +  message_anchor_ = nullptr;
 +  time_limit_task_.Cancel();
++  // Stop watching this form's navigations, so the process-wide registry
++  // doesn't keep this document and their frames alive. A planned navigation of
++  // a remote frame runs on this document's frame scheduler, so after a detach
++  // it never runs and no other hook would release it. With the list empty,
++  // releasing restyles nothing.
++  ReleaseWhere([this](PendingFormNavigation& navigation) {
++    return navigation.Submissions() == this;
++  });
 +}
 +
 +void PendingFormSubmissions::ContextEnteredBackForwardCache() {
@@ -1394,10 +1397,10 @@ index 0000000000000..ad3901ad2bce8
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.h b/third_party/blink/renderer/core/html/forms/pending_form_submissions.h
 new file mode 100644
-index 0000000000000..8a42864d2787c
+index 0000000000000..88e12c6190a35
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.h
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,220 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1536,6 +1539,7 @@ index 0000000000000..8a42864d2787c
 +  PendingFormNavigation(PendingFormSubmissions& submissions,
 +                        PendingFormSubmission& pending);
 +
++  PendingFormSubmissions* Submissions() const { return submissions_.Get(); }
 +  State GetState() const { return state_; }
 +  Frame* GetFrame() const { return frame_.Get(); }
 +  NavigateEvent* GetNavigateEvent() const { return navigate_event_.Get(); }

@@ -23,7 +23,7 @@ Load it before the page's own scripts. It listens on `window`, so forms added la
 
 ## Run the tests
 
-Open `test.html` in a browser. All 7 tests pass in Chrome. Of the 193 [conformance tests](../tests/), 136 pass with the
+Open `test.html` in a browser. All 7 tests pass in Chrome. Of the 194 [conformance tests](../tests/), 137 pass with the
 polyfill, 50 are [expected to fail](expected-failures.json), and 7 [depend on timing](varying-results.json). Each belongs to one of the
 [differences](#where-the-polyfill-differs-from-the-spec) below. Run `node tools/run-tests.mjs --polyfill pending-forms` from
 the repository root.

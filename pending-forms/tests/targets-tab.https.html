@@ -93,4 +93,27 @@
     await no_longer_submitting($('f'), 'the tab showed another origin when the navigation began, so the form must not tell when it gets its response (#submission-over)');
     assert_submitting($('f').parentNode, [], 'while the tab still waits for the response');
   }, 'a form whose target is a tab that shows another origin stops submitting when the navigation begins');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const name = `pending-forms-moved-${performance.now()}`;
+    const $ = fixture(t, `<button id="open">Open</button><button id="go">Go</button><form id="f" action="resources/server" target="${name}" singlesubmit>${to.field}</form>`);
+    let tab = null;
+    t.add_cleanup(() => tab?.close());
+    $('open').addEventListener('click', () => { tab = window.open(cross_origin('resources/next.html'), name); });
+    await test_driver.click($('open'));
+    assert_not_equals(tab, null, 'precondition: the tab opened');
+    const hidden = () => { try { return !tab.document; } catch { return true; } };
+    await eventually(hidden, 'the tab should show a page of another origin');
+    const form = $('f');
+    const elsewhere = document.implementation.createHTMLDocument('');
+    let during;
+    form.addEventListener('formdata', () => { during = form.submitting; });
+    $('go').addEventListener('click', () => { form.requestSubmit(); elsewhere.body.append(form); });
+    await test_driver.click($('go'));
+    assert_true(during, 'the form is submitting when its entry list is constructed (#patch-submit)');
+    assert_equals(elsewhere.defaultView, null, 'precondition: the form is in a document with no navigable');
+    await to.request(); // It isn't answered.
+    await no_longer_submitting(form, 'the form has no node navigable, and the tab showed another origin when the navigation began (#submission-over)');
+  }, 'a form moved into a document with no navigable does not tell when a tab of another origin gets its response');
 </script>

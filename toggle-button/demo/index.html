@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toggle buttons: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="toggle buttons"
+        data-native="'isToggle' in HTMLButtonElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  output { display: block; margin-top: 0.5rem; white-space: pre-wrap; }
+  #paragraph { margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 0.5rem; }
+  .styled button { border: 1px solid GrayText; border-radius: 2rem; padding: 0.25rem 1rem; background: none; }
+  .styled button[pressed] { background: AccentColor; color: AccentColorText; border-color: transparent; }
+  .styled button[pressed]::before { content: "✓ "; }
+  .gray { filter: grayscale(1); }
+  /* Fixtures for the automated checks: rendered (so style can be checked), but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Toggle buttons: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>toggle</code>, <code>pressed</code>, and
+    <code>togglegroup</code> attributes of <code>&lt;button></code> against the
+    <a href="../spec/index.html">Toggle Buttons spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own, so using the examples
+    doesn’t change them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked
+    <strong>CHECK BY EYE</strong> are for you: follow the instruction and press Pass or Fail. Each row links to the part of
+    the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="toggle-heading">
+    <h2 id="toggle-heading">A button that stays pressed</h2>
+    <p class="spec">Each activation changes <code>pressed</code>, after the <code>click</code> event, and then fires
+      <code>input</code> and <code>change</code>. A mixed button becomes pressed. Canceling the click keeps the state.</p>
+    <div class="example" id="first">
+      <button type="button" toggle>Mute</button>
+      <button type="button" toggle pressed>Show line numbers</button>
+      <button type="button" toggle pressed="mixed">Bold</button>
+      <button type="button" toggle disabled>Record</button>
+      <output id="log" aria-live="polite">No events yet.</output>
+    </div>
+    <div id="toggle-checks"></div>
+  </section>
+
+  <section aria-labelledby="group-heading">
+    <h2 id="group-heading">A group</h2>
+    <p class="spec">With <code>togglegroup</code>, pressing one button releases the others. Activating the pressed one releases
+      it too, so a group can be empty. Each button is its own tab stop.</p>
+    <div class="example">
+      <p id="align">
+        <button type="button" toggle togglegroup="align" value="left" pressed>Left</button>
+        <button type="button" toggle togglegroup="align" value="center">Center</button>
+        <button type="button" toggle togglegroup="align" value="right">Right</button>
+      </p>
+      <div id="paragraph">This paragraph is aligned by the buttons above.</div>
+    </div>
+    <div id="group-checks"></div>
+  </section>
+
+  <section aria-labelledby="form-heading">
+    <h2 id="form-heading">In a form</h2>
+    <p class="spec">A pressed button with a <code>name</code> is submitted, like a checked checkbox. A reset brings back the
+      state from before the first activation. A toggle button is never a submit button, even without a
+      <code>type</code>.</p>
+    <div class="example">
+      <form id="search">
+        <input type="search" name="q" value="lamp" aria-label="Search for">
+        <button type="button" toggle pressed name="stock">In stock</button>
+        <button type="button" toggle togglegroup="view" name="view" value="list" pressed>List</button>
+        <button type="button" toggle togglegroup="view" name="view" value="grid">Grid</button>
+        <button toggle name="sale">On sale (no type)</button>
+        <button type="submit">Search</button>
+        <button type="reset">Reset</button>
+        <output aria-live="polite"></output>
+      </form>
+    </div>
+    <div id="form-checks"></div>
+  </section>
+
+  <section aria-labelledby="command-heading">
+    <h2 id="command-heading">With commands and popovers</h2>
+    <p class="spec">A button that controls a built-in target, such as a popover, doesn’t toggle by itself: its
+      <code>pressed</code> is left to the page. With a custom command, the button toggles first and the command follows.</p>
+    <div class="example">
+      <button type="button" toggle popovertarget="tips">Tips</button>
+      <button type="button" toggle commandfor="note" command="--highlight">Highlight</button>
+      <form id="filter-form"><button toggle commandfor="filters" command="toggle-popover">Filters (no type, in a form)</button></form>
+      <div id="filters" popover>A popover. Clicking the button again closes it.</div>
+      <div id="tips" popover>A popover. The button that opened it isn’t pressed.</div>
+      <p id="note">The Highlight button marks this paragraph.</p>
+    </div>
+    <div id="command-checks"></div>
+  </section>
+
+  <section aria-labelledby="look-heading">
+    <h2 id="look-heading">The look</h2>
+    <p class="spec">The pressed, mixed, and not pressed states must look different without relying on color alone, also in
+      forced colors mode. The state is an attribute, so <code>button[pressed]</code> restyles it.</p>
+    <div class="example styled">
+      <button type="button" toggle pressed>Vegetarian</button>
+      <button type="button" toggle>Gluten free</button>
+      <button type="button" toggle>Under 30 minutes</button>
+    </div>
+    <div id="look-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">Script: <code>isToggle</code>, <code>pressed</code>, and <code>toggleGroupName</code></h2>
+    <p class="spec"><code>pressed</code> returns <code>"true"</code>, <code>"false"</code>, or <code>"mixed"</code>. The other two reflect
+      <code>toggle</code> and <code>togglegroup</code>.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">Assistive technology</h2>
+    <p class="spec">A toggle button is exposed as a button whose state is what <code>aria-pressed</code> would say. An
+      <code>aria-pressed</code> attribute on it is ignored.</p>
+    <div class="example">
+      <button type="button" toggle>Pin</button>
+      <button type="button" toggle pressed="mixed">Italic</button>
+      <button type="button" toggle pressed aria-pressed="false">Archive</button>
+    </div>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The examples.
+  const events = [];
+  for (const type of ['input', 'change']) {
+    $('first').addEventListener(type, (event) => {
+      events.push(`${type} at ${event.target.textContent} (${event.target.pressed})`);
+      $('log').value = `Last events: ${events.slice(-4).join(', ')}`;
+    });
+  }
+  $('align').addEventListener('change', () => {
+    $('paragraph').style.textAlign = $('align').querySelector('[pressed]')?.value ?? '';
+  });
+  const form = $('search');
+  const show = (first) => {
+    form.querySelector('output').value = `${typeof first === 'string' ? `${first}\n` : ''}Would submit: ${new URLSearchParams(new FormData(form))}`;
+  };
+  form.addEventListener('input', show);
+  form.addEventListener('submit', (event) => { event.preventDefault(); show(`Submitted by ${event.submitter?.textContent ?? 'no button'}.`); });
+  form.addEventListener('reset', () => setTimeout(show));
+  show();
+  // Where the feature is missing, “Filters” is a submit button.
+  $('filter-form').addEventListener('submit', (event) => event.preventDefault());
+  $('note').addEventListener('command', (event) => {
+    $('note').style.fontWeight = event.source.pressed === 'true' ? 'bold' : '';
+  });
+
+  // Each automated check builds its own elements in a box at the end of the page, waits a task (so a script
+  // implementation, which sees inserted markup a microtask late, is judged on the behavior), and removes them when done.
+  async function scratch(html, fn, tag = 'div') {
+    const box = document.createElement(tag);
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      await new Promise((resolve) => setTimeout(resolve));
+      return await fn((id) => box.querySelector(`#x-${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const button = (id, attributes = '', type = 'type="button"') => `<button ${type} toggle ${attributes} id="x-${id}">Bold</button>`;
+  const states = (...buttons) => buttons.map((b) => b.pressed ?? 'no state').join(', ');
+  const entries = (f) => new URLSearchParams(new FormData(f)).toString() || '(nothing)';
+  const look = (el) => { const style = getComputedStyle(el); return [...style].map((name) => style.getPropertyValue(name)).join(); };
+
+  // What the checks by eye need before they can be passed: that a fresh button toggles here, and whatever else the row
+  // is about, tried on elements that the reader can't change.
+  const probe = (html, test) => () => {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.innerHTML = button('p') + html;
+    document.body.append(box);
+    try {
+      const x = (id) => box.querySelector(`#x-${id}`);
+      x('p').click();
+      if (x('p').pressed !== 'true') return 'Activating a toggle button doesn’t press it here.';
+      return !test || test(x) || 'The row’s probe doesn’t behave as the spec says here.';
+    } finally {
+      box.remove();
+    }
+  };
+  // Whether they look different is for the reader: a browser may draw the states with no difference in the computed style.
+  const threeStates = probe(button('a') + button('b', 'pressed') + button('c', 'pressed="mixed"'),
+    (x) => states(x('a'), x('b'), x('c')) === 'false, true, mixed' || 'The attributes don’t give the three states here.');
+
+  // A button that stays pressed.
+  D.checkAsync('Activating a toggle button presses it, and activating it again releases it', spec('toggling'),
+    () => scratch(button('a'), (x) => {
+      const got = [states(x('a'))];
+      for (let i = 0; i < 2; i++) { x('a').click(); got.push(`${states(x('a'))} (pressed=${JSON.stringify(x('a').getAttribute('pressed'))})`); }
+      return D.same('false → true (pressed="") → false (pressed=null)', got.join(' → '));
+    }), { in: '#toggle-checks' });
+  D.checkAsync('Activating a mixed button presses it', spec('toggling'),
+    () => scratch(button('a', 'pressed="mixed"'), (x) => {
+      const before = states(x('a'));
+      x('a').click();
+      return D.same('mixed → true', `${before} → ${states(x('a'))}`);
+    }), { in: '#toggle-checks' });
+  D.checkAsync('The events come in order, and the state changes after click', spec('toggling'),
+    () => scratch(button('a'), (x) => {
+      const log = [];
+      for (const type of ['click', 'input', 'change']) x('a').addEventListener(type, () => log.push(`${type} (${states(x('a'))})`));
+      x('a').click();
+      return D.same('click (false), input (true), change (true)', log.join(', '));
+    }), { in: '#toggle-checks' });
+  D.checkAsync('input and change bubble, are trusted, and can’t be canceled; only input is composed', spec('toggling'),
+    () => scratch(button('a'), (x, box) => {
+      const log = [];
+      for (const type of ['input', 'change']) {
+        box.addEventListener(type, (e) => log.push(`${type}: trusted ${e.isTrusted}, cancelable ${e.cancelable}, composed ${e.composed}`));
+      }
+      x('a').click();
+      return D.same('input: trusted true, cancelable false, composed true; change: trusted true, cancelable false, composed false', log.join('; ') || '(no events)');
+    }), { in: '#toggle-checks' });
+  D.checkAsync('preventDefault() on the click keeps the state, and stopPropagation() doesn’t', spec('toggling'),
+    () => scratch(button('a') + button('b'), (x) => {
+      x('a').addEventListener('click', (e) => e.preventDefault());
+      x('b').addEventListener('click', (e) => e.stopPropagation());
+      x('a').click();
+      x('b').click();
+      return D.same('canceled: false; stopped: true', `canceled: ${states(x('a'))}; stopped: ${states(x('b'))}`);
+    }), { in: '#toggle-checks' });
+  D.checkAsync('No events fire when the page sets the state', spec('toggling'),
+    () => scratch(button('a'), (x) => {
+      let count = 0;
+      for (const type of ['input', 'change']) x('a').addEventListener(type, () => count++);
+      x('a').pressed = 'mixed';
+      x('a').setAttribute('pressed', '');
+      const before = `${states(x('a'))}, ${count} events`;
+      x('a').click();
+      return D.same('set: true, 0 events; activated: false, 2 events', `set: ${before}; activated: ${states(x('a'))}, ${count} events`);
+    }), { in: '#toggle-checks' });
+  D.checkAsync('toggle does nothing on a submit or reset button, and a disabled button doesn’t toggle', spec('the-toggle-attribute'),
+    () => scratch(button('a', '', '') + button('s', '', 'type="submit"') + button('r', '', 'type="reset"') + button('d', 'disabled'), (x) => {
+      for (const id of ['a', 's', 'r', 'd']) x(id).click();
+      return D.same('no type: true; submit: false; reset: false; disabled: false',
+        `no type: ${states(x('a'))}; submit: ${states(x('s'))}; reset: ${states(x('r'))}; disabled: ${states(x('d'))}`);
+    }), { in: '#toggle-checks' });
+  D.checkAsync('A button without toggle doesn’t change when it is activated', spec('the-toggle-attribute'),
+    () => scratch('<button type="button" id="x-a">Send</button><button type="button" pressed id="x-b">Send</button>', (x) => {
+      x('a').click();
+      x('b').click();
+      return D.same('plain: no attribute; pressed: attribute stays',
+        `plain: ${x('a').hasAttribute('pressed') ? 'attribute added' : 'no attribute'}; pressed: ${x('b').hasAttribute('pressed') ? 'attribute stays' : 'attribute removed'}`);
+    }), { in: '#toggle-checks', unchanged: true });
+  D.checkAsync('A button that isn’t connected toggles, and fires no events', spec('toggling'),
+    () => scratch(button('a'), (x) => {
+      const a = x('a');
+      let count = 0;
+      for (const type of ['input', 'change']) a.addEventListener(type, () => count++);
+      a.click();
+      const before = `${states(a)}, ${count} events`;
+      a.remove();
+      a.click();
+      return D.same('connected: true, 2 events; removed: false, still 2 events', `connected: ${before}; removed: ${states(a)}, ${count === 2 ? 'still 2' : count} events`);
+    }), { in: '#toggle-checks' });
+  D.look('Clicks and the keyboard press and release the buttons, and they stay that way', spec('example-intro'), {
+    in: '#toggle-checks',
+    precondition: threeStates,
+    instruction: '<p>In the example above, click “Mute”: it should stay pressed after you move the mouse away. Focus “Show line ' +
+      'numbers” and press Space, then Enter: it should come up, then go down again. “Bold” starts out partly on; clicking it ' +
+      'presses it. The line under the buttons should add one <code>input</code> and one <code>change</code> for each press. “Record” is ' +
+      'disabled, and nothing should change it.</p>',
+  });
+
+  // A group.
+  D.checkAsync('Pressing one button releases the others, pressed or mixed, and the pressed one can be released', spec('groups'),
+    () => scratch(button('a', 'togglegroup="x" pressed') + button('b', 'togglegroup="x" pressed="mixed"') + button('c', 'togglegroup="x"'), (x) => {
+      const got = [states(x('a'), x('b'), x('c'))];
+      x('c').click();
+      got.push(states(x('a'), x('b'), x('c')));
+      x('c').click();
+      got.push(states(x('a'), x('b'), x('c')));
+      return D.same('true, mixed, false → false, false, true → false, false, false', got.join(' → '));
+    }), { in: '#group-checks' });
+  D.checkAsync('Setting the attribute from script releases the others at once', spec('groups'),
+    () => scratch(button('a', 'togglegroup="x" pressed') + button('b', 'togglegroup="x"'), (x) => {
+      x('b').setAttribute('pressed', '');
+      return D.same('false, true', states(x('a'), x('b')));
+    }), { in: '#group-checks' });
+  D.checkAsync('Of two pressed buttons in markup the first stays pressed, and one that joins later gives way', spec('groups'),
+    () => scratch(button('a', 'togglegroup="x" pressed') + button('b', 'togglegroup="x" pressed') + button('c', 'togglegroup="y" pressed'), async (x) => {
+      const before = states(x('a'), x('b'), x('c'));
+      x('c').setAttribute('togglegroup', 'x');
+      await null;
+      return D.same('true, false, true → true, false, false', `${before} → ${states(x('a'), x('b'), x('c'))}`);
+    }), { in: '#group-checks' });
+  D.checkAsync('A button joins when only its form owner changes, and gives way', spec('groups'),
+    () => scratch('<form id="x-f"></form>' + button('a', 'togglegroup="x" form="x-f"') + button('b', 'togglegroup="x"'), async (x) => {
+      x('a').pressed = 'true';
+      x('b').pressed = 'true';
+      const before = states(x('a'), x('b'));
+      x('f').remove();
+      await null;
+      return D.same('in the form and out of it: true, true; form removed: false, true', `in the form and out of it: ${before}; form removed: ${states(x('a'), x('b'))}`);
+    }), { in: '#group-checks' });
+  D.checkAsync('Of several pressed buttons that join at the same time, the first in the tree stays pressed', spec('groups'),
+    () => scratch(button('a', 'togglegroup="x" form="x-f"') + button('b', 'togglegroup="x" form="x-g"') + '<div id="x-forms"><form id="x-g"></form><form id="x-f"></form></div>', async (x) => {
+      x('a').pressed = 'true';
+      x('b').pressed = 'true';
+      const before = states(x('a'), x('b'));
+      x('forms').remove();
+      await null;
+      return D.same('two forms: true, true; both removed: true, false', `two forms: ${before}; both removed: ${states(x('a'), x('b'))}`);
+    }), { in: '#group-checks' });
+  D.look('Pressing a button releases the others, and Tab reaches each one', spec('groups'), {
+    in: '#group-checks',
+    precondition: probe(button('a', 'togglegroup="x" pressed') + button('b', 'togglegroup="x"'), (x) => {
+      x('b').click();
+      return states(x('a'), x('b')) === 'false, true';
+    }),
+    instruction: '<p>In the example above, click “Center”: “Left” should come up, and the paragraph should be centered. Click “Center” ' +
+      'again: no button should be pressed. With the keyboard, Tab should reach each of the three buttons, if it reaches buttons in this ' +
+      'browser at all, and the arrow keys should do nothing.</p>',
+  });
+
+  // In a form.
+  D.checkAsync('Pressed buttons with a name are submitted, in order with the other fields', spec('forms'),
+    () => scratch(button('a', 'name="stock" pressed') + '<input name="q" value="lamp">' + button('b', 'name="view" value="list" pressed') +
+      button('c', 'name="off"') + button('d', 'name="mixed" pressed="mixed"') + button('e', 'name="disabled" pressed disabled'), (x, box) =>
+      D.same('stock=on&q=lamp&view=list', entries(box)), 'form'), { in: '#form-checks' });
+  D.checkAsync('A reset brings back the state from before the first activation, for a whole group', spec('reset'),
+    () => scratch(button('a', 'togglegroup="x" pressed') + button('b', 'togglegroup="x"') + button('c'), (x, box) => {
+      x('c').pressed = 'mixed';
+      x('b').click();
+      x('c').click();
+      x('c').click();
+      const before = states(x('a'), x('b'), x('c'));
+      box.reset();
+      return D.same('false, true, false → true, false, mixed', `${before} → ${states(x('a'), x('b'), x('c'))}`);
+    }, 'form'), { in: '#form-checks' });
+  D.checkAsync('A reset brings back a mixed button of a group too, wherever it is in the tree', spec('reset'),
+    () => scratch(button('a', 'togglegroup="x" pressed="mixed"') + button('b', 'togglegroup="x" pressed') + button('c', 'togglegroup="x"'), (x, box) => {
+      x('c').click();
+      const before = states(x('a'), x('b'), x('c'));
+      box.reset();
+      return D.same('false, false, true → mixed, true, false', `${before} → ${states(x('a'), x('b'), x('c'))}`);
+    }, 'form'), { in: '#form-checks' });
+  D.checkAsync('A toggle button without a type doesn’t submit the form, and isn’t its default button', spec('the-toggle-attribute'),
+    () => scratch(button('a', '', '') + '<button id="x-s">Send</button>', (x, box) => {
+      let submits = 0;
+      box.addEventListener('submit', (e) => { e.preventDefault(); submits++; });
+      x('a').click();
+      return D.same('true, 0 submits, default button: Send',
+        `${states(x('a'))}, ${submits} submits, default button: ${x('a').matches(':default') ? 'the toggle button' : 'Send'}`);
+    }, 'form'), { in: '#form-checks' });
+  D.checkAsync('A toggle button is barred from constraint validation', spec('forms'),
+    () => scratch(button('a', '', ''), (x, box) => {
+      x('a').setCustomValidity('Not now');
+      return D.same('state false, willValidate false, form valid', `state ${states(x('a'))}, willValidate ${x('a').willValidate}, form ${box.checkValidity() ? 'valid' : 'invalid'}`);
+    }, 'form'), { in: '#form-checks' });
+  D.checkAsync('Submit and reset buttons work as before, with or without toggle', spec('the-toggle-attribute'),
+    () => scratch('<input id="x-i" value="a"><button type="submit" toggle name="s" value="1" id="x-s">Send</button><button type="reset" toggle id="x-r">Reset</button>', (x, box) => {
+      const seen = [];
+      box.addEventListener('submit', (e) => { e.preventDefault(); seen.push(`submitted ${new URLSearchParams(new FormData(box, e.submitter))}`); });
+      x('s').click();
+      x('i').value = 'b';
+      x('r').click();
+      seen.push(`reset to ${x('i').value}`);
+      return D.same('submitted s=1, reset to a', seen.join(', '));
+    }, 'form'), { in: '#form-checks', unchanged: true });
+  D.look('The form submits what is pressed, and Reset brings back the first state', spec('example-forms'), {
+    in: '#form-checks',
+    precondition: probe('<form>' + button('a', 'name="a"') + '</form>', (x) => {
+      x('a').click();
+      const submitted = entries(x('a').form);
+      x('a').form.reset();
+      return submitted === 'a=on' && states(x('a')) === 'false';
+    }),
+    instruction: '<p>The line under the form should start as “Would submit: q=lamp&amp;stock=on&amp;view=list”. Press “Grid” and “On sale”: it ' +
+      'should become “q=lamp&amp;stock=on&amp;view=grid&amp;sale=on”, and nothing should be submitted. Press Reset: the first line should be back, with “In stock” and ' +
+      '“List” pressed. Put the cursor in the search field and press Enter: it should say “Submitted by Search.”</p>',
+  });
+
+  // Commands and popovers.
+  D.checkAsync('A button that opens a popover doesn’t toggle, even if its target doesn’t exist', spec('toggling'),
+    () => scratch(button('a', 'popovertarget="x-p"') + button('b', 'commandfor="x-none" command="show-modal"') + button('c') + '<div popover id="x-p">P</div>', (x) => {
+      for (const id of ['a', 'b', 'c']) x(id).click();
+      const open = x('p').matches(':popover-open');
+      return D.same('popover open; popovertarget: false; command: false; neither: true',
+        `popover ${open ? 'open' : 'closed'}; popovertarget: ${states(x('a'))}; command: ${states(x('b'))}; neither: ${states(x('c'))}`);
+    }), { in: '#command-checks' });
+  D.checkAsync('A custom command fires after the button has changed, also without a type in a form', spec('example-command'),
+    () => scratch(button('a', 'commandfor="x-t" command="--x"') + button('b', 'commandfor="x-t" command="--x"', '') + '<div id="x-t"></div>', (x, box) => {
+      const seen = [];
+      box.addEventListener('submit', (e) => { e.preventDefault(); seen.push('submit'); });
+      x('t').addEventListener('command', (e) => seen.push(`${e.source.id.slice(2)} ${e.source.pressed}`));
+      x('a').click();
+      // Without support this one would submit the form, and the browser would log an error, so it isn't tried there.
+      if (x('a').pressed === 'true') x('b').click();
+      return D.same('a true, b true', seen.join(', '));
+    }, 'form'), { in: '#command-checks' });
+  D.look('“Tips” opens its popover and stays up; “Highlight” stays pressed while the text is bold', spec('toggling'), {
+    in: '#command-checks',
+    precondition: probe(button('a', 'popovertarget="x-none"'), (x) => { x('a').click(); return states(x('a')) === 'false'; }),
+    instruction: '<p>In the example above, click “Tips”: a popover opens, and the button isn’t drawn as pressed. Click “Highlight”: it should ' +
+      'stay pressed and the paragraph should turn bold. Click it again: both go back.</p>',
+  });
+
+  D.look('A second click on “Filters” closes its popover, and doesn’t show it again', spec('html-changes'), {
+    in: '#command-checks',
+    precondition: probe('<form>' + button('a', 'commandfor="x-q" command="toggle-popover"', '') + '</form><div popover id="x-q">P</div>', (x) => {
+      // Without support this click would submit the form, so probe() has already returned there.
+      x('a').click();
+      const open = x('q').matches(':popover-open');
+      if (open) x('q').hidePopover();
+      return open || 'Its command doesn’t open a popover here.';
+    }),
+    instruction: '<p>In the example above, click “Filters” with the mouse: a popover opens. Click it again: the popover should close and stay ' +
+      'closed. If it closes and comes back, the browser doesn’t take the button for the one that controls the popover, as in a form without a <code>type</code>.</p>',
+  });
+
+  // The look.
+  D.checkAsync('The page’s own style wins, and [pressed] follows the state', spec('rendering'),
+    () => scratch(`<style>.x-own { forced-color-adjust: none; border: 3px solid; background-color: rgb(1, 2, 3); } .x-own[pressed] { background-color: rgb(4, 5, 6); }</style>${button('a', 'class="x-own"')}`, (x) => {
+      const style = () => `${getComputedStyle(x('a')).borderTopStyle} ${getComputedStyle(x('a')).backgroundColor}`;
+      const before = style();
+      x('a').click();
+      return D.same('solid rgb(1, 2, 3) → solid rgb(4, 5, 6)', `${before} → ${style()}`);
+    }), { in: '#look-checks' });
+  D.checkAsync('pressed doesn’t change the look of a button without toggle', spec('the-pressed-attribute'),
+    () => scratch('<button type="button" id="x-a">Bold</button><button type="button" pressed id="x-b">Bold</button>', (x) =>
+      D.same('same', look(x('a')) === look(x('b')) ? 'same' : 'different')), { in: '#look-checks', unchanged: true });
+  D.look('The three states look different, and not only in color', spec('rendering'), {
+    in: '#look-checks',
+    precondition: threeStates,
+    instruction: '<p>Not pressed, pressed, and mixed, first in color and then without. In both rows the three should be easy to tell apart by ' +
+      'more than a lighter or darker background, and the text should be easy to read. The look needn’t match the reference, which is the ' +
+      'spec’s sketch. Check in a light and in a dark color scheme.</p>',
+    live: '<div><p><button type="button" toggle>Bold</button> <button type="button" toggle pressed>Bold</button> <button type="button" toggle pressed="mixed">Bold</button></p>' +
+      '<p class="gray"><button type="button" toggle>Bold</button> <button type="button" toggle pressed>Bold</button> <button type="button" toggle pressed="mixed">Bold</button></p></div>',
+    reference: '<style>button { font: inherit; }</style><p><button>Bold</button> <button style="border-style: inset; background-color: color-mix(in srgb, ButtonFace, ButtonText 25%)">Bold</button> ' +
+      '<button style="border-style: dashed; background-color: ButtonFace">Bold</button></p>',
+    referenceCaption: 'One possible look (#example-default-style)',
+  });
+  D.look('They look different on disabled buttons too', spec('rendering'), {
+    in: '#look-checks',
+    precondition: probe(button('a', 'disabled') + button('b', 'disabled pressed') + button('c', 'disabled pressed="mixed"'),
+      (x) => states(x('a'), x('b'), x('c')) === 'false, true, mixed' || 'The attributes don’t give the three states on disabled buttons here.'),
+    instruction: '<p>Not pressed, pressed, and mixed, all disabled. The spec makes no exception for disabled buttons, so you should still be ' +
+      'able to tell the three apart, also in the second row, without color. They may all be paler than enabled ones.</p>',
+    live: '<div><p><button type="button" toggle disabled>Bold</button> <button type="button" toggle disabled pressed>Bold</button> <button type="button" toggle disabled pressed="mixed">Bold</button></p>' +
+      '<p class="gray"><button type="button" toggle disabled>Bold</button> <button type="button" toggle disabled pressed>Bold</button> <button type="button" toggle disabled pressed="mixed">Bold</button></p></div>',
+    reference: '<style>button { font: inherit; }</style><p><button disabled>Bold</button> <button disabled style="border-style: inset; background-color: color-mix(in srgb, ButtonFace, ButtonText 25%)">Bold</button> ' +
+      '<button disabled style="border-style: dashed; background-color: ButtonFace">Bold</button></p>',
+    referenceCaption: 'One possible look (#example-default-style)',
+  });
+  D.look('They look different in forced colors mode', spec('rendering'), {
+    in: '#look-checks',
+    precondition: () => {
+      const ok = threeStates();
+      return ok !== true ? ok : matchMedia('(forced-colors: active)').matches || 'Forced colors are off. Turn them on, then run the checks again.';
+    },
+    instruction: '<p>Turn on forced colors: a contrast theme in Windows, or in Chrome DevTools, Rendering, “Emulate CSS media feature forced-colors: ' +
+      'active”. Then press “Run the checks again”. In the first example, pressed, mixed, and not pressed should still look different from each other.</p>',
+  });
+  D.look('The page can restyle them', spec('rendering'), {
+    in: '#look-checks',
+    precondition: probe(''),
+    instruction: '<p>In the example above, “Vegetarian” should be a filled pill with a check mark, and the other two should be outlined. Click “Gluten free”: ' +
+      'it should turn into a filled pill with a check mark too.</p>',
+  });
+
+  // Script.
+  D.checkAsync('pressed returns the state, and any value but “mixed” is pressed', spec('idl'),
+    () => scratch(button('a'), (x) => {
+      const got = [`missing: ${x('a').pressed}`];
+      for (const value of ['', 'MIXED', 'false']) { x('a').setAttribute('pressed', value); got.push(`"${value}": ${x('a').pressed}`); }
+      return D.same('missing: false; "": true; "MIXED": mixed; "false": true', got.join('; '));
+    }), { in: '#idl-checks' });
+  D.checkAsync('Setting pressed takes strings and booleans', spec('idl'),
+    () => scratch(button('a'), (x) => {
+      const got = [];
+      for (const value of ['true', 'mixed', 'false', true, false]) { x('a').pressed = value; got.push(`${JSON.stringify(value)}: ${JSON.stringify(x('a').getAttribute('pressed'))}`); }
+      return D.same('"true": ""; "mixed": "mixed"; "false": null; true: ""; false: null', got.join('; '));
+    }), { in: '#idl-checks' });
+  D.checkAsync('isToggle and toggleGroupName reflect the attributes', spec('idl'),
+    () => scratch('<button type="button" id="x-a">A</button>', (x) => {
+      const before = `${x('a').isToggle}, ${JSON.stringify(x('a').toggleGroupName)}`;
+      x('a').isToggle = true;
+      x('a').toggleGroupName = 'align';
+      return D.same('false, "" → toggle="", togglegroup="align"',
+        `${before} → toggle=${JSON.stringify(x('a').getAttribute('toggle'))}, togglegroup=${JSON.stringify(x('a').getAttribute('togglegroup'))}`);
+    }), { in: '#idl-checks' });
+  D.checkAsync('A page’s own toggle() still works in onclick', spec('idl'),
+    () => D.same('toggle: no, toggleGroup: no', ['toggle', 'toggleGroup'].map((name) => `${name}: ${name in HTMLButtonElement.prototype ? 'yes' : 'no'}`).join(', ')),
+    { in: '#idl-checks', unchanged: true });
+
+  // Assistive technology.
+  D.look('Each state is announced, and aria-pressed is ignored', spec('accessibility'), {
+    in: '#at-checks',
+    precondition: probe(''),
+    instruction: '<p>Turn on a screen reader, or open the accessibility inspector (Chrome DevTools, Elements panel, Accessibility pane). In the example ' +
+      'above, “Pin” should be a toggle button that isn’t pressed, “Italic” mixed or partly pressed, and “Archive” pressed, although its ' +
+      '<code>aria-pressed</code> says false. Press Space on “Pin”: it should be announced as pressed.</p>',
+  });
+  D.look('Buttons in a group are separate toggle buttons', spec('accessibility'), {
+    in: '#at-checks',
+    precondition: probe(''),
+    instruction: '<p>With the screen reader or inspector, move to “Left”, “Center”, and “Right” in the second example: each should be a toggle button, ' +
+      'not a radio button, and only the one that looks pressed should be reported as pressed.</p>',
+  });
+</script>
+</html>

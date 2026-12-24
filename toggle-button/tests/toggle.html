@@ -16,10 +16,11 @@
     const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
     const events = recordEvents($('#a').parentNode);
     await test_driver.click($('#a'));
-    assert_equals($('#a').getAttribute('pressed'), '', 'after one click');
+    assert_equals($('#a').getAttribute('pressed'), '', 'one click sets pressed to the empty string (#toggling)');
     await test_driver.click($('#a'));
-    assert_false($('#a').hasAttribute('pressed'), 'after two clicks');
-    assert_array_equals(events, ['input a true', 'change a true', 'input a false', 'change a false']);
+    assert_false($('#a').hasAttribute('pressed'), 'a second click removes pressed (#toggling)');
+    assert_array_equals(events, ['input a true', 'change a true', 'input a false', 'change a false'],
+      'input then change fire at the button after each change, and bubble (#toggling)');
   }, 'a click changes the state, then fires input and change, which bubble');
 
   promise_test(async (t) => {
@@ -27,14 +28,14 @@
     for (const [key, expected] of [[' ', 'true'], ['\uE007', 'false']]) {
       $('#a').focus();
       await test_driver.send_keys($('#a'), key);
-      assert_equals($('#a').pressed, expected);
+      assert_equals($('#a').pressed, expected, `the state after ${key === ' ' ? 'Space' : 'Enter'}, which activates the button (#toggling, notes)`);
     }
   }, 'Space and Enter toggle');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<button type="button" toggle pressed="mixed" id="a">Bold</button>');
     $('#a').click();
-    assert_equals($('#a').getAttribute('pressed'), '');
+    assert_equals($('#a').getAttribute('pressed'), '', 'a mixed button becomes pressed (#toggling)');
   }, 'activating a mixed button presses it');
 
   promise_test(async (t) => {
@@ -43,20 +44,20 @@
     let during;
     $('#a').addEventListener('click', () => { during = $('#a').pressed; });
     $('#a').click();
-    assert_equals(during, 'false', 'the old state in the click listener');
-    assert_equals($('#a').pressed, 'true', 'the new state after it');
+    assert_equals(during, 'false', 'a click listener sees the old state (#toggling, notes)');
+    assert_equals($('#a').pressed, 'true', 'the state changes after the click event (#toggling, notes)');
     $('#a').addEventListener('click', (event) => event.preventDefault());
     events.length = 0;
     $('#a').click();
-    assert_equals($('#a').pressed, 'true', 'a canceled click');
-    assert_array_equals(events, []);
+    assert_equals($('#a').pressed, 'true', 'preventDefault() on the click keeps the state (#toggling, notes)');
+    assert_array_equals(events, [], 'and no events fire (#toggling)');
   }, 'the state changes after click, and canceling the click keeps it');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
     $('#a').addEventListener('click', (event) => event.stopPropagation());
     $('#a').click();
-    assert_equals($('#a').pressed, 'true');
+    assert_equals($('#a').pressed, 'true', 'toggling is activation behavior, which stopPropagation() does not stop (#toggling)');
   }, 'stopping the click\'s propagation does not stop the toggle');
 
   promise_test(async (t) => {
@@ -66,9 +67,9 @@
     $('#a').setAttribute('pressed', 'mixed');
     $('#a').removeAttribute('pressed');
     await new Promise((resolve) => t.step_timeout(resolve, 0));
-    assert_array_equals(events, []);
+    assert_array_equals(events, [], 'no events when the page sets the state (#toggling, notes)');
     $('#a').click();
-    assert_array_equals(events, ['input a true', 'change a true'], 'an activation does fire them');
+    assert_array_equals(events, ['input a true', 'change a true'], 'an activation does fire them (#toggling)');
   }, 'no events fire when the page sets the state');
 
   promise_test(async (t) => {
@@ -76,14 +77,16 @@
       <fieldset disabled><button type="button" toggle id="b">B</button></fieldset>
       <button type="button" toggle id="c">C</button>`);
     for (const id of ['#a', '#b', '#c']) $(id).click();
-    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'false', 'true']);
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'false', 'true'],
+      'the step comes after the one that returns for a disabled button (#toggling)');
   }, 'a disabled button does not toggle, and an enabled one beside it does');
 
   promise_test(async (t) => {
     const $ = await fixture(t, `<button toggle id="a">No type</button><button type="nonsense" toggle id="b">Unknown type</button>
       <button type="submit" toggle id="c">Submit</button><button type="reset" toggle id="d">Reset</button>`);
     for (const id of ['#a', '#b', '#c', '#d']) $(id).click();
-    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'true', 'false', 'false']);
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'true', 'false', 'false'],
+      'toggle does nothing on a submit or reset button only (#the-toggle-attribute)');
   }, 'toggle works on every type but submit and reset');
 
   promise_test(async (t) => {
@@ -91,7 +94,7 @@
     const seen = [];
     $('#target').addEventListener('command', (event) => seen.push(event.command, event.source.pressed));
     $('#a').click();
-    assert_array_equals(seen, ['--bold', 'true']);
+    assert_array_equals(seen, ['--bold', 'true'], 'the button changes first, then its command fires (#example-command)');
   }, 'a custom command fires after the state has changed');
 
   promise_test(async (t) => {
@@ -99,10 +102,324 @@
       <button type="button" toggle commandfor="target" command="toggle-popover" id="b">B</button>
       <button type="button" toggle commandfor="target" command="nonsense" id="c">C</button><div id="target" popover>P</div>`);
     $('#a').click();
-    assert_true($('#target').matches(':popover-open'), 'popovertarget still works');
+    assert_true($('#target').matches(':popover-open'), 'popovertarget still works (#toggling)');
     $('#b').click();
-    assert_false($('#target').matches(':popover-open'), 'command still works');
+    assert_false($('#target').matches(':popover-open'), 'command still works (#toggling)');
     $('#c').click();
-    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'false', 'true'], 'only the button with an unknown command toggles');
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'false', 'true'], 'only the button with an unknown command toggles (#toggling, "controls a built-in target")');
   }, 'a button that controls a built-in target leaves pressed alone');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const events = [];
+    for (const type of ['input', 'change']) $('#a').addEventListener(type, (event) => events.push(event));
+    $('#a').click();
+    assert_array_equals(events.map(({ type }) => type), ['input', 'change'], 'both events fire (#toggling)');
+    for (const event of events) {
+      assert_equals(event.constructor, Event, `${event.type} is an Event: "fire an event" names no other interface (#toggling)`);
+      assert_true(event.bubbles, `${event.type} bubbles (#toggling)`);
+      assert_false(event.cancelable, `${event.type} isn't cancelable: only the listed attributes are true (#toggling)`);
+    }
+    assert_array_equals(events.map(({ composed }) => composed), [true, false], 'input is composed and change isn\'t (#toggling)');
+  }, 'input and change are plain events, and only input is composed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const trusted = [];
+    for (const type of ['input', 'change']) $('#a').addEventListener(type, (event) => trusted.push(`${type} ${event.isTrusted}`));
+    $('#a').click();
+    assert_array_equals(trusted, ['input true', 'change true'], 'the user agent fires them, so they are trusted (#toggling)');
+  }, 'input and change are trusted');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<span id="host"></span>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button type="button" toggle id="a"><span id="in">Mute</span></button>';
+    await Promise.resolve();
+    const seen = [];
+    for (const target of [root, $('#host')]) {
+      for (const type of ['input', 'change']) target.addEventListener(type, () => seen.push(`${type} at the ${target === root ? 'root' : 'host'}`));
+    }
+    await test_driver.click($('#host'));
+    root.querySelector('#in').click();
+    root.querySelector('#in').click();
+    assert_equals(root.querySelector('#a').pressed, 'true', 'three clicks toggle a button in a shadow tree three times (#toggling)');
+    assert_array_equals(seen.slice(0, 3), ['input at the root', 'input at the host', 'change at the root'],
+      'the composed input event reaches the host, and change stays in the shadow tree (#toggling)');
+  }, 'in a shadow tree, a button toggles, and only input reaches the host');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle id="a"><b id="in">Mute</b></button>
+      <label for="b" id="label">Mute the call</label> <button type="button" toggle id="b">Mute</button>`);
+    await test_driver.click($('#in'));
+    assert_equals($('#a').pressed, 'true', 'a click on an element inside the button activates it (#toggling)');
+    $('#label').click();
+    assert_equals($('#b').pressed, 'true', 'a click on its label activates it (#toggling)');
+    $('#a').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert_equals($('#a').pressed, 'false', 'a click event from script runs the activation behavior too (#toggling)');
+  }, 'every way to activate a button toggles it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    assert_toggles($('#a'));
+    $('#a').dispatchEvent(new Event('click', { bubbles: true, cancelable: true }));
+    assert_equals($('#a').pressed, 'false', 'toggling is activation behavior, which DOM runs for a click only if it is a MouseEvent (#toggling)');
+  }, 'a click event that is not a MouseEvent does not toggle');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    $('#a').addEventListener('click', () => { $('#a').pressed = 'true'; }, { once: true });
+    const events = recordEvents($('#a'));
+    $('#a').click();
+    assert_equals($('#a').pressed, 'false', 'the state a click listener sets is the one that is toggled (#toggling)');
+    assert_array_equals(events, ['input a false', 'change a false'], 'the events see the state after toggling (#toggling)');
+    $('#a').addEventListener('click', () => { $('#a').disabled = true; }, { once: true });
+    $('#a').click();
+    assert_equals($('#a').pressed, 'false', 'a click listener that disables the button stops the toggle (#toggling)');
+    $('#a').disabled = false;
+    $('#a').addEventListener('click', () => { $('#a').isToggle = false; }, { once: true });
+    $('#a').click();
+    assert_equals($('#a').pressed, 'false', 'and so does one that takes toggle away (#toggling)');
+    $('#a').isToggle = true;
+    assert_toggles($('#a'), 'enabled and a toggle button again');
+  }, 'what a click listener changes counts, because toggling comes after the click');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="out"><button type="button" toggle id="a">Mute</button></div>');
+    assert_toggles($('#a'));
+    const events = recordEvents($('#out'));
+    for (const [target, capture] of [[$('#out'), true], [$('#out'), false], [window, false]]) {
+      target.addEventListener('click', (event) => event.preventDefault(), { capture, once: true });
+      $('#a').click();
+      assert_equals($('#a').pressed, 'false', `preventDefault() in a ${capture ? 'capturing' : 'bubbling'} listener on ${target === window ? 'the window' : 'an ancestor'} keeps the state (#toggling, notes)`);
+    }
+    assert_array_equals(events, [], 'and no events fire (#toggling)');
+  }, 'canceling the click anywhere on its path keeps the state');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle pressed id="a">A</button> <button type="button" toggle disabled id="b">B</button>');
+    const events = recordEvents($('#a').parentNode);
+    await test_driver.click($('#a'));
+    assert_equals($('#a').pressed, 'false', 'precondition: a click toggles the enabled button (#toggling)');
+    await test_driver.click($('#b'));
+    $('#a').focus();
+    $('#a').addEventListener('keydown', () => { $('#a').disabled = true; });
+    await test_driver.send_keys($('#a'), ' ');
+    assert_true($('#a').disabled, 'precondition: the button was disabled during the key press');
+    assert_array_equals(states($('#a'), $('#b')), ['false', 'false'], 'neither a click nor a key toggles a disabled button (#toggling)');
+    assert_array_equals(events, ['input a false', 'change a false'], 'and no events fire at it (#toggling)');
+    $('#b').pressed = 'mixed';
+    assert_equals($('#b').pressed, 'mixed', 'the page can still change its state (#the-pressed-attribute)');
+  }, 'the user can\'t toggle a disabled button with the mouse or the keyboard');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle disabled id="a">A</button>
+      <fieldset disabled><legend><button type="button" toggle id="b">B</button></legend><button type="button" toggle id="c">C</button></fieldset>`);
+    const events = recordEvents($('#a').parentNode);
+    for (const id of ['#a', '#b', '#c']) $(id).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'true', 'false'],
+      'the step comes after the one that returns for a disabled button: one with the attribute, or in a disabled fieldset but not in its first legend (#toggling)');
+    assert_array_equals(events, ['input b true', 'change b true'], 'and no events fire at a disabled one (#toggling)');
+  }, 'a click event from script does not toggle a disabled button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle pressed="false" id="a">A</button><button type="button" toggle pressed="MIXED" id="b">B</button>
+      <button type="button" toggle pressed="yes" id="c">C</button>`);
+    for (const id of ['#a', '#b', '#c']) $(id).click();
+    assert_equals($('#a').getAttribute('pressed'), null, 'pressed="false" is the Pressed state, so activation releases it (#the-pressed-attribute)');
+    assert_equals($('#b').getAttribute('pressed'), '', 'pressed="MIXED" is the Mixed state, so activation sets the empty string (#the-pressed-attribute)');
+    assert_equals($('#c').getAttribute('pressed'), null, 'pressed="yes" is the Pressed state, so activation releases it (#the-pressed-attribute)');
+    $('#c').click();
+    assert_equals($('#c').getAttribute('pressed'), '', 'and activation then sets the empty string, not the old value (#toggling)');
+    assert_equals($('#c').pressed, 'true', 'which is the Pressed state (#idl)');
+  }, 'activation goes by the state of pressed, whatever its value is');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" id="a">A</button><button type="button" pressed id="b">B</button>
+      <input type="button" toggle value="C" id="c"><div toggle id="d">D</div>`);
+    const events = recordEvents($('#a').parentNode);
+    for (const id of ['#a', '#b', '#c', '#d']) $(id).click();
+    assert_array_equals(states($('#a'), $('#b')), ['false', 'true'], 'a button without toggle keeps its state (#the-pressed-attribute)');
+    for (const id of ['#c', '#d']) assert_false($(id).hasAttribute('pressed'), `toggle is an attribute of button elements only: ${id} (#the-toggle-attribute)`);
+    assert_array_equals(events, [], 'and no events fire (#toggling)');
+    $('#a').setAttribute('toggle', '');
+    assert_toggles($('#a'), 'once the button gets toggle');
+    $('#a').click();
+    $('#a').removeAttribute('toggle');
+    $('#a').click();
+    assert_equals($('#a').pressed, 'true', 'without toggle again, a click changes nothing, and pressed stays (#the-toggle-attribute)');
+    $('#a').isToggle = true;
+    for (const [type, expected] of [['submit', 'true'], ['reset', 'true'], ['button', 'false']]) {
+      $('#a').type = type;
+      $('#a').click();
+      assert_equals($('#a').pressed, expected, `the state after a click once type is ${type} (#the-toggle-attribute)`);
+    }
+  }, 'only a button element with toggle toggles, from when it gets the attribute');
+
+  promise_test(async (t) => {
+    const box = document.createElement('div');
+    t.add_cleanup(() => box.remove());
+    box.innerHTML = '<button type="button" toggle id="a">Mute</button>';
+    const button = box.firstChild;
+    const events = recordEvents(box);
+    button.click();
+    assert_equals(button.pressed, 'true', 'an activation presses a button that isn\'t connected (#toggling)');
+    button.click();
+    assert_equals(button.pressed, 'false', 'and the next one releases it (#toggling)');
+    assert_array_equals(events, [], 'but "if button is not connected, return" comes before the events (#toggling)');
+    document.body.append(box);
+    await Promise.resolve();
+    button.click();
+    assert_array_equals(events, ['input a true', 'change a true'], 'once it is connected, the events fire (#toggling)');
+  }, 'a button that isn\'t connected toggles, and fires no events');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const button = $('#a');
+    const events = recordEvents(button);
+    button.addEventListener('click', () => button.remove());
+    button.click();
+    assert_false(button.isConnected, 'precondition: a click listener removed the button');
+    assert_equals(button.pressed, 'true', 'the button toggles after the click, also when a listener has removed it (#toggling)');
+    assert_array_equals(events, [], 'and isn\'t connected by then, so no events fire (#toggling)');
+  }, 'a button that a click listener removes toggles, and fires no events');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const button = $('#a');
+    const seen = [];
+    button.addEventListener('input', (event) => {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      button.pressed = 'false';
+      button.isToggle = false;
+      button.remove();
+      seen.push(`input ${button.pressed}`);
+    });
+    button.addEventListener('change', () => seen.push(`change ${button.pressed}`));
+    button.click();
+    assert_array_equals(seen, ['input false', 'change false'],
+      'change always follows input: no step between them looks at the state, at toggle, or at whether the button is still connected (#toggling)');
+  }, 'change fires whatever an input listener does');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const button = $('#a');
+    const container = button.parentNode;
+    assert_toggles(button, 'precondition, in the page');
+    document.implementation.createHTMLDocument('').body.append(button);
+    button.click();
+    assert_equals(button.pressed, 'false', 'the step comes after the one that returns if the node document is not fully active, as one that is in no window never is (#toggling)');
+    container.append(button);
+    await Promise.resolve();
+    assert_toggles(button, 'back in the page');
+  }, 'a button in a document that has no window does not toggle');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Mute</button>');
+    const button = $('#a');
+    const frame = document.createElement('iframe');
+    frame.srcdoc = 'A frame';
+    const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+    button.parentNode.append(frame);
+    await loaded;
+    frame.contentDocument.body.append(button);
+    assert_toggles(button, 'precondition, in a frame');
+    frame.remove();
+    button.click();
+    assert_equals(button.pressed, 'false', 'the step comes after the one that returns if the node document is not fully active, as that of a removed frame no longer is (#toggling)');
+  }, 'a button in the document of a removed frame does not toggle');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle commandfor="target" command="--bold" id="a">Bold</button><div id="target"></div>');
+    const log = [];
+    for (const type of ['click', 'input', 'change']) $('#a').addEventListener(type, () => log.push(`${type} ${$('#a').pressed}`));
+    $('#target').addEventListener('command', (event) => { log.push(`command ${$('#a').pressed}`); event.preventDefault(); });
+    $('#a').click();
+    assert_array_equals(log, ['click false', 'input true', 'change true', 'command true'],
+      'click, then the change of state with input and change, then the command (#toggling)');
+    assert_equals($('#a').pressed, 'true', 'canceling the command doesn\'t undo the toggle (#toggling)');
+  }, 'the events come in order: click, input, change, command');
+
+  promise_test(async (t) => {
+    const commands = ['toggle-popover', 'show-popover', 'hide-popover', 'close', 'request-close', 'show-modal', 'SHOW-MODAL'];
+    const $ = await fixture(t, `${commands.map((command, i) => `<button type="button" toggle commandfor="missing" command="${command}" id="c${i}">x</button>`).join('')}
+      <button type="button" toggle popovertarget="missing" id="p">P</button><button type="button" toggle popovertarget id="e">E</button>
+      <button type="button" toggle commandfor="missing" command="--custom" id="custom">C</button>
+      <button type="button" toggle commandfor="missing" id="none">N</button>
+      <button type="button" toggle command="show-modal" id="alone">A</button>`);
+    for (const id of ['#custom', '#none', '#alone']) assert_toggles($(id), `${id}: a custom command, no command, or no commandfor`);
+    const events = recordEvents($('#p').parentNode);
+    for (const [i, command] of commands.entries()) {
+      $(`#c${i}`).click();
+      assert_equals($(`#c${i}`).pressed, 'false', `commandfor with command="${command}" controls a built-in target, also when the ID matches nothing (#toggling)`);
+    }
+    $('#p').click();
+    $('#e').click();
+    assert_array_equals(states($('#p'), $('#e')), ['false', 'false'], 'so does popovertarget, whatever its value (#toggling)');
+    assert_array_equals(events, [], 'no input or change event fires either (#toggling)');
+  }, 'the attributes alone decide whether a button controls a built-in target');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle popovertarget="target" commandfor="target" command="--x" id="a">A</button>
+      <button type="button" toggle commandfor="dialog" command="show-modal" id="b">B</button>
+      <button type="button" toggle commandfor="dialog" command="close" id="c">C</button>
+      <button type="button" toggle id="d">D</button><div id="target" popover>P</div><dialog id="dialog">D</dialog>`);
+    assert_toggles($('#d'));
+    const commands = [];
+    $('#target').addEventListener('command', (event) => commands.push(`${event.command} ${event.source.pressed}`));
+    $('#a').click();
+    assert_equals($('#a').pressed, 'false', 'a button with popovertarget doesn\'t toggle, also when it has a custom command (#toggling)');
+    assert_array_equals(commands, ['--x false'], 'its command still fires (#toggling)');
+    $('#b').click();
+    assert_true($('#dialog').open, 'show-modal still works (#toggling)');
+    $('#c').click();
+    assert_false($('#dialog').open, 'close still works (#toggling)');
+    assert_array_equals(states($('#b'), $('#c')), ['false', 'false'], 'neither toggles its button (#toggling)');
+    $('#b').pressed = 'true';
+    $('#b').click();
+    $('#c').click();
+    assert_array_equals(states($('#b'), $('#c')), ['true', 'false'], 'pressed is left to the page (#toggling)');
+  }, 'a button that controls a built-in target keeps the state the page gave it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button toggle commandfor="target" command="--x" id="a">A</button><div id="target"></div></form>`);
+    let submitted = 0;
+    $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitted++; });
+    const commands = [];
+    $('#target').addEventListener('command', (event) => commands.push(`${event.command} ${event.source.pressed}`));
+    $('#a').click();
+    assert_equals($('#a').pressed, 'true', 'a toggle button without a type in a form toggles (#the-toggle-attribute)');
+    assert_equals(submitted, 0, 'and doesn\'t submit it (#the-toggle-attribute)');
+    assert_array_equals(commands, ['--x true'], 'the form owner steps, which return for a button without a type, are skipped, so its command fires (#toggling)');
+  }, 'the command of a toggle button without a type fires in a form');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button toggle popovertarget="target" id="a">A</button><button type="button" toggle id="b">B</button><div id="target" popover>P</div></form>');
+    assert_toggles($('#b'));
+    let submitted = 0;
+    $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitted++; });
+    $('#a').click();
+    assert_equals(submitted, 0, 'a toggle button without a type isn\'t a submit button (#the-toggle-attribute)');
+    assert_true($('#target').matches(':popover-open'), 'the form owner steps are skipped, so its popover opens (#toggling)');
+    assert_equals($('#a').pressed, 'false', 'and it doesn\'t toggle (#toggling)');
+  }, 'the popover of a toggle button without a type opens in a form');
+
+  promise_test(async (t) => {
+    const ways = ['commandfor="p0" command="toggle-popover"', 'popovertarget="p1"'];
+    for (const [i, attributes] of ways.entries()) {
+      const $ = await fixture(t, `<form id="f"><button toggle ${attributes} id="a">A</button></form><div id="p${i}" popover>P</div>`);
+      assert_equals($('#a').pressed, 'false', 'precondition: a is a toggle button (#idl)');
+      let submitted = 0;
+      $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitted++; });
+      const log = [];
+      $(`#p${i}`).addEventListener('beforetoggle', (event) => log.push(event.newState));
+      await test_driver.click($('#a'));
+      assert_true($(`#p${i}`).matches(':popover-open'), `${attributes}: the user\'s click opens the popover, without a type in a form too (#toggling)`);
+      await test_driver.click($('#a'));
+      assert_false($(`#p${i}`).matches(':popover-open'), `${attributes}: a second click closes it (#toggling, #html-changes)`);
+      assert_array_equals(log, ['open', 'closed'], `${attributes}: the popover is the button\'s target popover, so pressing the mouse on the button doesn\'t dismiss it for the click to show it again (#html-changes)`);
+      assert_equals(submitted, 0, 'and nothing is submitted (#the-toggle-attribute)');
+    }
+  }, 'the user can close a popover with the toggle button that opened it, without a type in a form');
 </script>

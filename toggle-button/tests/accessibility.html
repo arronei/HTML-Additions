@@ -14,14 +14,67 @@
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<button type="button" toggle pressed id="a">Mute</button>');
-    assert_equals(await test_driver.get_computed_role($('#a')), 'button');
-    assert_equals(await test_driver.get_computed_label($('#a')), 'Mute');
+    assert_equals(await test_driver.get_computed_role($('#a')), 'button', 'a toggle button has the button role (#accessibility)');
+    assert_equals(await test_driver.get_computed_label($('#a')), 'Mute', 'and is named by its content (#accessibility)');
   }, 'the role and the name are a button\'s');
 
   promise_test(async (t) => {
     const $ = await fixture(t, `<button type="button" toggle id="a">Bold</button><button type="button" toggle pressed id="b">Bold</button>
       <button type="button" toggle pressed="mixed" id="c">Bold</button>`);
-    const look = (id) => JSON.stringify([...getComputedStyle($(id))].map((name) => getComputedStyle($(id))[name]));
-    assert_equals(new Set(['#a', '#b', '#c'].map(look)).size, 3);
+    const lookOf = (id) => look($(id));
+    assert_equals(new Set(['#a', '#b', '#c'].map(lookOf)).size, 3, 'the pressed, mixed, and not pressed states look different from each other (#rendering)');
   }, 'the three states look different');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle aria-pressed="true" id="a">Mute</button>`);
+    for (const state of ['false', 'true', 'mixed']) {
+      $('#a').pressed = state;
+      assert_equals($('#a').pressed, state, 'precondition: the state changes (#idl)');
+      assert_equals(await test_driver.get_computed_role($('#a')), 'button', `the role in state ${state} (#accessibility)`);
+      assert_equals(await test_driver.get_computed_label($('#a')), 'Mute', `the name in state ${state}: the user agent adds nothing to it (#accessibility)`);
+    }
+    assert_toggles((() => { $('#a').pressed = 'false'; return $('#a'); })(), 'aria-pressed on a toggle button is ignored (#accessibility)');
+  }, 'the role and the name are the same in every state');
+
+  // The spec asks for states that look different as drawn, and a browser may draw them with no difference in the computed
+  // style. So the subtests below compare styles only where the same look is expected, and their preconditions are about
+  // the state. reftests/ has the differences.
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<button type="button" toggle id="off">Bold</button><button type="button" toggle pressed id="on">Bold</button>
+      <button type="button" toggle pressed="mixed" id="mixed">Bold</button><button type="button" toggle pressed="MIXED" id="a">Bold</button><button toggle pressed="false" id="b">Bold</button>`);
+    assert_array_equals(states($('#off'), $('#on'), $('#mixed')), ['false', 'true', 'mixed'], 'precondition: the three states (#the-pressed-attribute)');
+    assert_equals(look($('#a')), look($('#mixed')), 'pressed="MIXED" is the Mixed state, and looks like it (#rendering, #the-pressed-attribute)');
+    assert_equals(look($('#b')), look($('#on')), 'pressed="false" is the Pressed state, and looks like it, also without a type (#rendering, #the-pressed-attribute)');
+    $('#a').click();
+    assert_equals($('#a').pressed, 'true', 'precondition: an activation presses the mixed button (#toggling)');
+    assert_equals(look($('#a')), look($('#on')), 'the look follows the state when an activation presses the button (#rendering)');
+    $('#a').click();
+    assert_equals($('#a').pressed, 'false', 'precondition: and the next one releases it (#toggling)');
+    assert_equals(look($('#a')), look($('#off')), 'and when one releases it (#rendering)');
+  }, 'the look follows the state');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">Bold</button>');
+    assert_toggles($('#a'));
+    for (const attributes of ['type="button"', 'type="submit" toggle', 'type="reset" toggle', '']) {
+      for (const pressed of ['pressed', 'pressed="mixed"']) {
+        const $ = await fixture(t, `<button ${attributes} id="a">Bold</button><button ${attributes} ${pressed} id="b">Bold</button>`);
+        assert_equals(look($('#b')), look($('#a')), `${pressed} has no effect on <button ${attributes}>, which isn't a toggle button (#the-pressed-attribute)`);
+      }
+    }
+  }, 'pressed does not change the look of a button that is not a toggle button');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>.own { forced-color-adjust: none; border: 3px solid rgb(1, 2, 3); background-color: rgb(4, 5, 6); } .own[pressed] { background-color: rgb(7, 8, 9); }</style>
+      <button type="button" toggle class="own" id="a">Bold</button><button type="button" toggle class="own" pressed id="b">Bold</button>`);
+    assert_array_equals(states($('#a'), $('#b')), ['false', 'true'], 'precondition: one is pressed (#the-pressed-attribute)');
+    for (const id of ['#a', '#b']) {
+      assert_equals(getComputedStyle($(id)).borderTopStyle, 'solid', `the default look gives way to an author rule: ${id} (#rendering)`);
+      assert_equals(getComputedStyle($(id)).borderTopColor, 'rgb(1, 2, 3)', `also for the border color: ${id} (#rendering)`);
+    }
+    $('#a').click();
+    $('#b').click();
+    assert_equals(getComputedStyle($('#a')).backgroundColor, 'rgb(7, 8, 9)', 'and [pressed] matches the state after an activation (#rendering)');
+    assert_equals(getComputedStyle($('#b')).backgroundColor, 'rgb(4, 5, 6)', 'and stops matching when the button is released (#rendering)');
+  }, 'a page can restyle the states with a plain selector');
 </script>

@@ -33,10 +33,17 @@ behind a flag in Chrome. Toggle buttons have only
 
 ## Files
 
-- [`spec/`](spec/): the spec. Build it with `bikeshed spec spec/index.bs spec/index.html`.
-- [`polyfill/`](polyfill/): a working polyfill, a [demo](polyfill/demo.html), and its own
-  [tests](polyfill/test.html).
-- [`tests/`](tests/): conformance tests for browsers.
+| Folder | Contents |
+| --- | --- |
+| [spec/](spec/) | The specification. Build it with `bikeshed spec spec/index.bs spec/index.html`. |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A working polyfill, the [polyfill demo](polyfill/demo.html), and its own [tests](polyfill/test.html). |
+| [tests/](tests/) | Conformance tests for browsers, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 24 automated checks read NOT SUPPORTED, the 4 checks of behavior the feature mustn't change read UNCHANGED, and the 11 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 ## License
 

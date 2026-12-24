@@ -21,13 +21,14 @@
       <button type="button" toggle pressed>No name</button>
       <button type="button" toggle pressed disabled name="disabled">Disabled</button>
       <button type="button" pressed name="plain">Not a toggle button</button></form>`);
-    assert_equals(submission($('#f')), 'stock=on&view=list&empty=');
+    assert_equals(submission($('#f')), 'stock=on&view=list&empty=',
+      'only pressed, enabled toggle buttons with a name are submitted, as name=value, or name=on without a value (#forms)');
   }, 'a pressed toggle button with a name is in the form data');
 
   promise_test(async (t) => {
     const $ = await fixture(t, `<form id="f"><input name="a" value="1"><button type="button" toggle pressed name="b">B</button>
       <input name="c" value="3"></form>`);
-    assert_equals(submission($('#f')), 'a=1&b=on&c=3');
+    assert_equals(submission($('#f')), 'a=1&b=on&c=3', 'the entries are in tree order with those of the other controls (#forms)');
   }, 'toggle buttons are submitted in tree order with the other controls');
 
   promise_test(async (t) => {
@@ -35,9 +36,9 @@
     let submitted = 0;
     $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitted++; });
     $('#b').click();
-    assert_equals(submitted, 0);
-    assert_equals($('#b').pressed, 'true');
-    assert_equals(submission($('#f')), 'b=on');
+    assert_equals(submitted, 0, 'a toggle button is not a submit button, even without a type (#the-toggle-attribute)');
+    assert_equals($('#b').pressed, 'true', 'it toggles (#toggling)');
+    assert_equals(submission($('#f')), 'b=on', 'and is in the form data when it is pressed (#forms)');
   }, 'a toggle button with no type does not submit its form');
 
   promise_test(async (t) => {
@@ -45,8 +46,8 @@
     const submitters = [];
     $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitters.push(event.submitter.id); });
     await test_driver.send_keys($('#i'), '\uE007');
-    assert_array_equals(submitters, ['s']);
-    assert_equals($('#b').pressed, 'false');
+    assert_array_equals(submitters, ['s'], 'Enter in a field submits from the first submit button, which the toggle button is not (#the-toggle-attribute)');
+    assert_equals($('#b').pressed, 'false', 'and doesn\'t activate the toggle button (#the-toggle-attribute)');
   }, 'a toggle button with no type is not the default button');
 
   promise_test(async (t) => {
@@ -54,11 +55,12 @@
       <button type="button" toggle pressed="mixed" id="c">C</button><button type="button" toggle id="d">D</button></form>`);
     $('#d').pressed = 'true';
     for (const id of ['#a', '#b', '#c', '#c', '#d']) $(id).click();
-    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'false', 'false', 'false'], 'before');
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'false', 'false', 'false'], 'precondition: the activations change the states (#toggling)');
     const events = recordEvents($('#f'));
     $('#f').reset();
-    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['false', 'true', 'mixed', 'true'], 'after');
-    assert_array_equals(events, [], 'no events');
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['false', 'true', 'mixed', 'true'],
+      'a reset brings back the state from before the first activation, also one the page had set (#reset)');
+    assert_array_equals(events, [], 'a reset fires no input or change events (#toggling, notes)');
   }, 'a reset brings back the state from before the first activation');
 
   promise_test(async (t) => {
@@ -67,7 +69,8 @@
     for (const id of ['#a', '#c']) {
       $(id).click();
       $('#f').reset();
-      assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'true', 'false'], id);
+      assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'true', 'false'],
+        `the states before ${id} was activated, also of the button that it released (#reset)`);
     }
   }, 'a reset restores a group');
 
@@ -77,13 +80,252 @@
     $('#f').reset();
     $('#a').pressed = 'true';
     $('#a').click();
-    assert_equals($('#a').pressed, 'false');
+    assert_equals($('#a').pressed, 'false', 'precondition: activation releases it (#toggling)');
     $('#f').reset();
-    assert_equals($('#a').pressed, 'true');
+    assert_equals($('#a').pressed, 'true', 'a reset sets the reset state to null, so the next activation remembers a new one (#reset)');
   }, 'after a reset, a state the page sets is the new starting state');
 
   promise_test(async (t) => {
     const $ = await fixture(t, '<form id="f"><button toggle id="a">A</button></form>');
-    assert_false($('#a').willValidate);
+    assert_false($('#a').willValidate, 'a toggle button is barred, also without a type (#forms)');
   }, 'a toggle button is barred from constraint validation');
+
+  const listenForSubmit = (form) => {
+    const submitters = [];
+    form.addEventListener('submit', (event) => { event.preventDefault(); submitters.push(event.submitter); });
+    return submitters;
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form action="resources/blank.html" target="result">
+        <input type="search" name="q" value="lamp">
+        <button type="button" toggle pressed name="stock">In stock</button>
+        <button type="button" toggle togglegroup="view" name="view" value="list" pressed>List</button>
+        <button type="button" toggle togglegroup="view" name="view" value="grid" id="grid">Grid</button>
+        <button id="search">Search</button>
+      </form><iframe name="result"></iframe>`);
+    const submit = async () => {
+      const loaded = new Promise((resolve) => $('iframe').addEventListener('load', resolve, { once: true }));
+      $('#search').click();
+      await loaded;
+      return $('iframe').contentWindow.location.search;
+    };
+    assert_equals(await submit(), '?q=lamp&stock=on&view=list', 'the form in the example submits what the example says (#example-forms)');
+    $('#grid').click();
+    assert_equals(await submit(), '?q=lamp&stock=on&view=grid', 'and the new state after an activation (#forms)');
+  }, 'a real submission has the pressed buttons, as in the spec\'s example');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button type="button" toggle pressed name="a" id="a">A</button>
+      <button type="button" toggle pressed name="">No name</button>
+      <datalist><button type="button" toggle pressed name="list" id="list">In a datalist</button></datalist>
+      <fieldset disabled><legend><button type="button" toggle pressed name="legend">L</button></legend>
+        <button type="button" toggle pressed name="fieldset">In a disabled fieldset</button></fieldset></form>
+      <button type="button" toggle pressed name="outside" form="f">With a form attribute</button>
+      <button type="button" toggle pressed name="none">In no form</button>`);
+    assert_equals($('#list').form, $('#f'), 'precondition: the button in the datalist has the form as its owner');
+    assert_equals($('#list').pressed, 'true', 'precondition: it is pressed (#the-pressed-attribute)');
+    assert_equals(submission($('#f')), 'a=on&legend=on&outside=on',
+      'a button that is disabled, in a datalist, or has an empty name is skipped, and the form owner decides the rest (#forms)');
+    $('#a').value = 'x y';
+    assert_equals(submission($('#f')), 'a=x+y&legend=on&outside=on', 'the value attribute, once there is one, is the value (#forms)');
+  }, 'which pressed buttons are submitted');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button type="submit" toggle pressed name="s" value="1" id="s">S</button>
+      <button type="reset" toggle pressed name="r" id="r">R</button><button type="button" toggle pressed name="t" id="t">T</button></form>`);
+    assert_equals(submission($('#f')), 't=on', 'on a submit or reset button toggle does nothing, so neither is submitted for being pressed (#the-toggle-attribute)');
+    // Sorted, because this is about which entries there are. Their order has a subtest of its own.
+    assert_equals(new URLSearchParams(new FormData($('#f'), $('#s'))).toString().split('&').sort().join('&'), 's=1&t=on', 'a submit button is still submitted, once, as the submitter (#the-toggle-attribute)');
+    assert_true($('#s').willValidate, 'and is still a candidate for constraint validation (#the-toggle-attribute)');
+    const submitters = listenForSubmit($('#f'));
+    $('#s').click();
+    assert_array_equals(submitters, [$('#s')], 'it still submits the form (#the-toggle-attribute)');
+    $('#t').click();
+    assert_equals($('#t').pressed, 'false', 'precondition: the toggle button toggles (#toggling)');
+    $('#r').click();
+    assert_equals($('#t').pressed, 'true', 'and the reset button still resets it (#the-toggle-attribute, #reset)');
+    assert_array_equals(states($('#s'), $('#r')), ['true', 'true'], 'neither changes its own state (#the-toggle-attribute)');
+  }, 'on a submit or reset button, toggle does nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button toggle id="b">B</button><button id="s">Send</button></form><form id="g"><button toggle id="c">C</button><input id="i"></form>');
+    assert_equals($('#b').pressed, 'false', 'precondition: b is a toggle button (#idl)');
+    assert_false($('#b').matches(':default'), 'a toggle button without a type isn\'t the form\'s default button (#the-toggle-attribute)');
+    assert_true($('#s').matches(':default'), 'the first submit button is (#the-toggle-attribute)');
+    assert_throws_js(TypeError, () => $('#f').requestSubmit($('#b')), 'requestSubmit() throws for a button that isn\'t a submit button (#the-toggle-attribute)');
+    assert_throws_js(TypeError, () => new FormData($('#f'), $('#b')), 'and so does FormData (#the-toggle-attribute)');
+    const submitters = listenForSubmit($('#g'));
+    await test_driver.send_keys($('#i'), '\uE007');
+    assert_array_equals(submitters, [null], 'a form with one text field and a toggle button has no submit button, so Enter submits it with no submitter (#the-toggle-attribute)');
+    assert_equals($('#c').pressed, 'false', 'and without a click at the toggle button (#the-toggle-attribute)');
+  }, 'a toggle button with no type is not a submit button anywhere');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button toggle id="a">A</button><button type="nonsense" toggle id="b">B</button>
+      <button toggle type="submit" id="c">C</button><button toggle type="reset" id="d">D</button></form>`);
+    assert_array_equals(['#a', '#b'].map((id) => $(id).type), ['button', 'button'],
+      'HTML\'s type getter returns "submit" only for a submit button, which a toggle button without a valid type is not (#the-toggle-attribute)');
+    assert_array_equals(['#c', '#d'].map((id) => $(id).type), ['submit', 'reset'], 'toggle doesn\'t change the type of a submit or reset button (#the-toggle-attribute)');
+    $('#a').isToggle = false;
+    assert_equals($('#a').type, 'submit', 'without toggle, a button without a type is a submit button (#the-toggle-attribute)');
+  }, 'the type IDL attribute of a toggle button with no type is "button"');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button toggle id="b">B</button></form>');
+    const submitters = listenForSubmit($('#f'));
+    await test_driver.click($('#b'));
+    assert_equals($('#b').pressed, 'true', 'a click toggles it (#toggling)');
+    $('#b').focus();
+    await test_driver.send_keys($('#b'), '\uE007');
+    assert_equals($('#b').pressed, 'false', 'Enter toggles it (#toggling, notes)');
+    await test_driver.send_keys($('#b'), ' ');
+    assert_equals($('#b').pressed, 'true', 'Space toggles it (#toggling, notes)');
+    assert_array_equals(submitters, [], 'and none of them submits the form (#the-toggle-attribute)');
+    $('#b').isToggle = false;
+    $('#b').click();
+    assert_array_equals(submitters, [$('#b')], 'without toggle, it is a submit button again (#the-toggle-attribute)');
+    assert_equals($('#b').pressed, 'true', 'which doesn\'t toggle (#the-toggle-attribute)');
+  }, 'the user can\'t submit a form with a toggle button with no type');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button toggle id="b">B</button></form>');
+    const submitters = listenForSubmit($('#f'));
+    assert_toggles($('#b'));
+    let invalid = 0;
+    $('#b').addEventListener('invalid', () => invalid++);
+    $('#b').setCustomValidity('Not now');
+    assert_true($('#b').checkValidity(), 'checkValidity() is true for a button barred from constraint validation (#forms)');
+    assert_false($('#b').matches(':invalid'), 'and it doesn\'t match :invalid (#forms)');
+    $('#f').requestSubmit();
+    assert_equals(submitters.length, 1, 'so it doesn\'t keep the form from being submitted (#forms)');
+    assert_equals(invalid, 0, 'and no invalid event fires (#forms)');
+    $('#b').isToggle = false;
+    assert_false($('#b').checkValidity(), 'without toggle it is a submit button, with the custom error it was given (#the-toggle-attribute)');
+  }, 'a custom error on a toggle button does not block its form');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button type="button" toggle id="a">A</button><button type="button" toggle id="b">B</button></form>`);
+    $('#a').pressed = 'true';
+    $('#f').reset();
+    assert_equals($('#a').pressed, 'true', 'with no activation the reset state is null, so a reset leaves the state the page set (#reset)');
+    $('#a').addEventListener('click', (event) => event.preventDefault(), { once: true });
+    $('#a').click();
+    $('#a').pressed = 'mixed';
+    $('#f').reset();
+    assert_equals($('#a').pressed, 'mixed', 'a canceled click doesn\'t toggle, so it remembers nothing (#toggling, #reset)');
+    $('#a').click();
+    $('#a').click();
+    $('#a').pressed = 'true';
+    $('#f').reset();
+    assert_equals($('#a').pressed, 'mixed', 'the first activation counts, and not later ones or what the page sets after it (#reset)');
+    $('#a').pressed = 'false';
+    $('#f').reset();
+    assert_equals($('#a').pressed, 'false', 'the reset set the reset state to null, so a second one changes nothing (#reset)');
+    assert_equals($('#b').pressed, 'false', 'a button that was never activated is left alone (#reset)');
+  }, 'what counts as the state from before the first activation');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button type="button" toggle togglegroup="g" pressed id="a">A</button><button type="button" toggle togglegroup="g" pressed="mixed" id="b">B</button>
+      <button type="button" toggle togglegroup="g" id="c">C</button><button type="button" toggle togglegroup="h" id="d">D</button></form>`);
+    $('#d').pressed = 'mixed';
+    $('#c').click();
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['false', 'false', 'true', 'mixed'], 'precondition: pressing c releases a and b (#groups)');
+    $('#b').pressed = 'true';
+    $('#d').pressed = 'true';
+    $('#f').reset();
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'mixed', 'false', 'true'],
+      'an activation remembers the state of every button in the group before it changes any, and of no other. The reset presses a first, which releases the others, and then makes b mixed again (#toggling, #reset)');
+  }, 'an activation remembers the whole group, and only the group');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button type="button" toggle togglegroup="g" pressed id="a">A</button></form>');
+    $('#a').click();
+    $('#a').insertAdjacentHTML('afterend', '<button type="button" toggle togglegroup="g" pressed id="b">B</button><button type="button" toggle togglegroup="g" pressed="mixed" id="c">C</button>');
+    await Promise.resolve();
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['false', 'true', 'mixed'], 'precondition: a was released, and b came later (#toggling)');
+    $('#f').reset();
+    assert_array_equals(states($('#a'), $('#b'), $('#c')), ['true', 'false', 'false'],
+      'when a reset sets a button to Pressed, the user agent releases the others in its group, as whenever it sets pressed (#reset, #groups)');
+  }, 'a reset that presses a button releases the others in its group');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><button type="button" toggle id="a">A</button><button type="button" toggle id="b">B</button>
+      <button type="reset" id="r">Reset</button></form><button type="button" toggle form="f" id="c">C</button><button type="button" toggle id="d">D</button>`);
+    for (const id of ['#a', '#b', '#c', '#d']) $(id).click();
+    $('#b').disabled = true;
+    $('#f').addEventListener('reset', (event) => event.preventDefault(), { once: true });
+    await test_driver.click($('#r'));
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['true', 'true', 'true', 'true'], 'a canceled reset changes nothing (#reset)');
+    await test_driver.click($('#r'));
+    assert_array_equals(states($('#a'), $('#b'), $('#c'), $('#d')), ['false', 'false', 'false', 'true'],
+      'a reset restores every toggle button whose form owner is the form, also a disabled one, and no other (#reset)');
+  }, 'which buttons a reset button resets');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button type="button" toggle pressed="mixed" id="a">A</button><button type="button" toggle pressed="yes" id="b">B</button></form>');
+    for (const id of ['#a', '#b']) $(id).click();
+    assert_array_equals(states($('#a'), $('#b')), ['true', 'false'], 'precondition: both changed (#toggling)');
+    let during;
+    $('#f').addEventListener('reset', () => { during = states($('#a'), $('#b')); });
+    $('#f').reset();
+    assert_array_equals(during, ['true', 'false'], 'the reset algorithms run after the reset event (#reset)');
+    assert_array_equals(states($('#a'), $('#b')), ['mixed', 'true'], 'and have run by the time reset() returns (#reset)');
+    assert_false($('#b').getAttribute('pressed') === null, 'pressed is set to match the Pressed state (#reset)');
+  }, 'a reset takes effect after the reset event, before reset() returns');
+
+  promise_test(async (t) => {
+    const button = (id, state) => `<button type="button" toggle togglegroup="g" ${state} id="${id}">x</button>`;
+    for (const before of [['mixed', 'true', 'false'], ['mixed', 'false', 'true'], ['true', 'mixed', 'false']]) {
+      const $ = await fixture(t, `<form id="f">${before.map((state, i) => button('abc'[i], { true: 'pressed', mixed: 'pressed="mixed"', false: '' }[state])).join('')}</form>`);
+      const all = () => states($('#a'), $('#b'), $('#c'));
+      assert_array_equals(all(), before, 'precondition: the states in the markup (#the-pressed-attribute)');
+      $(`#${'abc'[before.indexOf('false')]}`).click();
+      assert_equals(all().filter((state) => state === 'false').length, 2, 'precondition: pressing the third button releases the others (#groups)');
+      $('#f').reset();
+      assert_array_equals(all(), before, 'the user agent resets the buttons whose reset state is Pressed first, so a mixed one isn\'t released after it is restored, wherever it is in the tree (#reset)');
+    }
+  }, 'a reset restores a mixed button of a group, wherever it is in the tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button type="button" toggle togglegroup="g" pressed id="a">A</button></form>');
+    $('#a').click();
+    $('#a').pressed = 'true';
+    $('#a').insertAdjacentHTML('beforebegin', '<button type="button" toggle togglegroup="g" pressed="mixed" id="b">B</button>');
+    await Promise.resolve();
+    assert_array_equals(states($('#a'), $('#b')), ['true', 'mixed'], 'precondition: a is pressed again, and b, which joined later, is mixed (#groups)');
+    $('#f').reset();
+    assert_array_equals(states($('#a'), $('#b')), ['true', 'false'],
+      'a reset sets pressed to match the reset state, and pressed that is set releases the others whatever its old value (#reset, #groups)');
+  }, 'a reset to pressed releases mixed buttons, also when the button is pressed already');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button type="button" toggle togglegroup="g" id="a">A</button><button type="button" toggle togglegroup="g" id="b">B</button></form>');
+    $('#a').click();
+    $('#b').pressed = 'true';
+    assert_array_equals(states($('#a'), $('#b')), ['false', 'true'], 'precondition: the page pressed b, which released a (#groups)');
+    $('#f').reset();
+    assert_array_equals(states($('#a'), $('#b')), ['false', 'false'], 'activating a remembered that b was not pressed, so the reset releases b (#toggling, #reset)');
+  }, 'an activation remembers the buttons of the group that are not pressed too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><button type="button" toggle togglegroup="g" id="a">A</button></form>');
+    $('#a').click();
+    $('#a').click();
+    $('#a').insertAdjacentHTML('afterend', '<button type="button" toggle togglegroup="g" pressed id="b">B</button>');
+    await Promise.resolve();
+    $('#a').click();
+    assert_array_equals(states($('#a'), $('#b')), ['true', 'false'], 'precondition: pressing a releases b, which joined after a\'s first activation (#groups)');
+    $('#f').reset();
+    assert_array_equals(states($('#a'), $('#b')), ['false', 'true'], 'each activation remembers the state of every button in the group that has no reset state yet, not only the first one (#toggling, #reset)');
+  }, 'a later activation remembers a button that has joined the group since');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button type="button" toggle id="a">A</button><form id="f"></form>');
+    $('#a').click();
+    assert_equals($('#a').pressed, 'true', 'precondition: it is activated outside any form (#toggling)');
+    $('#f').append($('#a'));
+    $('#f').reset();
+    assert_equals($('#a').pressed, 'false', 'the reset state is the button\'s own, remembered whether or not it has a form owner then (#toggling, #reset)');
+  }, 'an activation outside a form counts when the form that the button moves to is reset');
 </script>

@@ -10,36 +10,38 @@
   'use strict';
 
   test(() => {
-    for (const name of ['isToggle', 'pressed', 'toggleGroupName']) assert_true(name in HTMLButtonElement.prototype, name);
-    assert_false('toggle' in HTMLButtonElement.prototype, 'toggle would hide a page\'s own toggle() in onclick');
-    assert_false('toggleGroup' in HTMLButtonElement.prototype, 'and so would toggleGroup');
+    for (const name of ['isToggle', 'pressed', 'toggleGroupName']) {
+      assert_true(name in HTMLButtonElement.prototype, `HTMLButtonElement has ${name} (#idl)`);
+    }
+    assert_false('toggle' in HTMLButtonElement.prototype, 'toggle would hide a page\'s own toggle() in onclick (#idl, note)');
+    assert_false('toggleGroup' in HTMLButtonElement.prototype, 'and so would toggleGroup (#idl, note)');
   }, 'the IDL attributes are on HTMLButtonElement');
 
   test(() => {
     const button = document.createElement('button');
-    assert_false(button.isToggle, 'missing');
+    assert_false(button.isToggle, 'isToggle is false without the attribute (#idl)');
     button.isToggle = true;
-    assert_equals(button.getAttribute('toggle'), '', 'the setter adds the attribute');
+    assert_equals(button.getAttribute('toggle'), '', 'the setter adds the attribute (#idl)');
     button.setAttribute('toggle', 'no');
-    assert_true(button.isToggle, 'a boolean attribute is on whatever its value');
+    assert_true(button.isToggle, 'a boolean attribute is on whatever its value (#the-toggle-attribute)');
     button.isToggle = false;
-    assert_false(button.hasAttribute('toggle'), 'the setter removes the attribute');
+    assert_false(button.hasAttribute('toggle'), 'the setter removes the attribute (#idl)');
   }, 'isToggle reflects toggle');
 
   test(() => {
     const button = document.createElement('button');
-    assert_equals(button.toggleGroupName, '', 'missing');
+    assert_equals(button.toggleGroupName, '', 'toggleGroupName is empty without the attribute (#idl)');
     button.toggleGroupName = 'align';
-    assert_equals(button.getAttribute('togglegroup'), 'align');
+    assert_equals(button.getAttribute('togglegroup'), 'align', 'the setter sets the attribute (#idl)');
   }, 'toggleGroupName reflects togglegroup');
 
   test(() => {
     const button = document.createElement('button');
     button.isToggle = true;
-    assert_equals(button.pressed, 'false', 'missing');
+    assert_equals(button.pressed, 'false', 'the missing value default is Not Pressed (#the-pressed-attribute)');
     for (const [value, expected] of [['', 'true'], ['mixed', 'mixed'], ['MIXED', 'mixed'], ['true', 'true'], ['false', 'true']]) {
       button.setAttribute('pressed', value);
-      assert_equals(button.pressed, expected, `pressed="${value}"`);
+      assert_equals(button.pressed, expected, `pressed="${value}" (#the-pressed-attribute, #idl)`);
     }
   }, 'the pressed getter returns the state');
 
@@ -48,7 +50,88 @@
     button.isToggle = true;
     for (const [value, expected] of [['true', ''], ['mixed', 'mixed'], ['false', null], [true, ''], [false, null], ['yes', '']]) {
       button.pressed = value;
-      assert_equals(button.getAttribute('pressed'), expected, `set to ${JSON.stringify(value)}`);
+      assert_equals(button.getAttribute('pressed'), expected, `the content attribute after setting ${JSON.stringify(value)} (#idl)`);
     }
   }, 'the pressed setter takes strings and booleans');
+
+  test(() => {
+    for (const name of ['isToggle', 'pressed', 'toggleGroupName']) {
+      const property = Object.getOwnPropertyDescriptor(HTMLButtonElement.prototype, name);
+      assert_not_equals(property, undefined, `HTMLButtonElement.prototype has its own ${name} (#idl)`);
+      assert_equals(typeof property.get, 'function', `${name} has a getter (#idl)`);
+      assert_equals(typeof property.set, 'function', `${name} isn't read-only (#idl)`);
+      assert_true(property.enumerable, `${name} is enumerable, as every IDL attribute is (#idl)`);
+      assert_true(property.configurable, `${name} is configurable, as every IDL attribute is (#idl)`);
+      for (const other of [Element, HTMLElement, HTMLInputElement, HTMLFormElement]) {
+        assert_false(name in other.prototype, `${name} is on HTMLButtonElement only, not ${other.name} (#idl)`);
+      }
+    }
+  }, 'each IDL attribute is an accessor, on HTMLButtonElement only');
+
+  test(() => {
+    const button = document.createElement('button');
+    for (const [value, expected] of [[1, ''], ['', null], ['false', ''], [null, null]]) {
+      button.isToggle = value;
+      assert_equals(button.getAttribute('toggle'), expected, `toggle after setting isToggle to ${JSON.stringify(value)}, converted to a boolean (#idl)`);
+    }
+    for (const value of ['', ' Two words ', 'a"]', null, 7]) {
+      button.toggleGroupName = value;
+      assert_equals(button.getAttribute('togglegroup'), String(value), `togglegroup after setting toggleGroupName to ${JSON.stringify(value)}, converted to a string (#idl)`);
+      assert_equals(button.toggleGroupName, String(value), 'toggleGroupName returns the value as it is (#idl)');
+    }
+  }, 'isToggle and toggleGroupName convert what they are set to');
+
+  test(() => {
+    const button = document.createElement('button');
+    for (const value of ['MIXED', ' mixed', 'FALSE', 'False', '', null, undefined, 0]) {
+      button.pressed = 'false';
+      assert_equals(button.pressed, 'false', 'precondition: "false" removes the attribute (#idl)');
+      button.pressed = value;
+      assert_equals(button.getAttribute('pressed'), '', `pressed after setting ${JSON.stringify(value)}, which is neither "false" nor "mixed" (#idl)`);
+      assert_equals(button.pressed, 'true', `the state after setting ${JSON.stringify(value)} (#idl)`);
+    }
+  }, 'the pressed setter matches "false" and "mixed" exactly');
+
+  test(() => {
+    const button = document.createElement('button');
+    for (const value of [' mixed', 'mixed ', 'mixed mixed', 'pressed', '0']) {
+      button.setAttribute('pressed', value);
+      assert_equals(button.pressed, 'true', `pressed="${value}" is an invalid value, so Pressed (#the-pressed-attribute)`);
+    }
+    button.setAttribute('pressed', 'mIxEd');
+    assert_equals(button.pressed, 'mixed', 'keywords match ASCII case-insensitively (#the-pressed-attribute)');
+    assert_equals(button.getAttribute('pressed'), 'mIxEd', 'reading the state doesn\'t change the attribute (#idl)');
+  }, 'any pressed value but the mixed keyword is the Pressed state');
+
+  test(() => {
+    for (const type of ['submit', 'reset', 'button']) {
+      const button = document.createElement('button');
+      button.type = type;
+      assert_equals(button.pressed, 'false', `the getter on a button without toggle, type ${type} (#idl)`);
+      button.pressed = 'mixed';
+      assert_equals(button.getAttribute('pressed'), 'mixed', `the setter on a button without toggle, type ${type} (#idl)`);
+      assert_equals(button.pressed, 'mixed', `the getter returns the attribute's state, type ${type} (#idl)`);
+      assert_false(button.isToggle, 'setting pressed doesn\'t make it a toggle button (#the-toggle-attribute)');
+    }
+  }, 'pressed gets and sets the attribute on any button');
+
+  test(() => {
+    assert_true('isToggle' in HTMLButtonElement.prototype, 'precondition: the IDL attributes exist (#idl)');
+    const log = [];
+    class ToggleTestButton extends HTMLButtonElement {
+      static observedAttributes = ['toggle', 'pressed', 'togglegroup'];
+      attributeChangedCallback(name, oldValue, value) { log.push(`${this.value} ${name} ${oldValue}→${value}`); }
+    }
+    customElements.define('toggle-test-button', ToggleTestButton, { extends: 'button' });
+    const button = document.createElement('button', { is: 'toggle-test-button' });
+    assert_implements_optional(button instanceof ToggleTestButton, 'customized built-in elements');
+    const other = document.createElement('button', { is: 'toggle-test-button' });
+    button.value = 'a';
+    other.value = 'b';
+    document.createElement('div').append(button, other);
+    const after = (action) => { log.length = 0; action(); return log.join(', '); };
+    assert_equals(after(() => { button.isToggle = true; }), 'a toggle null→', 'isToggle runs reactions before it returns ([CEReactions], #idl)');
+    assert_equals(after(() => { button.toggleGroupName = 'g'; }), 'a togglegroup null→g', 'toggleGroupName runs reactions before it returns ([CEReactions], #idl)');
+    assert_equals(after(() => { button.pressed = 'true'; }), 'a pressed null→', 'pressed runs reactions before it returns ([CEReactions], #idl)');
+  }, 'the setters run custom element reactions before they return');
 </script>

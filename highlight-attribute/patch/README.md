@@ -86,6 +86,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css.idl`
 - `third_party/blink/renderer/core/css/css_default_style_sheets.cc`
 - `third_party/blink/renderer/core/css/css_default_style_sheets.h`
+- `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/css_selector.h`
 - `third_party/blink/renderer/core/css/dom_window_css.cc`

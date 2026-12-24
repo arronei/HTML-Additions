@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Toolbar: the keys</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#keyboard">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toolbar.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    await tabIn($);
+    assert_equals(where(), 'a', 'Tab goes to the first item (#current-item)');
+    assert_equals(await path('Right', 'Right', 'Right', 'Left'), 'b c c b', 'the arrow keys move, and stop at the end (#keys)');
+    assert_equals(await path('Tab', 'Shift+Tab', 'Shift+Tab'), 'after b before', 'one tab stop, which is the item used last (#current-item)');
+  }, 'one tab stop, and the arrow keys');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    await tabIn($);
+    assert_equals(await path('End', 'Home', 'Left'), 'c a a', '(#keys)');
+  }, 'Home and End');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    await tabIn($);
+    assert_equals(await path('Down', 'Up', 'Shift+Right', 'Control+Right', 'Right'), 'a a a a b', '(#keys)');
+  }, 'other arrow keys, and modifier keys, do nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    $('#bar').addEventListener('keydown', (event) => event.preventDefault());
+    $('#a').focus();
+    assert_equals(await path('Right'), 'a', '(#keys, note)');
+    const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    $('#a').dispatchEvent(event);
+    assert_equals(where(), 'a');
+  }, 'a page can cancel the keydown event');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    await tabIn($);
+    await press('Right');
+    assert_true($('#b').matches(':focus-visible'), '(#keys, note)');
+  }, 'the focus ring shows');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + button('x', 'disabled') + button('y', 'hidden') + button('z', 'tabindex="-1"') + '<div tabindex="0" id="d">d</div><a href="#" id="link">link</a>');
+    await tabIn($);
+    assert_equals(await path('Right', 'Right', 'Left', 'Left'), 'd link d a', '(#items)');
+    $('#z').focus();
+    assert_equals(await path('Right'), 'd', 'but the keys work from one that has focus (#keys)');
+  }, 'disabled and hidden controls, and those with tabindex=-1, are passed over');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    $('#c').focus();
+    $('#before').focus();
+    assert_equals(await path('Tab'), 'c', '(#current-item)');
+  }, 'focus from script changes the current item');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    await tabIn($);
+    await press('Right');
+    $('#b').disabled = true;
+    await settle();
+    assert_not_equals(where(), 'c', 'focus does not move by itself (#example-undo)');
+    assert_equals(await path('Tab', 'Tab'), 'c after', 'the next one is the current item (#example-undo)');
+  }, 'the focused control becomes disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    $('#c').focus();
+    $('#before').focus();
+    $('#c').remove();
+    await settle();
+    assert_equals(await path('Tab', 'Tab'), 'b after', 'the last one before it (#current-item)');
+  }, 'the last control is removed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + `<toolbar>${button('x')}${button('y')}</toolbar>` + button('b'));
+    await tabIn($);
+    assert_equals(await path('Tab', 'Right', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Right'), 'x y after y a b', '(#items, notes)');
+  }, 'a toolbar in a toolbar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a', 'popovertarget="p"') + `<div popover id="p">${button('x')}${button('y')}</div>` + button('b'));
+    await tabIn($);
+    await press('Space');
+    assert_true($('#p').matches(':popover-open'), 'precondition: the popover is open');
+    assert_equals(await path('Right', 'Left', 'Tab', 'Right', 'Tab'), 'b a x x y', '(#items, notes)');
+  }, 'an open popover is not part of the toolbar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<fieldset>${button('a')}${button('b')}</fieldset><div>${button('c')}</div>`);
+    await tabIn($);
+    assert_equals(await path('Right', 'Right', 'Tab'), 'b c after', '(#groups)');
+  }, 'controls in groups and other elements');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<span id="host"></span>' + button('b'));
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="x">x</button><button id="y">y</button>';
+    await settle();
+    await tabIn($);
+    const seen = [];
+    for (let i = 0; i < 3; i++) { await press('Right'); seen.push(root.activeElement?.id ?? where()); }
+    assert_equals(seen.join(' '), 'x y b', '(#items)');
+  }, 'controls in a shadow tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    assert_false($('#b').hasAttribute('tabindex'), 'there is no tabindex attribute on the controls');
+    assert_equals($('#b').tabIndex, 0);
+  }, 'the toolbar changes no attributes');
+</script>

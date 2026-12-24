@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toolbar element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="&lt;toolbar&gt;"
+        data-native="'HTMLToolbarElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Toolbar element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <a href="../spec/index.html">Toolbar Element spec</a>. It loads
+    <strong>no polyfill</strong>. In a browser without the feature, every check of it reads <strong>NOT SUPPORTED</strong>, and the
+    checks by eye are disabled. To see the behavior without a patched build, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="element-heading">
+    <h2 id="element-heading">The element and its style</h2>
+    <p class="spec">These run when the page loads, on toolbars of their own.</p>
+    <div id="element-checks"></div>
+  </section>
+  <section aria-labelledby="using-heading">
+    <h2 id="using-heading">Using a toolbar</h2>
+    <p class="spec">These need a keyboard and a mouse.</p>
+    <div id="using-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const buttons = (...names) => names.map((name) => `<button type="button">${name}</button>`).join(' ');
+
+  // Each check builds its own toolbar and removes it when it is done.
+  function scratch(html, fn) {
+    const host = document.createElement('div');
+    host.className = 'scratch';
+    host.innerHTML = html;
+    document.body.append(host);
+    try { return fn(host.querySelector('toolbar'), host); } finally { host.remove(); }
+  }
+
+  const E = { in: '#element-checks' };
+  D.check('orientation="vertical" sets flex-direction', spec('orientation'), () => scratch(`<toolbar orientation="vertical">${buttons('A', 'B')}</toolbar>`,
+    (bar) => D.same('vertical, column', `${bar.orientation}, ${getComputedStyle(bar).flexDirection}`)), E);
+  D.check('Groups have a line between them', spec('groups'), () => scratch(`<toolbar><fieldset>${buttons('A')}</fieldset>${buttons('B')}</toolbar>`,
+    (bar) => D.same('solid', getComputedStyle(bar).columnRuleStyle)), E);
+  D.check('disabled turns off the controls, except in the legend', spec('disabled'), () => scratch(`<toolbar disabled><legend>${buttons('A')}</legend>${buttons('B')}</toolbar>`,
+    (bar) => D.same('A: false, B: true', [...bar.querySelectorAll('button')].map((b) => `${b.textContent}: ${b.matches(':disabled')}`).join(', '))), E);
+  D.check('What does not fit is not in the row', spec('what-fits'), () => scratch(`<div style="width: 120px"><toolbar overflow="menu">${buttons('First', 'Second', 'Third', 'Fourth')}</toolbar></div>`,
+    (bar) => D.same('First: true, Fourth: false', ['First', 'Fourth'].map((name) => `${name}: ${[...bar.children].find((b) => b.textContent === name).getClientRects().length > 0}`).join(', '))), E);
+
+  const box = (html) => `<div style="display:inline-block;padding:.25em;border:1px solid">${html}</div>`;
+  const U = { in: '#using-checks', precondition: () => D.supported };
+  D.look('One tab stop, and the arrow keys', spec('keys'), {
+    instruction: 'Click just before the toolbar and press <kbd>Tab</kbd>: Bold has the focus. Press <kbd>→</kbd> twice: Underline has it. Press <kbd>Tab</kbd>, and then <kbd>Shift</kbd>+<kbd>Tab</kbd>: the focus leaves, and comes back to Underline.',
+    live: `<toolbar aria-label="Style">${buttons('Bold', 'Italic', 'Underline')}</toolbar>`, reference: box(`${buttons('Bold', 'Italic')} <b>[Underline]</b>`), ...U,
+  });
+  D.look('A column', spec('orientation'), {
+    instruction: 'This toolbar has only <code>flex-direction: column</code> in its style. <kbd>↓</kbd> and <kbd>↑</kbd> move the focus, and <kbd>→</kbd> does nothing.',
+    live: `<toolbar aria-label="Tools" style="flex-direction: column">${buttons('Pen', 'Line', 'Eraser')}</toolbar>`, reference: box('Pen<br>Line<br>Eraser'), ...U,
+  });
+  D.look('A text field', spec('leaving-a-field'), {
+    instruction: 'Go to the field with <kbd>→</kbd> and type a word. <kbd>←</kbd> moves the caret. <kbd>Tab</kbd> goes to Filter, and from there <kbd>→</kbd> goes to Sort.',
+    live: `<toolbar aria-label="Catalogue">${buttons('List')}<input type="search" aria-label="Search" size="8">${buttons('Filter', 'Sort')}</toolbar>`, reference: box('List | lamp | <b>[Filter]</b> | Sort'), ...U,
+  });
+  D.look('The More menu', spec('using-more'), {
+    instruction: 'The last control in the row is a ⋮ button. Rest the mouse on it: its tooltip says “More”, in your language. Click it: the others are in a box under it. Press <kbd>Esc</kbd>: the box closes.',
+    live: `<div style="inline-size: 9rem"><toolbar aria-label="Style" overflow="menu">${buttons('Bold', 'Italic', 'Underline', 'Strike')}</toolbar></div>`, reference: `${box('Bold | Italic | ⋮')}<br>${box('Underline | Strike')}`, ...U,
+  });
+  D.look('Keeping the selection', spec('target-focus'), {
+    instruction: 'Select a word in the text and click Bold. The word is still selected, and typing replaces it.',
+    live: '<toolbar for="live-editor" aria-label="Format"><button type="button">Bold</button></toolbar><div id="live-editor" contenteditable>Select a word here.</div>',
+    reference: `${box('Bold')}<div>Select a <mark>word</mark> here.</div>`, ...U,
+  });
+</script>
+</html>

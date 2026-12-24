@@ -49,6 +49,7 @@ also have an experimental Chromium patch, so you can build a browser with the fe
 | [Tabs element](tabs-element/) ([version 2](tabs-element-v2/)) | Tabbed panels with the roles and arrow keys built in. | [Demo](tabs-element/polyfill/demo.html) | [Patch](tabs-element/patch/) |
 | [Tree element](tree-element/) ([selection](tree-selection/)) | Tree views such as file explorers and nested navigation. | [Demo](tree-element/polyfill/demo.html) | [Patch](tree-element/patch/) |
 | [Openable attribute](openable-attribute/) | Opens and closes any element in place, such as extra table rows, with a button anywhere on the page. | [Demo](openable-attribute/polyfill/demo.html) | None yet |
+| [Toolbar element](toolbar-element/) | A `<toolbar>` with one tab stop, arrow keys, groups and a "More" menu. | [Demo](toolbar-element/polyfill/demo.html) | None yet |
 | [Toasts](toasts/) | Short messages that stack, are announced, and go away by themselves. | [Demo](toasts/polyfill/demo.html) | [Patch](toasts/patch/) |
 | [Note element](note-element/) ([presentations](note-presentations/)) | Footnotes written where they apply, and numbered by the browser. | [Demo](note-element/polyfill/demo.html) | [Patch](note-element/patch/) |
 | [Visually hidden content](hidden-visually/) | Hides text from sight but keeps it for screen readers. | [Demo](hidden-visually/polyfill/demo.html) | [Patch](hidden-visually/patch/) |

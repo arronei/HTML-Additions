@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Select multiple: filling the template</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#filling">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/select.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<option selected><b>App</b>le</option><option>Fig</option>', '<i>[<slot></slot>]</i><u>!</u>'));
+    assert_equals(markup($('#list')), '<i>[<b>App</b>le]</i><u>!</u>', 'the option\'s contents replace the slot (#filling)');
+    assert_equals(markup($('#list'), 1), '<i>[Fig]</i><u>!</u>', 'an option that is not selected is filled too (#filling)');
+    assert_equals($('#s').options[0].innerHTML, '<b>App</b>le', 'the option itself is unchanged (#filling)');
+    assert_equals(markup($('#summary')), '<b>App</b>le', 'and so is a selectedcontent with no template (#filling)');
+  }, 'each item is a copy of the template, with the option\'s contents in place of the slot');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    $('#summary').setAttribute('multipletemplate', 'chip');
+    await settle();
+    assert_equals(items($('#summary')).length, 4, 'every item is a child of the selectedcontent (#filling)');
+    assert_array_equals(shown($('#summary')).map((item) => item.textContent), ['Apple×', 'Banana×', 'Cherry×'], 'the selected ones are shown (#filling)');
+  }, 'only the selected items are shown');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<option selected label="Apple"></option>', '<i><slot></slot></i>'));
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'the label is the contents (#filling)');
+  }, 'an option with only a label');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<b><slot name="x">1</slot></b><slot>2</slot>'));
+    assert_equals(markup($('#list')), '<b>Apple</b><slot>2</slot>', 'the first slot in tree order is replaced, and no other (#filling)');
+    $('#chip').innerHTML = '<i>No slot</i>';
+    $('#s').add(new Option('Grape'));
+    await settle();
+    assert_equals(markup($('#list')), '<i>No slot</i>', 'without a slot, the contents are not shown (#filling)');
+  }, 'a template with two slots, or with none');
+
+  promise_test(async (t) => {
+    window.ran = false;
+    const $ = await fixture(t, control(FRUIT, '<slot></slot><script>window.ran = true;<\/script><i><iframe></iframe><object></object><embed></i><u>!</u>'));
+    assert_equals(markup($('#list')), 'Apple<i></i><u>!</u>', 'scripts and embedded content are left out (#filling)');
+    assert_false(window.ran, 'and the script does not run (#security-privacy)');
+  }, 'elements that are left out of a selectedcontent are left out of the copy');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    markup($('#list'));
+    const before = items($('#list')).map((item) => item.querySelector('i'));
+    assert_not_equals(before[0], null, 'the template is used (#filling)');
+    $('#s').options[0].selected = false;
+    $('#s').options[3].selected = true;
+    await settle();
+    assert_array_equals(items($('#list')).map((item) => item.querySelector('i')), before, 'the copies are the same elements (#filling)');
+    assert_array_equals(items($('#list')).map((item) => item.selected), [false, true, true, true], 'and the selectedness is new (#filling)');
+  }, 'selecting and deselecting does not fill the template again');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    $('#s').add(new Option('Grape', 'grape', true, true));
+    await settle();
+    assert_equals(items($('#list')).length, 5, 'there is a new item (#filling)');
+    assert_equals(markup($('#list'), 4), '<i>Grape</i>', 'with the template (#filling)');
+  }, 'an option that is added later');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${control(FRUIT, '<i><slot></slot></i>')}<template id="other"><u><slot></slot></u></template>`);
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'at first (#filling)');
+    $('#list').setAttribute('multipletemplate', 'other');
+    await settle();
+    assert_equals(markup($('#list')), '<u>Apple</u>', 'another template (#filling)');
+    $('#list').setAttribute('multipletemplate', 'none');
+    await settle();
+    assert_equals(markup($('#list')), 'Apple', 'an ID that no template has (#filling)');
+    $('#list').setAttribute('multipletemplate', 'chip');
+    await settle();
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'the first template again (#filling)');
+    $('#list').removeAttribute('multipletemplate');
+    await settle();
+    assert_equals(markup($('#list')), 'Apple', 'no attribute (#filling)');
+  }, 'changing the attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    $('#chip').innerHTML = '<u><slot></slot></u>';
+    await settle();
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'a change in the template does not show at once (#filling)');
+    $('#s').add(new Option('Grape'));
+    await settle();
+    assert_equals(markup($('#list')), '<u>Apple</u>', 'but the next time the options are cloned (#filling)');
+  }, 'changing the template');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'with the multiple attribute (#the-multipletemplate-attribute)');
+    $('#s').multiple = false;
+    await settle();
+    assert_equals($('#list').querySelector('i'), null, 'without it (#the-multipletemplate-attribute)');
+  }, 'the attribute has no effect on a select without multiple');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    $('#s').multiple = false;
+    $('#s').multiple = true;
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'before script goes on (#filling)');
+  }, 'the template is filled in the same step as the options are cloned');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="host"></div>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = control(FRUIT, '<i><slot></slot></i>');
+    await settle();
+    assert_equals(markup(root.querySelector('#list')), '<i>Apple</i>', 'the template in the shadow tree is used (#the-multipletemplate-attribute)');
+  }, 'a select in a shadow tree');
+</script>

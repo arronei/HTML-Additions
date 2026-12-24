@@ -33,17 +33,13 @@ Chips, a remove button, and a "+2" for a customizable `<select multiple size="1"
 It builds on base appearance for `<select multiple size="1">`, which is
 [still a pull request](https://github.com/whatwg/html/pull/12069) for HTML.
 
-## Not done yet
-
-- [Conformance tests](../process/), which stage 0 asks for.
-- Running the polyfill and the demo in a browser. Neither has been tested yet.
-
 ## Files
 
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. Build it with `bikeshed spec spec/index.bs spec/index.html`. |
 | [polyfill/](polyfill/) | A polyfill and the [polyfill demo](polyfill/demo.html). |
+| [tests/](tests/) | Conformance tests for browsers. |
 
 ## License
 

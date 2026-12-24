@@ -1,0 +1,329 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: clicking a link in the field</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#links">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  /* With this line height there is no space between two lines of a link that is outside of both. */
+  textarea { font: 20px/1 monospace; width: 400px; height: 150px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Each link goes to resources/opened.html, which says on a channel that it was opened. The link's text fills the field,
+  // so a click anywhere in it is on the link, wherever the text is drawn.
+  const WORDS = 'link '.repeat(120).trim();
+  let last = 0;
+  const target = () => `resources/opened.html?${++last}`;
+  const link = (href) => `<a href="${href}">${WORDS}</a>`;
+
+  // A browser that follows a link in this tab would take the test away. The navigation is stopped and remembered instead.
+  let followed = [];
+  self.navigation?.addEventListener('navigate', (event) => {
+    if (!event.destination.url.includes('opened.html')) return;
+    followed.push(event.destination.url);
+    event.preventDefault();
+  });
+
+  // Collects the pages that are opened from now on, other than a late one from a subtest that failed.
+  function opened(t) {
+    const pages = [], first = last;
+    followed = [];
+    const channel = new BroadcastChannel('richtext-opened');
+    channel.onmessage = ({ data }) => { if (!(Number(new URL(data.url).search.slice(1)) < first)) pages.push(data); };
+    t.add_cleanup(() => channel.close());
+    return pages;
+  }
+  // Long enough for a page to open.
+  const settled = (t) => new Promise((resolve) => t.step_timeout(resolve, 700));
+
+  async function click(ta, modifiers = [], x = 60, y = 40) {
+    const { left, top } = ta.getBoundingClientRect();
+    const actions = new test_driver.Actions();
+    for (const modifier of modifiers) actions.keyDown(modifier);
+    actions.addTick().pointerMove(Math.round(left + x), Math.round(top + y)).pointerDown().pointerUp().addTick();
+    for (const modifier of modifiers) actions.keyUp(modifier);
+    await actions.send();
+  }
+
+  // Waits for the one page that a link should open. Each subtest ends with this, which proves that its earlier clicks
+  // were on a link that can be opened.
+  async function assert_opens(t, pages, href, message) {
+    await t.step_wait(() => pages.length > 0, `${message}: the page opens (#links)`);
+    await settled(t);
+    assert_equals(pages.length, 1, `${message}: once`);
+    assert_array_equals(followed, [], `${message}: the page with the field stays where it is (#links)`);
+    assert_equals(pages[0].url, new URL(href, document.baseURI).href, `${message}: the link's address, relative to the document (#links)`);
+    assert_false(pages[0].opener, `${message}: it has no opener (#links)`);
+    pages.length = 0;
+  }
+
+  for (const state of ['html', 'markdown']) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t, `richtext="${state}"`);
+      ta.value = state === 'html' ? `<p>${link(href)}</p>` : `[${WORDS}](${href})`;
+      const value = ta.value;
+      assert_true(value.includes(href), 'precondition: the field has the link');
+      const pages = opened(t), seen = record(ta);
+      ta.focus();
+      ta.setSelectionRange(0, 0);
+      await click(ta);
+      assert_equals(document.activeElement, ta, 'the click reached the field');
+      assert_equals(ta.selectionStart, ta.selectionEnd, 'a click places the caret (#links)');
+      assert_greater_than(ta.selectionStart, 0, 'where the user clicked (#links)');
+      await settled(t);
+      assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+      assert_array_equals(pages, [], 'and opens nothing (#links)');
+      await click(ta, [KEY.Mod]);
+      await assert_opens(t, pages, href, 'Ctrl+click, or Command+click on macOS');
+      assert_equals(ta.value, value, 'neither click changes the content');
+      assert_array_equals(seen, [], 'nor fires an editing event');
+    }, `${state}: a click on a link places the caret, and a click with Ctrl or Command opens it`);
+  }
+
+  promise_test(async (t) => {
+    const href = target();
+    const ta = await field(t, 'richtext="html" readonly');
+    ta.value = `<p>${link(href)}</p>`;
+    const pages = opened(t);
+    await click(ta);
+    await assert_opens(t, pages, href, 'a click in a readonly field');
+    await click(ta, [KEY.Mod], 90);
+    await assert_opens(t, pages, href, 'a click with Ctrl or Command in one');
+  }, 'a click on a link in a readonly field opens it in a new tab');
+
+  for (const [what, attributes, opens] of [['a readonly', 'readonly', true], ['a mutable', '', false]]) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t, `richtext="html" ${attributes}`);
+      ta.value = `<p>${link(href)}</p>`;
+      const pages = opened(t), types = [];
+      ta.addEventListener('click', (event) => types.push(event.type));
+      const { left, top } = ta.getBoundingClientRect();
+      await new test_driver.Actions().addPointer('finger', 'touch').pointerMove(Math.round(left + 60), Math.round(top + 40)).pointerDown().pointerUp().send();
+      await t.step_wait(() => types.length > 0, 'precondition: the tap is a click');
+      if (opens) {
+        await assert_opens(t, pages, href, 'a tap');
+      } else {
+        await settled(t);
+        assert_equals(document.activeElement, ta, 'a tap focuses the field, to edit the text (#links)');
+        assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+        assert_array_equals(pages, [], 'and opens nothing (#links)');
+        await click(ta, [KEY.Mod], 90);
+        await assert_opens(t, pages, href, 'a click with Ctrl or Command');
+      }
+    }, `a tap on a link in ${what} field ${opens ? 'opens it' : 'opens nothing'}`);
+  }
+
+  promise_test(async (t) => {
+    const href = target();
+    const ta = await field(t);
+    ta.value = `<p>${link(href)}</p>`;
+    const pages = opened(t);
+    await click(ta, [KEY.Shift]);
+    assert_equals(document.activeElement, ta, 'the click reached the field');
+    await settled(t);
+    assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+    assert_array_equals(pages, [], 'and opens nothing (#links)');
+    await click(ta, [KEY.Mod], 90);
+    await assert_opens(t, pages, href, 'a click with Ctrl or Command');
+  }, 'a click with Shift on a link in a mutable field opens nothing');
+
+  for (const attributes of ['', 'readonly']) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t, `richtext="html" ${attributes}`);
+      ta.value = `<p>${WORDS}</p><p>${link(href)}</p>`;
+      const pages = opened(t), modifiers = attributes ? [] : [KEY.Mod];
+      await click(ta, modifiers);
+      await settled(t);
+      assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+      assert_array_equals(pages, [], 'a click on other text opens nothing (#links)');
+      ta.value = `<p>${link(href)}</p><p>${WORDS}</p>`;
+      await click(ta, modifiers, 90);
+      await assert_opens(t, pages, href, 'a click on the link');
+    }, `a click next to a link in a ${attributes || 'mutable'} field opens nothing`);
+  }
+
+  promise_test(async (t) => {
+    const href = target();
+    const ta = await field(t, 'richtext="html" readonly');
+    ta.value = `<p>${link(href)}</p>`;
+    const pages = opened(t);
+    const { left, top } = ta.getBoundingClientRect();
+    const y = Math.round(top + 40);
+    await new test_driver.Actions().pointerMove(Math.round(left + 60), y).pointerDown()
+      .pointerMove(Math.round(left + 90), y).pointerMove(Math.round(left + 160), y).pointerUp().send();
+    assert_greater_than(ta.selectionEnd - ta.selectionStart, 0, 'precondition: the drag selected text');
+    await settled(t);
+    assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+    assert_array_equals(pages, [], 'a click that ends a drag that selected text opens nothing (#links)');
+    await click(ta, [], 200);
+    await assert_opens(t, pages, href, 'a click after that');
+  }, 'selecting a link\'s text in a readonly field opens nothing');
+
+  for (const [what, disable, enable] of [
+    ['a disabled field', (ta) => { ta.disabled = true; }, (ta) => { ta.disabled = false; }],
+    ['a field that is disabled and readonly', (ta) => { ta.disabled = ta.readOnly = true; }, (ta) => { ta.disabled = false; }],
+    ['a field in a disabled fieldset', (ta) => { const set = document.createElement('fieldset'); set.disabled = true; ta.form.append(set); set.append(...ta.form.childNodes.length > 1 ? [...ta.form.childNodes].filter((n) => n !== set) : []); },
+      (ta) => { ta.closest('fieldset').disabled = false; }],
+  ]) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t);
+      ta.value = `<p>${link(href)}</p>`;
+      disable(ta);
+      await settle();
+      assert_true(ta.matches(':disabled'), 'precondition: the field is disabled');
+      const pages = opened(t);
+      await click(ta);
+      await click(ta, [KEY.Mod], 90);
+      const { left, top } = ta.getBoundingClientRect();
+      await new test_driver.Actions().pointerMove(Math.round(left + 60), Math.round(top + 40)).pointerDown({ button: 1 }).pointerUp({ button: 1 }).send();
+      await settled(t);
+      assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+      assert_array_equals(pages, [], 'no click opens the link, with or without Ctrl or Command, or with the middle button (#links)');
+      enable(ta);
+      await settle();
+      await click(ta, [KEY.Mod], 120);
+      await assert_opens(t, pages, href, 'once it is enabled');
+    }, `a click on a link in ${what} does nothing`);
+  }
+
+  promise_test(async (t) => {
+    const href = target();
+    const ta = await editing(t, `<p>${link(href)}</p>`, 7);
+    const pages = opened(t);
+    await test_driver.send_keys(ta, KEY.Enter);
+    await settled(t);
+    assert_equals(ta.value, `<p><a href="${href}">link li</a></p><p><a href="${href}">${WORDS.slice(7)}</a></p>`, 'Enter in a link starts a new paragraph (#keyboard, #links)');
+    assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+    assert_array_equals(pages, [], 'and opens nothing (#links)');
+    await click(ta, [KEY.Mod], 60, 65); // On the second paragraph.
+    await assert_opens(t, pages, href, 'a click with Ctrl or Command');
+  }, 'Enter in a link splits it');
+
+  promise_test(async (t) => {
+    const href = target();
+    const ta = await field(t, 'richtext="html" readonly');
+    ta.value = `<p>${link(href)}</p>`;
+    const pages = opened(t);
+    await click(ta);
+    await assert_opens(t, pages, href, 'precondition: a click');
+    assert_equals(document.activeElement, ta, 'a click puts the focus on the field, not on the link (#links)');
+    await chord([], KEY.Enter);
+    await chord([KEY.Mod], KEY.Enter);
+    await chord([], ' ');
+    await settled(t);
+    assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+    assert_array_equals(pages, [], 'no key opens a link (#links)');
+  }, 'no key opens a link in a readonly field');
+
+  for (const attributes of ['', 'readonly']) {
+    promise_test(async (t) => {
+      const ta = await field(t, `richtext="html" ${attributes}`);
+      ta.value = '<p><a href="/x">a</a> <a href="/y">b</a></p><ul><li><a href="/z">c</a></li></ul><p><del><a href="/w">d</a></del></p>';
+      const before = document.createElement('input'), after = document.createElement('input');
+      ta.form.prepend(before);
+      ta.form.append(after);
+      before.focus();
+      await chord([], KEY.Tab);
+      assert_equals(document.activeElement, ta, 'Tab moves into the field');
+      await chord([], KEY.Tab);
+      assert_equals(document.activeElement, after, 'and out of it: a link isn\'t a Tab stop (#links)');
+      await chord([KEY.Shift], KEY.Tab);
+      assert_equals(document.activeElement, ta, 'Shift+Tab moves back into it');
+      await chord([KEY.Shift], KEY.Tab);
+      assert_equals(document.activeElement, before, 'and out of it (#links)');
+    }, `links in a ${attributes || 'mutable'} field aren't Tab stops`);
+  }
+
+  for (const attributes of ['', 'readonly']) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t, `richtext="html" ${attributes}`);
+      ta.value = `<p>${link(href)}</p>`;
+      const pages = opened(t);
+      ta.focus();
+      ta.setSelectionRange(3, 3);
+      let clicks = 0;
+      ta.addEventListener('click', () => clicks++);
+      const { left, top } = ta.getBoundingClientRect();
+      const init = { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: left + 60, clientY: top + 40, ctrlKey: true, metaKey: true };
+      ta.click();
+      for (const type of ['mousedown', 'mouseup', 'click']) ta.dispatchEvent(new MouseEvent(type, init));
+      ta.dispatchEvent(new PointerEvent('click', { ...init, ctrlKey: false, metaKey: false }));
+      assert_equals(clicks, 3, 'precondition: the clicks reached the field');
+      await settled(t);
+      assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+      assert_array_equals(pages, [], 'script can\'t open a link (#links)');
+      await click(ta, attributes ? [] : [KEY.Mod]);
+      await assert_opens(t, pages, href, 'the user\'s own click');
+    }, `script can't open a link in a ${attributes || 'mutable'} field`);
+  }
+
+  for (const attributes of ['', 'readonly']) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t, `richtext="html" ${attributes}`);
+      ta.value = `<p>${link(href)}</p>`;
+      const pages = opened(t), events = [];
+      const cancel = (event) => event.preventDefault();
+      ta.addEventListener('click', cancel);
+      ta.form.addEventListener('click', (event) => events.push(event));
+      await click(ta, attributes ? [] : [KEY.Mod]);
+      await settled(t);
+      assert_equals(events.length, 1, 'one click event fires (#links)');
+      assert_equals(events[0].target, ta, 'at the textarea, which says nothing about a link (#links, #security-privacy)');
+      assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+      assert_array_equals(pages, [], 'canceling it stops the link from opening (#links)');
+      ta.removeEventListener('click', cancel);
+      await click(ta, attributes ? [] : [KEY.Mod], 90);
+      await assert_opens(t, pages, href, 'when it isn\'t canceled');
+    }, `canceling the click event in a ${attributes || 'mutable'} field`);
+  }
+
+  for (const [what, before, after] of [['a locked piece', '<p><u>', '</u></p>'], ['a locked block', '<figure><p>', '</p></figure>']]) {
+    promise_test(async (t) => {
+      const href = target();
+      const ta = await field(t);
+      const value = `${before}${link(href)}${after}`;
+      ta.value = value;
+      assert_equals(ta.value, value, 'precondition: the link is in the piece');
+      const pages = opened(t);
+      await click(ta);
+      await settled(t);
+      assert_array_equals(followed, [], 'no link is followed in this tab (#links)');
+      assert_array_equals(pages, [], 'a click opens nothing (#links)');
+      await click(ta, [KEY.Mod], 90);
+      await assert_opens(t, pages, href, 'a click with Ctrl or Command');
+      ta.readOnly = true;
+      await settle();
+      await click(ta, [], 120);
+      await assert_opens(t, pages, href, 'a click in a readonly field');
+    }, `a link in ${what} opens as any other does`);
+  }
+
+  // The address is resolved where the document's base URL is when the user clicks (#links, step 1).
+  promise_test(async (t) => {
+    const ta = await field(t);
+    ta.value = `<p>${link('opened.html?base')}</p>`;
+    const pages = opened(t);
+    const base = document.createElement('base');
+    base.href = 'resources/';
+    document.head.append(base);
+    t.add_cleanup(() => base.remove());
+    await click(ta, [KEY.Mod]);
+    await assert_opens(t, pages, 'opened.html?base', 'with a base element');
+    assert_equals(ta.value, `<p>${link('opened.html?base')}</p>`, 'the value keeps the address as written (#sanitizing)');
+  }, 'a relative link is resolved against the document\'s base URL');
+</script>

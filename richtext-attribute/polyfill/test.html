@@ -264,6 +264,65 @@
     });
   }
 
+  test('bold and italic come from style attributes, and nothing else of them does', async () => {
+    const { form, ta } = await field('richtext="html"');
+    for (const [source, value] of [
+      ['<b style="font-weight:normal"><p>a <span style="font-weight:700;color:red">b</span></p></b>', '<p>a <strong>b</strong></p>'],
+      ['<div style="font-weight:bold"><p>a</p><p>b <span style="font-weight:400">c</span></p></div>', '<p><strong>a</strong></p><p><strong>b</strong> c</p>'],
+      ['<i style="font:bold 1em serif">a</i>', '<p><strong>a</strong></p>'],
+      ['<h2 style="font-weight:bold">a</h2>', '<h2>a</h2>'],
+      ['<p>x</p>y<b>a<p>b</p></b><u style="font-style:italic"><p>c</p></u>', '<p>x</p><p>y<strong>a</strong></p><p><strong>b</strong></p><p><em><u>c</u></em></p>'],
+      ['<p>a<span style="font-weight:expression(x());background:url(x)">b</span></p>', '<p>ab</p>'],
+    ]) {
+      ta.value = source;
+      assertEqual(ta.value, value, source);
+    }
+    ta.setAttribute('richtext-allow', 'italic');
+    await tick();
+    ta.value = '<p style="font-weight:bold">a</p>';
+    assertEqual([ta.value, ta.lossy], ['<p>a</p>', true], 'bold isn\'t allowed');
+    ta.value = '<p><b style="font-weight:normal">a</b></p>';
+    assertEqual([ta.value, ta.lossy], ['<p>a</p>', false], 'there is no bold to lose');
+    form.remove();
+  });
+
+  test('a script can\'t open a link, and links aren\'t Tab stops where the content isn\'t editable', async () => {
+    const { form, ta, editor } = await field('richtext="html" readonly');
+    ta.value = '<p><a href="#opened">a</a></p>';
+    let clicks = 0;
+    ta.addEventListener('click', () => clicks++);
+    const link = editor.querySelector('a');
+    link.click();
+    assertEqual([clicks, location.hash, link.tabIndex], [1, '', -1], 'the textarea gets the click, and nothing opens');
+    assertEqual(ta.value, '<p><a href="#opened">a</a></p>');
+    form.remove();
+  });
+
+  test('execCommand() inserts text in a field, and never markup or a format', async () => {
+    const { form, ta } = await field('richtext="html"');
+    ta.value = '<p>ab</p>';
+    ta.focus();
+    ta.setSelectionRange(1, 1);
+    for (const command of ['insertHTML', 'insertImage', 'createLink', 'bold']) {
+      assertEqual([document.queryCommandEnabled(command), document.execCommand(command, false, '<b>x</b>'), ta.value], [false, false, '<p>ab</p>'], command);
+    }
+    assertEqual([document.execCommand('insertText', false, '<b>'), ta.value], [true, '<p>a&lt;b&gt;b</p>'], 'insertText');
+    assertEqual([document.execCommand('undo'), ta.value], [true, '<p>ab</p>'], 'undo');
+    form.remove();
+  });
+
+  test('format("table") takes at most 200 rows and 200 columns', async () => {
+    const { form, ta } = await field('richtext="html"');
+    ta.focus();
+    for (const options of [{ rows: 201, columns: 1 }, { rows: 1, columns: 201 }]) {
+      let error = null;
+      try { ta.format('table', options); } catch (e) { error = e; }
+      assertEqual(error?.name, 'TypeError', JSON.stringify(options));
+    }
+    assertEqual([ta.value, ta.format('table', { rows: 1, columns: 200 })], ['', true]);
+    form.remove();
+  });
+
   test('the editor is sized like the textarea: by rows, scrolling, unless field-sizing: content', async () => {
     const holder = document.createElement('div');
     holder.innerHTML = '<textarea richtext="html" rows="2"></textarea><textarea richtext="html" rows="8"></textarea>' +

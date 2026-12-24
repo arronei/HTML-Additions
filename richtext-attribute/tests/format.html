@@ -258,6 +258,33 @@
     assert_equals(ta.value, '<p>hello</p>', 'nothing changed');
   }, 'format() throws a TypeError when a needed option is missing or out of range');
 
+  // #format-method, step 4: rows and columns are each from 1 to 200.
+  promise_test(async (t) => {
+    for (const [rows, columns] of [[200, 1], [1, 200]]) {
+      const ta = await editing(t, '<p>a</p>', 1);
+      assert_true(ta.format('table', { rows, columns }), `${rows} rows and ${columns} columns are allowed (#format-method, step 4)`);
+      const table = new DOMParser().parseFromString(ta.value, 'text/html').querySelector('table');
+      assert_equals(table.rows.length, rows, 'the table has that many rows');
+      assert_equals(table.rows[rows - 1].cells.length, columns, 'and that many columns');
+      assert_throws_js(TypeError, () => ta.format('table', { rows: rows === 200 ? 201 : 1, columns: columns === 200 ? 201 : 1 }), 'and one more is too many (#format-method, step 4)');
+    }
+  }, 'format("table") takes up to 200 rows and 200 columns');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p>', 1);
+    assert_true(ta.format('table', { rows: 2, columns: 2 }), 'precondition: a small table');
+    ta.value = '<p>a</p>';
+    const seen = record(ta);
+    for (const [rows, columns] of [[201, 1], [1, 201], [201, 201], [200, 201], [4294967295, 1], [1, 4294967295], [0, 1], [1, 0]]) {
+      assert_throws_js(TypeError, () => ta.format('table', { rows, columns }), `${rows} rows and ${columns} columns (#format-method, step 4)`);
+    }
+    assert_equals(ta.value, '<p>a</p>', 'nothing changes');
+    assert_array_equals(seen, [], 'and no event fires, since step 4 is before the ones that fire them (#format-method)');
+    ta.setAttribute('richtext-allow', 'bold');
+    await settle();
+    assert_false(ta.format('table', { rows: 201, columns: 1 }), 'where tables aren\'t allowed it returns false, as step 3 is before step 4 (#format-method)');
+  }, 'format("table") throws a TypeError for more than 200 rows or columns');
+
   promise_test(async (t) => {
     const ta = await selected(t);
     for (const type of ['formatBold', 'insertUnorderedList', 'underline', '', 'BOLD']) {

@@ -1,0 +1,135 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>richtext attribute: document.execCommand() in the field</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#exec-command">
+<link rel="help" href="https://w3c.github.io/editing/docs/execCommand/">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // editing(), once it is proven that the field has the rule: insertHTML isn't enabled in it.
+  async function commanding(t, ...rest) {
+    const ta = await editing(t, ...rest);
+    assert_false(document.queryCommandEnabled('insertHTML'), 'precondition: insertHTML isn\'t enabled in the field (#exec-command)');
+    return ta;
+  }
+
+  const CONTENT = '<p>a<strong>bc</strong> <a href="/x">de</a></p><ul><li>f</li></ul>';
+  // Every command that inserts or formats content, with a value it takes.
+  const refused = [
+    ['insertHTML', '<b>x</b>'], ['insertImage', 'resources/box.png?exec'], ['createLink', '/y'], ['unlink'],
+    ['bold'], ['italic'], ['underline'], ['strikeThrough'], ['subscript'], ['superscript'], ['removeFormat'],
+    ['insertOrderedList'], ['insertUnorderedList'], ['indent'], ['outdent'], ['formatBlock', 'h1'], ['insertHorizontalRule'],
+    ['foreColor', 'red'], ['backColor', 'red'], ['hiliteColor', 'red'], ['fontName', 'serif'], ['fontSize', '7'],
+    ['justifyLeft'], ['justifyCenter'], ['justifyRight'], ['justifyFull'],
+  ];
+  for (const state of ['html', 'markdown']) {
+    for (const [command, value] of state === 'html' ? refused : refused.slice(0, 5)) {
+      promise_test(async (t) => {
+        const ta = await commanding(t, CONTENT, 1, 6, `richtext="${state}"`);
+        const before = ta.value;
+        const seen = record(ta), lost = losses(ta);
+        assert_false(document.queryCommandEnabled(command), 'it isn\'t enabled (#exec-command)');
+        assert_false(document.execCommand(command, false, value), 'it returns false (#exec-command)');
+        assert_false(document.execCommand(command.toUpperCase(), false, value), 'whatever its case (#exec-command)');
+        assert_equals(ta.value, before, 'and does nothing (#exec-command)');
+        ta.setSelectionRange(2, 2);
+        assert_false(document.execCommand(command, false, value), 'nor at a caret (#exec-command)');
+        assert_equals(ta.value, before, 'does it do anything (#exec-command)');
+        await tasks(t);
+        assert_array_equals(seen, [], 'no editing event fires (#exec-command)');
+        assert_array_equals(lost, [], 'and none for lost content');
+        assert_true(document.execCommand('insertText', false, 'x'), 'precondition: the field had the focus, so a command could act on it');
+        assert_not_equals(ta.value, before, 'and insertText does');
+      }, `${state}: ${command} does nothing`);
+    }
+  }
+
+  // [command, value, content, selection, what the value becomes, its inputType]
+  for (const [command, value, content, at, expected, type] of [
+    ['insertText', 'x', '<p>abc</p>', [1, 2], '<p>axc</p>', 'insertText'],
+    ['insertText', 'x', '<p>a<strong>bc</strong></p>', [2, 2], '<p>a<strong>bxc</strong></p>', 'insertText'],
+    ['insertText', '<b>x</b><img src=x onerror=pwned++>', '<p>ab</p>', [1, 1], '<p>a&lt;b&gt;x&lt;/b&gt;&lt;img src=x onerror=pwned++&gt;b</p>', 'insertText'],
+    ['insertText', '**x**', '<p>a b</p>', [2, 2], '<p>a **x**b</p>', 'insertText'],
+    ['delete', null, '<p>abc</p>', [2, 2], '<p>ac</p>', 'deleteContentBackward'],
+    ['delete', null, '<p>a<del>bc</del>d</p>', [3, 3], '<p>ad</p>', 'deleteContentBackward'],
+    ['forwardDelete', null, '<p>abc</p>', [1, 1], '<p>ac</p>', 'deleteContentForward'],
+    ['insertParagraph', null, '<ul><li>ab</li></ul>', [1, 1], '<ul><li>a</li><li>b</li></ul>', 'insertParagraph'],
+    ['insertLineBreak', null, '<p>ab</p>', [1, 1], '<p>a<br>b</p>', 'insertLineBreak'],
+  ]) {
+    promise_test(async (t) => {
+      window.pwned = 0;
+      const ta = await commanding(t, content, ...at);
+      const seen = record(ta, ['input']);
+      assert_true(document.queryCommandEnabled(command), 'it is enabled, as in any textarea (#exec-command)');
+      assert_true(document.execCommand(command, false, value), 'it returns true (#exec-command)');
+      assert_equals(ta.value, expected, 'it does what the user\'s own action does, and text is plain text (#exec-command)');
+      assert_equals(names(seen), `input ${type}`, 'with one input event, at the textarea');
+      await tasks(t);
+      assert_equals(window.pwned, 0, 'nothing ran');
+      assert_true(document.execCommand('undo'), 'undo returns true (#exec-command)');
+      assert_equals(ta.value, content, 'and undoes it (#undo)');
+      assert_true(document.execCommand('redo'), 'redo returns true (#exec-command)');
+      assert_equals(ta.value, expected, 'and does it again (#undo)');
+    }, `${command}${value ? ` ${value}` : ''} in ${content}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await commanding(t, CONTENT, 2, 2);
+    assert_true(document.execCommand('selectAll'), 'it returns true (#exec-command)');
+    await settle();
+    assert_array_equals(range(ta), [0, ta.textLength], 'and selects all of the content (#exec-command)');
+  }, 'selectAll');
+
+  promise_test(async (t) => {
+    const plain = document.createElement('textarea');
+    document.body.append(plain);
+    t.add_cleanup(() => plain.remove());
+    const commands = [...refused.map(([command]) => command), 'insertText', 'delete', 'undo', 'copy', 'noSuchCommand'];
+    plain.focus();
+    const supported = commands.map((command) => document.queryCommandSupported(command));
+    const ta = await commanding(t, CONTENT, 1, 3);
+    assert_false(document.queryCommandEnabled('bold'), 'precondition: bold isn\'t enabled in the field (#exec-command)');
+    assert_array_equals(commands.map((command) => document.queryCommandSupported(command)), supported, 'the field doesn\'t change what the browser supports (#exec-command)');
+  }, 'queryCommandSupported() is the same as in a plain textarea');
+
+  for (const attribute of ['readonly', 'disabled']) {
+    promise_test(async (t) => {
+      const ta = await field(t);
+      ta.value = '<p>abc</p>';
+      ta.focus();
+      ta.setSelectionRange(1, 1);
+      assert_false(document.queryCommandEnabled('insertHTML'), 'precondition: insertHTML isn\'t enabled in the field (#exec-command)');
+      assert_true(document.execCommand('insertText', false, 'x'), 'precondition: insertText works');
+      assert_equals(ta.value, '<p>axbc</p>', 'precondition: insertText works');
+      ta.toggleAttribute(attribute, true);
+      await settle();
+      for (const [command, value] of [['insertText', 'x'], ['delete'], ['insertParagraph'], ['undo'], ['insertHTML', '<b>x</b>'], ['bold']]) {
+        document.execCommand(command, false, value);
+        assert_equals(ta.value, '<p>axbc</p>', `${command} doesn't change a field that isn't mutable (#editing)`);
+      }
+    }, `no command edits a ${attribute} field`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await commanding(t, '<p>ab</p>', 1, 1);
+    assert_false(document.execCommand('insertHTML', false, '<b>x</b>'), 'precondition: insertHTML does nothing in the field (#exec-command)');
+    const host = document.createElement('div');
+    host.contentEditable = 'true';
+    host.textContent = 'cd';
+    document.body.append(host);
+    t.add_cleanup(() => host.remove());
+    host.focus();
+    getSelection().selectAllChildren(host);
+    assert_true(document.queryCommandEnabled('insertHTML'), 'it is enabled in an editing host');
+    assert_true(document.execCommand('insertHTML', false, '<i>x</i>'), 'and works there');
+    assert_equals(host.innerHTML, '<i>x</i>');
+    assert_equals(ta.value, '<p>ab</p>', 'and the field, which doesn\'t have the focus, stays as it is');
+  }, 'the rule is about the field that has the focus');
+</script>

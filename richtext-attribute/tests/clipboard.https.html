@@ -193,6 +193,64 @@
     }, `${state}: pasting hostile markup`);
   }
 
+  // Bold and italic that are styles (#style-formats).
+  for (const [what, attributes, html, expected] of [
+    ['from Google Docs', '', '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-0"><p dir="ltr" style="line-height:1.38"><span style="font-size:11pt;color:#000000;font-weight:400;font-style:normal;white-space:pre-wrap;">a </span><span style="font-weight:700;font-style:normal;">b</span><span style="font-weight:400;font-style:italic;"> c</span></p><p dir="ltr"><span style="font-weight:400">d</span></p></b>',
+      '<p>a <strong>b</strong> <em>c</em></p><p>d</p>'],
+    ['a block that a style makes bold', '', '<div style="font-weight: bold"><p>a</p><p>b <span style="font-weight: normal">c</span></p></div>', '<p><strong>a</strong></p><p><strong>b</strong> c</p>'],
+    ['bold and italic styles where only italic is allowed', 'richtext-allow="italic"', '<p><span style="font-weight: 700; font-style: italic">a</span></p><p>b</p>', '<p><em>a</em></p><p>b</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await field(t, `richtext="html" ${attributes}`);
+      const seen = losses(ta);
+      await paste(t, ta, { 'text/html': html, 'text/plain': 'no' });
+      assert_equals(ta.value, expected, 'bold and italic come from the style attributes (#style-formats)');
+      assert_array_equals(seen, attributes ? ['paste'] : [], 'and only a format that isn\'t allowed is lost content (#lost-content)');
+    }, `pasting ${what}`);
+  }
+
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const fetched = () => performance.getEntriesByType('resource').filter((entry) => entry.name.includes('style-paste')).length;
+    const name = 'resources/box.png?style-paste';
+    const ta = await field(t);
+    await paste(t, ta, { 'text/html': '<p>x<b style="font-weight: normal">a</b></p>', 'text/plain': 'no' });
+    assert_equals(ta.value, '<p>xa</p>', 'precondition: a style decides what is bold (#style-formats)');
+    for (const [style, bold] of [
+      [`background: url(${name}); font-weight: bold`, true], [`font: bold 12px url(${name})`, false], ['width: expression(pwned++); font-weight: bold', true],
+      [`font-weight: url(${name})`, false], ['font-weight: expression(pwned++)', false], ['background: url(javascript:pwned++); font-weight: bold', true],
+      ['font-family: "x; font-weight: bold', false], ['font-weight: bold; content: "</style></p><img src=x onerror=pwned++>"', true], ['font-weight: bold" onclick="pwned++', false],
+    ]) {
+      ta.value = '';
+      ta.focus();
+      await paste(t, ta, { 'text/html': `<p>in <span style="font-weight: bold">it</span></p><p><span style="${style.replace(/"/g, '&quot;')}">a</span></p>`, 'text/plain': 'no' });
+      assert_equals(ta.value, `<p>in <strong>it</strong></p><p>${bold ? '<strong>a</strong>' : 'a'}</p>`, `only the text, and bold if CSS says so, for ${style} (#style-formats)`);
+    }
+    await new Promise((resolve) => t.step_timeout(resolve, 200));
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+    assert_equals(fetched(), 0, 'and nothing was fetched (#style-formats)');
+  }, 'pasting hostile styles');
+
+  // execCommand() (#exec-command)
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a<strong>bc</strong>d</p>', 1, 3);
+    assert_false(document.queryCommandEnabled('insertHTML'), 'precondition: insertHTML isn\'t enabled in the field (#exec-command)');
+    await chord([KEY.Shift], KEY.Shift); // A script can use the clipboard after the user has pressed a key.
+    ta.focus();
+    ta.setSelectionRange(1, 3);
+    assert_true(document.execCommand('copy'), 'copy returns true, as in any textarea (#exec-command)');
+    assert_equals(ta.value, '<p>a<strong>bc</strong>d</p>', 'and changes nothing');
+    let data = await readClipboard(t);
+    assert_equals(data.plain, 'bc', 'the selection is on the clipboard (#clipboard)');
+    assert_true(data.html.includes('<strong>bc</strong>'), 'in both types (#clipboard)');
+    ta.focus();
+    ta.setSelectionRange(0, 2);
+    assert_true(document.execCommand('cut'), 'cut returns true (#exec-command)');
+    assert_equals(ta.value, '<p><strong>c</strong>d</p>', 'and removes the selection');
+    data = await readClipboard(t);
+    assert_equals(data.plain, 'ab', 'after copying it (#clipboard)');
+  }, 'execCommand("copy") and execCommand("cut")');
+
   promise_test(async (t) => {
     const ta = await field(t);
     ta.addEventListener('beforeinput', (event) => { if (event.inputType === 'insertFromPaste') event.preventDefault(); });

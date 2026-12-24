@@ -50,6 +50,12 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: constraint validation; url: #constraints
             text: suffering from being missing; url: #the-required-attribute
             text: mutable; url: #concept-fe-mutable
+    urlPrefix: links.html
+        type: dfn
+            text: follow the hyperlink; url: #following-hyperlinks-2
+    urlPrefix: urls-and-fetching.html
+        type: dfn
+            text: encoding-parsing a URL; url: #encoding-parsing-a-url
 </pre>
 
 <pre class=biblio>
@@ -71,6 +77,12 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         "href": "https://wicg.github.io/sanitizer-api/",
         "authors": ["Daniel Vogelheim"],
         "status": "ED"
+    },
+    "EXECCOMMAND": {
+        "title": "execCommand",
+        "href": "https://w3c.github.io/editing/docs/execCommand/",
+        "authors": ["Johannes Wilm", "Aryeh Gregor"],
+        "status": "UD"
     },
     "INPUT-EVENTS": {
         "title": "Input Events Level 2",
@@ -599,8 +611,8 @@ says.
     <thead>
         <tr><th>Elements<th>Become<th>When the format isn't allowed
     <tbody>
-        <tr><td><code>strong</code>, <code>b</code><td>Bold<td>Their content
-        <tr><td><code>em</code>, <code>i</code><td>Italic<td>Their content
+        <tr><td><code>strong</code>, <code>b</code><td>Bold, unless a style says otherwise ([[#style-formats]])<td>Their content
+        <tr><td><code>em</code>, <code>i</code><td>Italic, unless a style says otherwise<td>Their content
         <tr><td><code>code</code>, except in <code>pre</code><td>Inline code, holding its text, with a space for each <code>br</code><td>Its text
         <tr><td><code>a</code> with an allowed <code>href</code> (below)<td>A link<td>Its content
         <tr><td><code>a</code> with any other <code>href</code>, or none<td>Its content<td>Its content
@@ -628,9 +640,11 @@ says.
         <tr><td>Any other element, such as <code>span</code><td>Its content<td>
 </table>
 
-A bold, italic, or link element, or an inline [=locked elements|locked element=], can have a block in it, as in
-<code>&lt;b>&lt;p>a&lt;/p>&lt;p>b&lt;/p>&lt;/b></code>. It then becomes its content, and each run of
-[=inline content=] in that content is put in a span or locked piece of its kind instead.
+A link element, or an inline [=locked elements|locked element=], can have a block in it that isn't in
+inline code, as in <code>&lt;del>&lt;p>a&lt;/p>&lt;p>b&lt;/p>&lt;/del></code>. Each run of [=inline content=] in
+it is then put in a link or [=locked piece=] of its kind, the innermost such element first, and the
+element itself is handled as a <code>span</code> is. This comes before [[#style-formats]], which does the
+same for bold and italic.
 
 A [=locked block=] is built from its element like this. In a <code>figure</code>, the caption is the
 <code>figcaption</code> that is the element's first or last element child, if there is one, and
@@ -697,6 +711,69 @@ configuration can express.
 Sanitizing protects the page that holds the field. It doesn't protect the server, which receives
 whatever a client sends, and must sanitize again.
 
+<h4 id=style-formats>Bold and italic from a <code>style</code> attribute</h4>
+
+Many editors copy bold and italic text as styles, not as <code>b</code> and <code>i</code> elements. So
+an element's <code>style</code> attribute decides whether its content is bold and italic. Everything else
+in the attribute is dropped. This applies to everything that is [=sanitized=]: a value, a paste or drop,
+and raw HTML in Markdown.
+
+Each element has a <dfn>bold setting</dfn> and an <dfn>italic setting</dfn>, which are on, off, or
+none. A <code>code</code> or <code>pre</code> element, a [=void locked piece=], an element that is
+removed with its content, and the elements in any of them have none. For any other element:
+
+1. Let |declarations| be the result of [=parse a CSS declaration block|parsing a CSS declaration block=]
+    from the element's <code>style</code> attribute, or empty if it has none. Only the attribute is read.
+    No style sheet applies, and nothing that the attribute names is fetched. If a property is declared
+    more than once, the declaration that would win in the cascade counts.
+1. If |declarations| has a <a property>font-weight</a> and the element isn't an <code>h1</code> to
+    <code>h6</code> or a <code>th</code>, the [=bold setting=] is on if the value is <code>bold</code>,
+    <code>bolder</code>, or a number of 600 or more, and off if it is <code>normal</code>,
+    <code>lighter</code>, or a lower number.
+1. If |declarations| has a <a property>font-style</a>, the [=italic setting=] is on if the value is
+    <code>italic</code> or <code>oblique</code>, with or without an angle, and off if it is
+    <code>normal</code>.
+1. If the bold setting isn't on or off yet, it is on for <code>b</code> and <code>strong</code>, and
+    none for other elements. If the italic setting isn't, it is on for <code>i</code> and
+    <code>em</code>, and none for other elements.
+
+A <a property>font</a> shorthand sets both properties. A value such as <code>inherit</code>,
+<code>var()</code>, or <code>calc()</code> turns nothing on or off. Headings and header cells are drawn
+bold without being bold in the content model, so their own <a property>font-weight</a> is ignored.
+
+Then the user agent makes the spans:
+
+1. For each element whose [=italic setting=] is on, in tree order, make its content italic.
+1. For each element whose [=bold setting=] is on, in tree order, make its content bold.
+1. Replace each <code>b</code>, <code>strong</code>, <code>i</code>, and <code>em</code> element with its
+    content. The spans that these steps made stay.
+
+To make the content of an element bold, take the element's children in order:
+
+1. A child whose [=bold setting=] is off is left as it is.
+1. A child, other than a <code>code</code>, that is a block or a part of one, such as a list item or a
+    cell, or that has in it, outside any <code>code</code>, one of those or an element whose bold setting
+    is off, has these steps applied to its own children.
+1. Each run of the other children becomes one bold span that holds them.
+
+Making content italic works the same way, with the [=italic setting=]. If bold or italic isn't one of the
+[=allowed formats=], its spans aren't made, and an element whose setting for it is on [=loses content=],
+as a <code>b</code> or <code>i</code> does.
+
+<div class=example id=example-style-formats>
+    Google Docs wraps what it copies in a <code>b</code> that isn't bold:
+
+    <xmp highlight=html>
+    <b style="font-weight:normal"><p><span style="font-weight:400">Pay by </span><span style="font-weight:700;color:red">Friday</span></p></b>
+    </xmp>
+
+    A paste of this is <code>&lt;p>Pay by &lt;strong>Friday&lt;/strong>&lt;/p></code>. The color is
+    dropped.
+
+    <code>&lt;div style="font-weight:bold">&lt;p>a &lt;span style="font-weight:normal">b&lt;/span>&lt;/p>&lt;h2>c&lt;/h2>&lt;/div></code>
+    is <code>&lt;p>&lt;strong>a&lt;/strong> b&lt;/p>&lt;h2>&lt;strong>c&lt;/strong>&lt;/h2></code>.
+</div>
+
 <h3 id=lost-content>Lost content</h3>
 
 Sanitizing can remove things the user would miss. An edit form that loads a stored document, lets
@@ -723,7 +800,7 @@ Sanitizing <dfn export>loses content</dfn> when it does any of these:
 
 Removing attributes, unwrapping elements such as <code>span</code> and <code>div</code>, a link
 whose <code>href</code> isn't allowed, the checkbox of a task list item in Markdown, and changes to
-whitespace don't count.
+whitespace don't count. Neither does losing a style, other than bold or italic that isn't allowed.
 
 The <dfn attribute for=HTMLTextAreaElement>lossy</dfn> getter steps are to return true if [=this=]
 is a [=rich text field=] and the last time its whole content was replaced by a parsed string, that
@@ -859,7 +936,7 @@ while it is selected or the caret is next to it, so that it is clear why typing 
 
 A [=locked piece=] only renders. An <code>img</code> shows its image, and a <code>video</code> or
 <code>audio</code> with <code>controls</code> shows controls that play it, but neither navigates,
-submits, or takes focus away from the field.
+submits, or takes focus away from the field. A link in a piece opens as [[#links]] says.
 
 <h3 id=typing-markdown>Typing Markdown</h3>
 
@@ -959,6 +1036,53 @@ whether it should be.
 * The platform's shortcuts for indenting and outdenting, such as Ctrl+] and Ctrl+[, nest and un-nest
     list items, as <code>format("indent")</code> and <code>format("outdent")</code> do. Tab doesn't.
 
+<h3 id=links>Links in the field</h3>
+
+A link in the content is text that the user edits. What a click on it does depends on the field:
+
+* In a [=mutable=] field, a click places the caret, as in any other text. A click with Ctrl held, or
+    Command on macOS, [=opens the link=].
+* In a <code>readonly</code> field that isn't disabled, any click [=opens the link=], except one that
+    ends a drag that selected text.
+* In a disabled field, a click does nothing.
+
+This is the same for a link in a [=locked piece=]. No key opens a link: Enter in one does what
+[[#keyboard]] says. A link can't be focused, and isn't a Tab stop. A user agent can also offer to open
+a link from the field's context menu.
+
+The click fires a <code>click</code> event at the <{textarea}>, as any click does. If the event is
+canceled, the link isn't opened. To <dfn lt="opens the link|open the link">open a link</dfn> in a
+[=rich text field=] |field|, the user agent runs these steps:
+
+1. Let |url| be the result of [=encoding-parsing a URL=] given the link's <code>href</code>, relative to
+    |field|'s [=Node/node document=]. If |url| is failure, or its [=url/scheme=] isn't
+    <code>https</code>, <code>http</code>, <code>mailto</code>, or <code>tel</code>, return.
+1. Let |anchor| be a new <{a}> element in |field|'s [=Node/node document=], with the link's
+    <code>href</code>, a <code>target</code> of <code>_blank</code>, and a <code>rel</code> of
+    <code>noopener</code>.
+1. [=Follow the hyperlink=] created by |anchor|, with <var ignore>userInvolvement</var> set to
+    <code>"activation"</code>.
+
+So a link opens in a new tab, which has no opener, and the page stays where it is. Only a click by the
+user does this. <code>click()</code> and an event that script dispatches don't, and no API gives script
+the link's element.
+
+<h3 id=exec-command>The <code>execCommand()</code> method</h3>
+
+While a [=rich text field=] is focused, these commands of [[EXECCOMMAND]] act on it as on any
+<{textarea}>: <code>copy</code>, <code>cut</code>, <code>delete</code>, <code>forwardDelete</code>,
+<code>insertLineBreak</code>, <code>insertParagraph</code>, <code>insertText</code>, <code>paste</code>,
+<code>redo</code>, <code>selectAll</code>, and <code>undo</code>. <code>insertText</code> inserts plain
+text, and <code>insertParagraph</code> and <code>insertLineBreak</code> do what Enter and Shift+Enter
+do.
+
+Every other command that inserts or formats content, such as <code>insertHTML</code>,
+<code>insertImage</code>, <code>createLink</code>, and <code>bold</code>, isn't enabled:
+<code>execCommand()</code> does nothing, fires no event, and returns false, and
+<code>queryCommandEnabled()</code> returns false. A page uses {{HTMLTextAreaElement/format()}} instead.
+<code>queryCommandSupported()</code> says whether the user agent has a command at all, so a rich text
+field doesn't change what it returns.
+
 <h3 id=clipboard>Copy, cut, and drag</h3>
 
 * Copying a selection in a [=rich text field=] puts it on the clipboard twice: as
@@ -998,7 +1122,7 @@ items. The steps are:
     [=disallowed format=], return false.
 1. If |name| needs an option and |options| lacks it, throw a {{TypeError}}:
     <code>heading</code> needs <code>level</code> from 1 to 6, and <code>table</code> needs
-    <code>rows</code> and <code>columns</code>, each at least 1. <code>link</code> needs no option:
+    <code>rows</code> and <code>columns</code>, each from 1 to 200. <code>link</code> needs no option:
     without <code>href</code>, it removes links.
 1. If |name| is <code>list</code> and |options|' <code>start</code> is greater than 999,999,999, throw a
     {{TypeError}}.
@@ -1279,6 +1403,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     [=rich text field=].
 1. In the descriptions of <code>maxlength</code>, <code>minlength</code>, and <code>textLength</code>,
     use the [=text length=] for a [=rich text field=].
+1. In the textarea element's section, say what a click on a link in a [=rich text field=] does, as
+    [[#links]] describes.
 1. In the index of element attributes, add these rows:
     * <code>richtext</code>; <code>textarea</code>; "Rich text format of the field's value";
         "<code>html</code>; <code>markdown</code>".
@@ -1322,7 +1448,14 @@ with screen reader users.
     only. A server must sanitize what it receives.
 * Link <code>href</code> values are restricted to <code>https:</code>, <code>http:</code>,
     <code>mailto:</code>, and <code>tel:</code>, and relative URLs. <code>javascript:</code> is
-    removed.
+    removed. The scheme is checked again, on the resolved URL, when the user opens a link ([[#links]]).
+* A link opens only when the user clicks it, and in a new tab with no opener, so the page it leads to
+    can't reach the page with the field. The page with the field gets the <code>click</code> event of
+    any click on a <{textarea}>. Nothing tells it that a link was opened, or which.
+* A <code>style</code> attribute is read for bold and italic only ([[#style-formats]]). It is parsed
+    without being applied, so it can't fetch anything, and none of it is kept.
+* <code>execCommand("insertHTML")</code> does nothing in a rich text field ([[#exec-command]]), so it
+    isn't one more way in for markup.
 * A [=locked piece=] keeps markup that no format describes, so it is held to its own short lists: the
     [=locked elements=] and the [=kept attributes=]. Script, styles, event handlers, frames, plugins,
     form controls, SVG, and MathML are still removed, and <code>id</code>, <code>name</code>, and

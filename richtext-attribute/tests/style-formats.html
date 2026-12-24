@@ -1,0 +1,303 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: bold and italic from style attributes</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#lost-content">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  /* No style sheet is consulted, so this changes no value. */
+  .styled { font-weight: bold; font-style: italic; }
+  .plain { font-weight: normal !important; font-style: normal !important; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // A field, once it is proven that the browser reads bold and italic from style attributes. So a subtest that expects a
+  // style to do nothing, or nothing to be lost or fetched, fails where no style is read at all.
+  async function styled(t, attributes = 'richtext="html"', content = '') {
+    const probe = await field(t);
+    assert_equals(roundTrip(probe, '<p>x<b style="font-weight: normal">a</b><font style="font-style: italic">b</font></p>'), '<p>xa<em>b</em></p>',
+      'precondition: bold and italic come from style attributes (#style-formats)');
+    probe.form.remove();
+    return field(t, attributes, content);
+  }
+
+  // Each value of a property, on a span and on the element that means the same: whether the text is formatted.
+  const ON = true, OFF = false, NONE = null; // None: the span does nothing, and the element is what it is.
+  for (const [property, element, name, values] of [
+    ['font-weight', 'b', 'strong', [
+      ['bold', ON], ['bolder', ON], ['600', ON], ['700', ON], ['650.5', ON], ['1000', ON], ['7e2', ON], ['BOLD', ON], ['bold !important', ON],
+      ['normal', OFF], ['lighter', OFF], ['400', OFF], ['599', OFF], ['1', OFF],
+      ['inherit', NONE], ['initial', NONE], ['var(--x)', NONE], ['var(--x, bold)', NONE], ['calc(700)', NONE],
+      ['heavy', NONE], ['1001', NONE], ['0', NONE], ['-700', NONE], ['bold bold', NONE], ['', NONE],
+    ]],
+    ['font-style', 'i', 'em', [
+      ['italic', ON], ['oblique', ON], ['oblique 10deg', ON], ['Italic', ON],
+      ['normal', OFF],
+      ['inherit', NONE], ['unset', NONE], ['var(--x)', NONE], ['slanted', NONE], ['', NONE],
+    ]],
+  ]) {
+    for (const [value, setting] of values) {
+      promise_test(async (t) => {
+        const ta = await styled(t);
+        const formatted = `<p>x<${name}>a</${name}>y</p>`;
+        assert_equals(roundTrip(ta, `<p>x<span style="${property}: ${value}">a</span>y</p>`), setting === ON ? formatted : '<p>xay</p>', 'on a span (#style-formats)');
+        assert_equals(roundTrip(ta, `<p>x<${element} style="${property}: ${value}">a</${element}>y</p>`), setting === OFF ? '<p>xay</p>' : formatted, `on a ${element} (#style-formats)`);
+        assert_equals(roundTrip(ta, `<p>x<${name} style="${property}: ${value}">a</${name}>y</p>`), setting === OFF ? '<p>xay</p>' : formatted, `on a ${name} (#style-formats)`);
+      }, `${property}: ${value}`);
+    }
+  }
+
+  // [what, the value that is set, what reads back]
+  const BOLD = 'style="font-weight: bold"', NORMAL = 'style="font-weight: normal"', ITALIC = 'style="font-style: italic"', UPRIGHT = 'style="font-style: normal"';
+  const BOTH = 'style="font-weight: bold; font-style: italic"';
+  for (const [what, source, value] of [
+    // The attribute is parsed as CSS.
+    ['the last declaration wins', '<p><span style="font-weight: bold; font-weight: normal">a</span><span style="font-weight: normal; font-weight: bold">b</span></p>', '<p>a<strong>b</strong></p>'],
+    ['an important declaration wins', '<p><span style="font-weight: bold !important; font-weight: normal">a</span></p>', '<p><strong>a</strong></p>'],
+    ['a declaration that isn\'t valid is ignored', '<p><span style="font-weight: bold; font-weight: heavy">a</span></p>', '<p><strong>a</strong></p>'],
+    ['the font shorthand', '<p><span style="font: italic bold 12px serif">a</span><b style="font: 12px serif">b</b></p>', '<p><strong><em>a</em></strong>b</p>'],
+    ['capitals, comments, and escapes', '<p><span style="FONT-WEIGHT:/* x */bold">a</span> <span style="font-w\\65ight: \\62 old">b</span></p>', '<p><strong>a</strong> <strong>b</strong></p>'],
+    ['other properties are dropped', '<p><span style="color: red; font-weight: bold; text-decoration: underline; font-size: 30px">a</span></p>', '<p><strong>a</strong></p>'],
+    ['a property whose name only begins the same', '<p>x<span style="font-weight-x: bold; --font-weight: bold; font-stretch: condensed">a</span></p>', '<p>xa</p>'],
+
+    // Both.
+    ['both on a span', `<p><span ${BOTH}>a</span></p>`, '<p><strong><em>a</em></strong></p>'],
+    ['italic on a b', `<p><b ${ITALIC}>a</b></p>`, '<p><strong><em>a</em></strong></p>'],
+    ['bold on an i', `<p><i ${BOLD}>a</i></p>`, '<p><strong><em>a</em></strong></p>'],
+    ['bold and not italic on an i', '<p><i style="font-weight: bold; font-style: normal">a</i></p>', '<p><strong>a</strong></p>'],
+    ['both, and then not italic', `<p><span ${BOTH}>a<span ${UPRIGHT}>b</span></span></p>`, '<p><strong><em>a</em>b</strong></p>'],
+    ['both, and then not bold', `<p><span ${BOTH}>a<span ${NORMAL}>b</span></span></p>`, '<p><em><strong>a</strong>b</em></p>'],
+
+    ['both, and then not bold, and not italic: the bold spans are in the italic ones', `<p ${BOTH}>a<span ${NORMAL}>b</span>c<span ${UPRIGHT}>d</span></p>`,
+      '<p><em><strong>a</strong>b<strong>c</strong></em><strong>d</strong></p>'],
+
+    // Every element that has content.
+    ...['font', 'x-y', 'big', 'label'].map((name) => [`on ${name}`, `<p>x<${name} ${BOLD}>a</${name}></p>`, '<p>x<strong>a</strong></p>']),
+    ...['p', 'div', 'section', 'address', 'center'].map((name) => [`on ${name}`, `x<${name} ${ITALIC}>a<u>b</u></${name}>`, '<p>x</p><p><em>a<u>b</u></em></p>']),
+    ['on a link', `<p><a href="/x" ${BOLD}>a</a></p>`, '<p><a href="/x"><strong>a</strong></a></p>'],
+    ['on a span around a link', `<p><span ${BOLD}><a href="/x">a</a></span></p>`, '<p><strong><a href="/x">a</a></strong></p>'],
+    ['on a locked piece', `<p><u ${ITALIC}>a</u></p>`, '<p><u><em>a</em></u></p>'],
+    ['spaces at the edges', `<p>a<span ${BOLD}> b </span>c</p>`, '<p>a <strong>b</strong> c</p>'],
+    ['on an element with nothing in it', `<p>a<span ${BOLD}></span></p>`, '<p>a</p>'],
+
+    // Blocks: each run of inline content in them.
+    ['on a wrapper of blocks', `<div ${BOLD}><p>a</p> <p>b<i>c</i></p></div>`, '<p><strong>a</strong></p><p><strong>b<em>c</em></strong></p>'],
+    ['on a span around blocks', `<span ${BOLD}><p>a</p><p>b</p></span>`, '<p><strong>a</strong></p><p><strong>b</strong></p>'],
+    ['on an inline element with a block in it, next to other text', `<p>x</p>y<span ${BOLD}>a<p>b</p>c</span>z<b><p>d</p></b>`,
+      '<p>x</p><p>y<strong>a</strong></p><p><strong>b</strong></p><p><strong>c</strong>z</p><p><strong>d</strong></p>'],
+    ['a style that says nothing about bold changes nothing in a b', '<b><del><blockquote style="color: red">a</blockquote></del><i>b</i></b>',
+      '<blockquote><p><strong><del>a</del></strong></p></blockquote><p><strong><em>b</em></strong></p>'],
+    ['on a link with blocks in it', `<a href="/x" ${BOLD}><p>a</p><p ${NORMAL}>b</p></a>`, '<p><strong><a href="/x">a</a></strong></p><p><a href="/x">b</a></p>'],
+    ['code with a block in it, in a bold span', `<div>x<span ${BOLD}>a<code>b<p>c</p></code>d</span></div>`, '<p>x<strong>a<code>bc</code>d</strong></p>'],
+    ['on a block with text around a block', `<div ${BOLD}>a<p>b</p>c</div>`, '<p><strong>a</strong></p><p><strong>b</strong></p><p><strong>c</strong></p>'],
+    ['on a block in a bold block', `<div ${BOLD}>a<p ${NORMAL}>b</p>c</div>`, '<p><strong>a</strong></p><p>b</p><p><strong>c</strong></p>'],
+    ['on a list', `<ul ${BOLD}><li>a<ul><li>b</li></ul></li></ul>`, '<ul><li><strong>a</strong><ul><li><strong>b</strong></li></ul></li></ul>'],
+    ['on a list item', `<ol><li ${ITALIC}>a</li><li>b</li></ol>`, '<ol><li><em>a</em></li><li>b</li></ol>'],
+    ['on a quote', `<blockquote ${ITALIC}><p>a</p><p>b</p></blockquote>`, '<blockquote><p><em>a</em></p><p><em>b</em></p></blockquote>'],
+    ['on a table, a row, and a cell', `<table ${BOLD}><tr><td>a</td></tr><tr ${NORMAL}><td>b</td></tr><tr><td ${NORMAL}>c</td></tr><tr><td>d</td></tr></table>`,
+      '<table><thead><tr><th><strong>a</strong></th></tr></thead><tbody><tr><td>b</td></tr><tr><td>c</td></tr><tr><td><strong>d</strong></td></tr></tbody></table>'],
+    ['on a figure', `<figure ${BOLD}><p>a</p><figcaption>b</figcaption></figure>`, '<figure><p><strong>a</strong></p><figcaption><strong>b</strong></figcaption></figure>'],
+    ['on a disclosure', `<details ${ITALIC}><summary>a</summary><p>b</p></details>`, '<details><summary><em>a</em></summary><p><em>b</em></p></details>'],
+    ['on a description list', `<dl ${BOLD}><dt>a</dt><dd>b</dd></dl>`, '<dl><dt><strong>a</strong></dt><dd><p><strong>b</strong></p></dd></dl>'],
+
+    // Headings and header cells: their own font-weight is ignored.
+    ['a heading\'s own font-weight', `<h2 ${BOLD}>a</h2><h3 ${NORMAL}>b<b>c</b></h3>`, '<h2>a</h2><h3>b<strong>c</strong></h3>'],
+    ['a heading\'s own font-weight in a b', `<b><h2 ${NORMAL}>a</h2></b>`, '<h2><strong>a</strong></h2>'],
+    ['a heading\'s own font-style', `<h2 ${ITALIC}>a</h2>`, '<h2><em>a</em></h2>'],
+    ['a span in a heading', `<h2>a<span ${BOLD}>b</span></h2>`, '<h2>a<strong>b</strong></h2>'],
+    ['a wrapper around a heading', `<div ${BOLD}><h2>a</h2></div>`, '<h2><strong>a</strong></h2>'],
+    ['a header cell', `<table><tr><th ${BOLD}>a</th><th ${ITALIC}>b</th><td ${BOLD}>c</td></tr></table>`,
+      '<table><thead><tr><th>a</th><th><em>b</em></th><th><strong>c</strong></th></tr></thead></table>'],
+
+    // Turning a format off inside it.
+    ['not bold in a b', `<p><b>a<span ${NORMAL}>b</span>c</b></p>`, '<p><strong>a</strong>b<strong>c</strong></p>'],
+    ['not italic in an em', `<p><em>a<i ${UPRIGHT}>b</i></em></p>`, '<p><em>a</em>b</p>'],
+    ['not bold, and bold again', `<p><b>a<span ${NORMAL}>b<span ${BOLD}>c</span></span></b></p>`, '<p><strong>a</strong>b<strong>c</strong></p>'],
+    ['not bold deeper in other spans, which stay whole', `<p><b>a<i>b<span ${NORMAL}>c</span>d</i>e</b></p>`,
+      '<p><strong>a</strong><em><strong>b</strong>c<strong>d</strong></em><strong>e</strong></p>'],
+    ['not bold in a link, which stays one link', `<p><b><a href="/x">a<span ${NORMAL}>b</span>c</a></b></p>`, '<p><a href="/x"><strong>a</strong>b<strong>c</strong></a></p>'],
+    ['not bold in a locked piece, which stays one piece', `<p><b>a<u>b<span ${NORMAL}>c</span></u></b></p>`, '<p><strong>a</strong><u><strong>b</strong>c</u></p>'],
+    ['not bold where nothing is', `<p ${NORMAL}>a<span ${NORMAL}>b</span></p>`, '<p>ab</p>'],
+
+    // Code holds text only.
+    ['code in a bold block', `<div ${BOLD}>a <code>b</code></div>`, '<p><strong>a <code>b</code></strong></p>'],
+    ['on code', `<p>a<code ${BOLD}>b<span ${ITALIC}>c</span></code></p>`, '<p>a<code>bc</code></p>'],
+    ['not bold on code in a b', `<p><b>a <code ${NORMAL}>b<span ${NORMAL}>c</span></code></b></p>`, '<p><strong>a <code>bc</code></strong></p>'],
+    ['a video in a bold span, whose own content is removed', `<p><span ${BOLD}>a<video controls=""><span ${NORMAL}>b</span></video>c</span></p>`, '<p><strong>a<video controls=""></video>c</strong></p>'],
+    ['on a code block', `<pre ${BOLD}>a<span ${BOLD}>b</span></pre>`, '<pre><code>ab</code></pre>'],
+
+    // What editors put on the clipboard.
+    ['Google Docs', '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-0"><p dir="ltr" style="line-height:1.38;margin-top:0pt"><span style="font-size:11pt;font-family:Arial,sans-serif;color:#000000;background-color:transparent;font-weight:400;font-style:normal;font-variant:normal;text-decoration:none;vertical-align:baseline;white-space:pre-wrap;">a </span><span style="font-size:11pt;font-weight:700;font-style:normal;">b</span><span style="font-weight:400;font-style:italic;"> c</span></p><ul style="margin-top:0"><li dir="ltr" style="font-weight:400;font-style:normal;"><p dir="ltr" role="presentation"><span style="font-weight:700;font-style:italic;">d</span></p></li></ul></b><br>',
+      '<p>a <strong>b</strong> <em>c</em></p><ul><li><strong><em>d</em></strong></li></ul>'],
+    ['a code editor', '<div style="color: #ccc;font-family: Consolas, monospace;font-weight: normal;font-size: 14px;white-space: pre;"><div><span style="color: #569cd6;font-weight: bold;">let</span><span> x</span></div></div>',
+      '<p><strong>let</strong> x</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await styled(t);
+      assert_equals(roundTrip(ta, source), value, 'bold and italic come from the style attribute (#style-formats)');
+      assert_equals(roundTrip(ta, value), value, 'and the value reads back as itself (#serialization)');
+    }, `${what}`);
+  }
+
+  // Only the attribute counts.
+  promise_test(async (t) => {
+    const ta = await styled(t);
+    assert_equals(roundTrip(ta, '<p>x<span style="font-weight: bold">a</span></p>'), '<p>x<strong>a</strong></p>', 'precondition: the attribute counts (#style-formats)');
+    assert_equals(getComputedStyle(document.body.appendChild(Object.assign(document.createElement('i'), { className: 'styled plain', textContent: '' }))).fontStyle, 'normal', 'precondition: the page\'s rules apply');
+    document.body.lastElementChild.remove();
+    assert_equals(roundTrip(ta, '<p>x<span class="styled">a</span><style>span { font-weight: bold }</style></p>'), '<p>xa</p>', 'no style sheet is consulted (#style-formats)');
+    assert_equals(roundTrip(ta, '<p>x<b class="plain">a</b></p>'), '<p>x<strong>a</strong></p>', 'nor one that would make a b not bold (#style-formats)');
+  }, 'style sheets change nothing');
+
+  // Everything that is sanitized: the other ways in than setting value. A paste is in clipboard.https.html, and a drop in drag.html.
+  promise_test(async (t) => {
+    const ta = await styled(t, 'richtext="html"', text('<div style="font-weight: bold">a</div><b style="font-weight: normal">b</b>'));
+    assert_equals(ta.value, '<p><strong>a</strong></p><p>b</p>', 'the default value (#style-formats)');
+    ta.removeAttribute('richtext');
+    await settle();
+    ta.value = '<span style="font-style: italic">c</span>';
+    ta.setAttribute('richtext', 'html');
+    await settle();
+    assert_equals(ta.value, '<p><em>c</em></p>', 'adding richtext (#style-formats)');
+  }, 'the default value, and adding richtext');
+
+  for (const [source, value] of [
+    ['a <span style="font-weight:bold">b</span> c', 'a **b** c'],
+    ['a <span style="font-weight:700;font-style:italic">b</span> c', 'a **_b_** c'],
+    ['a <b style="font-weight:normal">b</b> c', 'a b c'],
+    ['**a <span style="font-weight:normal">b</span> c**', '**a** b **c**'],
+    ['a <span style="font-style:oblique;color:red">b</span> c', 'a _b_ c'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await styled(t, 'richtext="markdown"');
+      assert_equals(roundTrip(ta, source), value, 'raw HTML in Markdown is sanitized in the same way (#style-formats, #sanitizing)');
+      assert_equals(roundTrip(ta, value), value, 'and reads back as itself');
+    }, `markdown: ${source}`);
+  }
+
+  // Formats that aren't allowed.
+  promise_test(async (t) => {
+    const both = `<p>x<span ${BOTH}>a</span></p><div ${BOLD}>b</div>`;
+    const ta = await styled(t);
+    assert_equals(roundTrip(ta, both), '<p>x<strong><em>a</em></strong></p><p><strong>b</strong></p>', 'precondition: both formats');
+    const italic = await styled(t, 'richtext="html" richtext-allow="italic"');
+    assert_equals(roundTrip(italic, both), '<p>x<em>a</em></p><p>b</p>', 'without bold (#style-formats)');
+    const bold = await styled(t, 'richtext="html" richtext-allow="bold"');
+    assert_equals(roundTrip(bold, both), '<p>x<strong>a</strong></p><p><strong>b</strong></p>', 'without italic (#style-formats)');
+    const none = await styled(t, 'richtext="html" richtext-allow=""');
+    assert_equals(roundTrip(none, both), '<p>xa</p><p>b</p>', 'without either (#style-formats)');
+  }, 'richtext-allow limits bold and italic from styles');
+
+  for (const [source, allow, lossy] of [
+    [`<p>x<span ${BOLD}>a</span></p>`, 'italic', true],
+    [`<p>x<span ${ITALIC}>a</span></p>`, 'bold', true],
+    [`<div ${BOLD}><p>a</p></div>`, 'italic', true],
+    [`<p>x<b ${BOLD}>a</b></p>`, 'italic', true],
+    [`<p>x<b ${NORMAL}>a</b></p>`, 'italic', false],
+    [`<p>x<i ${UPRIGHT}>a</i></p>`, 'bold', false],
+    [`<p>x<span ${NORMAL}>a</span></p>`, 'italic', false],
+    [`<p>x<span ${BOLD}>a</span></p>`, 'bold', false],
+    [`<p>x<span ${BOTH}>a</span></p>`, 'bold italic', false],
+    ['<p style="color: red; font-size: 2em; text-decoration: line-through">a<span style="font-weight: heavy; font-variant: small-caps">b</span></p>', '', false],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await styled(t, `richtext="html" richtext-allow="${allow}"`);
+      const seen = losses(ta);
+      ta.value = '<p>a</p><svg></svg>';
+      assert_true(ta.lossy, 'precondition: lossy works');
+      await tasks(t);
+      seen.length = 0;
+      ta.value = source;
+      assert_equals(ta.lossy, lossy, lossy ? 'bold or italic that isn\'t allowed is lost content (#lost-content)' : 'no other style is lost content (#lost-content)');
+      await tasks(t);
+      assert_array_equals(seen, lossy ? ['value'] : [], 'and contentloss says so (#lost-content)');
+    }, `${lossy ? 'lost' : 'not lost'}: ${source} with richtext-allow="${allow}"`);
+  }
+
+  // Hostile styles: [the attribute, whether the text is bold, or null where CSS leaves browsers room]. None of them runs
+  // or fetches anything, or leaves anything of itself in the value.
+  window.pwned = 0;
+  const NAME = 'resources/box.png?hostile-style';
+  const hostile = [
+    [`background: url(${NAME}); font-weight: bold`, true],
+    [`font-weight: url(${NAME})`, false],
+    [`font-weight: var(--x, url(${NAME})); --x: url(${NAME})`, false],
+    [`font: bold 12px url(${NAME})`, false],
+    [`background: image-set("${NAME}" 1x); list-style: url(${NAME}); border-image: url(${NAME}); content: url(${NAME}); cursor: url(${NAME}), auto; font-weight: bold`, true],
+    ['background: url(javascript:pwned++); font-weight: bold', true],
+    ['font-weight: expression(pwned++)', false],
+    ['width: expression(pwned++); font-weight: bold', true],
+    [`behavior: url(${NAME}); -moz-binding: url(${NAME}#x); font-weight: bold`, true],
+    [`@import "${NAME}"; font-weight: bold`, null],
+    [`@font-face { font-family: x; src: url(${NAME}) } font-weight: bold`, null],
+    ['font-weight: bold} * { color: red', null],
+    ['} font-weight: bold', null],
+    ['font-weight: bold /* x', true],
+    ['/* font-weight: bold', false],
+    ['font-family: "x; font-weight: bold', false],
+    [`background: url(${NAME}; font-weight: bold`, false],
+    ['color: rgb(1, 2; font-weight: bold', false],
+    ['font-weight: bold;;; ;x;:y;color', true],
+    ['font-weight: bold\0', false],
+    ['font-weight: bold; content: "</style></span><img src=x onerror=pwned++>"', true],
+    ['font-weight: bold" onclick="pwned++" x="', false],
+    ['font-weight: attr(onclick)', false],
+    [`font-weight: ${'('.repeat(3000)}bold`, false],
+  ];
+  const attribute = (value) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const fetched = () => performance.getEntriesByType('resource').filter((entry) => entry.name.includes('hostile-style')).length;
+  for (const [style, bold] of hostile) {
+    promise_test(async (t) => {
+      window.pwned = 0;
+      const before = fetched();
+      const ta = await styled(t);
+      ta.focus(); // The content is shown and edited, not only stored.
+      for (const [name, plain] of [['span', 'a'], ['div', 'a'], ['b', '<strong>a</strong>']]) {
+        ta.value = `<p>in <span style="font-weight: bold">it</span></p><${name} style="${attribute(style)}">a</${name}>`;
+        assert_true(ta.value.startsWith('<p>in <strong>it</strong></p>'), `precondition: the value was parsed: ${ta.value}`);
+        const rest = ta.value.slice('<p>in <strong>it</strong></p>'.length);
+        if (bold === null) assert_in_array(rest, ['<p>a</p>', '<p><strong>a</strong></p>'], `only the text, on a ${name} (#style-formats)`);
+        else assert_equals(rest, `<p>${bold ? '<strong>a</strong>' : plain}</p>`, `on a ${name} (#style-formats)`);
+      }
+      await tasks(t);
+      assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+      assert_equals(fetched(), before, 'nothing was fetched (#style-formats)');
+    }, `hostile style: ${style.length > 200 ? `${style.slice(0, 40)}…` : style}`);
+  }
+
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const ta = await styled(t);
+    ta.value = `<p>x<span style="font-weight: bold"><img src=x onerror=pwned++><svg onload="pwned++"></svg>a<script>pwned++<\/script></span></p><p style="font-style: italic"><a href="java&#9;script:pwned++" style="font-weight: bold">b</a><iframe srcdoc="<script>parent.pwned++<\/script>"></iframe></p>`;
+    await tasks(t);
+    assert_equals(ta.value, '<p>x<strong><img src="x">a</strong></p><p><strong><em>b</em></strong></p>', 'what is in a styled element is sanitized like any other content (#sanitizing)');
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+  }, 'hostile content in a styled element');
+
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const before = fetched();
+    const ta = await styled(t);
+    ta.focus();
+    ta.value = `<a href="java&#10;script:pwned++" onclick="pwned++" style="font-weight: bold; background: url(${NAME})"><p>a</p></a><u onmouseover="pwned++" id="x" title="t" style="font-style: italic; background: url(${NAME})"><p onclick="pwned++">b</p><h2>c</h2></u>`;
+    await tasks(t);
+    assert_equals(ta.value, '<p><strong>a</strong></p><p><em><u title="t">b</u></em></p><h2><em><u title="t">c</u></em></h2>', 'only the kept attributes, and bold and italic (#sanitizing, #style-formats)');
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+    assert_equals(fetched(), before, 'nothing was fetched (#style-formats)');
+  }, 'hostile content in a styled link and a styled locked piece with blocks in them');
+
+  // A sanitizer that reads a style through a property can be misled by a control with that name.
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const ta = await styled(t);
+    ta.value = '<form style="font-weight: bold"><input name="style"><input name="attributes"><input name="childNodes"><input name="parentNode"><p onclick="pwned++">a</p></form>';
+    assert_equals(ta.value, '<p><strong>a</strong></p>', 'the form\'s own style attribute counts (#style-formats)');
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+  }, 'a control named style');
+</script>

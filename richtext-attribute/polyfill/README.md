@@ -31,10 +31,10 @@ defined on each rich textarea, and are removed when `richtext` is.
 
 ## Run the tests
 
-Open `test.html` in a browser, from a web server or from a file. All 20 tests pass in Chrome.
+Open `test.html` in a browser, from a web server or from a file. All 24 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 1250 of 1317 pass in Chrome. The other 67 are 47 gaps and 20 bugs of the polyfill, and none is a limit of
+from the repository root. 1470 of 1536 pass in Chrome. The other 66 are 47 gaps and 19 bugs of the polyfill, and none is a limit of
 script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map
@@ -49,15 +49,18 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 | 3.2 Canonical serialization | `model`, `serialize`, `toMarkdown`, `mdToHtml` |
 | 3.3 Visible text, length, and emptiness | `visibleText`, the validity code in `sync`, the `maxlength` check in the `beforeinput` listener |
 | 3.4 Sanitizing | `clean`, `cleanBlocks`, `inlineNode`, `tidy`, `safeHref`, `insertData` |
-| 3.5 Changing the state | `upgrade`, `destroy` |
+| 3.4.1 Bold and italic from a `style` attribute | `spanFormats`, called first in `clean` |
+| 3.6 Changing the state | `upgrade`, `destroy` |
 | 4 Editing | the `beforeinput` and `input` listeners in `create`, `apply`, `run` |
 | 4.1 Restricting formats | the `beforeinput` listener and `allowedOf` check in `format` |
-| 4.2 Keyboard | the browser's own `contenteditable` handling |
-| 4.3 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
-| 4.4 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
-| 4.5 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, the `valueText` getter, and the `activeElement` patch |
-| 4.6 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
-| 4.7 Other textarea attributes | the attribute copying in `refresh`, the code attributes in `sync`, `onFormData`, and `white-space` on `.richtext-hidden` |
+| 4.4 Keyboard | the browser's own `contenteditable` handling |
+| 4.5 Links in the field | `openLink`, and the `click`, `auxclick`, `mousedown`, `mousemove`, and `focusin` listeners in `create` |
+| 4.6 The `execCommand()` method | `TEXT_COMMANDS`, `exec`, and the `Document.prototype` patches |
+| 4.7 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
+| 4.8 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
+| 4.9 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, the `valueText` getter, and the `activeElement` patch |
+| 4.10 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
+| 4.11 Other textarea attributes | the attribute copying in `refresh`, the code attributes in `sync`, `onFormData`, and `white-space` on `.richtext-hidden` |
 | 5 Rendering | the `.richtext-editor` styles, and the `resize`, `field-sizing`, and font and color copying in `create` |
 
 ## Where the polyfill differs from the spec
@@ -112,9 +115,14 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
     own size, scroll position, and `getBoundingClientRect()` say nothing about the field. This is why all of rendering.html fails.
 18. **IDL.** There is no `oncontentloss`, and assigning to `richTextAllow` throws. `format()` and `formatOptions()` don't check their arguments as Web IDL does, and
     neither does `setRangeText()` its `selectMode`. A `textarea` outside the document is a plain one.
-19. **Known bugs.** Each has a subtest that is expected to fail:
+19. **Links.** The click that the page gets at the `textarea` is an event of the polyfill's own, so its `isTrusted` is `false`. The polyfill opens a link by
+    clicking an `a` element that isn't in the document, so a popup blocker or an extension can treat it as script's. In a
+    readonly field the polyfill selects text itself when a drag begins on a link, because a browser drags the link instead, so text in a link there can't be dragged out.
+20. **`execCommand()`.** The polyfill replaces `document.execCommand()` and `document.queryCommandEnabled()`, and passes on every call that isn't about a rich text field.
+    A page that saved the originals first, or uses another document's, gets the browser's own behavior in the editor: `insertHTML` works there, and its result is sanitized.
+21. **Known bugs.** Each has a subtest that is expected to fail:
     - Sanitizing: spaces around an `href` are trimmed.
-    - Editing: a readonly field can be pasted into, and `setSelectionRange()` doesn't work there after the user has selected text. Bold over two kinds of blocks leaves the
+    - Editing: a readonly field can be pasted into. Bold over two kinds of blocks leaves the
       second plain. A selected rule or locked block isn't deleted as a unit, and positions in one don't move out of it. A video's controls and a summary are tab stops. Pasted
       media starts a new paragraph.
     - Script: `value = null` gives "null", the editor's own `input` event reaches the page next to the `textarea`'s, and `format()` ignores a selection that script set

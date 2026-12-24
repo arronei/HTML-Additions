@@ -125,6 +125,9 @@
     await wait(50);
     return { pass: field.value === '<p>a b <a href="/c">c</a></p><p><img alt=""></p>' && !window.ran, actual: `${field.value}, and ${window.ran ? 'a script ran' : 'nothing ran'}` };
   }), { in: '#value-checks', expected: '<p>a b <a href="/c">c</a></p><p><img alt=""></p>, and nothing ran' });
+  NativeDemo.check('Bold and italic that are styles are kept, and other styles aren’t', `${SPEC}#style-formats`,
+    reads('richtext="html"', '<b style="font-weight: normal"><p>a <span style="font-weight: 700; color: red">b</span> <span style="font-style: italic">c</span></p></b><div style="font-weight: bold">d<span style="font-weight: normal">e</span></div>', '<p>a <strong>b</strong> <em>c</em></p><p><strong>d</strong>e</p>'),
+    { in: '#value-checks', expected: '<p>a <strong>b</strong> <em>c</em></p><p><strong>d</strong>e</p>' });
   NativeDemo.check('valueText is the visible text, and textLength counts it', `${SPEC}#visible-text-section`, () => using('richtext="html"', (field) => {
     field.value = '<h2>ab</h2><p>c <strong>d</strong><br>e</p>';
     return same(['ab\nc d\ne', 8], [field.valueText, field.textLength]);
@@ -180,6 +183,22 @@
       return field.value;
     });
     return same(['<p><a href="/x">a</a></p>', '<h3>a</h3>', '<ol start="4"><li>a</li></ol>', '<blockquote><p>a</p></blockquote>', '<p><code>a</code></p>', '<pre><code>a</code></pre>'], made);
+  }), { in: '#format-checks' });
+  NativeDemo.check('format("table") takes at most 200 rows and 200 columns', `${SPEC}#format-method`, () => using('richtext="html"', (field) => {
+    const results = [[200, 1], [201, 1], [1, 201]].map(([rows, columns]) => {
+      field.value = '<p>a</p>';
+      field.focus();
+      try { return field.format('table', { rows, columns }); } catch (error) { return error.name; }
+    });
+    return same([true, 'TypeError', 'TypeError'], results);
+  }), { in: '#format-checks' });
+  NativeDemo.check('execCommand() inserts text, and never markup or a format', `${SPEC}#exec-command`, () => using('richtext="html"', (field) => {
+    field.value = '<p>ab</p>';
+    field.focus();
+    field.setSelectionRange(1, 1);
+    const refused = [['insertHTML', '<b>x</b>'], ['insertImage', 'x.png'], ['createLink', '/x'], ['bold']].map(([name, value]) => document.queryCommandEnabled(name) || document.execCommand(name, false, value));
+    const kept = field.value;
+    return same([[false, false, false, false], '<p>ab</p>', true, '<p>axb</p>'], [refused, kept, document.execCommand('insertText', false, 'x'), field.value]);
   }), { in: '#format-checks' });
   NativeDemo.check('formatOptions() gives the details at the caret', `${SPEC}#format-method`, () => using('richtext="html"', (field) => {
     field.value = '<ol start="3"><li><a href="/x">ab</a></li></ol>';
@@ -242,11 +261,15 @@
   look('#editing-checks', 'Tab leaves the field, and Enter works by the block', 'keyboard', 'live-keyboard',
     'Press Ctrl+] or Cmd+] in “two”: it should move into “one”, and Ctrl+[ or Cmd+[ should bring it back. Press Enter at the end of “two”: a new item should start. Press Enter again in the empty item: it should become a paragraph after the list. Press Tab: the focus should move to the button.',
     live('live-keyboard', 'richtext="html" aria-label="Keyboard"', '<ul><li>one</li><li>two</li></ul>', '<button type="button">After the field</button>'));
+  look('#editing-checks', 'Links are text to edit, and Ctrl+click or Cmd+click opens them', 'links', 'live-links',
+    'Click in the middle of the link in the first field: the caret should go there, and nothing should open. Press Enter: the link should split. Hold Ctrl, or Cmd on macOS, and click the link: it should open in a new tab, and this page should stay. In the second field, which is readonly, a click alone should open the link in a new tab. In the third, which is disabled, nothing should happen.',
+    live('live-links', 'richtext="html" aria-label="Links"', '<p>Read <a href="https://example.com/">the long example page</a> first.</p>',
+      `<textarea richtext="html" readonly aria-label="Links, readonly">${'<p>Read <a href="https://example.com/">the long example page</a> first.</p>'.replace(/</g, '&lt;')}</textarea><textarea richtext="html" disabled aria-label="Links, disabled">${'<p>Read <a href="https://example.com/">the long example page</a> first.</p>'.replace(/</g, '&lt;')}</textarea>`));
   look('#editing-checks', 'Locked pieces are single units', 'editing-locked', 'live-locked',
     'Move the caret along the first line with the arrow keys: it should pass “$40” in one step, and the browser should show that the piece is locked, for example with an outline. Press Backspace just after it: all of it should go. The disclosure should be open, clicking “Why” shouldn’t close it, and the caret should never be inside it.',
     live('live-locked', 'richtext="html" aria-label="Locked pieces"', '<p>Was <del>$40</del>, now $30.</p><details><summary>Why</summary><p>A sale</p></details><p>The end.</p>'));
   look('#editing-checks', 'Pasting, copying, and dragging', 'clipboard', 'live-paste',
-    'Copy text with a heading, a link, and an image from another page, and paste it here. The heading and the link should stay, without the page’s colors and fonts, and the image should be gone; the line under the field should say that content was lost. Then select a word and drag it to another place in the field: it should move there.',
+    'Copy text with a heading, a bold word, a link, and an image from another page, and paste it here. The heading, the bold word, and the link should stay, without the page’s colors and fonts, and the image should be gone; the line under the field should say that content was lost. Then select a word and drag it to another place in the field: it should move there.',
     live('live-paste', 'richtext="html" aria-label="Paste here"', '', '<output id="live-paste-loss" aria-live="polite"></output>'));
   look('#editing-checks', 'Only the allowed formats', 'restricting-formats', 'live-allow',
     'Only bold is allowed here. Select a word: Ctrl+B or Cmd+B should work, and Ctrl+I or Cmd+I should do nothing. A pasted heading should become a paragraph. The browser’s menus shouldn’t offer italic for this field.',

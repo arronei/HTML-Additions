@@ -38,6 +38,10 @@ what they type, and the element's `value` is the whole content, serialized as HT
 - **Typing Markdown** formats the text in both states: `**word**` becomes bold, `# ` at the start of a line makes a
   heading, `- ` a list, and so on, for the allowed formats. Each is its own undo step, so one undo brings the typed
   characters back.
+- **Bold and italic that are styles**, as in a paste from Google Docs, stay bold and italic. Every other style is dropped.
+- **Links** are text to edit: a click places the caret, and Ctrl+click, or Command+click on macOS, opens the link in a new tab.
+  In a readonly field a click opens it.
+- **`document.execCommand()`** inserts plain text in the field, and never markup or a format: `insertHTML` does nothing.
 - A browser without support shows a plain `<textarea>` holding the same source. `"richText" in
   document.createElement("textarea")` detects support.
 - Version 1 keeps an image that is already in the value, as a locked piece, but can't insert or change one.

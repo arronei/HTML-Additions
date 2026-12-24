@@ -81,9 +81,78 @@
     'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'section', 'article', 'header', 'footer', 'main', 'nav',
     'aside', 'address', 'hgroup', 'search', 'figure', 'figcaption', 'details', 'summary', 'dl', 'dt', 'dd', 'form', 'fieldset', 'center']);
   const BLOCK_SELECTOR = [...SRC_BLOCK].join(', '), NO_CONTENT = [...DROP, ...VOID_LOCKED].join(', ');
+  const PIECES = ['a', ...[...LOCKED].filter((t) => !VOID_LOCKED.has(t))].join(', ');
+  // The blocks in an element that are content. In what is removed, and in inline code, which holds text only, there are none.
+  const blocksIn = (n) => [...n.querySelectorAll(BLOCK_SELECTOR)].filter((b) => !b.parentElement.closest(NO_CONTENT + ', code'));
+  const holdsBlock = (n) => n.nodeType === 1 && blocksIn(n).length > 0;
   const isSpace = (text) => !/[^ \t\n\f\r\u00a0]/.test(text.data);
   const inert = () => document.implementation.createHTMLDocument('').body; // Content that isn't clean yet can't load or run in it.
   const INLINE = { strong: ['strong', 'bold'], b: ['strong', 'bold'], em: ['em', 'italic'], i: ['em', 'italic'], code: ['code', 'code'] };
+
+  // §3.4, #style-formats: puts bold, italic, links, and locked pieces around the runs of inline content that they hold.
+  // Returns a copy of the content in an inert document, where a link or a locked piece with blocks in it is around the runs
+  // in it instead, and a strong or em is around each run of what a style or an element makes bold or italic, with no other
+  // b, strong, i, or em. Content where the elements already say all that is returned as it is.
+  // The getter is taken from the prototype, because a form's control named "style" would hide it.
+  const styleOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'style').get);
+  const SETTINGS = [
+    ['italic', 'em', new Set(['i', 'em']), (e) => ({ italic: true, oblique: true, normal: false })[styleOf(e).fontStyle.split(' ')[0]]],
+    ['bold', 'strong', new Set(['b', 'strong']), (e) => {
+      if (/^(h[1-6]|th)$/.test(e.localName)) return undefined; // Drawn bold anyway, so their own weight says nothing.
+      const w = styleOf(e).fontWeight;
+      return /^bold(er)?$/.test(w) ? true : /^(normal|lighter)$/.test(w) ? false : /^[\d.]+$/.test(w) ? +w >= 600 : undefined;
+    }],
+  ];
+  function spanFormats(root, allowed) {
+    if (!root.querySelector('[style]') && ![...root.querySelectorAll(`b, strong, i, em, ${PIECES}`)].some(holdsBlock)) return root;
+    const holder = inert();
+    for (const n of nodesOf(root)) holder.append(holder.ownerDocument.importNode(n, true));
+    const none = new Set(holder.querySelectorAll(`:is(${NO_CONTENT}, code, pre), :is(${NO_CONTENT}, code, pre) *`));
+    const blocks = blocksIn(holder);
+    const holding = (elements) => { // The elements, and all that they are in.
+      const all = new Set(elements);
+      for (const x of elements) for (let e = x.parentElement; e && !all.has(e); e = e.parentElement) all.add(e);
+      return all;
+    };
+    // Puts a new span around each run of the children of `e`, and of the ones in `split`, but not around the ones in `off`.
+    const wrap = (e, span, split, off) => {
+      let run = [];
+      const end = () => {
+        if (run.some((c) => c.nodeType === 1 || (c.nodeType === 3 && !isSpace(c)))) { const s = span(); run[0].before(s); s.append(...run); }
+        run = [];
+      };
+      for (const c of [...nodesOf(e)]) {
+        if (off?.has(c)) end();
+        else if (split.has(c)) { end(); wrap(c, span, split, off); }
+        else run.push(c);
+      }
+      end();
+    };
+    const holdBlocks = holding(blocks);
+    for (const e of [...holder.querySelectorAll(PIECES)].reverse()) { // Innermost first.
+      if (none.has(e) || !holdBlocks.has(e)) continue;
+      wrap(e, () => { const piece = e.cloneNode(false); piece.removeAttribute('style'); return piece; }, holdBlocks);
+      const rest = el('span'); // Its style still applies to all of it, also where a block in it has one of its own.
+      rest.setAttribute('style', e.getAttribute('style') ?? '');
+      e.replaceWith(rest);
+      rest.append(...nodesOf(e));
+      holdBlocks.add(rest);
+    }
+    const elements = [...holder.querySelectorAll('*')].filter((e) => !none.has(e) && e instanceof HTMLElement);
+    for (const [token, name, own, setting] of SETTINGS) {
+      const on = [], off = new Set();
+      for (const e of elements) {
+        const is = setting(e) ?? (own.has(e.localName) || undefined);
+        if (is) on.push(e); else if (is === false) off.add(e);
+      }
+      const split = holding([...blocks, ...off]);
+      if (on.length && !allowed.has(token)) lost = true;
+      for (const e of on) wrap(e, () => el(name), split, off);
+    }
+    // What these made bold or italic is in the new spans now.
+    for (const e of elements) if (SETTINGS.some(([, , own]) => own.has(e.localName))) e.replaceWith(...nodesOf(e));
+    return holder;
+  }
 
   // The text of inline code and code blocks: a line break is `br`, and what is removed with its content isn't text.
   const codeText = (n, br) => [...nodesOf(n)].map((c) => {
@@ -107,12 +176,7 @@
       out.append(e);
       return;
     }
-    let [name, token] = INLINE[t] ?? [];
-    if (t === 'span') { // Browsers sometimes write bold and italic as styles.
-      const { fontWeight: w, fontStyle: s } = n.style;
-      if (w === 'bold' || +w >= 600) [name, token] = ['strong', 'bold'];
-      else if (s === 'italic') [name, token] = ['em', 'italic'];
-    }
+    const [name, token] = INLINE[t] ?? [];
     if (t === 'a') {
       const href = safeHref(n.getAttribute('href'));
       if (allowed.has('link') && href != null) {
@@ -144,22 +208,6 @@
   const startOf = (ol) => { const v = ol.getAttribute('start') ?? ''; return /^-?\d+$/.test(v) && +v >= 0 && +v <= 999999999 ? +v : 1; };
   const setStart = (ol, n) => n === 1 ? ol.removeAttribute('start') : ol.setAttribute('start', n);
 
-  // §3.4: a format or a locked piece with blocks in it goes into each of them instead, around each run of its inline
-  // content. `n` is copied to `holder`, which is in an inert document, with `shells` around those runs, outermost first.
-  const holdsBlock = (n) => n.nodeType === 1 && !n.matches(NO_CONTENT) && [...n.querySelectorAll(BLOCK_SELECTOR)].some((b) => !b.parentElement.closest(NO_CONTENT));
-  function spread(n, holder, shells) {
-    let run = null;
-    for (const c of nodesOf(n)) {
-      if (c.nodeType === 1 && SRC_BLOCK.has(c.localName)) { run = null; spread(c, holder.appendChild(holder.ownerDocument.importNode(c)), shells); }
-      else if (holdsBlock(c)) { run = null; spread(c, holder, [...shells, c]); }
-      else if (run || c.nodeType === 1 || (c.nodeType === 3 && !isSpace(c))) {
-        run ??= shells.reduce((into, shell) => into.appendChild(holder.ownerDocument.importNode(shell)), holder);
-        run.append(holder.ownerDocument.importNode(c, true));
-      }
-    }
-    return holder;
-  }
-
   // `nested` is true for a block whose content goes on in `out`, after what is there already.
   function cleanBlocks(src, allowed, out, mode = 'blocks', nested = false) {
     let run = null; // The paragraph that collects the current run of inline content.
@@ -173,13 +221,12 @@
       apart = true;
     };
     const lines = (text, into) => text.split('\n').forEach((l, i) => into.append(...(i ? [el('br'), l] : [l])));
-    for (const n of nodesOf(src)) {
-      const t = n.nodeType === 1 ? n.localName : '';
+    const rest = [...nodesOf(src)].reverse(); // The next one is last.
+    while (rest.length) {
+      const n = rest.pop(), t = n.nodeType === 1 ? n.localName : '';
       if (n.nodeType === 1 && DROP.has(t)) { dropped(t); continue; }
-      if (holdsBlock(n) && !SRC_BLOCK.has(t)) {
-        run = null;
-        cleanBlocks(spread(n, inert(), [n]), allowed, out, mode, true);
-        apart = true;
+      if (holdsBlock(n) && !SRC_BLOCK.has(t)) { // It becomes its content, so what is next to it can join that.
+        for (const c of [...nodesOf(n)].reverse()) rest.push(c);
         continue;
       }
       if (!(n.nodeType === 1 && SRC_BLOCK.has(t))) { // Inline content joins the current run.
@@ -370,7 +417,7 @@
 
   function clean(root, allowed) {
     const out = el('div');
-    cleanBlocks(root, allowed, out);
+    cleanBlocks(spanFormats(root, allowed), allowed, out);
     tidy(out);
     return out;
   }
@@ -664,6 +711,7 @@
     f.editor.toggleAttribute('data-empty', f.empty);
     // §4.2: a locked piece is one unit that the user can move or delete, but not edit. clean() drops this attribute.
     for (const e of f.editor.querySelectorAll([...LOCKED, ...LOCKED_BLOCK].join(', '))) if (e.contentEditable !== 'false') e.contentEditable = 'false';
+    for (const a of f.editor.querySelectorAll('a')) if (a.isContentEditable) a.removeAttribute('tabindex'); else a.tabIndex = -1; // #links: not a Tab stop.
     for (const c of f.editor.querySelectorAll('code, pre')) { // §4.7: code is never checked, corrected, or capitalized.
       c.spellcheck = false;
       c.setAttribute('autocorrect', 'off');
@@ -703,6 +751,7 @@
   function refresh(f) {
     const { ta, editor } = f, off = ta.matches(':disabled') || ta.readOnly;
     editor.contentEditable = off ? 'false' : 'true';
+    if (ta.readOnly && !ta.matches(':disabled')) editor.tabIndex = 0; else editor.removeAttribute('tabindex'); // A readonly field is focusable too.
     editor.toggleAttribute('aria-readonly', ta.readOnly);
     editor.toggleAttribute('aria-disabled', ta.disabled);
     editor.toggleAttribute('aria-required', ta.required);
@@ -722,6 +771,47 @@
   Object.defineProperty(Document.prototype, 'activeElement', {
     ...nativeActive, get() { const a = nativeActive.get.call(this); return byEditor.get(a)?.ta ?? a; },
   });
+
+  // #links: opens a link in a new tab with no opener. The scheme is checked again, on the resolved URL.
+  function openLink(link) {
+    const url = URL.parse(link.getAttribute('href'), document.baseURI);
+    if (!url || !SCHEMES.has(url.protocol.slice(0, -1))) return;
+    const a = el('a');
+    a.href = url.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.click(); // It isn't in the document, so the page doesn't see this click.
+  }
+
+  // #exec-command: in a field, only the commands that work in a plain textarea do anything. The others would edit the
+  // editor's elements behind the sanitizer's back, and format() is there for them.
+  const nativeExec = Document.prototype.execCommand, nativeEnabled = Document.prototype.queryCommandEnabled;
+  const exec = (...args) => nativeExec.apply(document, args); // For the polyfill itself.
+  const TEXT_COMMANDS = new Set(['copy', 'cut', 'delete', 'forwarddelete', 'insertlinebreak', 'insertparagraph', 'inserttext', 'paste', 'redo', 'selectall', 'undo']);
+  const DOCUMENT_COMMANDS = new Set(['defaultparagraphseparator', 'stylewithcss', 'usecss']); // They set how commands work, in no field.
+  const focusedField = (doc) => byEditor.get(nativeActive.get.call(doc));
+  Document.prototype.queryCommandEnabled = function queryCommandEnabled(command) {
+    const f = focusedField(this), name = String(command).toLowerCase();
+    if (!f || DOCUMENT_COMMANDS.has(name)) return nativeEnabled.apply(this, arguments);
+    if (name === 'undo' || name === 'redo') return f[name].length > 0 && f.editor.isContentEditable;
+    return TEXT_COMMANDS.has(name) && nativeEnabled.apply(this, arguments);
+  };
+  Document.prototype.execCommand = function execCommand(command, showUI, value) {
+    const f = focusedField(this), name = String(command).toLowerCase();
+    if (!f || DOCUMENT_COMMANDS.has(name)) return nativeExec.apply(this, arguments);
+    if (!this.queryCommandEnabled(command)) return false;
+    if (name === 'undo' || name === 'redo') { history(f, name === 'undo' ? 'historyUndo' : 'historyRedo'); return true; }
+    if (name === 'cut') { // The browser runs no command inside another, so the delete comes after the copy.
+      const copied = nativeExec.call(this, 'copy');
+      if (copied) apply(f, 'deleteByCut', null, () => exec('delete'));
+      return copied;
+    }
+    if (/^(copy|paste|selectall)$/.test(name)) return nativeExec.apply(this, arguments); // Their own events do the work.
+    // The browser fires no beforeinput for a script's command, so the undo step is recorded here.
+    record(f, 'execCommand');
+    f.scripted = true; // #typing-markdown: text that script inserts isn't typed.
+    try { return nativeExec.call(this, command, false, value); } finally { f.scripted = false; }
+  };
 
   // The selection is saved as it changes, so a toolbar button that takes focus doesn't lose it.
   document.addEventListener('selectionchange', () => {
@@ -885,8 +975,8 @@
     f.applying = true;
     try {
       const range = restoreRange(f);
-      document.execCommand('defaultParagraphSeparator', false, 'p');
-      document.execCommand('styleWithCSS', false, false);
+      exec('defaultParagraphSeparator', false, 'p');
+      exec('styleWithCSS', false, false);
       fn(range);
       const allowed = allowedOf(ta);
       for (const a of f.editor.querySelectorAll('a')) if (!allowed.has('link') || safeHref(a.getAttribute('href')) == null) a.replaceWith(...a.childNodes);
@@ -1011,8 +1101,8 @@
   function run(f, type, o, range) {
     const sel = getSelection();
     switch (type) {
-      case 'formatBold': document.execCommand('bold'); break;
-      case 'formatItalic': document.execCommand('italic'); break;
+      case 'formatBold': exec('bold'); break;
+      case 'formatItalic': exec('italic'); break;
       case 'insertOrderedList': case 'insertUnorderedList':
         keep(() => formatList(f, type === 'insertOrderedList' ? 'ol' : 'ul', o.start, range, o.paragraph));
         break;
@@ -1023,8 +1113,8 @@
           break;
         }
         const href = String(o.href);
-        if (sel.isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(href)}">${esc(href)}</a>`);
-        else document.execCommand('createLink', false, href);
+        if (sel.isCollapsed) exec('insertHTML', false, `<a href="${esc(href)}">${esc(href)}</a>`);
+        else exec('createLink', false, href);
         break;
       }
       case 'formatHeading': {
@@ -1160,7 +1250,7 @@
       if (lost) reportLoss(f, type === 'insertFromDrop' ? 'drop' : 'paste');
       h = m.children.length === 1 && m.firstChild.localName === 'p' ? m.firstChild.innerHTML : m.innerHTML;
     } else h = esc(text).replace(/\r?\n/g, '<br>');
-    if (h) apply(f, type, text || null, () => document.execCommand('insertHTML', false, h));
+    if (h) apply(f, type, text || null, () => exec('insertHTML', false, h));
   }
   // TODO: arronei: maxlength stops typing, but isn't enforced on paste or drop, only reported as a validity error.
 
@@ -1257,8 +1347,32 @@
       f.dirty = true;
       sync(f);
       ta.dispatchEvent(new InputEvent('input', { inputType: e.inputType, data: e.data, bubbles: true, composed: true }));
-      if (e.inputType === 'insertText' || e.inputType === 'insertParagraph') typedMarkdown(f, e.inputType);
+      if (!f.scripted && (e.inputType === 'insertText' || e.inputType === 'insertParagraph')) typedMarkdown(f, e.inputType);
     });
+    // #links: a click in the editor is a click at the textarea. If it isn't canceled, it may open the link it is on.
+    let pressed = null, from = null; // `from` is where a press on a link in a readonly field was.
+    const pointOf = (e) => { const p = document.caretPositionFromPoint?.(e.clientX, e.clientY); return p && editor.contains(p.offsetNode) ? [p.offsetNode, p.offset] : null; };
+    editor.addEventListener('mousedown', (e) => { pressed = e; from = ta.readOnly && !ta.matches(':disabled') && e.target.closest('a') ? pointOf(e) : null; });
+    // Where the content isn't editable, a browser drags a link instead of selecting its text, so that is done here.
+    editor.addEventListener('dragstart', (e) => { if (from && getSelection().isCollapsed) e.preventDefault(); });
+    editor.addEventListener('mousemove', (e) => {
+      const to = from && e.buttons & 1 ? pointOf(e) : null;
+      if (to) getSelection().setBaseAndExtent(...from, ...to);
+    });
+    editor.addEventListener('focusin', (e) => { if (e.target.localName === 'a') editor.focus({ preventScroll: true }); });
+    editor.addEventListener('click', (e) => {
+      const link = e.target.closest('a');
+      if (link) e.preventDefault(); // The browser would follow it in this tab where the content isn't editable.
+      e.stopPropagation();
+      if (ta.matches(':disabled')) return;
+      if (!ta.dispatchEvent(new PointerEvent('click', e))) { e.preventDefault(); return; }
+      if (!link || !e.isTrusted || !e.detail) return; // A script, or a key.
+      const key = navigator.platform.startsWith('Mac') ? e.metaKey : e.ctrlKey;
+      const dragged = pressed && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) > 3 && !getSelection().isCollapsed;
+      if (ta.readOnly ? !dragged : key) openLink(link);
+    });
+    // The browser would open a link in content that isn't editable for the middle button. Only a readonly field opens links that way.
+    editor.addEventListener('auxclick', (e) => { if (e.target.closest('a') && (!ta.readOnly || ta.matches(':disabled'))) e.preventDefault(); });
     // §4.3: copy, cut, and drag out put sanitized HTML on the clipboard, and as plain text the visible text, or the
     // Markdown in a Markdown field.
     const putSelection = (data) => {
@@ -1276,7 +1390,7 @@
     editor.addEventListener('cut', (e) => {
       if (!putSelection(e.clipboardData)) return;
       e.preventDefault();
-      if (editor.isContentEditable) apply(f, 'deleteByCut', null, () => document.execCommand('delete'));
+      if (editor.isContentEditable) apply(f, 'deleteByCut', null, () => exec('delete'));
     });
     editor.addEventListener('dragstart', (e) => putSelection(e.dataTransfer));
     editor.addEventListener('paste', (e) => { e.preventDefault(); insertData(f, e.clipboardData, 'insertFromPaste'); });
@@ -1405,7 +1519,7 @@
         const { href, level, rows, columns, block, ordered, start } = options;
         if (name === 'list' && start > 999999999) throw new TypeError('start is at most 999,999,999');
         if (name === 'heading' && !(level >= 1 && level <= 6)) throw new TypeError('heading needs a level from 1 to 6');
-        if (name === 'table' && !(rows >= 1 && columns >= 1)) throw new TypeError('table needs rows and columns, each at least 1');
+        if (name === 'table' && !(rows >= 1 && rows <= 200 && columns >= 1 && columns <= 200)) throw new TypeError('table needs rows and columns, each from 1 to 200');
         // The beforeinput and input events still carry the Input Events type.
         const type = nest ? (name === 'indent' ? 'formatIndent' : 'formatOutdent')
           : name === 'list' ? (ordered ? 'insertOrderedList' : 'insertUnorderedList')

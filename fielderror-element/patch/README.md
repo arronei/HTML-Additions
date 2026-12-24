@@ -1,0 +1,191 @@
+# Try Fielderror element in Chromium
+
+This folder holds a Chromium patch that implements [Fielderror element](../) natively, behind a runtime flag. Build Chromium
+with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
+Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+
+| | |
+| --- | --- |
+| Patch | [`fielderror-element.patch`](fielderror-element.patch) · <a href="fielderror-element.patch" download>Download</a> |
+| View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=fielderror-element), with the changed files listed on the left |
+| Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
+| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
+| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Runtime flag | `FieldErrorElement` |
+
+## Checks
+
+Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+results as they come in, on the revision above. Its
+[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+them cover yet.
+
+| Check | Result | |
+| --- | --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+
+## What the patch implements
+
+Adds the fielderror element behind FieldErrorElement (implied by HTMLAdditions): HTMLFieldErrorElement with reflected htmlFor and match and a read-only control (the first element with the ID in the element's own tree, also in shadow trees and trees outside the document, if it is a button, input, select, textarea or form-associated custom element), the :reported pseudo-class, computed when it is matched so that matches(), getComputedStyle(), sibling and :has() selectors are right at once, and the UA rules fielderror { display: block; color: light-dark(#b3261e, #ffb4ab) } and fielderror:not(:reported) { display: none }. A per-document registry keeps report requested for every submittable element (set in one step after the last invalid event by reportValidity(), form.reportValidity() and interactive validation; never by checkValidity()), the user validity of buttons and form-associated custom elements (set by a submission, before the checks), and clears both on a form reset. Validity changes, user validity, ID changes (through an IdTargetObserver on for), for, match, insertion and removal invalidate every fielderror element of the document. A message whose user validity came from a press or tap that moved the focus (MouseEventManager::HandleMouseFocus) waits until a task after the pointerup, pointercancel, mouseup or click that follows, so the click and its activation behavior happen first; report requested skips the wait. The browser message is the fallback of a slot in a user agent shadow tree, in a span with dir=auto and lang set to the browser's or the page's language, and the children are assigned to the slot only when the element has its own message; the text is brought up to date at the start of each style update. The bubble is suppressed, after a style and layout update, for a control (or any button of its radio group) whose reporting fielderror element is visibly rendered; the message is then scrolled into view with the control. Accessibility: the message is appended to the control's description unless aria-describedby already names the element, and the control (every button of a radio group) is exposed as invalid unless the author's aria-invalid says otherwise. The element has no role of its own.
+
+### Not implemented yet
+
+- `match` knows the ValidityState flags of the HTML Standard only: `valueMismatch` from the matchvalue-attribute patch matches nothing yet (a TODO in `MatchesProblemsOf()`).
+- No polite announcement of a message that appears after the user leaves a field (#a11y, a should).
+- Report requested and the user validity of buttons and custom elements live in a per-document registry: an element adopted into another document loses them.
+- The user validity of `textarea`, `select`, checkboxes and radio buttons comes from Blink's existing `:user-invalid` state, as the spec's ambiguity 1 allows; a radio group's user validity is per button.
+- The pointer wait ends one task after the pointerup, pointercancel, mouseup or click that follows the press. A page that stops those events at the window in the capture phase before Blink's listener runs keeps the wait until the next one.
+- Every change to a form control's validity in a document with fielderror elements invalidates all of them, and finding the reporting element is linear in the number of fielderror elements, so a form with very many messages costs O(n^2) per change.
+- The browser message's text is updated at the start of a style update of a rendered document; in a document without a view (or a throttled frame) the shadow text can be stale, though `:reported` is always right.
+- Not verified by reading alone: whether testdriver's computed role of an empty fielderror element whose only content is the user agent shadow span is `generic` (it may be reported as ignored), and the timing of the tap subtests in content_shell.
+- Collector elements (collector-element patch) aren't submittable elements here, so a fielderror can't name a collector yet.
+- No use counter.
+
+## Before you start
+
+You need a Chromium checkout that builds. Follow Chromium's
+[Get the code](https://www.chromium.org/developers/how-tos/get-the-code/) guide for your platform. A first build
+takes hours and needs about 100 GB of disk. These GN args keep the build smaller and faster:
+
+```
+is_debug = false
+dcheck_always_on = true
+is_component_build = true
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+```
+
+## Apply the patch
+
+In your Chromium `src` folder, start a branch at the revision the patch was made against, then apply it with `git am`,
+which keeps the patch's commit message and author:
+
+```sh
+git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git checkout -b incubator/fielderror-element 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+gclient sync
+python3 path/to/apply-patches.py path/to/fielderror-element.patch
+```
+
+[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
+carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
+one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
+
+The patch may also apply to a newer Chromium. If the script stops on a conflict, run `git am --abort` and use the
+revision above.
+
+The patch changes these files:
+
+- `chrome/browser/about_flags.cc`
+- `chrome/browser/flag-metadata.json`
+- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/bindings/generated_in_core.gni`
+- `third_party/blink/renderer/bindings/idl_in_core.gni`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/html_field_error_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_field_error_element.h`
+- `third_party/blink/renderer/core/html/forms/html_field_error_element.idl`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.cc`
+- `third_party/blink/renderer/core/html/forms/html_form_element.cc`
+- `third_party/blink/renderer/core/html/forms/listed_element.cc`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/html_tag_names.json5`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/input/mouse_event_manager.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/README.md`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/focus.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/idl.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/live-updates.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/manual/assistive-technology-manual.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/manual/bubble-manual.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/manual/manual.css`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/parsing.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/pointer.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/reftests/browser-message-direction-ref.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/reftests/browser-message-direction.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/reftests/browser-message-ref.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/reftests/browser-message.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/report-validity.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/reset.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/resources/helpers.js`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/submission.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/trees.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/what.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/when.html`
+- `third_party/blink/web_tests/wpt_internal/fielderror-element/which.html`
+- `tools/metrics/histograms/enums.xml`
+
+## Build
+
+```sh
+autoninja -C out/Default chrome
+```
+
+To run the tests with Chromium's own runner, also build `blink_tests`.
+
+## Turn on the feature
+
+The feature is off until you turn it on. In your build of Chrome, open `chrome://flags`, search for
+**Enable HTML Additions**, set it to Enabled, and restart. That one switch turns on every HTML Additions proposal whose patch
+you applied.
+
+To turn on only this proposal, or in `content_shell`, which has no flags page, use its Blink feature from the command
+line:
+
+```sh
+out/Default/chrome --enable-blink-features=FieldErrorElement
+```
+
+On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
+`out/Default/Chromium.app/Contents/MacOS/Chromium`.
+
+## Try it
+
+- [Demo](../polyfill/demo.html?polyfill=off): open it in your build with the flag on. This link turns the polyfill off,
+  so what you see comes from the patch, and the badge in the corner says whether your build implements the feature.
+- [Spec](../spec/): what the feature should do.
+- [Polyfill](../polyfill/): compare your build against it in another browser.
+
+## Run the tests
+
+Run the proposal's [tests](../tests/) against your build:
+
+```sh
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=FieldErrorElement node tools/run-tests.mjs fielderror-element
+```
+
+To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/fielderror-element/` and run:
+
+```sh
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=FieldErrorElement wpt_internal/fielderror-element
+```
+
+## Changes since the last patch
+
+First patch.
+
+## Feedback
+
+Report problems with the patch, such as a crash or a difference from the spec, in this repository's
+[issues](https://github.com/arronei/HTML-Additions/issues) with "fielderror-element patch" in the title. Say which patch and revision you used. Feedback on
+the design goes in the proposal's issues too, without "patch" in the title.

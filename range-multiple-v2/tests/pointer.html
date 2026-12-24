@@ -106,4 +106,77 @@
     await drag($('group'), 0.38, 0.6);
     assert_equals($('group').values[0], 400, 'the thumb stops at its own maximum (#thumb-range)');
   }, 'the track shows the group\'s limits, and a thumb stops at its own');
+  // Subtests added with REQUIREMENTS.md.
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 50) + thumb('b', 50) + thumb('c', 50)));
+    await drag($('group'), 0.8);
+    near($('group').values[2], 80, 'a press after three thumbs that meet moves the last (#pointer)');
+    assert_array_equals([...$('group').values].slice(0, 2), [50, 50], 'and not the one in the middle (#pointer)');
+  }, 'where three thumbs meet, only the first or last is picked');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 100) + thumb('b', 100)));
+    await drag($('group'), 0.98, 0.8, 0.6);
+    near($('group').values[0], 60, 'dragging back picks the first (#pointer)');
+    assert_equals($('group').values[1], 100, 'and leaves the last (#pointer)');
+  }, 'thumbs that meet at the end of the track can be dragged back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 50) + thumb('b', 50)));
+    const seen = [];
+    for (const type of ['input', 'change']) $('group').addEventListener(type, () => seen.push(type));
+    await drag($('group'), 0.5);
+    assert_array_equals($('group').values, [50, 50], 'a press on them without a drag moves neither (#pointer)');
+    assert_array_equals(seen, [], 'and fires no events (#events)');
+  }, 'a press on thumbs that meet does nothing until the user drags');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="before">Before</button>${BARE(thumb('a', 20, 'disabled') + thumb('b', 80, 'disabled'))}`);
+    $('before').focus();
+    await drag($('group'), 0.5, 0.6);
+    assert_array_equals($('group').values, [20, 80], 'nothing moves (#pointer)');
+    assert_not_equals(document.activeElement, $('a'), 'nor is focused (#pointer)');
+    $('group').values = [30, 70];
+    assert_array_equals($('group').values, [30, 70], 'script can still set them');
+  }, 'a press does nothing when every thumb is disabled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 10) + thumb('b', 90), 'stepbetween="30"'));
+    await drag($('group'), 0.2, 0.5, 0.85);
+    assert_array_equals($('group').values, [60, 90], 'a drag stops the gap away from the next thumb (#neighbor-limits)');
+  }, 'a drag keeps the gap');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 0, 'step="25"') + thumb('b', 100)));
+    await drag($('group'), 0.29);
+    assert_array_equals($('group').values, [25, 100], 'the thumb goes to the nearest step (#pointer)');
+  }, 'a press moves a thumb to a step');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 80, 'style="display: none"')));
+    await drag($('group'), 0.7);
+    near($('group').values[0], 70, 'the thumb that is drawn is picked, though the hidden one is nearer (#rendering)');
+  }, 'an input with display: none can\'t be picked');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 80)));
+    const seen = [];
+    for (const type of ['input', 'change']) {
+      $('group').addEventListener(type, (event) => seen.push(`${type} ${event.isTrusted}`));
+    }
+    await drag($('group'), 0.4);
+    assert_array_equals(seen, ['input true', 'change true'], 'the events of a press are the browser\'s own (#events)');
+  }, 'events from the pointer are trusted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<rangegroup id="group" style="width: 400px">
+      <input type="range" id="a" value="25"><input type="range" id="b" value="75"></rangegroup>`);
+    await settled();
+    const rect = $('group').getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(rect.left + 200), Math.round(rect.top + Math.min(rect.height / 2, 12)))
+      .pointerDown().pointerUp().send();
+    assert_equals(document.activeElement, $('a'), 'halfway between two thumbs, the first is picked (#pointer)');
+    assert_approx_equals($('group').values[0], 50, 1, 'and moves to the press (#pointer)');
+    assert_equals($('group').values[1], 75, 'the other stays (#pointer)');
+  }, 'halfway between two thumbs, a press picks the first');
 </script>

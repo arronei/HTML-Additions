@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range inputs with several thumbs, version 2: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="range inputs with several thumbs (rangegroup)"
+        data-native="'HTMLRangeGroupElement' in window &amp;&amp; 'values' in HTMLRangeGroupElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  rangegroup { max-width: 24rem; }
+  output { display: block; white-space: pre-wrap; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  #styled::slider-segment(*) { background: #ddd; }
+  #styled::slider-segment(2) { background: teal; }
+  #styled::slider-thumb(*) { background: white; border: 2px solid teal; }
+  #styled::slider-thumb(2) { background: orange; }
+  #states::slider-thumb(*):focus-visible { outline: 3px solid navy; outline-offset: 2px; }
+  #states::slider-thumb(*):disabled { background: gray; }
+  #states::slider-thumb(2):active { scale: 1.5; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Range inputs with several thumbs, version 2: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;rangegroup&gt;</code> against the
+    <a href="../spec/index.html">Range Inputs with Several Thumbs, Version 2 spec</a>. It loads <strong>no
+    polyfill</strong>. In a browser without the feature, every check reads <strong>NOT SUPPORTED</strong>, and the checks
+    by eye are disabled. To see the behavior in any browser, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Script makes the checks marked <strong>PASS</strong> or <strong>FAIL</strong> when the page loads, on groups of their
+    own, so you can move any thumb you see. Rows marked <strong>CHECK BY EYE</strong> are for you. Follow the instruction,
+    compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="price-heading">
+    <h2 id="price-heading">The price filter</h2>
+    <p class="spec">A <code>&lt;rangegroup&gt;</code> draws the range inputs in it as thumbs on one track. Each input keeps
+      its own name and label, and submits its own value.</p>
+    <div class="example">
+      <form id="search" action="#">
+        <rangegroup id="price" min="0" max="200">
+          <legend>Price</legend>
+          <label>From <input type="range" name="price-min" min="0" max="200" value="20"></label>
+          <label>To <input type="range" name="price-max" min="0" max="200" value="80"></label>
+        </rangegroup>
+        <button>Search</button> <button type="reset">Reset</button>
+      </form>
+      <output id="price-state" aria-live="polite"></output>
+      <output id="price-events"></output>
+    </div>
+    <div id="price-checks"></div>
+  </section>
+
+  <section aria-labelledby="limits-heading">
+    <h2 id="limits-heading">The track and the values</h2>
+    <p class="spec">The group’s <code>min</code> and <code>max</code> are the ends of the track. An input without limits takes
+      the group’s, and one with tighter limits stops short of the ends.</p>
+    <div id="limits-checks"></div>
+  </section>
+
+  <section aria-labelledby="collision-heading">
+    <h2 id="collision-heading">When thumbs meet</h2>
+    <p class="spec">With <code>collision="stop"</code>, the default, a thumb stops at its neighbor. With <code>push</code> it
+      pushes its neighbor along, and with <code>overlap</code> it passes over it. <code>stepbetween</code> is the least
+      distance to keep when thumbs stop or push. Neighbors never limit markup or script.</p>
+    <div id="collision-checks"></div>
+  </section>
+
+  <section aria-labelledby="input-heading">
+    <h2 id="input-heading">The keyboard and the pointer</h2>
+    <p class="spec">Each thumb is a tab stop and takes the keys of any range input. A press on the track moves the nearest
+      thumb.</p>
+    <div id="input-checks"></div>
+  </section>
+
+  <section aria-labelledby="idl-heading">
+    <h2 id="idl-heading">Script</h2>
+    <p class="spec"><code>inputs</code> is a live collection of the thumbs, and <code>values</code> a frozen array of their
+      numbers. Setting <code>values</code> sets the thumbs.</p>
+    <div id="idl-checks"></div>
+  </section>
+
+  <section aria-labelledby="forms-heading">
+    <h2 id="forms-heading">Forms</h2>
+    <p class="spec">The group is listed in <code>form.elements</code> and submits nothing itself. <code>disabled</code> on it
+      disables every control in it that isn’t in its legend.</p>
+    <div id="forms-checks"></div>
+  </section>
+
+  <section aria-labelledby="style-heading">
+    <h2 id="style-heading">Rendering and styling</h2>
+    <p class="spec"><code>::slider-thumb(2)</code> is the second input’s thumb, <code>::slider-segment(2)</code> the second
+      part of the track, and <code>*</code> means all of them. States such as <code>:focus-visible</code> can follow a
+      thumb.</p>
+    <div id="style-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">The group is a <code>group</code> named by its legend, with a <code>slider</code> for each input. A
+      slider’s minimum and maximum say how far the user can move it.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+
+  // The price filter: what it would submit, and the events that bubbled through the group.
+  const search = document.getElementById('search');
+  const price = document.getElementById('price');
+  const events = [];
+  const show = () => {
+    document.getElementById('price-state').value =
+      `submits: ${new URLSearchParams(new FormData(search))}\ngroup.values: ${price.values ? JSON.stringify(price.values) : '(not supported)'}`;
+    document.getElementById('price-events').value = `events: ${events.slice(-3).join('; ') || '(none yet)'}`;
+  };
+  for (const type of ['input', 'change']) {
+    price.addEventListener(type, (event) => {
+      events.push(`${type} at ${event.target.name}`);
+      show();
+    });
+  }
+  search.addEventListener('submit', (event) => event.preventDefault());
+  search.addEventListener('reset', () => setTimeout(show));
+  show();
+
+  // Each automated check builds its own controls and removes them before it returns.
+  function scratch(html, fn) {
+    const box = document.createElement('form');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      return fn(box.querySelector('rangegroup'), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const inputs = (...items) => items.map((item) => `<input type="range" ${typeof item === 'number' ? `value="${item}"` : item}>`).join('');
+  const group = (attributes, ...items) => `<rangegroup ${attributes}>${inputs(...items)}</rangegroup>`;
+  const values = (html) => scratch(html, (g) => String(g.values));
+
+  // What the checks by eye need.
+  const works = () => {
+    const seen = values(group('max="1000"', 750, 'value="900" max="800"'));
+    return seen === '750,800' || `Values in a group that goes to 1000 are ${seen}, not 750,800, so the browser doesn’t implement the feature.`;
+  };
+  const parses = (...selectors) => () => {
+    const ok = works();
+    if (ok !== true) return ok;
+    const missing = selectors.filter((s) => !CSS.supports(`selector(${s})`));
+    return !missing.length || `${missing.join(', ')} doesn’t parse here, so the page’s rules for it are dropped.`;
+  };
+  const collides = (value) => () => {
+    const ok = works();
+    if (ok !== true) return ok;
+    const seen = scratch(group(`collision="${value}"`, 1), (g) => g.collision);
+    return seen === value || `collision is ${JSON.stringify(seen)} here, not "${value}".`;
+  };
+
+  // A slider drawn with plain HTML and CSS, for the references.
+  function drawn(stops, { rtl = false, vertical = false, segments, thumbs = [], ring, caption = '' } = {}) {
+    const ends = [0, ...[...stops].sort((a, b) => a - b), 100];
+    segments ??= ends.slice(1).map((_, i) => (stops.length === 1 ? i === 0 : i > 0 && i < ends.length - 2) ? '#0075ff' : '#c4c4c4');
+    const at = (n, size) => {
+      const start = `calc(8px + (100% - 16px) * ${n / 100})`;
+      return vertical ? `top:${start};height:${size ?? 0}` : `${rtl ? 'right' : 'left'}:${start};width:${size ?? 0}`;
+    };
+    const parts = segments.map((color, i) =>
+      `<span style="position:absolute;${vertical ? 'left:6px;width:4px' : 'top:6px;height:4px'};${at(ends[i], `calc((100% - 16px) * ${(ends[i + 1] - ends[i]) / 100})`)};background:${color}"></span>`);
+    const dots = stops.map((n, i) =>
+      `<span style="position:absolute;${vertical ? 'left:0' : 'top:0'};${at(n)}"><span style="position:absolute;box-sizing:border-box;` +
+      `${vertical ? 'top' : rtl ? 'right' : 'left'}:-8px;width:16px;height:16px;border-radius:50%;background:${thumbs[i] ?? '#767676'};` +
+      `${ring === i ? 'outline:3px solid navy;outline-offset:2px' : ''}"></span></span>`);
+    return `<div style="position:relative;${vertical ? 'width:16px;height:150px' : 'height:16px;max-width:24rem'}">${parts.join('')}${dots.join('')}</div>${caption}`;
+  }
+
+  // The price filter.
+  D.check('Each input submits its own value, and the group nothing', spec('example-intro-price'), () =>
+    scratch('<rangegroup name="g" min="0" max="200"><legend>Price</legend>' + inputs('name="price-min" value="20"', 'name="price-max" value="180"') + '</rangegroup>',
+      (g, form) => D.same('price-min=20&price-max=180, from 2 thumbs', `${new URLSearchParams(new FormData(form))}, from ${g.inputs.length} thumbs`)),
+  { in: '#price-checks' });
+  D.look('Two thumbs on one track, with the part between them highlighted', spec('rendering'), {
+    in: '#price-checks',
+    precondition: works,
+    instruction: '<p>Press Reset, and look at the price filter above. Under the legend there should be one slider, with two thumbs, ' +
+      'a tenth and two fifths of the way along, and only the part between them drawn as selected. The labels follow it, with ' +
+      'no sliders beside them. Colors and shapes are the browser’s own.</p>',
+    reference: drawn([10, 40]),
+  });
+  D.look('Events come from the input that moved', spec('events'), {
+    in: '#price-checks',
+    precondition: works,
+    instruction: '<p>Drag the second thumb of the price filter. The lines under it should list <code>input</code> events at ' +
+      '<code>price-max</code> while you drag, and one <code>change</code> when you let go.</p>',
+  });
+
+  // The track and the values.
+  const row = (label, anchor, expected, html) =>
+    D.check(label, spec(anchor), () => D.same(expected, values(html)), { in: '#limits-checks' });
+  row('Inputs without limits take the group’s', 'thumb-range', '-50,750', group('min="-100" max="1000"', -50, 750));
+  row('An input’s tighter limits hold, and wider ones don’t', 'thumb-range', '70,100', group('', 'value="90" max="70"', 'value="150" max="200"'));
+  row('Steps count from the group’s minimum', 'thumb-range', '6,9', group('min="1" max="9"', 'value="6" step="5"', 'value="8.6" step="4"'));
+  D.check('Changing the group’s max reads an unchanged input’s value again', spec('sanitizing'), () =>
+    scratch(group('max="1000"', 750), (g) => {
+      const seen = [String(g.values)];
+      g.max = '500';
+      seen.push(String(g.values));
+      g.max = '1000';
+      seen.push(String(g.values));
+      return D.same('750 → 500 → 750', seen.join(' → '));
+    }), { in: '#limits-checks' });
+  D.look('A thumb stops at its own maximum, short of the end of the track', spec('example-thumb-limits'), {
+    in: '#limits-checks',
+    precondition: works,
+    live: '<rangegroup><legend>Playback</legend><label>Position <input type="range" max="70" value="30"></label></rangegroup>',
+    instruction: '<p>Drag the thumb as far right as it goes. It should stop at 70, with some track left after it.</p>',
+    reference: drawn([70], { caption: '<p>After the drag</p>' }),
+  });
+
+  // When thumbs meet.
+  D.check('collision is "stop" unless it is "push" or "overlap"', spec('neighbor-limits'), () =>
+    D.same('stop, stop, stop, push, overlap', ['', 'collision="stop"', 'collision="bounce"', 'collision="PUSH"', 'collision="overlap"']
+      .map((attributes) => scratch(group(attributes, 1), (g) => g.collision)).join(', ')), { in: '#collision-checks' });
+  D.check('Values from markup and script can be out of order, or too close', spec('out-of-order'), () =>
+    scratch(group('collision="push" stepbetween="10"', 80, 20), (g) => {
+      const seen = [String(g.values)];
+      g.inputs[1].value = '75';
+      seen.push(String(g.values));
+      return D.same('80,20 → 80,75', seen.join(' → '));
+    }), { in: '#collision-checks' });
+  const meet = (value, title, result, stops, extra = '') => D.look(title, spec('example-collision'), {
+    in: '#collision-checks',
+    precondition: collides(value),
+    live: `<rangegroup collision="${value}" stepbetween="10"><label>Heat below <input type="range" value="40"></label> <label>Cool above <input type="range" value="60"></label></rangegroup>`,
+    instruction: `<p>Drag the first thumb, at 40, right to 70. ${result}</p>${extra}`,
+    reference: drawn(stops, { caption: '<p>After the drag</p>' }),
+  });
+  meet('stop', 'With stop, a thumb stops before its neighbor', 'It should stop at 50, and the other should stay at 60.', [50, 60]);
+  meet('push', 'With push, a thumb pushes its neighbor along', 'The other should start to move when the first reaches 50, and end at 80.', [70, 80],
+    '<p>Then drag the first thumb back to 20: the other should stay at 80.</p>');
+  meet('overlap', 'With overlap, a thumb passes its neighbor', 'It should go past the other, which should stay at 60.', [70, 60]);
+
+  // The keyboard and the pointer.
+  D.check('Focus is on the inputs, and not on the group', spec('focus'), () =>
+    scratch(group('', 20, 80), (g) => {
+      g.inputs[1].focus();
+      const first = document.activeElement === g.inputs[1];
+      g.focus();
+      return D.same('the input takes focus; the group doesn’t', `the input ${first ? 'takes' : 'doesn’t take'} focus; the group ${document.activeElement === g ? 'does' : 'doesn’t'}`);
+    }), { in: '#input-checks' });
+  D.look('Each thumb is a tab stop, and the keys stop at the neighbor', spec('keyboard'), {
+    in: '#input-checks',
+    precondition: works,
+    live: '<button type="button">Start here</button> <rangegroup><label>From <input type="range" value="20"></label> <label>To <input type="range" value="80"></label></rangegroup>',
+    instruction: '<p>Press “Start here”, then Tab: the first thumb should get focus. Press the Right arrow key: it should move one step. ' +
+      'Press End: it should go to the second thumb and stop there. Press Home, then Tab: the second thumb should get focus.</p>',
+    reference: drawn([80, 80], { caption: '<p>After End</p>' }),
+  });
+  D.look('A press on the track moves the nearest thumb', spec('pointer'), {
+    in: '#input-checks',
+    precondition: works,
+    live: '<rangegroup><label>From <input type="range" value="20"></label> <label>To <input type="range" value="80"></label></rangegroup>',
+    instruction: '<p>Press the track a little left of its middle: the first thumb should go there. Press a little left of the second ' +
+      'thumb: the second should move. Then drag the first onto the second, let go, and drag left from there: the first should come back.</p>',
+  });
+
+  // Script.
+  D.check('inputs is live, and values is a frozen array that stays the same object', spec('idl'), () =>
+    scratch(group('', 20, 80), (g) => {
+      const before = g.values;
+      const same = before === g.values && Object.isFrozen(before);
+      g.inputs[0].after(Object.assign(document.createElement('input'), { type: 'range' }));
+      return D.same('frozen and cached: true; 20,80 → 20,50,80; 3 inputs', `frozen and cached: ${same}; ${before} → ${g.values}; ${g.inputs.length} inputs`);
+    }), { in: '#idl-checks' });
+  D.check('Setting values sets the thumbs in order, and ignores numbers with no thumb', spec('idl'), () =>
+    scratch(group('', 20, 80), (g) => {
+      g.values = [40, 120, 7];
+      const seen = [String(g.values)];
+      g.values = [10];
+      seen.push(String(g.values));
+      return D.same('40,100 → 10,100', seen.join(' → '));
+    }), { in: '#idl-checks' });
+  D.check('The attributes are reflected', spec('idl'), () =>
+    scratch(group('', 20), (g) => {
+      Object.assign(g, { min: '1', max: '9', stepBetween: '2', collision: 'push', name: 'n', disabled: true });
+      const names = ['min', 'max', 'stepbetween', 'collision', 'name', 'disabled'];
+      return D.same('min="1" max="9" stepbetween="2" collision="push" name="n" disabled="", type rangegroup, willValidate false',
+        `${names.map((name) => `${name}="${g.getAttribute(name)}"`).join(' ')}, type ${g.type}, willValidate ${g.willValidate}`);
+    }), { in: '#idl-checks' });
+
+  // Forms.
+  D.check('The group is in form.elements', spec('form-association'), () =>
+    scratch(group('name="g"', 20), (g, form) => D.same('true, and its form is the form: true',
+      `${form.elements.namedItem('g') === g}, and its form is the form: ${g.form === form}`)), { in: '#forms-checks' });
+  D.check('A disabled group disables the controls in it, except in its legend', spec('disabled'), () =>
+    scratch(`<rangegroup disabled><legend><button>a</button></legend>${inputs(20)}<button>b</button></rangegroup>`, (g) =>
+      D.same('the group, input, button b', [[g, 'the group'], [g.querySelector('input'), 'input'], ...[...g.querySelectorAll('button')].map((b) => [b, `button ${b.textContent}`])]
+        .filter(([el]) => el.matches(':disabled')).map(([, name]) => name).join(', '))), { in: '#forms-checks' });
+  D.check('A group is disabled when all its thumbs are, and enabled while one isn’t', spec('disabled'), () =>
+    D.same('all: true, one: false', `all: ${scratch(group('', 'disabled', 'disabled'), (g) => g.matches(':disabled'))}, ` +
+      `one: ${scratch(group('', 'disabled', 20), (g) => g.matches(':disabled'))}`), { in: '#forms-checks' });
+
+  // Rendering and styling.
+  D.check('A group is a block, and as tall with three thumbs as with one', spec('rendering'), () =>
+    scratch(group('', 1) + group('', 1, 2, 3), (g, box) => {
+      const [one, three] = [...box.querySelectorAll('rangegroup')].map((el) => el.getBoundingClientRect().height);
+      return { pass: getComputedStyle(g).display === 'block' && one > 0 && Math.abs(one - three) < 1,
+        expected: 'block, with equal heights above 0', actual: `${getComputedStyle(g).display}, ${one}px and ${three}px` };
+    }), { in: '#style-checks' });
+  D.check('The pseudo-elements take * or a number from 1', spec('pseudo-elements'), () => {
+    const good = ['::slider-track', '::slider-thumb', '::slider-thumb(*)', '::slider-thumb(2)', '::slider-segment(*)', '::slider-segment(1)', '::slider-thumb(*):focus-visible', '::slider-thumb(1):disabled'];
+    const bad = ['::slider-thumb(0)', '::slider-thumb(1.5)', '::slider-segment(-1)'];
+    const ok = (s) => CSS.supports(`selector(rangegroup${s})`);
+    return D.same(`valid: ${good.join(' ')}`, `valid: ${[...good, ...bad].filter(ok).join(' ')}`);
+  }, { in: '#style-checks' });
+  const pair = (id, attributes = '') => `<rangegroup id="${id}" ${attributes}><label>First <input type="range" value="20"></label> <label>Second <input type="range" value="80"></label></rangegroup>`;
+  D.look('::slider-thumb() and ::slider-segment() style the numbered part', spec('segments'), {
+    in: '#style-checks',
+    precondition: parses('rangegroup::slider-segment(2)', 'rangegroup::slider-thumb(2)'),
+    live: pair('styled'),
+    instruction: '<p>The part between the thumbs should be teal, and the rest of the track light gray. Both thumbs should have a teal ' +
+      'border. The first should be white inside, and the second orange.</p>',
+    reference: drawn([20, 80], { segments: ['#ddd', 'teal', '#ddd'], thumbs: ['content-box white;border:2px solid teal', 'content-box orange;border:2px solid teal'] }),
+  });
+  D.look('A state after ::slider-thumb() matches only thumbs in that state', spec('thumb-states'), {
+    in: '#style-checks',
+    precondition: parses('rangegroup::slider-thumb(*):focus-visible', 'rangegroup::slider-thumb(*):disabled', 'rangegroup::slider-thumb(2):active'),
+    live: '<button type="button">Start here</button> <rangegroup id="states"><label>First <input type="range" value="20"></label> <label>Second <input type="range" value="50"></label> <label>Third <input type="range" value="80" disabled></label></rangegroup>',
+    instruction: '<p>The third thumb should be gray. Press “Start here”, then Tab: a navy outline should appear around the first thumb, ' +
+      'and not around the group. Hold the second thumb down: it should grow, and the first shouldn’t.</p>',
+    reference: drawn([20, 50, 80], { thumbs: ['#0075ff', '#0075ff', 'gray'], ring: 0, caption: '<p>After Tab</p>' }),
+  });
+  D.look('In a right-to-left context the minimum is on the right', spec('rendering'), {
+    in: '#style-checks',
+    precondition: works,
+    live: '<rangegroup dir="rtl"><label>First <input type="range" value="20"></label> <label>Second <input type="range" value="60"></label></rangegroup>',
+    instruction: '<p>The first thumb should be a fifth of the way from the <strong>right</strong> end, and the second three fifths.</p>',
+    reference: drawn([20, 60], { rtl: true }),
+  });
+  D.look('In a vertical writing mode the track is vertical', spec('rendering'), {
+    in: '#style-checks',
+    precondition: works,
+    live: '<rangegroup style="writing-mode: vertical-lr; height: 150px"><input type="range" value="20" aria-label="First"><input type="range" value="60" aria-label="Second"></rangegroup>' +
+      '<input type="range" value="20" aria-label="Single" style="writing-mode: vertical-lr; height: 150px">',
+    instruction: '<p>The group’s track should be vertical. Its first thumb should be as far from the same end as the thumb of the single ' +
+      'range after it, and its second farther along.</p>',
+    reference: drawn([20, 60], { vertical: true }),
+  });
+
+  // Assistive technology.
+  const tree = (...lines) => `<pre style="margin:0">${lines.join('\n')}</pre>`;
+  D.look('A group named by its legend, with a slider for each input', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: works,
+    live: '<rangegroup stepbetween="10"><legend>Comfort</legend><label>Heat below <input type="range" value="20"></label> <label>Cool above <input type="range" value="80"></label></rangegroup>',
+    instruction: '<p>Use a screen reader, or the accessibility tree in the browser’s developer tools. It should have the group and two ' +
+      'sliders of the reference, with those minimums and maximums. Move the first thumb to 30: the second’s minimum should become 40.</p>',
+    reference: tree('group "Comfort"', '  slider "Heat below"  value 20, from 0 to 70', '  slider "Cool above"  value 80, from 30 to 100'),
+  });
+  D.look('With push, a slider’s limits are how far it can push', spec('a11y'), {
+    in: '#a11y-checks',
+    precondition: collides('push'),
+    live: '<rangegroup collision="push" stepbetween="10"><legend>Comfort</legend><label>Heat below <input type="range" value="20"></label> <label>Cool above <input type="range" value="80"></label></rangegroup>',
+    instruction: '<p>Look at the sliders’ minimums and maximums in the same way.</p>',
+    reference: tree('group "Comfort"', '  slider "Heat below"  value 20, from 0 to 90', '  slider "Cool above"  value 80, from 10 to 100'),
+  });
+</script>
+</html>

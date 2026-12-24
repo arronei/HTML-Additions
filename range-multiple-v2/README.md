@@ -20,8 +20,10 @@ the range inputs inside it as thumbs on one track. The two are kept side by side
 - **It works without support.** Such a browser shows a labeled slider for each input, and the form submits the same data.
 - **The group sets the track** with `min` and `max`. An input that leaves out its own takes the group's, and one with
   tighter limits stops short of the ends.
-- **Users can't move a thumb past its neighbor.** `stepbetween="10"` keeps thumbs at least 10 apart. Values set by markup
-  or script are left as they are, so the submitted data never depends on support.
+- **`collision` says what happens when thumbs meet.** With `stop`, the default, a thumb stops at its neighbor. With `push`
+  it pushes its neighbor along. With `overlap` it passes over it. `stepbetween="10"` keeps thumbs at least 10 apart
+  when they stop or push.
+- **Values set by markup or script are left as they are**, so the submitted data never depends on support.
 - **Script:** `group.inputs` is the inputs, and `group.values` reads and sets all the numbers. `input` and `change` fire
   at the input that moved and bubble through the group.
 - **Styling:** `::slider-track`, `::slider-thumb(1)`, `::slider-thumb(*)`, and `::slider-segment(2)`, with states such as
@@ -31,7 +33,7 @@ the range inputs inside it as thumbs on one track. The two are kept side by side
 
 ## What comes from Open UI, and what is new
 
-The element, its attributes, and the pseudo-element names are Open UI's. The spec answers questions Open UI's explainer
+The element, its attributes other than `collision`, and the pseudo-element names are Open UI's. The spec answers questions Open UI's explainer
 leaves open: what happens when thumbs meet, how to style one thumb's state, and which limits assistive technology hears. It
 [lists them all](spec/#relationship). Dragging the part between two thumbs, tick mark styling, and labels placed under their
 thumbs are [left for later](spec/#later).
@@ -43,11 +45,11 @@ Chromium has an unfinished `RangeGroup` feature, on with `--enable-experimental-
 
 | Part | In Chromium | Left for a patch |
 | --- | --- | --- |
-| The element and its interface | `HTMLRangeGroupElement` with `disabled`, `form`, `name`, `min`, `max`, `stepBetween`, `type`, and `willValidate` | `inputs` and `values` |
+| The element and its interface | `HTMLRangeGroupElement` with `disabled`, `form`, `name`, `min`, `max`, `stepBetween`, `type`, and `willValidate` | `collision`, `inputs`, and `values` |
 | [Form association](spec/#form-association) | The group is in `form.elements` and submits nothing; `legend.form` | Nothing found |
 | [Disabling](spec/#disabled) | Passed down to controls, with the legend exception; a group is disabled when all its thumbs are | Nothing found |
 | [Limits](spec/#thumb-range) | No | The group's `min`, `max`, and step base for each input, and [updating values](spec/#sanitizing) when an input joins or leaves |
-| [Neighbors](spec/#neighbor-limits) | No | `stepbetween`, and thumbs that stop at each other |
+| [Neighbors](spec/#neighbor-limits) | No | `stepbetween`, and `collision` with its three behaviors |
 | [Rendering](spec/#rendering) | No: the inputs are drawn as separate sliders | One track, its thumbs, and its segments |
 | [Keyboard and pointer](spec/#interaction) | Each input's own | The limits, and picking a thumb from a press on the track |
 | [Pseudo-elements](spec/#pseudo-elements) | No | `::slider-track`, `::slider-thumb()`, `::slider-segment()`, `::slider-fill`, and the thumb states |
@@ -59,8 +61,9 @@ This was read from the source and not checked in a build. The element's code is 
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A working JavaScript implementation, a [live demo](polyfill/demo.html), and notes on what it can't do. |
-| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/), which checks a browser's own implementation. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), and notes on what it can't do. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and the [requirements](tests/REQUIREMENTS.md) they cover. See [Tests](../#tests). |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

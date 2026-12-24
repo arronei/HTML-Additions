@@ -108,32 +108,56 @@
   function gapOf(group) {
     return Math.max(parse(group.getAttribute('stepbetween')) ?? 0, 0);
   }
-  function limits(el, group) {
-    let { min: lower, max: upper } = thumbRange(el, group);
-    const thumbs = thumbsOf(group);
-    const at = thumbs.indexOf(el);
-    if (at > 0) lower = Math.max(lower, getValue(thumbs[at - 1]) + gapOf(group));
-    if (at < thumbs.length - 1) upper = Math.min(upper, getValue(thumbs[at + 1]) - gapOf(group));
-    const step = allowedValueStep(el);
-    if (step !== null) {
-      const base = stepBase(el, group);
-      const steps = (n) => Number(((n - base) / step).toPrecision(12));
-      lower = Number(best(base + Math.ceil(steps(lower)) * step));
-      upper = Number(best(base + Math.floor(steps(upper)) * step));
-    }
-    return { lower, upper };
+  const COLLISIONS = ['stop', 'push', 'overlap'];
+  function collisionOf(group) {
+    const value = group.getAttribute('collision')?.toLowerCase();
+    return COLLISIONS.includes(value) ? value : 'stop';
   }
-  // Moves a thumb from `current` for the user, and says whether its value changed.
+  // Rounds to a number the thumb's step allows: up with Math.ceil, down with Math.floor.
+  function toStep(el, group, n, round) {
+    const step = allowedValueStep(el);
+    if (step === null) return Number(best(n));
+    const base = stepBase(el, group);
+    return Number(best(base + round(Number(((n - base) / step).toPrecision(12))) * step));
+  }
+  // `side` is -1 for the lower limit and 1 for the upper limit.
+  function limit(el, group, side) {
+    const { min, max } = thumbRange(el, group);
+    let n = side < 0 ? min : max;
+    const thumbs = thumbsOf(group);
+    const neighbor = thumbs[thumbs.indexOf(el) + side];
+    const collision = collisionOf(group);
+    if (neighbor && collision !== 'overlap') {
+      const wall = collision === 'push' && !neighbor.matches(':disabled') ? limit(neighbor, group, side) : getValue(neighbor);
+      n = side < 0 ? Math.max(n, wall + gapOf(group)) : Math.min(n, wall - gapOf(group));
+    }
+    return toStep(el, group, n, side < 0 ? Math.ceil : Math.floor);
+  }
+  // Moves a thumb from `current` for the user. Returns null if nothing changes, or the list of thumbs it pushed.
   function moveForUser(el, group, target, current = getValue(el)) {
-    const { lower, upper } = limits(el, group);
+    const lower = limit(el, group, -1);
+    const upper = limit(el, group, 1);
     const next = Math.min(Math.max(target, lower), upper);
     const wrongWay = target > current ? next <= current : target < current ? next >= current : true;
     if (lower > upper || wrongWay) {
       if (getValue(el) !== current) setValue(el, best(current));
-      return false;
+      return null;
     }
     setValue(el, best(next));
-    return true;
+    const pushed = [];
+    if (collisionOf(group) === 'push') {
+      const side = next > current ? 1 : -1;
+      const thumbs = thumbsOf(group);
+      let edge = next;
+      for (let i = thumbs.indexOf(el) + side; thumbs[i]; i += side) {
+        if ((getValue(thumbs[i]) - Number(best(edge + side * gapOf(group)))) * side >= 0) break;
+        edge = toStep(thumbs[i], group, edge + side * gapOf(group), side > 0 ? Math.ceil : Math.floor);
+        setValue(thumbs[i], best(edge));
+        pushed.push(thumbs[i]);
+      }
+      pushed.sort((a, b) => thumbs.indexOf(a) - thumbs.indexOf(b));
+    }
+    return pushed;
   }
 
   // §5.2 Disabling. The attribute on the group is copied to the controls in it.
@@ -298,6 +322,8 @@
     get() { return managed.get(this)?.disabled ? authorValue(this, 'disabled') !== null : old.get.call(this); },
   }));
 
+  const fire = (el, type) => el.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+
   const collections = new WeakMap();
   function inputsOf(group) {
     if (!collections.has(group)) {
@@ -327,6 +353,7 @@
       const form = this.getRootNode().getElementById?.(id);
       return form instanceof HTMLFormElement ? form : null;
     } },
+    collision: { get() { return collisionOf(this); }, set(value) { this.setAttribute('collision', value); } },
     type: { get: () => 'rangegroup' },
     willValidate: { get: () => false },
     inputs: { get() { return inputsOf(this); } },
@@ -383,13 +410,15 @@
     if (groupOf(event.target)) shown.set(event.target, getValue(event.target));
   }, true);
   const unchanged = new WeakSet();
+  let pushed = [];
   let dragging = false;
   function onUserChange(event) {
     const el = event.target;
     const group = groupOf(el);
     if (!group || !event.isTrusted || dragging) return;
     if (event.type === 'input') {
-      if (moveForUser(el, group, getValue(el), shown.get(el))) unchanged.delete(el);
+      pushed = moveForUser(el, group, getValue(el), shown.get(el)) ?? [];
+      if (getValue(el) !== shown.get(el)) unchanged.delete(el);
       else unchanged.add(el);
       draw(group);
       if (unchanged.has(el)) event.stopImmediatePropagation();
@@ -397,6 +426,12 @@
       event.stopImmediatePropagation();
     }
   }
+  // The pushed thumbs' events, once the moved thumb's own has gone through the page.
+  function afterUserChange(event) {
+    if (event.isTrusted && !dragging && groupOf(event.target)) for (const el of pushed) fire(el, event.type);
+  }
+  window.addEventListener('input', afterUserChange);
+  window.addEventListener('change', afterUserChange);
   window.addEventListener('input', onUserChange, true);
   window.addEventListener('change', onUserChange, true);
 
@@ -426,7 +461,7 @@
     const offset = onThumb ? press - place(together[0]) : 0;
     let picked = together.length === 1 ? together[0]
       : onThumb ? null : press < place(together[0]) ? together[0] : together.at(-1);
-    const start = picked && getValue(picked);
+    const before = new Map(thumbsOf(group).map((el) => [el, getValue(el)]));
 
     function moveTo(at) {
       const { min, max } = thumbRange(picked, group);
@@ -438,11 +473,11 @@
         if (target > max) target -= step;
         if (target < min) target += step;
       }
-      if (!moveForUser(picked, group, Number(best(target)))) return;
+      const others = moveForUser(picked, group, Number(best(target)));
+      if (!others) return;
       draw(group);
-      picked.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      for (const el of [picked, ...others]) fire(el, 'input');
     }
-    let before = start;
     dragging = true;
     picked?.focus({ focusVisible: false });
     if (picked && !onThumb) moveTo(press);
@@ -452,7 +487,6 @@
       if (!picked) {
         if (along(e) === press) return;
         picked = along(e) < press ? together[0] : together.at(-1);
-        before = getValue(picked);
         picked.focus({ focusVisible: false });
       }
       moveTo(at);
@@ -462,7 +496,8 @@
       slider.removeEventListener('pointermove', move);
       slider.removeEventListener('pointerup', end);
       slider.removeEventListener('pointercancel', end);
-      if (picked && getValue(picked) !== before) picked.dispatchEvent(new Event('change', { bubbles: true }));
+      const changed = [...before.keys()].filter((el) => getValue(el) !== before.get(el));
+      for (const el of changed.sort((a, b) => (b === picked) - (a === picked))) fire(el, 'change');
     };
     slider.addEventListener('pointermove', move);
     slider.addEventListener('pointerup', end);
@@ -487,7 +522,7 @@
     refresh();
   }).observe(document, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['min', 'max', 'step', 'stepbetween', 'value', 'type', 'disabled'],
+    attributeFilter: ['min', 'max', 'step', 'value', 'type', 'disabled'],
   });
   refresh();
 })();

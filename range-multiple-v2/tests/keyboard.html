@@ -129,4 +129,84 @@
     await press(RIGHT);
     assert_equals(seen.length, 2, 'a key that changes nothing fires neither (#events)');
   }, 'input and change fire at the input, only when its value changes');
+  // Subtests added with REQUIREMENTS.md.
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    await settled();
+    $('before').focus();
+    $('group').focus();
+    assert_equals(document.activeElement, $('before'), 'focus() on the group does nothing (#focus)');
+    await test_driver.click($('to').labels[0]);
+    assert_equals(document.activeElement, $('to'), 'clicking a label focuses its thumb (#focus)');
+    await press(RIGHT);
+    assert_array_equals($('group').values, [20, 85], 'and moves nothing by itself (#focus)');
+  }, 'a label focuses its thumb, and the group can\'t be focused');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div dir="rtl">${PRICE}<input type="range" id="plain" min="0" max="200" step="5" value="20"></div>`);
+    for (const key of [RIGHT, UP, LEFT, LEFT, DOWN, PAGE_UP]) {
+      $('plain').focus();
+      await press(key);
+      $('from').focus();
+      await press(key);
+      assert_equals($('from').value, $('plain').value, 'each key does what it does on a range input in the same context (#keyboard)');
+    }
+  }, 'in a right-to-left context the keys work as on a range input');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<rangegroup id="group" stepbetween="20"><input type="range" value="40">
+      <input type="range" id="b" value="50"><input type="range" value="60"></rangegroup>`);
+    $('b').focus();
+    for (const key of [LEFT, RIGHT, HOME, END]) await press(key);
+    assert_array_equals($('group').values, [40, 50, 60], 'with no place that is 20 from both neighbors, it stays (#neighbor-limits)');
+  }, 'a thumb with no room between its neighbors doesn\'t move');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<rangegroup id="group" stepbetween="0.25" max="1"><input type="range" id="a" step="any" value="0.1">
+      <input type="range" step="any" value="0.6"></rangegroup>`);
+    $('a').focus();
+    await press(END);
+    assert_approx_equals($('group').values[0], 0.35, 1e-9, 'with step="any" the thumb stops at the exact limit (#neighbor-limits)');
+  }, 'a gap can be a fraction, and step="any" isn\'t rounded');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    $('from').focus();
+    await press(RIGHT);
+    $('from').setAttribute('value', '0');
+    $('to').setAttribute('value', '100');
+    assert_array_equals($('group').values, [25, 100], 'a thumb the user moved no longer follows its value attribute (#neighbor-limits)');
+  }, 'a move by the user sets the dirty value flag');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    const seen = [];
+    for (const type of ['input', 'change']) {
+      $('from').addEventListener(type, (event) => seen.push([type, event.isTrusted, event.bubbles, event.target.id].join()));
+      $('to').addEventListener(type, () => seen.push('to'));
+    }
+    $('from').focus();
+    await press(END);
+    assert_array_equals(seen, ['input,true,true,from', 'change,true,true,from'],
+      'the events are the browser\'s own, and only the thumb that moved gets them (#events)');
+  }, 'the events are trusted, bubble, and fire at one input');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE.replace('id="to"', 'id="to" style="display: none"'));
+    await settled();
+    $('from').focus();
+    await press(END);
+    assert_array_equals($('group').values, [80, 80], 'an input that isn\'t rendered still limits its neighbor (#rendering)');
+    await press(TAB);
+    assert_equals(document.activeElement, $('after'), 'and isn\'t a tab stop');
+  }, 'an input with display: none still limits its neighbor');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<rangegroup id="group" min="1" max="31">
+      <input type="range" id="a" step="2" value="3"><input type="range" id="b" value="10"></rangegroup>`);
+    $('a').focus();
+    await press(KEY.END);
+    assert_array_equals($('group').values, [9, 10],
+      'the limit is the greatest number that the step allows, counting from the group\'s minimum (#thumb-range, #neighbor-limits)');
+  }, 'a thumb stops at the last step before its neighbor');
 </script>

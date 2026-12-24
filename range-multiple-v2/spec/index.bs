@@ -12,8 +12,8 @@ Abstract: This specification defines the <code>rangegroup</code> element, which 
     input with its own name, label, value, and limits, so a browser without the element shows
     separate working sliders that submit the same data. The element comes from Open UI's enhanced
     range input explainer. This document writes its behavior out in full and adds answers to
-    questions the explainer leaves open: thumbs never pass each other, each thumb can be styled by
-    its state, and assistive technology is told how far each thumb can go. It is a second take on
+    questions the explainer leaves open: what happens when a thumb reaches the next one, how each thumb is styled by
+    its state, and how assistive technology is told how far each thumb can go. It is a second take on
     <a href="../../range-multiple/spec/">Range Inputs with Two Thumbs</a>, which adds a
     <code>multiple</code> attribute to one input instead.
 Markup Shorthands: markdown yes, css no
@@ -159,12 +159,13 @@ open, this document picks an answer, so that the answer can be tried:
     <thead>
         <tr><th>Question the explainer leaves open<th>Answer here
     <tbody>
-        <tr><td>What happens when thumbs meet or overlap?<td>The user can't move a thumb past its
-            neighbor. See [[#neighbor-limits]].
+        <tr><td>What happens when thumbs meet or overlap?<td>The author chooses with
+            <{rangegroup/collision}>. By default a thumb stops at its neighbor. See [[#neighbor-limits]].
         <tr><td>Which thumb does a press on two thumbs in the same place move?<td>The side of the press, or
             the direction of the drag, decides. See [[#pointer]].
-        <tr><td>How are segments numbered when thumbs cross?<td>By position. Because users can't cross
-            thumbs, the numbers don't change under the user's hand. See [[#segments]].
+        <tr><td>How are segments numbered when thumbs cross?<td>By position. Unless the
+            author lets thumbs pass each other, the numbers don't change under the user's hand. See
+            [[#segments]].
         <tr><td>Can a thumb be styled while it is focused, hovered, pressed, or disabled?<td>Yes, with
             the usual pseudo-classes after <code>::slider-thumb(n)</code>. See [[#thumb-states]].
         <tr><td>Does a thumb's reported minimum and maximum follow its neighbors?<td>Yes. See [[#a11y]].
@@ -192,6 +193,7 @@ shape with version 1.
     <dd><{rangegroup/min}>: the start of the track
     <dd><{rangegroup/max}>: the end of the track
     <dd><{rangegroup/stepbetween}>: the least distance between neighboring thumbs
+    <dd><{rangegroup/collision}>: what happens when the user moves a thumb into its neighbor
     <dd><{rangegroup/list}>: a <{datalist}> of suggested values, shown as tick marks
     <dd><{rangegroup/disabled}>: whether the group and the controls in it are disabled
     <dd><{rangegroup/form}>: associates the element with a <{form}> element
@@ -334,40 +336,103 @@ thumb a value.
 
 <h3 id=neighbor-limits>Neighboring thumbs</h3>
 
+The <dfn element-attr for=rangegroup>collision</dfn> attribute says what happens when the user moves a
+thumb into the one next to it. It is an [enumerated attribute](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#enumerated-attribute)
+with these keywords and states:
+
+<table class=data dfn-type=attr-value dfn-for="rangegroup/collision">
+    <thead>
+        <tr><th>Keyword<th>State<th>What happens
+    <tbody>
+        <tr><td><dfn><code>stop</code></dfn><td><dfn dfn for=collision>Stop</dfn><td>The thumb stops at its neighbor.
+        <tr><td><dfn><code>push</code></dfn><td><dfn dfn for=collision>Push</dfn><td>The thumb pushes its neighbor along.
+        <tr><td><dfn><code>overlap</code></dfn><td><dfn dfn for=collision>Overlap</dfn><td>The thumb passes over its neighbor.
+            Each thumb moves as if it were alone on the track.
+</table>
+
+The attribute's missing value default and invalid value default are both the [=collision/Stop=] state.
+
 The <dfn element-attr for=rangegroup>stepbetween</dfn> attribute is the least distance a user can
 leave between two neighboring thumbs, in the same units as the values. If specified, it must be a
 [=valid floating-point number=] that isn't negative. The <dfn export>gap</dfn> of a <{rangegroup}>
 element is the result of parsing the attribute using the
 [=rules for parsing floating-point number values=], or 0 if the attribute is missing, parsing gives an
-error, or the result is negative.
+error, or the result is negative. It has no effect in the [=collision/Overlap=] state.
 
-<div algorithm="find a thumb's limits">
-    The <dfn export>lower limit</dfn> and <dfn export>upper limit</dfn> of a [=thumb=] |input| of
-    |group| are found by these steps:
+<div class=example id=example-collision>
+    <xmp highlight=html>
+    <rangegroup collision="push" stepbetween="10">
+      <legend>Comfort zone</legend>
+      <label>Heat below <input type="range" name="heat" value="40"></label>
+      <label>Cool above <input type="range" name="cool" value="60"></label>
+    </rangegroup>
+    </xmp>
 
-    1. Let |lower| be |input|'s [=input/minimum=], and |upper| its [=input/maximum=].
+    The user drags the first thumb from 40 to 70:
 
-    1. If there is a thumb right before |input| in |group|'s [=thumbs=], and its value plus |group|'s
-        [=gap=] is greater than |lower|, set |lower| to that sum.
-
-    1. If there is a thumb right after |input| in |group|'s [=thumbs=], and its value minus |group|'s
-        [=gap=] is less than |upper|, set |upper| to that difference.
-
-    1. If |input| has an [=allowed value step=], round |lower| up, and |upper| down, to the nearest
-        number that is the [=step base=] plus an integral multiple of the step.
-
-    1. The lower limit is |lower|, and the upper limit is |upper|.
+    <table class=data>
+        <thead>
+            <tr><th><{rangegroup/collision}><th>Values after the drag<th>Why
+        <tbody>
+            <tr><td><code>stop</code>, or no attribute<td>50 and 60<td>The thumb stops 10 before its neighbor.
+            <tr><td><code>push</code><td>70 and 80<td>The neighbor is pushed, and stays 10 ahead.
+            <tr><td><code>overlap</code><td>70 and 60<td>The thumb goes past its neighbor, and the gap has no effect.
+    </table>
 </div>
 
-A thumb's value and limits use the numbers its neighbors have now, whether or not those neighbors
-are disabled. A disabled thumb doesn't move, so it blocks the thumbs on each side of it.
+<div algorithm>
+    The <dfn export>lower limit</dfn> of a [=thumb=] |input| of |group| is how far the user can move it
+    toward the start of the track. It is found by these steps:
+
+    1. Let |limit| be |input|'s [=input/minimum=].
+
+    1. If |group|'s <{rangegroup/collision}> attribute isn't in the [=collision/Overlap=] state, and there is
+        a thumb |previous| right before |input| in |group|'s [=thumbs=]:
+
+        1. Let |wall| be |previous|'s value.
+
+        1. If the attribute is in the [=collision/Push=] state and |previous| isn't
+            [=form control/disabled=], set |wall| to |previous|'s [=lower limit=].
+
+        1. If |wall| plus |group|'s [=gap=] is greater than |limit|, set |limit| to that sum.
+
+    1. If |input| has an [=allowed value step=], round |limit| up to the nearest number that is the
+        [=step base=] plus an integral multiple of the step.
+
+    1. Return |limit|.
+</div>
+
+<div algorithm>
+    The <dfn export>upper limit</dfn> of a [=thumb=] |input| of |group| is how far the user can move it
+    toward the end of the track. It is found by these steps:
+
+    1. Let |limit| be |input|'s [=input/maximum=].
+
+    1. If |group|'s <{rangegroup/collision}> attribute isn't in the [=collision/Overlap=] state, and there is
+        a thumb |next| right after |input| in |group|'s [=thumbs=]:
+
+        1. Let |wall| be |next|'s value.
+
+        1. If the attribute is in the [=collision/Push=] state and |next| isn't
+            [=form control/disabled=], set |wall| to |next|'s [=upper limit=].
+
+        1. If |wall| minus |group|'s [=gap=] is less than |limit|, set |limit| to that difference.
+
+    1. If |input| has an [=allowed value step=], round |limit| down to the nearest number that is the
+        [=step base=] plus an integral multiple of the step.
+
+    1. Return |limit|.
+</div>
+
+The limits use the values the thumbs have now. A disabled thumb doesn't move and can't be pushed, so it
+blocks the thumbs on each side of it, except in the [=collision/Overlap=] state.
 
 When the user moves a thumb, with the keyboard, a pointer, or assistive technology, the user agent
 must [=move a thumb for the user|move it=] by this algorithm:
 
 <div algorithm>
-    To <dfn export>move a thumb for the user</dfn>, given a [=thumb=] |input| and the number |target|
-    it would move to with no neighbors:
+    To <dfn export>move a thumb for the user</dfn>, given a [=thumb=] |input| of |group| and the number
+    |target| it would move to with no neighbors:
 
     1. Let |lower| and |upper| be |input|'s [=lower limit=] and [=upper limit=], and |current| its
         value as a number.
@@ -380,13 +445,34 @@ must [=move a thumb for the user|move it=] by this algorithm:
     1. If |target| is greater than |current| and |next| is not, or |target| is less than |current| and
         |next| is not, then return.
 
-    1. Set |input|'s [=form control/value=] to the
-        [=best representation of the number as a floating-point number|best representation=] of
-        |next| as a floating-point number, and set its [=dirty value flag=] to true.
+    1. [=Set a thumb's value for the user=] given |input| and |next|.
+
+    1. If |group|'s <{rangegroup/collision}> attribute is in the [=collision/Push=] state:
+
+        1. Let |edge| be |next|.
+
+        1. If |next| is greater than |current|, then for each thumb |other| after |input| in |group|'s
+            [=thumbs=], in order: if |other|'s value is at least |edge| plus |group|'s [=gap=], then
+            break. Otherwise, set |edge| to the least number not less than |edge| plus the gap that
+            |other|'s step allows, and [=set a thumb's value for the user=] given |other| and |edge|.
+
+        1. If |next| is less than |current|, then for each thumb |other| before |input| in |group|'s
+            [=thumbs=], in reverse order: if |other|'s value is at most |edge| minus |group|'s
+            [=gap=], then break. Otherwise, set |edge| to the greatest number not greater than |edge|
+            minus the gap that |other|'s step allows, and [=set a thumb's value for the user=] given
+            |other| and |edge|.
 </div>
 
-So thumbs can meet, or come within the gap of each other, and can't pass. A move that would go too far
-goes as far as it can.
+<div algorithm>
+    To <dfn>set a thumb's value for the user</dfn>, given a [=thumb=] |input| and a number |n|: set
+    |input|'s [=form control/value=] to the
+    [=best representation of the number as a floating-point number|best representation=] of |n| as a
+    floating-point number, and set its [=dirty value flag=] to true.
+</div>
+
+A move that would go too far goes as far as it can. In the [=collision/Push=] state, that is until a pushed
+thumb reaches its own limit or a disabled thumb. A thumb pushes only ahead of itself, and a pushed thumb
+stays where it was pushed to when the other moves back.
 
 <div class=example id=example-stepbetween>
     <xmp highlight=html>
@@ -405,11 +491,11 @@ goes as far as it can.
 Neighbors limit only what the user does. A value from markup, a form reset, {{HTMLInputElement/value}},
 {{HTMLInputElement/stepUp(n)}}, or {{HTMLRangeGroupElement/values}} is limited by the thumb's own
 [=input/minimum=] and [=input/maximum=], and never by the other thumbs. No thumb moves because another
-one was set.
+one was set, whatever the <{rangegroup/collision}> attribute says.
 
 A group can therefore hold values that are out of order, or closer than the [=gap=]. It is drawn as it
-is, with each thumb at its own value, and it submits those values. The user can move such a thumb only
-in a direction that takes it to where it is allowed to be.
+is, with each thumb at its own value, and it submits those values. In the [=collision/Stop=] state, the
+user can move such a thumb only in a direction that takes it to where it is allowed to be.
 
 <div class=example id=example-out-of-order>
     <xmp highlight=html>
@@ -443,6 +529,7 @@ interface HTMLRangeGroupElement : HTMLElement {
   [CEReactions, Reflect] attribute DOMString min;
   [CEReactions, Reflect] attribute DOMString max;
   [CEReactions, Reflect] attribute DOMString stepBetween;
+  [CEReactions] attribute DOMString collision;
 
   readonly attribute DOMString type;
   readonly attribute boolean willValidate;
@@ -458,6 +545,9 @@ The <dfn attribute for=HTMLRangeGroupElement>disabled</dfn>,
 <dfn attribute for=HTMLRangeGroupElement>max</dfn>, and
 <dfn attribute for=HTMLRangeGroupElement>stepBetween</dfn> attributes [=reflect=] the content
 attributes of the same name, in lowercase.
+
+The <dfn attribute for=HTMLRangeGroupElement>collision</dfn> attribute [=reflects=] the
+<{rangegroup/collision}> content attribute, [limited to only known values](https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#limited-to-only-known-values).
 
 The <dfn attribute for=HTMLRangeGroupElement>form</dfn> getter returns the element's [=form owner=], or
 null if it has none.
@@ -575,7 +665,7 @@ thumbs are in the same place, it picks:
 
 If every thumb is disabled, or there are none, a press does nothing.
 
-Note: The last rule keeps two thumbs that meet from getting stuck. At the end of the track, where only
+Note: The last rule keeps two thumbs that meet from getting stuck where each stops at the other. At the end of the track, where only
 the first can move, dragging back picks it.
 
 A second finger doesn't pick a second thumb: a gesture with two fingers keeps its usual meaning, such
@@ -586,6 +676,11 @@ as zooming.
 <code>input</code> and <code>change</code> events fire at the <{input}> element whose thumb the user
 moved, when they would for a range input on its own, and bubble through the group. Neither fires at
 the group itself, and neither fires when a key or a drag doesn't change the value.
+
+When a thumb pushes others, the same events fire at the input of every thumb whose value changed: first
+at the one the user moved, and then at the others in [=tree order=]. All the values are set before the
+first event fires. A <code>change</code> event at the end of a drag fires at every input whose value is not what
+it was when the drag began.
 
 <h3 id=list-ticks>Suggestions</h3>
 
@@ -648,6 +743,10 @@ start of the track: the first runs from the start to the thumb nearest to it, an
 thumb nearest the end to the end. A group with no thumbs has one segment, the whole track. Two thumbs
 in the same place have a segment of no length between them, which still counts.
 
+Note: Thumbs are numbered by the order of the inputs, and segments by position. The two agree until
+thumbs are out of order. With <code>collision="overlap"</code>, a thumb that passes another keeps its number,
+and the segment between the two keeps its number too.
+
 By default, the segments between the first thumb and the last are drawn as the selected part of the
 track. In a group with one thumb, the first segment is.
 
@@ -700,7 +799,8 @@ The element follows the [=multi-thumb slider pattern=] of the ARIA Authoring Pra
     its <{label}>. The group's name isn't added to it.
 * A slider's <code>aria-valuenow</code> is its value, its <code>aria-valuemin</code> is the thumb's
     [=lower limit=], and its <code>aria-valuemax</code> is the thumb's [=upper limit=]. They follow the
-    neighbors as those move, and tell users how far each thumb can go. If the lower limit is greater than the upper
+    neighbors as those move, and tell users how far each thumb can go. With
+    <code>collision="overlap"</code> they are the thumb's own limits. If the lower limit is greater than the upper
     limit, or the value isn't between them, they are the thumb's own [=input/minimum=] and
     [=input/maximum=] instead.
 * A disabled group and a disabled thumb are exposed as disabled.
@@ -823,7 +923,8 @@ in [[#thumb-states]]. In HTML Accessibility API Mappings, map the element as [[#
         <tr><th>Names of the thumbs<td>"Low" and "high", from the user agent.<td>The author's labels.
         <tr><th>Number of thumbs<td>Two.<td>Any number.
         <tr><th>Limits, step, and disabling<td>The same for both thumbs.<td>Each thumb can have its own.
-        <tr><th>Out of order<td>The value is always sorted.<td>The user can't cross the thumbs. Markup and script can.
+        <tr><th>Thumbs that meet<td>They stop at each other.<td>They stop, push, or overlap, as the author chooses.
+        <tr><th>Out of order<td>The value is always sorted.<td>Markup and script can leave thumbs out of order. The user can't, unless the author allows overlap.
         <tr><th>New surface<td>One IDL attribute, one argument, and a pseudo-element's keywords.<td>A new element and its attributes.
 </table>
 
@@ -839,17 +940,19 @@ The explainer has two more methods on the group. <code>group.getRangeInput(1)</c
 <code>group.inputs[1].value = 80</code>, so they are left out. In their place
 {{HTMLRangeGroupElement/values}} can be set, which the explainer doesn't say it can.
 
-<h3 id=alt-crossing>Other rules for thumbs that meet</h3>
+<h3 id=alt-crossing>Other designs for thumbs that meet</h3>
 
-* <strong>Let thumbs cross</strong>, which the explainer leans toward for a first version. "From" could
-    then end up above "To", every page would have to handle it, and the segments would change numbers
-    in the middle of a drag.
-* <strong>Push the neighbor along.</strong> One drag would change a value the user didn't touch, and
-    fire events at two inputs.
-* <strong>Swap roles</strong>, so the dragged thumb becomes the other one. Focus would have to jump
-    to another input in the middle of a drag.
-* <strong>An attribute to choose.</strong> No use has come up for a group whose thumbs may cross. One
-    could be added later.
+* <strong>Overlap as the default</strong>, which the explainer leans toward for a first version. "From"
+    could then end up above "To", and every page would have to handle it. Most ranges have a low and a
+    high end, so stopping is the default here, and a page that wants overlap asks for it.
+* <strong>Only <code>overlap</code> and <code>push</code></strong>, with no keyword for stopping. The default would
+    then have no name to write or to read back from {{HTMLRangeGroupElement/collision}}.
+* <strong>Sort the values</strong> when thumbs overlap, so the first input always has the lowest. Focus
+    would have to jump to another input in the middle of a drag.
+* <strong><code>stepbetween</code> with overlap.</strong> The gap could still apply, with a thumb jumping
+    over the space around its neighbor. That makes some values impossible to reach for no clear use.
+* <strong>Pushed thumbs that spring back</strong> when the thumb pushing them moves away. The pushed value
+    would depend on the path of the drag, and couldn't work the same way with the keyboard.
 
 <h3 id=alt-clamp-script>Limiting values from script as well</h3>
 
@@ -900,8 +1003,11 @@ place them. The explainer wants each label centered under its own thumb by defau
 making the thumb the label's implicit anchor element. That looks better with two short labels far
 apart, and it isn't settled what happens when thumbs are close together. Should this document adopt it?
 
+Issue: <strong>The name <code>collision</code>.</strong> The explainer uses the word for the question, and has no
+attribute for it. Is there a better name, and is <code>stop</code> the right default?
+
 Issue: <strong>Out of order values.</strong> Is it right that markup and script can leave thumbs out of
-order, when the user can't? The other choices are in [[#alt-clamp-script]].
+order, when by default the user can't? The other choices are in [[#alt-clamp-script]].
 
 Issue: <strong>Hidden inputs.</strong> An input with <code>display: none</code> still limits its neighbors,
 though the user can't see why they stop. Should it not count as a thumb at all?

@@ -103,4 +103,70 @@
     assert_equals($('a').value, '750', 'though the group\'s maximum applies');
     assert_false($('a').hasAttribute('max'), 'no content attribute is added (#thumb-range)');
   }, 'the group\'s limits aren\'t written to the inputs\' attributes');
+  // Subtests added with REQUIREMENTS.md.
+  for (const [name, group, input, expected] of [
+    ['a group limit is parsed as HTML parses numbers, ignoring what follows one', 'min="10px" max="1e2x"', 'value="5"', '10'],
+    ['a group limit can be a fraction', 'min="0.5" max="2.5"', 'step="0.5" value="9"', '2.5'],
+    ['an input limit that isn\'t a number is the group\'s', 'min="20" max="40"', 'min="x" max="y" value="90"', '40'],
+    ['a thumb max below its min is its min', 'max="100"', 'min="60" max="30" value="10"', '60'],
+    ['limits wholly below the group\'s go to its minimum', 'min="50" max="90"', 'min="10" max="20" value="15"', '50'],
+    ['a thumb\'s own min is its step base', 'min="0" max="100"', 'min="3" step="10" value="24"', '23'],
+    ['a thumb with step="any" keeps a fraction', 'max="1"', 'step="any" value="0.123"', '0.123'],
+  ]) {
+    test((t) => {
+      const $ = fixture(t, one(group, input));
+      assert_array_equals($('group').values, [Number(expected)], `<rangegroup ${group}> with <input ${input}> (#group-range, #thumb-range)`);
+    }, name);
+  }
+
+  test((t) => {
+    const $ = fixture(t, `
+      <rangegroup id="short" min="-40" max="40"><input type="range" step="7" value="12"><input type="range"></rangegroup>
+      <rangegroup id="long" min="-40" max="40"><input type="range" step="7" value="12" min="-40" max="40">
+        <input type="range" min="-40" max="40"></rangegroup>`);
+    assert_array_equals($('short').values, [9, 0], 'the limits and the step base are the group\'s (#thumb-range)');
+    assert_array_equals($('long').values, $('short').values, 'repeating the group\'s limits changes nothing (#thumb-range)');
+  }, 'leaving out limits is the same as repeating the group\'s');
+
+  test((t) => {
+    const $ = fixture(t, `<rangegroup id="group" max="1000">
+      <input type="range" id="a" step="100" value="130"><input type="range" id="b" step="7" value="130"></rangegroup>`);
+    assert_array_equals($('group').values, [100, 133], 'each thumb is rounded to its own step (#thumb-range)');
+  }, 'thumbs of one group can have different steps');
+
+  test((t) => {
+    const $ = fixture(t, `<rangegroup id="group" max="1000"><input type="range" id="a" value="100">
+      <input type="text" id="b" value="750"></rangegroup>`);
+    assert_array_equals($('group').values, [100], 'precondition: a text field isn\'t a thumb (#the-thumbs)');
+    $('b').type = 'range';
+    assert_array_equals($('group').values, [100, 750], 'it is one, with the group\'s limits, once its type is range (#the-thumbs, #sanitizing)');
+    $('a').type = 'number';
+    assert_array_equals($('group').values, [750], 'and an input stops being one when its type changes (#the-thumbs)');
+  }, 'changing an input\'s type makes it a thumb, or stops it being one');
+
+  test((t) => {
+    const $ = fixture(t, `<rangegroup id="one" max="1000"><input type="range" id="a" value="750"></rangegroup>
+      <rangegroup id="two" max="500"></rangegroup>`);
+    $('two').append($('a'));
+    assert_array_equals($('two').values, [500], 'the new group\'s maximum applies (#sanitizing)');
+    assert_array_equals($('one').values, [], 'the old group has no thumb (#the-thumbs)');
+    $('one').append($('a'));
+    assert_array_equals($('one').values, [750], 'an unchanged value comes from the attribute each time (#sanitizing)');
+  }, 'moving an input to another group');
+
+  test((t) => {
+    const $ = fixture(t, one('min="50" max="1000"', 'value="20"'));
+    assert_equals($('a').value, '50', 'precondition: clamped to the group\'s minimum');
+    $('group').setAttribute('min', '10');
+    assert_equals($('a').value, '20', 'a lower group minimum lets the attribute\'s value through (#sanitizing)');
+    $('group').removeAttribute('max');
+    $('group').setAttribute('min', '-5');
+    $('a').value = '500';
+    assert_equals($('a').value, '100', 'without a max attribute the group maximum is 100 (#group-range, #sanitizing)');
+  }, 'changing the group\'s min and removing its max re-sanitize its thumbs');
+
+  test((t) => {
+    const $ = fixture(t, `<rangegroup id="group" min="0" max="200"><input type="range"><input type="range"></rangegroup>`);
+    assert_array_equals($('group').values, [100, 100], 'both start halfway along (#sanitizing)');
+  }, 'two thumbs with no values start in the same place');
 </script>

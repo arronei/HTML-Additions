@@ -1,4 +1,4 @@
-From 0117fc0741b48e8a520243d2dda69a7adf69fca7 Mon Sep 17 00:00:00 2001
+From 72ba8bd01c3691212fe1e706381054e0f4826c88 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:25:52 -0800
 Subject: [PATCH] [Project Incubator] The highlight attribute
@@ -35,12 +35,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/dom/document.cc       |   7 +
  .../blink/renderer/core/dom/element.cc        |  85 +-
  third_party/blink/renderer/core/dom/element.h |  11 +
- .../serializers/styled_markup_accumulator.cc  | 157 +++
+ .../serializers/styled_markup_accumulator.cc  | 158 +++
  .../serializers/styled_markup_accumulator.h   |   6 +
  .../blink/renderer/core/highlight/build.gni   |   5 +
- .../core/highlight/code_highlighter.cc        | 218 +++++
+ .../core/highlight/code_highlighter.cc        | 223 +++++
  .../core/highlight/code_highlighter.h         |  91 ++
- .../renderer/core/highlight/code_tokenizer.cc | 911 ++++++++++++++++++
+ .../renderer/core/highlight/code_tokenizer.cc | 914 ++++++++++++++++++
  .../renderer/core/highlight/code_tokenizer.h  |  87 ++
  .../core/highlight/code_tokenizer_test.cc     | 238 +++++
  .../highlight/highlight_pseudo_element.cc     |   2 +
@@ -200,7 +200,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../reftests/unknown-language.html            |  25 +
  .../token-pseudo-element.html                 | 273 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 187 files changed, 7380 insertions(+), 27 deletions(-)
+ 187 files changed, 7389 insertions(+), 27 deletions(-)
  create mode 100644 third_party/blink/renderer/core/highlight/code_highlighter.cc
  create mode 100644 third_party/blink/renderer/core/highlight/code_highlighter.h
  create mode 100644 third_party/blink/renderer/core/highlight/code_tokenizer.cc
@@ -1091,10 +1091,10 @@ index a8b019f4933c4..3eec2a39f031d 100644
    // Recalculate the ComputedStyle for this element and return a
    // StyleRecalcChange for propagation/traversal into child nodes.
 diff --git a/third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.cc b/third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.cc
-index f6e1a21538470..514fe73530e8c 100644
+index f6e1a21538470..b9a46efa0ebdc 100644
 --- a/third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.cc
 +++ b/third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.cc
-@@ -29,14 +29,23 @@
+@@ -29,14 +29,24 @@
  
  #include "third_party/blink/renderer/core/editing/serializers/styled_markup_accumulator.h"
  
@@ -1114,11 +1114,12 @@ index f6e1a21538470..514fe73530e8c 100644
 +#include "third_party/blink/renderer/core/highlight/highlight_style_utils.h"
  #include "third_party/blink/renderer/core/html/html_document.h"
 +#include "third_party/blink/renderer/core/layout/layout_object.h"
++#include "third_party/blink/renderer/core/layout/layout_text.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
  #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
  
-@@ -126,6 +135,14 @@ void StyledMarkupAccumulator::AppendTextWithInlineStyle(
+@@ -126,6 +136,14 @@ void StyledMarkupAccumulator::AppendTextWithInlineStyle(
    } else {
      const bool use_rendered_text = !EnclosingElementWithTag(
          Position::FirstPositionInNode(text), html_names::kSelectTag);
@@ -1133,7 +1134,7 @@ index f6e1a21538470..514fe73530e8c 100644
      String content =
          use_rendered_text ? RenderedText(text) : StringValueForRange(text);
      StringBuilder buffer;
-@@ -265,6 +282,146 @@ String StyledMarkupAccumulator::StringValueForRange(const Text& node) {
+@@ -265,6 +283,146 @@ String StyledMarkupAccumulator::StringValueForRange(const Text& node) {
    return str;
  }
  
@@ -1322,10 +1323,10 @@ index cdf6f6f92851f..c6f6eec8b9137 100644
    "highlight_test.cc",
 diff --git a/third_party/blink/renderer/core/highlight/code_highlighter.cc b/third_party/blink/renderer/core/highlight/code_highlighter.cc
 new file mode 100644
-index 0000000000000..fbd20329a572c
+index 0000000000000..25967afce8366
 --- /dev/null
 +++ b/third_party/blink/renderer/core/highlight/code_highlighter.cc
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,223 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1335,6 +1336,7 @@ index 0000000000000..fbd20329a572c
 +#include <algorithm>
 +#include <array>
 +
++#include "base/containers/span.h"
 +#include "base/no_destructor.h"
 +#include "third_party/blink/renderer/core/dom/container_node.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
@@ -1476,16 +1478,20 @@ index 0000000000000..fbd20329a572c
 +  const unsigned text_end = text_start + text.length();
 +
 +  // The first token that ends after the Text node starts.
-+  const Vector<CodeToken>& tokens = code_tokens.tokens;
-+  auto it = std::upper_bound(
-+      tokens.begin(), tokens.end(), text_start,
-+      [](unsigned offset, const CodeToken& token) { return offset < token.end; });
-+  for (; it != tokens.end() && it->start < text_end; ++it) {
-+    unsigned start = std::max(it->start, text_start) - text_start;
-+    unsigned end = std::min(it->end, text_end) - text_start;
++  base::span<const CodeToken> tokens(code_tokens.tokens);
++  auto first =
++      std::ranges::upper_bound(tokens, text_start, {}, &CodeToken::end);
++  for (const CodeToken& token :
++       tokens.subspan(static_cast<size_t>(first - tokens.begin()))) {
++    if (token.start >= text_end) {
++      break;
++    }
++    unsigned start = std::max(token.start, text_start) - text_start;
++    unsigned end = std::min(token.end, text_end) - text_start;
 +    if (start < end) {
-+      result.push_back(TextToken{start, end, TokenKey(it->category, it->language),
-+                                 it->category, it->language});
++      result.push_back(TextToken{start, end,
++                                 TokenKey(token.category, token.language),
++                                 token.category, token.language});
 +    }
 +  }
 +  return result;
@@ -1643,10 +1649,10 @@ index 0000000000000..8e7961dd74d09
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HIGHLIGHT_CODE_HIGHLIGHTER_H_
 diff --git a/third_party/blink/renderer/core/highlight/code_tokenizer.cc b/third_party/blink/renderer/core/highlight/code_tokenizer.cc
 new file mode 100644
-index 0000000000000..aa4d6b180abd9
+index 0000000000000..9d9f97e03bd23
 --- /dev/null
 +++ b/third_party/blink/renderer/core/highlight/code_tokenizer.cc
-@@ -0,0 +1,911 @@
+@@ -0,0 +1,914 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1663,6 +1669,7 @@ index 0000000000000..aa4d6b180abd9
 +#include <string_view>
 +
 +#include "base/no_destructor.h"
++#include "base/numerics/safe_conversions.h"
 +#include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
 +#include "third_party/blink/renderer/platform/wtf/text/ascii_ctype.h"
 +#include "third_party/blink/renderer/platform/wtf/text/strcat.h"
@@ -1939,7 +1946,7 @@ index 0000000000000..aa4d6b180abd9
 +  unsigned SkipPast(unsigned i, unsigned end, std::string_view word) const {
 +    for (; i < end; ++i) {
 +      if (MatchesAt(i, end, word)) {
-+        return i + word.size();
++        return i + base::checked_cast<unsigned>(word.size());
 +      }
 +    }
 +    return end;
@@ -2483,10 +2490,12 @@ index 0000000000000..aa4d6b180abd9
 +    }
 +    std::string_view end_tag_start =
 +        script ? std::string_view("</script") : std::string_view("</style");
++    const unsigned end_tag_length =
++        base::checked_cast<unsigned>(end_tag_start.size());
 +    unsigned contents_end = i;
 +    while (contents_end < end &&
 +           !(MatchesAt(contents_end, end, end_tag_start) &&
-+             IsHtmlTagEnd(At(contents_end + end_tag_start.size(), end)))) {
++             IsHtmlTagEnd(At(contents_end + end_tag_length, end)))) {
 +      ++contents_end;
 +    }
 +    std::optional<CodeLanguage> contents_language =

@@ -30,7 +30,7 @@ Each input draws its own thumb, laid over a track that the polyfill adds after t
 node tools/run-tests.mjs --polyfill range-multiple-v2
 ```
 
-126 of the 138 subtests pass in Chrome. The other 12 are expected to fail:
+129 of the 141 subtests pass in Chrome. The other 12 are expected to fail:
 
 - **Limits of script** (9): the pseudo-elements can't be added to CSS (5 in styling.html), an unknown element can't match
   `:enabled` and `:disabled` (3 in forms.html), and events that script fires aren't trusted (1 in pointer.html).

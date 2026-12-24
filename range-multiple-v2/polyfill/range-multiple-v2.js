@@ -428,6 +428,7 @@
   const unchanged = new WeakSet();
   let pushed = [];
   let dragging = false;
+  let endDragIfMoved = () => {};
   function onUserChange(event) {
     const el = event.target;
     const group = groupOf(el);
@@ -507,8 +508,11 @@
       }
       moveTo(at);
     };
+    // A group or thumb that is removed or moved ends the drag.
+    endDragIfMoved = (node) => { if (node.contains(group) || (picked && node.contains(picked))) end(); };
     const end = () => {
       dragging = false;
+      endDragIfMoved = () => {};
       slider.removeEventListener('pointermove', move);
       slider.removeEventListener('pointerup', end);
       slider.removeEventListener('pointercancel', end);
@@ -531,6 +535,7 @@
   new MutationObserver((records) => {
     for (const { removedNodes } of records) {
       for (const node of removedNodes) {
+        endDragIfMoved(node);
         if (node.matches?.(CONTROLS)) updateDisabled(node);
         node.querySelectorAll?.(CONTROLS).forEach(updateDisabled);
         for (const el of node.querySelectorAll?.('input') ?? []) if (!groupOf(el)) release(el);

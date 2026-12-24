@@ -197,4 +197,48 @@
     await drag($('group'), 0.788, 0.6);
     assert_array_equals($('group').values, [20, 20], 'a drag the other way takes it to its neighbor (#out-of-order)');
   }, 'a drag moves an out-of-order thumb only back into order');
+
+  // Drags the first thumb from 20 and, once it has moved with the pointer, runs a function. Resolves to the events
+  // since then, after the pointer has moved on and been released.
+  async function dragInterruptedBy(t, $, interrupt) {
+    const seen = [];
+    let moved = null;
+    const a = $('a');
+    for (const type of ['input', 'change']) {
+      a.addEventListener(type, () => {
+        if (moved !== null) seen.push(`${type} ${a.value === moved}`);
+        else if (type === 'input' && Number(a.value) > 25) {
+          moved = a.value;
+          interrupt(a);
+        }
+      });
+    }
+    await settled();
+    const rect = $('group').getBoundingClientRect();
+    const y = Math.round(rect.top + Math.min(rect.height / 2, 12));
+    const x = (share) => Math.round(rect.left + rect.width * share);
+    const actions = new test_driver.Actions().pointerMove(x(0.216), y).pointerDown();
+    for (const share of [0.25, 0.35, 0.4, 0.5, 0.55]) actions.pointerMove(x(share), y).pause(50);
+    await actions.pointerUp().send();
+    await settled();
+    assert_not_equals(moved, null, 'precondition: the thumb followed the pointer at first (#pointer)');
+    assert_equals(a.value, moved, 'the thumb stays where it was when the drag was interrupted (#pointer)');
+    assert_array_equals(seen, ['change true'], 'change fires once, as when the user lets go, and input no more (#pointer, #events)');
+  }
+
+  for (const method of ['moveBefore', 'insertBefore']) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `${BARE(thumb('a', 20) + thumb('b', 90))}<div id="other"></div>`);
+      assert_implements(method in Element.prototype, `the browser has ${method}()`);
+      await dragInterruptedBy(t, $, () => $('other')[method]($('group'), null));
+      assert_equals($('group').parentNode, $('other'), 'the group has moved');
+      if (method === 'moveBefore') assert_equals(document.activeElement, $('a'), 'moveBefore() keeps the focus (#pointer)');
+    }, `moving the group with ${method}() ends a drag`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 90)));
+    await dragInterruptedBy(t, $, (a) => a.remove());
+    assert_array_equals($('group').values, [90], 'the other thumb is not dragged instead (#pointer)');
+  }, 'removing the picked thumb ends a drag');
 </script>

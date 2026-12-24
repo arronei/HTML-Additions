@@ -7,9 +7,9 @@ How each is checked: **automated** (testharness.js), **testdriver** (testdriver.
 **manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 requirement holds.
 
-Summary: 81 requirements. **69 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
+Summary: 82 requirements. **70 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
 
-There are 138 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
+There are 141 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -95,6 +95,7 @@ There are 138 subtests in 9 files, and two manual pages with 17 steps. None pass
 | RG-79 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#a11y) | Disabled thumbs and groups are exposed as disabled. | manual/assistive-technology-manual.html step 7 | manual | partly: manual only |
 | RG-80 | [#more-examples](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#more-examples) | The spec's examples work as described. | examples.html: "the price filter submits both numbers after the user moves one"; examples.html: "the stay example"; examples.html: "the script example"; examples.html: "the example that adds a thumb"; examples.html: "the output example"; styling.html: "the spec's styling examples parse" | testdriver + automated | covered |
 | RG-81 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#security-privacy) | Servers must not rely on the order of the numbers. | — | — | untestable: a requirement on servers |
+| RG-82 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | Removing or moving the group or the picked thumb ends the drag, also with `moveBefore()`. Values stay, and `change` fires. | pointer.html: "moving the group with moveBefore() ends a drag"; pointer.html: "moving the group with insertBefore() ends a drag"; pointer.html: "removing the picked thumb ends a drag" | testdriver | covered |
 
 ## Changes to existing subtests
 

@@ -1,0 +1,502 @@
+<pre class=metadata>
+Title: Select Multiple
+Shortname: select-multiple
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/select-multiple/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification adds three things to a customizable <code>&lt;select multiple size="1"></code>,
+    all inside the select. A <code>multipletemplate</code> attribute on <code>&lt;selectedcontent></code> wraps each
+    selected item in an author's markup. A <code>deselect</code> command lets a button in that markup remove its item.
+    A <code>::overflow-count</code> pseudo-element shows how many selected items don't fit in the select's button.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:select
+spec:html; type:element; text:option
+spec:html; type:element; text:button
+spec:html; type:element; text:template
+spec:html; type:element; text:slot
+spec:html; type:element; text:div
+spec:html; type:dfn; text:reflect
+spec:html; type:element-attr; for:select; text:multiple
+spec:dom; type:dfn; text:fire an event
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: common-dom-interfaces.html
+        type: dfn
+            text: get the attr-associated element; url: #attr-associated-element
+    urlPrefix: form-elements.html
+        type: element
+            text: selectedcontent; url: #the-selectedcontent-element
+        type: interface
+            text: HTMLSelectedContentElement; url: #htmlselectedcontentelement
+        type: element-attr
+            for: button
+                text: command; url: #attr-button-command
+                text: commandfor; url: #attr-button-commandfor
+        type: dfn
+            text: clone multiple options into a selectedcontent; url: #clone-multiple-options-into-a-selectedcontent
+            text: clone a select's options; url: #clone-a-select's-options-into-its-descendant-selectedcontent-elements
+            text: clone an option's children; url: #clone-an-option's-children
+            text: source option; url: #source-option
+            text: is excluded from a selectedcontent; url: #is-excluded-from-a-selectedcontent
+            text: list of options; url: #concept-select-option-list
+            text: selectedness; url: #concept-option-selectedness
+            text: dirtiness; url: #concept-option-dirtiness
+            text: option disabled; url: #concept-option-disabled
+            text: option label; url: #concept-option-label
+            text: send select update notifications; url: #send-select-update-notifications
+            text: determining if a command is valid; url: #determine-if-command-is-valid
+            text: command steps; url: #command-steps
+    urlPrefix: interaction.html
+        type: dfn
+            text: inert; url: #inert
+            text: focusing steps; url: #focusing-steps
+            text: focused area; url: #focused-area-of-the-document
+    urlPrefix: scripting.html
+        type: dfn
+            text: template contents; url: #template-contents
+    urlPrefix: rendering.html
+        type: dfn
+            text: drop-down box; url: #drop-down-box
+            text: select popover; url: #select-popover
+spec: css-ui; urlPrefix: https://drafts.csswg.org/css-ui/
+    type: dfn
+        text: base appearance; url: #base-appearance
+spec: dom; urlPrefix: https://dom.spec.whatwg.org/
+    type: dfn
+        text: activation behavior; url: #eventtarget-activation-behavior
+        text: clone a node; url: #concept-node-clone
+        text: node document; url: #concept-node-document
+        text: replace all; url: #concept-node-replace-all
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A control for choosing several things usually shows the choices as chips: `Apple ×` `Banana ×` `+2`. Each chip has a
+button that removes it, and when there is no room for all of them, a count says how many are left out and opens the full list.
+
+HTML now has most of what this needs. A customizable <code>&lt;select multiple size="1"></code> is a button that opens a picker,
+and a <{selectedcontent}> element in it holds a clone of every <{option}>, with only the selected ones shown. Three
+things are missing:
+
+* **Markup around each item.** An item in <{selectedcontent}> is a copy of the option and nothing else. A button added to it by
+    script is lost the next time the options are cloned.
+* **Removing an item.** No markup says "deselect this".
+* **Knowing what doesn't fit.** CSS can hide the items after the third and count them, but it can't
+    count the ones that don't fit in the space there is.
+
+This specification adds a feature for each:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <select multiple size="1">
+      <button><selectedcontent></selectedcontent></button>
+      <selectedcontent multipletemplate="chip"></selectedcontent>
+      <option selected>Apple</option>
+      <option selected>Banana</option>
+      <option selected>Cherry</option>
+      <option selected>Dragon fruit</option>
+      <option>Fig</option>
+    </select>
+
+    <template id="chip">
+      <slot></slot>
+      <button type="button" command="deselect" aria-label="Remove">×</button>
+    </template>
+    </xmp>
+
+    The select's button shows as many items as fit, and then a count:
+
+    <pre>
+    [ Apple  Banana  +2  ▼ ]
+    </pre>
+
+    A click anywhere on it, the count included, opens the picker. The picker starts with the whole
+    list of selected items, each with its × button, and has the options below:
+
+    <pre>
+    [ Apple ×  Banana ×  Cherry ×  Dragon fruit × ]
+      ✓ Apple
+      ✓ Banana
+      ✓ Cherry
+      ✓ Dragon fruit
+        Fig
+    </pre>
+</div>
+
+<h3 id=two-lists>Why the × buttons are in the picker</h3>
+
+HTML makes the select's own <{button}> [=inert=], with everything in it, because the whole of it is one control that opens the
+picker. A × in there can't be clicked or focused, and a button inside a button couldn't be exposed to assistive technology if it could. Open UI
+<a href="https://github.com/openui/open-ui/issues/1102">resolved</a> to keep it that way.
+
+The picker isn't inert, and a select can have more than one <{selectedcontent}>, which the user agent keeps up to date. So the first one, in the button, says
+what is selected, and a second one, in the picker, is where to change it. Everything stays inside the <{select}>.
+
+
+<h2 id=the-multipletemplate-attribute>The <code>multipletemplate</code> attribute</h2>
+
+The <dfn element-attr for=selectedcontent>multipletemplate</dfn> content attribute may be specified on a <{selectedcontent}>
+element. If specified, its value must be the ID of a <{template}> element in the same [=tree=]. The contents of
+that template should have exactly one <{slot}> element, with no attributes.
+
+The attribute has an effect only while the element's <{select}> has a <{select/multiple}> attribute. With one selected option there is nothing to repeat.
+
+A <{selectedcontent}> element's <dfn>multiple template</dfn> is the result of running its [=get the attr-associated element=], for
+its {{HTMLSelectedContentElement/multipleTemplateElement}} attribute, if its select has a <{select/multiple}> attribute; otherwise null.
+
+<h3 id=filling>Filling the template</h3>
+
+HTML's steps to [=clone multiple options into a selectedcontent=] make a clone of each option and [=clone an option's children=] into it. They are changed as follows:
+
+<div algorithm="clone multiple options into a selectedcontent (patched)">
+    1. <ins>Let |template| be <var ignore>selectedcontent</var>'s [=multiple template=].</ins>
+
+    1. For each |option| of <var ignore>select</var>'s [=list of options=]:
+
+        1. [The steps that make |optionClone|, and set its [=source option=] and [=selectedness=], are unchanged.]
+
+        1. <ins>If |template| is null,</ins> [=clone an option's children=] given |option| and |optionClone|.
+
+        1. <ins>Otherwise, [=fill a multiple template=] given |template|, |option|, and |optionClone|.</ins>
+
+        1. [The step that appends |optionClone| is unchanged.]
+</div>
+
+<div algorithm="fill a multiple template">
+    To <dfn>fill a multiple template</dfn>, given a <{template}> element |template|, an <{option}> element |option|, and
+    an <{option}> element |optionClone|:
+
+    1. Let |copy| be a [=clone a node|clone=] of |template|'s [=template contents=], with its descendants, for |optionClone|'s [=node document=], leaving
+        out each node that [=is excluded from a selectedcontent=].
+
+    1. Let |contents| be a new {{DocumentFragment}}.
+
+    1. If |option| has children, [=clone an option's children=] given |option| and |contents|. Otherwise, append to |contents| a new {{Text}} node
+        whose data is |option|'s [=option label|label=].
+
+    1. If |copy| has a <{slot}> element, replace the first one, in [=tree order=], with |contents|.
+
+    1. Append |copy| to |optionClone|.
+</div>
+
+Notes:
+
+* The copy goes inside the cloned option, not around it. The clone stays a child of the <{selectedcontent}>, so the user agent's rule that hides
+    the ones that aren't selected, <code>selectedcontent > option:not(:checked)</code>, still finds it.
+* The <{slot}> marks a place, as it does in a shadow tree, but there is no shadow tree here. It is replaced by the
+    contents, which the page's own styles reach.
+* If the template has no <{slot}>, the item's contents aren't shown, as in a shadow tree.
+* A <{slot}> needs its end tag. In <code>&lt;slot />&lt;button></code>, the HTML parser puts the button inside the slot, and it is then
+    replaced along with it.
+* Selecting and deselecting doesn't fill the template again. Only the [=selectedness=] of the clones changes.
+
+When a <{selectedcontent}> element's [=multiple template=] changes, the user agent must [=clone a select's options=] again for it. As with a
+change to an option, a change inside the template shows the next time the options are cloned.
+
+<div class=example id=example-template>
+    A template can have any markup in it that an <{option}> can, and a <{button}>:
+
+    <xmp highlight=html>
+    <select multiple size="1">
+      <button><selectedcontent></selectedcontent></button>
+      <div class="chosen">
+        <selectedcontent multipletemplate="reviewer"></selectedcontent>
+      </div>
+      <option selected><img src="kim.jpg" alt=""> Kim Lee</option>
+      <option><img src="ana.jpg" alt=""> Ana Souza</option>
+    </select>
+
+    <template id="reviewer">
+      <strong><slot></slot></strong>
+      <button type="button" command="deselect">Remove</button>
+    </template>
+    </xmp>
+</div>
+
+<h3 id=idl>IDL attributes</h3>
+
+<xmp class=idl>
+partial interface HTMLSelectedContentElement {
+  [CEReactions] attribute HTMLTemplateElement? multipleTemplateElement;
+};
+</xmp>
+
+The <dfn attribute for=HTMLSelectedContentElement>multipleTemplateElement</dfn> IDL attribute must [=reflect=] the
+<{selectedcontent/multipletemplate}> content attribute.
+
+<h3 id=selected-list>A <code>selectedcontent</code> in the picker</h3>
+
+HTML allows a <{selectedcontent}> only in the select's <{button}>. The content model of <{select}> is changed so that a select with a <{select/multiple}>
+attribute may also have <{selectedcontent}> elements after that button, as its children or in its <{div}> elements. As with other children of the select, they are rendered in the
+[=select popover=].
+
+A <{button}> in a [=multiple template=] is allowed, because the contents of a <{template}> aren't part of the select. An author can't put one in an
+<{option}> or elsewhere in the select. Only the user agent's copies are there.
+
+The buttons in the picker take part in sequential focus navigation, before or after the options according to their place in the select. The
+arrow keys move among the options, as they do without this feature.
+
+
+<h2 id=the-deselect-command>The <code>deselect</code> command</h2>
+
+The <{button/command}> attribute gets a new keyword, <dfn attr-value for="button/command">deselect</dfn>, whose state is <dfn>Deselect</dfn>.
+
+A button's <dfn>item option</dfn> is the result of these steps:
+
+<div algorithm="item option">
+    1. Let |clone| be the button's nearest ancestor that is an <{option}> element whose [=source option=] is not null. If there is none, return null.
+
+    1. Return |clone|'s [=source option=].
+</div>
+
+In the [=activation behavior=] of a <{button}> |element|, a <{button/command}> attribute in the [=Deselect=] state needs no <{button/commandfor}> attribute:
+
+<div algorithm="commandfor-associated element (patched)">
+    1. Let |target| be the result of running |element|'s [=get the attr-associated element=], for its <{button/commandfor}> attribute.
+
+    1. <ins>If |element|'s <{button/command}> attribute is in the [=Deselect=] state and it has no <{button/commandfor}> attribute, set |target| to |element|'s
+        [=item option=].</ins>
+</div>
+
+When [=determining if a command is valid=] for a target, a command in the [=Deselect=] state is valid if, and only if, the target is |element|'s [=item option=].
+
+As for any command, a cancelable <code>command</code> event is then fired, at the option in the select's list and not at the clone. If it isn't canceled, these [=command steps=] run:
+
+<div algorithm="option command steps">
+    The [=command steps=] for an <{option}> element |option|, given a <{button}> element |button| and a command in the [=Deselect=] state, are:
+
+    1. Let |select| be the <{select}> element whose [=list of options=] has |option|. If there is none, or it has no
+        <{select/multiple}> attribute, return.
+
+    1. If |option|'s [=selectedness=] is false, or |option| is [=option disabled|disabled=], return.
+
+    1. Let |clone| be |button|'s nearest ancestor <{option}> element, and let |hadFocus| be true if the [=focused area=] of the document is
+        in |clone|; otherwise false.
+
+    1. Let |next| be the next sibling of |clone| that is an <{option}> element whose [=selectedness=] is true. If there is none, let it be the closest previous
+        one. If there is none, let it be null.
+
+    1. Set |option|'s [=selectedness=] to false and its [=dirtiness=] to true.
+
+    1. If |hadFocus| is true, run the [=focusing steps=] for the first button in |next| whose <{button/command}> attribute is in the [=Deselect=] state, if there is one; otherwise for
+        |option|.
+
+    1. [=Send select update notifications=] for |select|.
+</div>
+
+This does what choosing a selected option in the picker does. The <code>input</code> and <code>change</code> events fire at the select, every <{selectedcontent}> in it is brought up to date,
+and the picker stays open.
+
+Note: Without the focus step, the focus would be lost each time, because the button that had it is no longer shown. This way a user can remove several items by pressing <kbd>Enter</kbd> again.
+
+<div class=example id=example-cancel>
+    A page can refuse to remove an item:
+
+    <xmp highlight=js>
+    ownerOption.addEventListener("command", (event) => {
+      if (event.command === "deselect") event.preventDefault();
+    });
+    </xmp>
+</div>
+
+
+<h2 id=overflow-count>Counting the items that don't fit</h2>
+
+The <dfn selector export>::overflow-count</dfn> pseudo-element of a <{selectedcontent}> element represents a count of the selected items that don't fit in it.
+
+A <{selectedcontent}> element <dfn>counts its overflow</dfn> if all of these are true:
+
+* It is in the <{button}> of a <{select}> element with a <{select/multiple}> attribute that is rendered as a [=drop-down box=] with [=base appearance=].
+* The computed value of <code>content</code> on its `::overflow-count` is not <code>none</code>.
+
+<div algorithm="lay out the overflow count">
+    To lay out a <{selectedcontent}> element |element| that [=counts its overflow=]:
+
+    1. Let |items| be the children of |element| that are <{option}> elements whose [=selectedness=] is true and that generate boxes, in [=tree order=].
+
+    1. If all of |items| fit in |element|'s content box without overflowing it, lay |element| out as usual. Its `::overflow-count` generates no box.
+
+    1. Otherwise, let |shown| be the largest number, which may be 0, for which the first |shown| of |items|, followed by the `::overflow-count` box, fit in |element|'s content box. If there is none, let |shown| be 0.
+        The text of the `::overflow-count` depends on |shown|, as below.
+
+    1. Lay out |element| with the first |shown| of |items| and its `::overflow-count` box, which comes after them as if it were its last child.
+
+    The rest of |items| are |element|'s <dfn>overflow items</dfn>. They take no space, aren't painted, and aren't hit by the pointer. Their computed styles don't change.
+</div>
+
+In the `::overflow-count` pseudo-element, the counter named <dfn export for=counter>overflow</dfn> has the number of [=overflow items=] as its value.
+
+Notes:
+
+* An item is either shown whole or counted. None is cut off.
+* The count is laid out again when the select changes size, when its fonts load, and when the selection changes.
+* If the items are allowed to wrap, and the select to grow, everything fits and there is no count.
+
+The `::overflow-count` is part of the select's button, so clicking it opens the picker, like a click anywhere else on it. It isn't a control of its own.
+
+<div class=example id=example-count>
+    The default is a plus sign and the number. An author can use other words, and leave the count out:
+
+    <xmp highlight=css>
+    selectedcontent::overflow-count { content: counter(overflow) " more"; color: GrayText; }
+    :lang(fr) selectedcontent::overflow-count { content: "et " counter(overflow) " de plus"; }
+
+    .no-count selectedcontent::overflow-count { content: none; }
+    </xmp>
+</div>
+
+<div class=example id=example-fixed-number>
+    Showing a fixed number of items needs nothing new. This shows three, whatever the width:
+
+    <xmp highlight=css>
+    button > selectedcontent { counter-reset: more; }
+    button > selectedcontent > option:nth-child(n + 4 of :checked) {
+      position: absolute;
+      visibility: hidden;
+      counter-increment: more;
+    }
+    button > selectedcontent:has(> option:nth-child(n + 4 of :checked))::after {
+      content: "+" counter(more);
+    }
+    </xmp>
+</div>
+
+
+<h2 id=rendering>Rendering</h2>
+
+This is a sketch of the additions to the default style sheet, for a select with [=base appearance=]:
+
+<div class=example id=example-default-style>
+    <xmp highlight=css>
+    select[multiple] > button selectedcontent {
+      display: flex;
+      gap: 0.25em;
+      min-inline-size: 0;
+      white-space: nowrap;
+    }
+    select[multiple] > button selectedcontent > option { flex: none; }
+    selectedcontent::overflow-count { content: "+" counter(overflow); }
+
+    /* The list in the picker */
+    select[multiple] > :not(button) selectedcontent,
+    select[multiple] > selectedcontent {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25em;
+      padding: 0.5em;
+    }
+    </xmp>
+</div>
+
+Issue(w3c/csswg-drafts#14767): The CSS Working Group is discussing how the items in a <{selectedcontent}> look by default in a <code>&lt;select multiple></code>. Whatever it decides replaces the first rule here.
+
+
+<h2 id=accessibility>Accessibility</h2>
+
+* **The select's button** is exposed as it is today. Its value names every selected option, [=overflow items=] included. The `::overflow-count` isn't exposed,
+    because it only says what a sighted user can't see.
+* **The list in the picker** should be exposed as a list and its items as list items, not as options. They can't be chosen, and an option can't hold a button. See [[#open-issues]].
+* **A deselect button** should have the text of its [=item option=] as its accessible description, unless the author gives it another. A list of buttons that are all named "Remove" doesn't say what each one removes.
+* **Removing an item** should be announced as deselecting the option would be.
+
+Authors should give a × button a name with <code>aria-label</code>, and make it at least 24 by 24 CSS pixels, as <a href="https://www.w3.org/TR/WCAG22/#target-size-minimum">WCAG 2.2</a> asks.
+
+
+<h2 id=html-changes>Changes to HTML</h2>
+
+*This section is non-normative.*
+
+1. Add <{selectedcontent/multipletemplate}> to the <{selectedcontent}> element, and {{HTMLSelectedContentElement/multipleTemplateElement}} to {{HTMLSelectedContentElement}}.
+1. Change the steps to [=clone multiple options into a selectedcontent=] as in [[#filling]].
+1. Allow <{selectedcontent}> in the picker, as in [[#selected-list]].
+1. Add the [=Deselect=] state to <{button/command}>, with the changes in [[#the-deselect-command]], and the [=command steps=] for <{option}>.
+1. Add `::overflow-count` to the pseudo-elements, and the rules in [[#rendering]] to the default style sheet.
+
+The HTML parser doesn't change. It already keeps <{selectedcontent}>, <{template}>, and <{div}> elements in a <{select}>.
+
+This specification builds on base appearance for <code>&lt;select multiple size="1"></code>, which is
+<a href="https://github.com/whatwg/html/pull/12069">still a pull request</a> for HTML.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+The template has to be in the same [=tree=] as the select, and its contents are cloned without the elements that HTML already leaves out of a <{selectedcontent}>, such as scripts and iframes. The rest is markup that the
+page could have written itself.
+
+A page can already measure which items fit with script, so the count tells it nothing new.
+
+A site that lets users write HTML, and removes scripts from it, should treat <code>command="deselect"</code> as it does the other commands. It only acts on the select that the button is in.
+
+
+<h2 id=later class=no-num>For later</h2>
+
+*This section is non-normative.*
+
+* **Deselecting from elsewhere.** <code>&lt;button commandfor="apple" command="deselect"></code> could act on an option by its ID, and <code>select-option</code> could be its opposite.
+* **Removing all.** A button that deselects everything is the
+    <a href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/">clearable attribute</a>'s job.
+* **Overflow elsewhere.** Toolbars, breadcrumbs, and rows of avatars need a count too. The pseudo-element's name doesn't mention select, so that it can be used there. A
+    <a href="https://github.com/w3c/csswg-drafts/issues/4519">request for navigation menus</a> has been open since 2019.
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-button-in-button>Buttons in the select's button</h3>
+
+The chips in the select's button could have the × buttons, as many script libraries do. The button would have to stop being [=inert=], a click on it would sometimes open the picker
+and sometimes not, and there would be buttons in a button. See [[#two-lists]].
+
+<h3 id=alt-any-button>Any button in the template</h3>
+
+Every button in a [=multiple template=] could deselect its item, with no command. That is less to write, but a template could then never have another kind of button, such as Edit.
+
+<h3 id=alt-count-menu>A keyword that opens a menu</h3>
+
+The first idea for the count was a keyword that also gave it a menu:
+
+<xmp highlight=css>
+select::select-multiple-overflow { content: count-menu; }
+</xmp>
+
+The <code>content</code> property says what is displayed, not what a click does, and authors couldn't change or translate the words around the number. The menu isn't needed either: the picker, which a click on the count opens, has the list in it.
+<code>::select-multiple-overflow</code> with a counter was also considered, and set aside for a shorter name that other elements could use.
+
+<h3 id=alt-wrapper>The template around the option</h3>
+
+The template's copy could go around each clone, as <code>&lt;div>&lt;option>…&lt;/option>&lt;/div></code>. The clones would then no longer be children of the <{selectedcontent}>, and the ones that aren't selected would show.
+
+<h3 id=alt-child-template>A template in the <code>selectedcontent</code></h3>
+
+The <{template}> could be a child of the <{selectedcontent}>, with no ID, as was <a href="https://github.com/openui/open-ui/issues/1355#issuecomment-3862818803">suggested in Open UI</a>. The user agent replaces everything in that element
+when it clones the options, so the template would have to be kept somewhere else, and two selects couldn't share one.
+
+<h3 id=alt-in-option>The markup in each option</h3>
+
+Authors can put the extra markup in every <{option}> and hide it in the list with CSS. That works today for things that are only for show. It can't add a button, which an <{option}> can't have, and it is repeated in each option.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Roles in the picker.</strong> The picker is a listbox, which can't have a list of buttons in it. Should a picker with such a list be exposed as something else, with a listbox for the options inside? <a href="https://github.com/whatwg/html/pull/13243">Allowing <code>&lt;input></code> in a select</a> raises the same question.
+
+Issue: <strong>Nothing selected.</strong> A list in the picker with no items is an empty box. Should it be hidden by default?
+
+Issue: <strong>Moving options.</strong> The list grows and shrinks at the top of the picker while the user chooses options below it, so they move under the pointer. Should the user agent keep the options in place, as with scroll anchoring?
+
+Issue: <strong>Single selects.</strong> HTML may start to <a href="https://github.com/whatwg/html/pull/13410">clone every option in a single select</a> too. Should the attribute then work there, under a name without "multiple"?
+
+Issue: <strong>The order of the items.</strong> They are in the order of the options. Should an author be able to show them in the order they were chosen?

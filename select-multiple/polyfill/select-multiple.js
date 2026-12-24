@@ -17,35 +17,53 @@
     const id = selectedcontent.getAttribute(ATTRIBUTE);
     if (id === null) return null;
     const root = selectedcontent.getRootNode();
-    if (id === '') {
-      const set = explicit.get(selectedcontent);
-      return set?.getRootNode() === root ? set : null;
+    const set = explicit.get(selectedcontent);
+    // A template that script set may also be in a tree around this one.
+    if (id === '' && set) {
+      for (let tree = root; tree; tree = tree.host?.getRootNode()) if (set.getRootNode() === tree) return set;
+      return null;
     }
-    return root.querySelector?.(`template[id="${CSS.escape(id)}"]`) ?? null;
+    return id ? root.querySelector?.(`template[id="${CSS.escape(id)}"]`) ?? null : null;
+  }
+
+  // The template to fill the items from: none while the parser is still inside it. Then it is the last thing in the page.
+  function templateInUse(selectedcontent) {
+    const template = templateFor(selectedcontent);
+    if (template && document.readyState === 'loading') {
+      let node = template;
+      while (node && !node.nextSibling) node = node.parentNode;
+      if (!node) return null;
+    }
+    return template;
   }
 
   // The browser's clone -> the template it was filled from, and the option's contents, for when the template changes.
   const filled = new WeakMap();
 
   function fill(selectedcontent) {
-    const template = templateFor(selectedcontent);
+    const template = templateInUse(selectedcontent);
     for (const clone of selectedcontent.children) {
       if (clone.localName !== 'option') continue;
       const before = filled.get(clone);
       if ((before?.template ?? null) === template) continue;
       const label = before?.label ?? clone.label;
-      const contents = before?.contents ?? (clone.hasChildNodes() ? [...clone.childNodes] : [label]);
-      filled.set(clone, { template, label, contents });
+      const attribute = before ? before.attribute : clone.getAttribute('label');
+      const contents = before?.contents ?? [...clone.childNodes];
+      filled.set(clone, { template, label, attribute, contents });
       if (!template) {
+        if (attribute !== null) clone.setAttribute('label', attribute);
         clone.replaceChildren(...contents);
         continue;
       }
+      // The label shows in place of the children. Left on the clone, the attribute would hide the template's copy.
+      clone.removeAttribute('label');
       const copy = document.importNode(template.content, true);
       for (const el of copy.querySelectorAll(EXCLUDED)) el.remove();
       for (const button of copy.querySelectorAll(DESELECT)) button.ariaDescription ??= label;
-      copy.querySelector('slot')?.replaceWith(...contents);
+      copy.querySelector('slot')?.replaceWith(...(attribute ? [attribute] : contents));
       clone.replaceChildren(copy);
     }
+    disableButtons(selectedcontent);
   }
 
   Object.defineProperty(proto, 'multipleTemplateElement', {
@@ -67,43 +85,121 @@
 
   // ---- command="deselect" ----
 
+  // button.command returns the keyword.
+  const command = Object.getOwnPropertyDescriptor(HTMLButtonElement.prototype, 'command');
+  if (command?.get) {
+    Object.defineProperty(HTMLButtonElement.prototype, 'command', {
+      ...command,
+      get() { return this.getAttribute('command')?.toLowerCase() === 'deselect' ? 'deselect' : command.get.call(this); },
+    });
+  }
+
+  // The option that an item in a selectedcontent was cloned from. The browser clones every option in order, and
+  // select.options leaves the clones out, so the indexes match.
+  const optionOf = (clone) => clone.closest('select')?.options[[...clone.parentElement.children].indexOf(clone)];
+
+  const itemOf = (button) => (button.hasAttribute('commandfor') ? null : button.closest('selectedcontent > option'));
+  // With commandfor, the only target that counts is the option of the button's own item.
+  function targetItem(button) {
+    if (!button.hasAttribute('commandfor')) return itemOf(button);
+    const clone = button.closest('selectedcontent > option');
+    return clone && button.commandForElement === optionOf(clone) ? clone : null;
+  }
+
+  // The button of a disabled option, or in a disabled select, is disabled. A button that the author disabled stays so.
+  const disabledHere = new WeakSet();
+  function disableButtons(selectedcontent) {
+    const select = selectedcontent.closest('select');
+    for (const button of selectedcontent.querySelectorAll(DESELECT)) {
+      const clone = itemOf(button);
+      if (!clone || clone.parentElement !== selectedcontent) continue;
+      const disabled = select.matches(':disabled') || !!optionOf(clone)?.matches(':disabled');
+      if (disabled && !button.disabled) {
+        disabledHere.add(button);
+        button.disabled = true;
+      } else if (!disabled && disabledHere.delete(button)) {
+        button.disabled = false;
+      }
+    }
+  }
+
   document.addEventListener('click', (event) => {
-    const button = event.target instanceof Element ? event.target.closest(DESELECT) : null;
-    const clone = button?.closest('selectedcontent > option');
-    if (!clone || button.hasAttribute('commandfor') || event.defaultPrevented) return;
+    // In a shadow tree, the event's target is the host.
+    const target = event.composedPath()[0];
+    const button = target instanceof Element ? target.closest(DESELECT) : null;
+    const clone = button && targetItem(button);
+    if (!clone || button.disabled || event.defaultPrevented) return;
+    // HTML runs no command for a button with a form and no type attribute.
+    if (button.form && !['button', 'submit', 'reset'].includes(button.getAttribute('type')?.toLowerCase())) return;
 
-    const selectedcontent = clone.parentElement;
-    const select = selectedcontent.closest('select[multiple]');
-    // The browser clones every option in order, and select.options leaves the clones out, so the indexes match.
-    const option = select?.options[[...selectedcontent.children].indexOf(clone)];
-    if (!option?.selected || option.matches(':disabled')) return;
+    const select = clone.closest('select[multiple]');
+    const option = select && optionOf(clone);
+    if (!option) return;
+    const commandEvent = new CommandEvent('command', { cancelable: true, command: 'deselect', source: button });
+    if (!option.dispatchEvent(commandEvent)) return;
+    if (!select.multiple || ![...select.options].includes(option)) return;
+    if (!option.selected || option.matches(':disabled') || select.matches(':disabled')) return;
 
-    const command = new CommandEvent('command', { cancelable: true, command: 'deselect', source: button });
-    if (!option.dispatchEvent(command)) return;
-
-    const shown = [...selectedcontent.children].filter((el) => el.selected);
-    const at = shown.indexOf(clone);
-    const neighbor = shown[at + 1] ?? shown[at - 1];
-    const hadFocus = clone.contains(document.activeElement);
+    const clones = [...clone.parentElement?.children ?? []];
+    const working = (el) => [...el.querySelectorAll(DESELECT)].find((other) => !other.disabled && itemOf(other) === el);
+    const candidates = clones.filter((el) => el !== clone && el.localName === 'option' && optionOf(el)?.selected && working(el));
+    const at = clones.indexOf(clone);
+    const next = candidates.find((el) => clones.indexOf(el) > at) ?? candidates.at(-1);
+    const hadFocus = clone.contains(clone.getRootNode().activeElement);
 
     option.selected = false;
-    select.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    if (hadFocus) (neighbor?.querySelector(DESELECT) ?? option).focus();
+    if (hadFocus) (next ? working(next) : option).focus();
+    setTimeout(() => {
+      select.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
   });
+
+  // When the picker opens, the browser gives the focus to the first thing that can have it, which would be a button in
+  // the list. It goes to an option instead. No event says that the picker opened, so this looks for the first focus in an
+  // open picker, and starts over when a press or the focus finds the picker closed.
+  const opened = new WeakSet();
+  function onFocusIn({ target }) {
+    const select = target.closest?.('select[multiple]');
+    if (select && !select.matches(':open')) opened.delete(select);
+    else if (select && !opened.has(select)) focusOption(select, target);
+  }
+  function focusOption(select, target) {
+    opened.add(select);
+    if (!target.closest('selectedcontent') || target.closest('[autofocus]')) return;
+    const enabled = [...select.options].filter((option) => !option.matches(':disabled'));
+    (enabled.find((option) => option.selected) ?? enabled[0])?.focus();
+  }
+  document.addEventListener('focusin', onFocusIn);
+  for (const type of ['mousedown', 'keydown']) {
+    document.addEventListener(type, (event) => {
+      const select = event.composedPath().find((el) => el instanceof HTMLSelectElement);
+      if (select && !select.matches(':open')) opened.delete(select);
+    }, true);
+  }
 
   // ---- ::overflow-count, as a data-overflow-count attribute ----
 
   // TODO: arronei: hides one item at a time and measures after each, which is slow with hundreds of selected items.
   // Search for the number that fits by halves if that matters.
   function fit(selectedcontent) {
-    const items = [...selectedcontent.children].filter((el) => el.selected);
     selectedcontent.removeAttribute('data-overflow-count');
     for (const el of selectedcontent.children) el.removeAttribute('data-overflowed');
-    for (let count = 1; count <= items.length && selectedcontent.scrollWidth > selectedcontent.clientWidth; count++) {
+    const items = [...selectedcontent.children].filter((el) => el.selected && el.getClientRects().length);
+    const style = getComputedStyle(selectedcontent);
+    const [inline, block] = style.writingMode.startsWith('horizontal') ? ['Width', 'Height'] : ['Height', 'Width'];
+    // How tall the first line is doesn't matter. Lines after it have to fit.
+    const line = style.flexWrap === 'nowrap' ? Infinity : items[0]?.[`offset${block}`] ?? 0;
+    const overflows = () => selectedcontent[`scroll${inline}`] > selectedcontent[`client${inline}`]
+      || selectedcontent[`scroll${block}`] > Math.max(line, selectedcontent[`client${block}`]);
+    // What goes past the start isn't in the scroll size, so the items are packed at the start while they are measured.
+    const { justifyContent } = selectedcontent.style;
+    selectedcontent.style.justifyContent = 'start';
+    for (let count = 1; count <= items.length && overflows(); count++) {
       items[items.length - count].setAttribute('data-overflowed', '');
       selectedcontent.setAttribute('data-overflow-count', count);
     }
+    selectedcontent.style.justifyContent = justifyContent;
   }
 
   // An item that is selected or deselected appears or disappears, so its size changes. That covers changes by script.
@@ -115,22 +211,29 @@
 
   // ---- Keeping up with the page ----
 
+  const roots = new Set([document]);
+  const OBSERVED = {
+    subtree: true, childList: true, attributes: true, attributeFilter: [ATTRIBUTE, 'multiple', 'id', 'disabled'],
+  };
+
   function update() {
-    for (const selectedcontent of document.querySelectorAll('select[multiple] selectedcontent')) {
-      fill(selectedcontent);
-      if (!selectedcontent.matches('select > button selectedcontent')) continue;
-      for (const el of [selectedcontent, ...selectedcontent.children]) {
-        if (observed.has(el)) continue;
-        observed.add(el);
-        sizes.observe(el);
+    for (const root of roots) {
+      for (const selectedcontent of root.querySelectorAll('select[multiple] selectedcontent')) {
+        fill(selectedcontent);
+        if (!selectedcontent.matches('select > button selectedcontent')) continue;
+        for (const el of [selectedcontent, ...selectedcontent.children]) {
+          if (observed.has(el)) continue;
+          observed.add(el);
+          sizes.observe(el);
+        }
       }
     }
   }
 
   // fill() changes the page too, so this runs once more after it and finds nothing left to do.
-  new MutationObserver(update).observe(document, {
-    subtree: true, childList: true, attributes: true, attributeFilter: [ATTRIBUTE, 'multiple', 'id'],
-  });
+  const observer = new MutationObserver(update);
+  observer.observe(document, OBSERVED);
+  document.addEventListener('DOMContentLoaded', update);
   update();
 
   // ---- The default style sheet ----
@@ -139,7 +242,7 @@
   style.textContent = `
     @layer select-multiple-polyfill {
       select[multiple] > button selectedcontent {
-        display: flex; flex: 1; gap: 0.25em; min-inline-size: 0; overflow: hidden; white-space: nowrap;
+        display: flex; flex: 1; gap: 0.25em; min-inline-size: 0; white-space: nowrap;
       }
       select[multiple] > button selectedcontent > option { flex: none; }
       selectedcontent > option[data-overflowed] { position: absolute !important; visibility: hidden !important; }
@@ -149,4 +252,16 @@
       }
     }`;
   (document.head ?? document.documentElement).prepend(style);
+
+  // ---- Shadow trees ----
+
+  const { attachShadow } = Element.prototype;
+  Element.prototype.attachShadow = function (...args) {
+    const root = attachShadow.apply(this, args);
+    roots.add(root);
+    observer.observe(root, OBSERVED);
+    root.addEventListener('focusin', onFocusIn);
+    root.append(style.cloneNode(true));
+    return root;
+  };
 })();

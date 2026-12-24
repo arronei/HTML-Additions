@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Select multiple: buttons of disabled options</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/select.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(`<option selected disabled>Apple</option>
+      <optgroup label="G" disabled><option selected>Banana</option></optgroup><option selected>Cherry</option>`));
+    const commands = [];
+    for (const option of $('#s').options) option.addEventListener('command', () => commands.push(option.label));
+    const buttons = ['Apple', 'Banana', 'Cherry'].map((name) => deselectButton($('#list'), name));
+    assert_array_equals(buttons.map((button) => button.matches(':disabled')), [true, true, false], ':disabled (#the-deselect-command)');
+    assert_array_equals(buttons.map((button) => button.matches(':enabled')), [false, false, true], ':enabled (#the-deselect-command)');
+    for (const button of buttons) button.click();
+    assert_array_equals(commands, ['Cherry'], 'a disabled button runs no command (#the-deselect-command)');
+  }, 'the button of a disabled option is disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    const button = () => deselectButton($('#list'), 'Banana');
+    assert_false(button().matches(':disabled'), 'at first (#the-deselect-command)');
+    $('#s').options[1].disabled = true;
+    await settle();
+    assert_true(button().matches(':disabled'), 'the option gets disabled (#the-deselect-command)');
+    $('#s').options[1].disabled = false;
+    await settle();
+    assert_false(button().matches(':disabled'), 'and enabled (#the-deselect-command)');
+    button().click();
+    assert_false($('#s').options[1].selected, 'so the button works again (#the-deselect-command)');
+  }, 'the button follows the option when that is disabled later');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<slot></slot><button type="button" command="deselect" disabled>×</button>'));
+    const option = $('#s').options[0];
+    for (const disabled of [true, false]) {
+      option.disabled = disabled;
+      await settle();
+      assert_true(deselectButton($('#list'), 'Apple').matches(':disabled'), 'its own disabled attribute counts too (#the-deselect-command)');
+    }
+    deselectButton($('#list'), 'Apple').click();
+    assert_true(option.selected, 'so it does nothing (#the-deselect-command)');
+    deselectButton($('#list'), 'Apple').disabled = false;
+    deselectButton($('#list'), 'Apple').click();
+    assert_false(option.selected, 'until the attribute is removed (#the-deselect-command)');
+  }, 'a button with a disabled attribute of its own');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<fieldset id="f">${control(FRUIT)}</fieldset>`);
+    const button = () => deselectButton($('#list'), 'Apple');
+    assert_false(button().matches(':disabled'), 'at first (#the-deselect-command)');
+    $('#s').disabled = true;
+    await settle();
+    assert_true(button().matches(':disabled'), 'the select is disabled (#the-deselect-command)');
+    button().click();
+    assert_equals($('#s').selectedOptions.length, 3, 'so nothing is removed (#the-deselect-command)');
+    $('#s').disabled = false;
+    $('#f').disabled = true;
+    await settle();
+    assert_true(button().matches(':disabled'), 'its fieldset is (#the-deselect-command)');
+    $('#f').disabled = false;
+    await settle();
+    button().click();
+    assert_equals($('#s').selectedOptions.length, 2, 'neither is (#the-deselect-command)');
+  }, 'the buttons in a disabled select are disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    const banana = $('#s').options[1];
+    $('#s').options[0].addEventListener('command', () => { $('#s').disabled = true; });
+    banana.addEventListener('command', () => { banana.disabled = true; });
+    const events = record($('#s'), 'command', 'input', 'change');
+    deselectButton($('#list'), 'Banana').click();
+    assert_true(banana.disabled, 'precondition: the command event was fired (#the-deselect-command)');
+    assert_true(banana.selected, 'the option was disabled by a listener, so it stays selected (#the-deselect-command)');
+    deselectButton($('#list'), 'Apple').click();
+    assert_true($('#s').disabled, 'precondition: the command event was fired (#the-deselect-command)');
+    assert_equals($('#s').selectedOptions.length, 3, 'and so when the select was (#the-deselect-command)');
+    await settle();
+    assert_array_equals(events, [], 'with no events (#the-deselect-command)');
+  }, 'a command listener disables the option or the select');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(`<option selected>Apple</option><option selected>Banana</option>
+      <option selected disabled>Cherry</option><option selected>Dates</option>`));
+    await openPicker($('#s'));
+    const button = (name) => deselectButton($('#list'), name);
+    button('Cherry').focus();
+    assert_not_equals(document.activeElement, button('Cherry'), 'the button of a disabled option can not have the focus (#the-deselect-command)');
+    button('Banana').focus();
+    assert_equals(document.activeElement, button('Banana'), 'precondition: another one can (#selected-list)');
+    await test_driver.send_keys(document.activeElement, '\uE007');
+    await settle();
+    assert_equals(document.activeElement, button('Dates'), 'after a removal, the focus skips it (#the-deselect-command)');
+    await test_driver.send_keys(document.activeElement, '\uE007');
+    await settle();
+    assert_equals(document.activeElement, button('Apple'), 'also backward (#the-deselect-command)');
+    await test_driver.send_keys(document.activeElement, '\uE007');
+    await settle();
+    assert_equals(document.activeElement, $('#s').options[0], 'and with no other button that works, it goes to the option (#the-deselect-command)');
+    assert_array_equals(labels($('#s').selectedOptions), ['Cherry'], 'the disabled option is the only one left (#the-deselect-command)');
+  }, 'the focus skips the button of a disabled option');
+</script>

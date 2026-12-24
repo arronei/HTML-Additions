@@ -62,4 +62,77 @@
     assert_equals($('#list').multipleTemplateElement, $('#chip'), 'in the same tree (#the-multipletemplate-attribute)');
     assert_equals(root.querySelector('selectedcontent').multipleTemplateElement, null, 'from a shadow tree (#the-multipletemplate-attribute)');
   }, 'the template has to be in the same tree');
+
+  test(() => {
+    const selectedcontent = document.createElement('selectedcontent');
+    assert_equals(selectedcontent.multipleTemplateElement, null, 'a new element has no template (#idl)');
+    selectedcontent.multipleTemplateElement = document.createElement('template');
+    assert_equals(selectedcontent.getAttribute('multipletemplate'), '', 'precondition: the setter works (#idl)');
+    selectedcontent.multipleTemplateElement = undefined;
+    assert_false(selectedcontent.hasAttribute('multipletemplate'), 'undefined is null (#idl)');
+    selectedcontent.setAttribute('multipletemplate', '');
+    assert_equals(selectedcontent.multipleTemplateElement, null, 'an empty attribute, with no template set (#idl)');
+  }, 'a selectedcontent that is not in a select');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div id="chip"></div><template id="chip"><u><slot></slot></u></template>${control(FRUIT)}`);
+    const [first, second] = document.querySelectorAll('template#chip');
+    assert_equals($('#list').multipleTemplateElement, first, 'the first template with the ID, past the div that has it too (#idl)');
+    assert_not_equals(first, second, 'precondition: there are two');
+    assert_equals(markup($('#list')), '<u>Apple</u>', 'and it is the one that is used (#filling)');
+  }, 'two templates and another element have the same ID');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    const template = document.createElement('template');
+    $('#list').multipleTemplateElement = template;
+    assert_equals($('#list').multipleTemplateElement, null, 'a template that is in no tree (#idl)');
+    $('#s').after(template);
+    assert_equals($('#list').multipleTemplateElement, template, 'the same template, once it is in the document (#idl)');
+    $('#list').setAttribute('multipletemplate', 'chip');
+    assert_equals($('#list').multipleTemplateElement, $('#chip'), 'setting the attribute takes over (#idl)');
+  }, 'a template that script set, outside the document and in it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="host"></div><div id="other"></div><template id="outer"><i><slot></slot></i></template>');
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = control(FRUIT);
+    const list = root.querySelector('#list');
+    list.multipleTemplateElement = $('#outer');
+    assert_equals(list.multipleTemplateElement, $('#outer'), 'a template in a tree around the shadow tree (#idl)');
+    await settle();
+    assert_equals(markup(list), '<i>Apple</i>', 'and it is used (#security-privacy)');
+    const other = $('#other').attachShadow({ mode: 'open' });
+    other.innerHTML = '<template></template>';
+    list.multipleTemplateElement = other.firstChild;
+    assert_equals(list.multipleTemplateElement, null, 'a template in another shadow tree (#idl)');
+  }, 'script can connect a template from a tree around the select');
+
+  test(() => {
+    const changes = [];
+    class Extended extends HTMLSelectedContentElement {
+      static observedAttributes = ['multipletemplate'];
+      attributeChangedCallback(name, before, after) { changes.push(`${before} to ${after}`); }
+    }
+    customElements.define('x-selectedcontent', Extended, { extends: 'selectedcontent' });
+    const element = document.createElement('selectedcontent', { is: 'x-selectedcontent' });
+    assert_implements_optional(element instanceof Extended, 'customized built-in elements');
+    element.multipleTemplateElement = document.createElement('template');
+    assert_array_equals(changes, ['null to '], 'before the next statement (#idl)');
+    element.multipleTemplateElement = null;
+    assert_array_equals(changes, ['null to ', ' to null'], 'and when it is removed (#idl)');
+  }, 'the setter runs custom element reactions');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    for (const tag of ['b', 'u']) {
+      const template = document.createElement('template');
+      template.innerHTML = `<${tag}><slot></slot></${tag}>`;
+      $('#chip').after(template);
+      $('#list').multipleTemplateElement = template;
+      assert_equals($('#list').getAttribute('multipletemplate'), '', 'the attribute is empty both times (#idl)');
+      await settle();
+      assert_equals(markup($('#list')), `<${tag}>Apple</${tag}>`, 'the items use the template that was set last (#filling)');
+    }
+  }, 'setting one template with no ID after another');
 </script>

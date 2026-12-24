@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Select multiple: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="multipletemplate, command=&quot;deselect&quot;, and ::overflow-count"
+        data-native="'multipleTemplateElement' in HTMLSelectedContentElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  output { display: block; }
+  select, ::picker(select) { appearance: base-select; }
+  select.wide { inline-size: 20rem; max-inline-size: 100%; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+<!-- Apart from the rest, so that a browser without the pseudo-element still applies the other rules. -->
+<style>#words selectedcontent::overflow-count { content: counter(overflow) " more"; color: light-dark(#a40e26, #ff7b72); }</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Select multiple: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <a href="../spec/index.html">Select Multiple spec</a>. It loads
+    <strong>no polyfill</strong>. In a browser without the feature, every check of it reads <strong>NOT SUPPORTED</strong>, and the
+    checks by eye are disabled. To see the behavior without a patched build, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    The checks run when the page loads, on selects of their own. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the
+    instruction, compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="template-heading">
+    <h2 id="template-heading">Chips from a template</h2>
+    <p class="spec">The <code>multipletemplate</code> attribute names a <code>&lt;template&gt;</code>. Each selected item is shown in a copy of
+      it, with the option’s contents in place of the <code>&lt;slot&gt;</code>.</p>
+    <div id="template-checks"></div>
+  </section>
+  <section aria-labelledby="deselect-heading">
+    <h2 id="deselect-heading">The deselect command</h2>
+    <p class="spec">A button with <code>command="deselect"</code> removes the item it is in. The picker stays open, and the focus moves to the next
+      item’s button.</p>
+    <div id="deselect-checks"></div>
+  </section>
+  <section aria-labelledby="overflow-heading">
+    <h2 id="overflow-heading">Counting what doesn’t fit</h2>
+    <p class="spec"><code>::overflow-count</code> shows how many selected items don’t fit in the select’s button. No item is cut off.</p>
+    <div id="overflow-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const select = (options, attributes = '') => `<select multiple size="1" ${attributes}>
+    <button><selectedcontent class="summary"></selectedcontent></button>
+    <selectedcontent class="list" multipletemplate="chip"></selectedcontent>${options}</select>`;
+  const TEMPLATE = '<template id="chip"><slot></slot> <button type="button" command="deselect" aria-label="Remove">×</button></template>';
+  const FRUIT = '<option selected>Apple</option><option selected>Banana</option><option selected>Cherry</option><option selected>Dragon fruit</option><option>Fig</option>';
+
+  // The live examples share the template with this ID. A check's own template comes first in its shadow tree.
+  document.body.insertAdjacentHTML('beforeend', TEMPLATE);
+
+  // Each check builds its own select in a shadow tree, so that its IDs are its own, and removes it when it is done.
+  const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))));
+  async function scratch(html, fn) {
+    const host = document.createElement('div');
+    host.className = 'scratch';
+    host.setAttribute('aria-hidden', 'true');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>select, ::picker(select) { appearance: base-select; }</style>${html}`;
+    document.body.append(host);
+    await settle();
+    try {
+      return await fn(root, (selector) => root.querySelector(selector));
+    } finally {
+      host.remove();
+    }
+  }
+  const items = (selectedcontent) => [...selectedcontent.children].filter((el) => el.localName === 'option');
+  const first = (selectedcontent) => items(selectedcontent)[0]?.innerHTML ?? '(no items)';
+  const button = (root, index) => {
+    const found = items(root.querySelector('.list'))[index]?.querySelector('button');
+    if (!found) throw new Error('The item has no button from the template.');
+    return found;
+  };
+  const chosen = (root) => [...root.querySelector('select').selectedOptions].map((option) => option.label).join(', ') || '(none)';
+  const SMALL = '<option selected>Apple</option><option selected>Banana</option><option>Fig</option>';
+
+  const T = { in: '#template-checks' };
+  D.check('Each item is a copy of the template, with the option’s contents in the slot', spec('filling'),
+    () => scratch(`${select('<option selected><b>App</b>le</option>')}<template id="chip"><i><slot></slot></i>!</template>`,
+      (root, $) => D.same('<i><b>App</b>le</i>!', first($('.list')))), T);
+  D.check('An option with a label shows the label, and keeps the button', spec('filling'),
+    () => scratch(`${select('<option selected label="Red apple">Apple</option>')}<template id="chip"><slot></slot><u>×</u></template>`,
+      (root, $) => D.same('Red apple<u>×</u>', first($('.list')))), T);
+  D.check('Another template, and none', spec('filling'),
+    () => scratch(`${select(SMALL)}<template id="chip"><i><slot></slot></i></template><template id="other"><u><slot></slot></u></template>`, async (root, $) => {
+      const seen = [first($('.list'))];
+      $('.list').setAttribute('multipletemplate', 'other'); await settle(); seen.push(first($('.list')));
+      $('.list').removeAttribute('multipletemplate'); await settle(); seen.push(first($('.list')));
+      return D.same('<i>Apple</i>, then <u>Apple</u>, then Apple', seen.join(', then '));
+    }), T);
+  D.check('Script can connect a template that has no ID', spec('idl'),
+    () => scratch(select(SMALL), async (root, $) => {
+      const template = document.createElement('template');
+      template.innerHTML = '<em><slot></slot></em>';
+      root.append(template);
+      $('.list').multipleTemplateElement = template;
+      await settle();
+      return D.same('attribute: "", contents: <em>Apple</em>', `attribute: "${$('.list').getAttribute('multipletemplate')}", contents: ${first($('.list'))}`);
+    }), T);
+
+  const S = { in: '#deselect-checks' };
+  D.check('The button removes its item, and input and change fire at the select', spec('the-deselect-command'),
+    () => scratch(select(SMALL) + TEMPLATE, async (root, $) => {
+      const events = [];
+      for (const type of ['input', 'change']) $('select').addEventListener(type, (event) => events.push(`${type}${event.isTrusted ? '' : ' (untrusted)'}`));
+      button(root, 0).click();
+      await settle();
+      return D.same('left: Banana; events: input, change', `left: ${chosen(root)}; events: ${events.join(', ')}`);
+    }), S);
+  D.check('A page can refuse, with the command event at the option', spec('the-deselect-command'),
+    () => scratch(select(SMALL) + TEMPLATE, async (root, $) => {
+      let command = '(no event)';
+      $('select').options[0].addEventListener('command', (event) => { command = event.command; event.preventDefault(); });
+      button(root, 0).click();
+      await settle();
+      return D.same('event: deselect; left: Apple, Banana', `event: ${command}; left: ${chosen(root)}`);
+    }), S);
+  D.check('The button of a disabled option is disabled', spec('the-deselect-command'),
+    () => scratch(select('<option selected disabled>Apple</option><option selected>Banana</option>') + TEMPLATE, (root) => {
+      const seen = [0, 1].map((index) => (button(root, index).matches(':disabled') ? 'disabled' : 'enabled')).join(', ');
+      button(root, 0).click();
+      return D.same('disabled, enabled; left: Apple, Banana', `${seen}; left: ${chosen(root)}`);
+    }), S);
+
+  const O = { in: '#overflow-checks' };
+  D.check('::overflow-count is a pseudo-element, with "+" and the number by default', spec('rendering'),
+    () => scratch(select(SMALL) + TEMPLATE, (root, $) => D.same('supported: true, content: "+" counter(overflow)',
+      `supported: ${CSS.supports('selector(selectedcontent::overflow-count)')}, content: ${getComputedStyle($('.summary'), '::overflow-count').content}`)), O);
+
+  // The rows for a person. The browser has to clone the options and fill the template for any of them to work.
+  const works = (id) => () => {
+    const list = document.querySelector(`#${id} .list`);
+    return items(list).some((item) => item.querySelector('button')) || 'The items in the picker have no buttons from the template.';
+  };
+  const box = (text, style = '') => `<div style="box-sizing:border-box;width:20rem;max-width:100%;padding:.25em .5em;border:1px solid;border-radius:.5em;white-space:nowrap;${style}">${text}</div>`;
+  D.look('A chip’s × removes it, and the picker stays open', spec('the-deselect-command'), {
+    instruction: 'Click the select, and then the × after Banana. Banana goes away in the button and in the list, and loses its check mark. The picker stays open.',
+    live: `<div id="remove">${select(FRUIT, 'class="wide" aria-label="Fruit"')}</div>`,
+    reference: `<p>Afterward:</p>${box('Apple &nbsp;Cherry &nbsp;Dragon fruit ▾')}${box('Apple <button>×</button> Cherry <button>×</button> Dragon fruit <button>×</button><br>✓ Apple<br>&emsp;Banana<br>✓ Cherry<br>✓ Dragon fruit<br>&emsp;Fig')}`,
+    precondition: works('remove'), in: '#deselect-checks',
+  });
+  D.look('The keyboard: options first, then the buttons', spec('selected-list'), {
+    instruction: 'Focus the select with <kbd>Tab</kbd> and press <kbd>Space</kbd>. The focus is on the option Apple, not on a ×. Press <kbd>Shift</kbd>+<kbd>Tab</kbd>: it goes to the × of Dragon fruit, the last one. Press <kbd>Enter</kbd> several times: each press removes an item and moves the focus to another ×. After the last, the focus is on an option.',
+    live: `<div id="keys">${select(FRUIT, 'class="wide" aria-label="Fruit, for the keyboard"')}</div>`,
+    precondition: works('keys'), in: '#deselect-checks',
+  });
+  D.look('The × of a disabled option', spec('the-deselect-command'), {
+    instruction: 'Open the select. The × after Apple looks disabled, and a click on it does nothing. <kbd>Shift</kbd>+<kbd>Tab</kbd> from the first option goes to the × of Cherry and then to that of Banana, and never to that of Apple.',
+    live: `<div id="off">${select('<option selected disabled>Apple</option><option selected>Banana</option><option selected>Cherry</option>', 'class="wide" aria-label="Fruit, with a disabled option"')}</div>`,
+    reference: box('Apple <button disabled>×</button> Banana <button>×</button> Cherry <button>×</button>'),
+    precondition: works('off'), in: '#deselect-checks',
+  });
+  D.look('What doesn’t fit is counted', spec('overflow-count'), {
+    instruction: 'Move the slider. As the select gets narrower, items go away one by one, whole, and the count goes from nothing to +1, +2, +3, and +4. The count and the number of items shown always add up to four. Click the count: the picker opens, with all four in it.',
+    live: `<div id="narrow">${select(FRUIT, 'class="wide" aria-label="Fruit, with a width"')}<p><label>Width <input type="range" min="3" max="26" value="12"></label></p></div>`,
+    reference: `<p>For example:</p>${box('Apple &nbsp;Banana &nbsp;+2 ▾', 'width:12rem')}<br>${box('+4 ▾', 'width:4rem')}`,
+    precondition: works('narrow'), in: '#overflow-checks',
+  });
+  D.look('An author’s own words', spec('overflow-count'), {
+    instruction: 'The count is red, and has the word “more” after the number.',
+    live: `<div id="words">${select(FRUIT, 'style="inline-size: 13rem" aria-label="Fruit, with words"')}</div>`,
+    reference: box('Apple &nbsp;Banana &nbsp;<span style="color:light-dark(#a40e26,#ff7b72)">2 more</span> ▾', 'width:13rem'),
+    precondition: works('words'), in: '#overflow-checks',
+  });
+  // The rows are put in the page once it is parsed.
+  document.addEventListener('DOMContentLoaded', () => {
+    const width = document.querySelector('#narrow input');
+    const update = () => { document.querySelector('#narrow select').style.inlineSize = `${width.value}rem`; };
+    width.addEventListener('input', update);
+    update();
+  });
+</script>
+</html>

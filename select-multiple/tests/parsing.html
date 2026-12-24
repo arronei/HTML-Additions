@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Select multiple: a template that comes after the select</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-multipletemplate-attribute">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#filling">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/select.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  // Opens an empty page that is parsed a piece at a time. It gets this page's polyfill, if there is one.
+  async function parse(t, ...pieces) {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write(`<!doctype html>${document.querySelector('script[src*="/polyfill/"]')?.outerHTML ?? ''}<body>`);
+    for (let i = 0; !doc.body && i < 100; i++) await new Promise((resolve) => t.step_timeout(resolve, 20));
+    const seen = [];
+    for (const piece of pieces) {
+      doc.write(piece);
+      await new Promise((resolve) => t.step_timeout(resolve, 50));
+      const list = doc.querySelector('#list');
+      seen.push(list ? items(list).map((item) => item.innerHTML).join() : null);
+    }
+    doc.close();
+    return seen;
+  }
+  const SELECT = `<select multiple size="1"><button><selectedcontent></selectedcontent></button>
+    <selectedcontent id="list" multipletemplate="chip"></selectedcontent><option selected>Apple</option></select>`;
+
+  promise_test(async (t) => {
+    const seen = await parse(t, SELECT, '<template id="chip"><i><slot></slot></i></template><p>');
+    assert_array_equals(seen, ['Apple', '<i>Apple</i>'], 'without the template, and once it is there (#filling)');
+  }, 'the template is parsed after the select');
+
+  promise_test(async (t) => {
+    const seen = await parse(t, SELECT, '<template id="chip"><i><slot></slot></i>', '<u>!</u>', '</template><p>');
+    assert_array_equals(seen, ['Apple', 'Apple', 'Apple', '<i>Apple</i><u>!</u>'],
+      'the template is not used until its end tag is parsed, and then all of it is (#the-multipletemplate-attribute)');
+  }, 'a template that is still being parsed');
+
+  promise_test(async (t) => {
+    const seen = await parse(t, '<template id="chip"><i><slot></slot></i></template>', SELECT);
+    assert_equals(seen[1], '<i>Apple</i>', '(#filling)');
+  }, 'the template is parsed before the select');
+</script>

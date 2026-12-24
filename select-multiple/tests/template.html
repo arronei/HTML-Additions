@@ -118,4 +118,95 @@
     await settle();
     assert_equals(markup(root.querySelector('#list')), '<i>Apple</i>', 'the template in the shadow tree is used (#the-multipletemplate-attribute)');
   }, 'a select in a shadow tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<option selected label="Red apple">Apple</option><option selected label="">Banana</option>'));
+    for (const [index, name] of ['Red apple', 'Banana'].entries()) {
+      const item = items($('#list'))[index];
+      assert_not_equals(item, undefined, 'the options are cloned');
+      assert_equals(item.textContent, `${name}×`, 'the label if it is not empty, and else the children (#filling)');
+      assert_false(item.hasAttribute('label'), 'the clone has no label attribute (#filling)');
+    }
+    assert_equals($('#s').options[0].getAttribute('label'), 'Red apple', 'the option keeps its attribute (#filling)');
+    await openPicker($('#s'));
+    assert_greater_than(deselectButton($('#list'), 'Red apple').getBoundingClientRect().width, 0, 'the button is shown (#filling)');
+    await test_driver.click(deselectButton($('#list'), 'Red apple'));
+    await settle();
+    assert_equals($('#s').selectedOptions.length, 1, 'and works (#the-deselect-command)');
+  }, 'an option with a label attribute and children');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<slot></slot><svg><script>window.svgRan = true;<\/script><g></g></svg>'));
+    assert_equals(markup($('#list')), 'Apple<svg><g></g></svg>', 'an SVG script is left out, and the rest is not (#filling)');
+    assert_equals(window.svgRan, undefined, 'and it does not run (#security-privacy)');
+  }, 'an SVG script is left out of the copy');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'at first (#filling)');
+    const template = $('#chip');
+    template.remove();
+    await settle();
+    assert_equals(markup($('#list')), 'Apple', 'the template is removed (#filling)');
+    $('#s').after(template);
+    await settle();
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'and added again (#filling)');
+    template.id = 'renamed';
+    await settle();
+    assert_equals(markup($('#list')), 'Apple', 'it loses the ID (#filling)');
+    template.id = 'chip';
+    await settle();
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'and gets it back (#filling)');
+  }, 'the template is added, removed, or gets another ID');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>'));
+    const other = document.createElement('template');
+    other.id = 'chip';
+    other.innerHTML = '<u><slot></slot></u>';
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'at first (#filling)');
+    $('#s').before(other);
+    await settle();
+    assert_equals(markup($('#list')), '<u>Apple</u>', 'the one that is now first with the ID is used (#filling)');
+  }, 'another template with the ID is added in front');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${control(FRUIT, '<i><slot></slot></i>')}
+      <select id="s2" multiple size="1"><selectedcontent id="list2" multipletemplate="chip"></selectedcontent>
+        <div><selectedcontent id="list3" multipletemplate="other"></selectedcontent></div><option selected>Red</option></select>
+      <template id="other"><u><slot></slot></u></template>`);
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'the first select (#filling)');
+    assert_equals(markup($('#list2')), '<i>Red</i>', 'the second one, with the same template (#filling)');
+    assert_equals(markup($('#list3')), '<u>Red</u>', 'and with another one, in a div (#selected-list)');
+    assert_equals($('#chip').innerHTML, '<i><slot></slot></i>', 'the template itself is unchanged (#filling)');
+  }, 'selects can share a template, and a select can use more than one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<optgroup label="G"><option selected>Apple</option></optgroup><option>Fig</option>', '<i><slot></slot></i>'));
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'an option in an optgroup (#filling)');
+    $('#s').prepend($('#s').options[1]);
+    $('#s').prepend($('#s').querySelector('button'));
+    await settle();
+    assert_array_equals(items($('#list')).map((item) => item.innerHTML), ['<i>Fig</i>', '<i>Apple</i>'], 'the items are in the order of the options (#filling)');
+    $('#s').options[0].remove();
+    await settle();
+    assert_array_equals(items($('#list')).map((item) => item.innerHTML), ['<i>Apple</i>'], 'and follow them when one is removed (#filling)');
+  }, 'the items follow the options');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<option class="a" value="1" selected>Apple</option>', '<i>[<template><slot></slot></template>]</i><slot><b>fallback</b></slot>'));
+    assert_equals(markup($('#list')), '<i>[<template><slot></slot></template>]</i>Apple', 'a slot in a nested template is not a slot of this one, and the fallback content is replaced (#filling)');
+    const item = items($('#list'))[0];
+    assert_equals(item.className, 'a', 'the copy is inside the clone of the option, which keeps its attributes (#filling)');
+    assert_equals(item.parentNode, $('#list'), 'and is a child of the selectedcontent (#filling)');
+  }, 'the copy goes inside the clone');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<i><slot></slot></i>').replace('id="s" multiple', 'id="s"'));
+    assert_equals($('#list').multipleTemplateElement, $('#chip'), 'precondition: the attribute is supported (#idl)');
+    assert_equals($('#list').querySelector('i'), null, 'a single select does not use the template (#the-multipletemplate-attribute)');
+    $('#s').multiple = true;
+    await settle();
+    assert_equals(markup($('#list')), '<i>Apple</i>', 'until it has the multiple attribute (#the-multipletemplate-attribute)');
+  }, 'a select that gets the multiple attribute later');
 </script>

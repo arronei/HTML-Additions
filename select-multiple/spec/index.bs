@@ -43,7 +43,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
                 text: commandfor; url: #attr-button-commandfor
         type: dfn
             text: clone multiple options into a selectedcontent; url: #clone-multiple-options-into-a-selectedcontent
-            text: clone a select's options; url: #clone-a-select's-options-into-its-descendant-selectedcontent-elements
+            text: queue an update of a select's descendant selectedcontent elements; url: #queue-an-update-of-a-select's-descendant-selectedcontent-elements
             text: clone an option's children; url: #clone-an-option's-children
             text: source option; url: #source-option
             text: is excluded from a selectedcontent; url: #is-excluded-from-a-selectedcontent
@@ -55,6 +55,15 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: send select update notifications; url: #send-select-update-notifications
             text: determining if a command is valid; url: #determine-if-command-is-valid
             text: command steps; url: #command-steps
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: disabled; for: form control; url: #concept-fe-disabled
+    urlPrefix: parsing.html
+        type: dfn
+            text: stack of open elements; url: #stack-of-open-elements
+    urlPrefix: popover.html
+        type: dfn
+            text: popover focusing steps; url: #popover-focusing-steps
     urlPrefix: interaction.html
         type: dfn
             text: inert; url: #inert
@@ -76,6 +85,10 @@ spec: dom; urlPrefix: https://dom.spec.whatwg.org/
         text: clone a node; url: #concept-node-clone
         text: node document; url: #concept-node-document
         text: replace all; url: #concept-node-replace-all
+        text: shadow-including inclusive descendant; url: #concept-shadow-including-inclusive-descendant
+spec: css-pseudo; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
+    type: dfn
+        text: tree-abiding pseudo-element; url: #tree-abiding
 </pre>
 
 
@@ -144,7 +157,10 @@ that template should have exactly one <{slot}> element, with no attributes.
 The attribute has an effect only while the element's <{select}> has a <{select/multiple}> attribute. With one selected option there is nothing to repeat.
 
 A <{selectedcontent}> element's <dfn>multiple template</dfn> is the result of running its [=get the attr-associated element=], for
-its {{HTMLSelectedContentElement/multipleTemplateElement}} attribute, if its select has a <{select/multiple}> attribute; otherwise null.
+its {{HTMLSelectedContentElement/multipleTemplateElement}} attribute, if its select has a <{select/multiple}> attribute and that result isn't on the
+[=stack of open elements=] of a parser; otherwise null.
+
+Note: A template often comes after the select in the page. It isn't used until the parser has reached its end tag, so the items are never filled from half of it.
 
 <h3 id=filling>Filling the template</h3>
 
@@ -173,8 +189,10 @@ HTML's steps to [=clone multiple options into a selectedcontent=] make a clone o
 
     1. Let |contents| be a new {{DocumentFragment}}.
 
-    1. If |option| has children, [=clone an option's children=] given |option| and |contents|. Otherwise, append to |contents| a new {{Text}} node
-        whose data is |option|'s [=option label|label=].
+    1. If |option| has a <{option/label}> attribute whose value is not the empty string, append to |contents| a new {{Text}} node whose data is that value.
+        Otherwise, [=clone an option's children=] given |option| and |contents|.
+
+    1. Remove the <{option/label}> attribute from |optionClone|, if it has one.
 
     1. If |copy| has a <{slot}> element, replace the first one, in [=tree order=], with |contents|.
 
@@ -187,12 +205,15 @@ Notes:
     the ones that aren't selected, <code>selectedcontent > option:not(:checked)</code>, still finds it.
 * The <{slot}> marks a place, as it does in a shadow tree, but there is no shadow tree here. It is replaced by the
     contents, which the page's own styles reach.
+* An option with a <{option/label}> attribute shows its label in place of its children, in the options and in the items alike. The attribute is taken off the clone, so that it can't
+    show there in place of the copy of the template and its button.
 * If the template has no <{slot}>, the item's contents aren't shown, as in a shadow tree.
 * A <{slot}> needs its end tag. In <code>&lt;slot />&lt;button></code>, the HTML parser puts the button inside the slot, and it is then
     replaced along with it.
 * Selecting and deselecting doesn't fill the template again. Only the [=selectedness=] of the clones changes.
 
-When a <{selectedcontent}> element's [=multiple template=] changes, the user agent must [=clone a select's options=] again for it. As with a
+When a <{selectedcontent}> element's [=multiple template=] changes, the user agent must [=queue an update of a select's descendant selectedcontent elements=] given its select, if it has one.
+It can change because the attribute does, because a template gets or loses the ID, or because the template is added, removed, or parsed to its end. As with a
 change to an option, a change inside the template shows the next time the options are cloned.
 
 <div class=example id=example-template>
@@ -245,29 +266,48 @@ A <{button}> in a [=multiple template=] is allowed, because the contents of a <{
 The buttons in the picker take part in sequential focus navigation, before or after the options according to their place in the select. The
 arrow keys move among the options, as they do without this feature.
 
+When the picker of a <{select}> element with a <{select/multiple}> attribute opens, these steps run in place of the [=popover focusing steps=]:
+
+<div algorithm="multiple select focusing steps">
+    The <dfn>multiple select focusing steps</dfn>, given a <{select}> element |select|, are:
+
+    1. Let |control| be the first descendant of |select|, in [=tree order=], that has an <{html-global/autofocus}> attribute, is rendered in the [=select popover=], and can have the focus, if there is one;
+        otherwise null.
+
+    1. If |control| is null, set it to the first <{option}> in |select|'s [=list of options=] that isn't [=option disabled|disabled=] and whose [=selectedness=] is true, if there is one.
+
+    1. If |control| is null, set it to the first <{option}> in |select|'s [=list of options=] that isn't [=option disabled|disabled=], if there is one.
+
+    1. If |control| is not null, run the [=focusing steps=] for |control|.
+</div>
+
+Note: Without these steps, browsers would focus the first thing in the picker that can have the focus. That is a deselect button if the list comes first, and a second press of <kbd>Enter</kbd> on the select would
+remove an item.
+
 
 <h2 id=the-deselect-command>The <code>deselect</code> command</h2>
 
 The <{button/command}> attribute gets a new keyword, <dfn attr-value for="button/command">deselect</dfn>, whose state is <dfn>Deselect</dfn>.
 
-A button's <dfn>item option</dfn> is the result of these steps:
+A button's <dfn>item</dfn> is its nearest ancestor that is an <{option}> element whose [=source option=] is not null, if there is one; otherwise null. Its
+<dfn>item option</dfn> is the [=source option=] of its [=item=], if that is not null; otherwise null.
 
-<div algorithm="item option">
-    1. Let |clone| be the button's nearest ancestor that is an <{option}> element whose [=source option=] is not null. If there is none, return null.
+A <dfn>deselect button</dfn> is a <{button}> element whose <{button/command}> attribute is in the [=Deselect=] state, that has no <{button/commandfor}> attribute, and whose [=item option=] is not null.
+A [=deselect button=] is [=form control/disabled=] also while its [=item option=] is [=option disabled|disabled=], or while the <{select}> whose [=list of options=] has that option is
+[=form control/disabled=]. It then matches '':disabled'', can't have the focus, and does nothing.
 
-    1. Return |clone|'s [=source option=].
-</div>
-
-In the [=activation behavior=] of a <{button}> |element|, a <{button/command}> attribute in the [=Deselect=] state needs no <{button/commandfor}> attribute:
+In the [=activation behavior=] of a <{button}> <var ignore>element</var>, a <{button/command}> attribute in the [=Deselect=] state needs no <{button/commandfor}> attribute:
 
 <div algorithm="commandfor-associated element (patched)">
     1. Let |target| be the result of running |element|'s [=get the attr-associated element=], for its <{button/commandfor}> attribute.
 
     1. <ins>If |element|'s <{button/command}> attribute is in the [=Deselect=] state and it has no <{button/commandfor}> attribute, set |target| to |element|'s
         [=item option=].</ins>
+
+    1. <ins>If |element|'s <{button/command}> attribute is in the [=Deselect=] state and |target| is not |element|'s [=item option=], return.</ins>
 </div>
 
-When [=determining if a command is valid=] for a target, a command in the [=Deselect=] state is valid if, and only if, the target is |element|'s [=item option=].
+An <{option}> element's is valid command steps, which HTML runs when [=determining if a command is valid=], return true for a command in the [=Deselect=] state, and otherwise false.
 
 As for any command, a cancelable <code>command</code> event is then fired, at the option in the select's list and not at the clone. If it isn't canceled, these [=command steps=] run:
 
@@ -277,17 +317,19 @@ As for any command, a cancelable <code>command</code> event is then fired, at th
     1. Let |select| be the <{select}> element whose [=list of options=] has |option|. If there is none, or it has no
         <{select/multiple}> attribute, return.
 
-    1. If |option|'s [=selectedness=] is false, or |option| is [=option disabled|disabled=], return.
+    1. If |option|'s [=selectedness=] is false, |option| is [=option disabled|disabled=], or |select| is [=form control/disabled=], return.
 
-    1. Let |clone| be |button|'s nearest ancestor <{option}> element, and let |hadFocus| be true if the [=focused area=] of the document is
-        in |clone|; otherwise false.
+    1. Let |clone| be |button|'s [=item=], and let |hadFocus| be true if the [=focused area=] of the document is
+        a [=shadow-including inclusive descendant=] of |clone|; otherwise false.
 
-    1. Let |next| be the next sibling of |clone| that is an <{option}> element whose [=selectedness=] is true. If there is none, let it be the closest previous
-        one. If there is none, let it be null.
+    1. Let |candidates| be the siblings of |clone| that are <{option}> elements, whose [=source option=] has a [=selectedness=] of true, and that have a [=deselect button=] in them that isn't
+        [=form control/disabled=].
+
+    1. Let |next| be the first of |candidates| after |clone|. If there is none, let it be the last one before |clone|. If there is none, let it be null.
 
     1. Set |option|'s [=selectedness=] to false and its [=dirtiness=] to true.
 
-    1. If |hadFocus| is true, run the [=focusing steps=] for the first button in |next| whose <{button/command}> attribute is in the [=Deselect=] state, if there is one; otherwise for
+    1. If |hadFocus| is true, run the [=focusing steps=] for the first [=deselect button=] in |next| that isn't [=form control/disabled=] or, if |next| is null, for
         |option|.
 
     1. [=Send select update notifications=] for |select|.
@@ -295,6 +337,8 @@ As for any command, a cancelable <code>command</code> event is then fired, at th
 
 This does what choosing a selected option in the picker does. The <code>input</code> and <code>change</code> events fire at the select, every <{selectedcontent}> in it is brought up to date,
 and the picker stays open.
+
+Note: In a form, the button needs <code>type="button"</code>. HTML doesn't run commands for a button that has a form and no <{button/type}> attribute.
 
 Note: Without the focus step, the focus would be lost each time, because the button that had it is no longer shown. This way a user can remove several items by pressing <kbd>Enter</kbd> again.
 
@@ -317,6 +361,8 @@ Note: Without the focus step, the focus would be lost each time, because the but
 <h2 id=overflow-count>Counting the items that don't fit</h2>
 
 The <dfn selector export>::overflow-count</dfn> pseudo-element of a <{selectedcontent}> element represents a count of the selected items that don't fit in it.
+It is a [=tree-abiding pseudo-element=], and all properties apply to it. For its <code>content</code> property, <code>normal</code> computes to <code>none</code>, as for <code>::after</code>.
+It generates a box only as described below, so never in a <{selectedcontent}> element that doesn't [=counts its overflow|count its overflow=].
 
 A <{selectedcontent}> element <dfn>counts its overflow</dfn> if all of these are true:
 
@@ -326,14 +372,18 @@ A <{selectedcontent}> element <dfn>counts its overflow</dfn> if all of these are
 <div algorithm="lay out the overflow count">
     To lay out a <{selectedcontent}> element |element| that [=counts its overflow=]:
 
+    1. Work out |element|'s intrinsic sizes, and with them the size of its content box, as if it had all its items and no `::overflow-count`.
+
     1. Let |items| be the children of |element| that are <{option}> elements whose [=selectedness=] is true and that generate boxes, in [=tree order=].
 
-    1. If all of |items| fit in |element|'s content box without overflowing it, lay |element| out as usual. Its `::overflow-count` generates no box.
+    1. If all of |items| [=fits|fit=] in |element|'s content box, lay |element| out as usual. Its `::overflow-count` generates no box.
 
-    1. Otherwise, let |shown| be the largest number, which may be 0, for which the first |shown| of |items|, followed by the `::overflow-count` box, fit in |element|'s content box. If there is none, let |shown| be 0.
+    1. Otherwise, let |shown| be the largest number, which may be 0, for which the first |shown| of |items|, followed by the `::overflow-count` box, [=fits|fit=] in |element|'s content box. If there is none, let |shown| be 0.
         The text of the `::overflow-count` depends on |shown|, as below.
 
-    1. Lay out |element| with the first |shown| of |items| and its `::overflow-count` box, which comes after them as if it were its last child.
+    1. Lay out |element| with the first |shown| of |items| and its `::overflow-count` box, which comes after them as if it were its last child, and before any <code>::after</code> box.
+
+    A box <dfn>fits</dfn> in the content box if its margin box doesn't extend past either edge of the content box in the inline axis and, if it isn't on the first line of items, in the block axis either.
 
     The rest of |items| are |element|'s <dfn>overflow items</dfn>. They take no space, aren't painted, and aren't hit by the pointer. Their computed styles don't change.
 </div>
@@ -342,7 +392,9 @@ In the `::overflow-count` pseudo-element, the counter named <dfn export for=coun
 
 Notes:
 
-* An item is either shown whole or counted. None is cut off.
+* An item is either shown whole or counted. None is cut off at an end of the line. If not even the first one fits, only the count is shown.
+* A chip that is a little taller than the select isn't counted for that. The height matters only for items that wrap.
+* An item that an author hides with <code>display: none</code> is neither shown nor counted.
 * The count is laid out again when the select changes size, when its fonts load, and when the selection changes.
 * If the items are allowed to wrap, and the select to grow, everything fits and there is no count.
 
@@ -383,9 +435,11 @@ The `::overflow-count` is part of the select's button, so clicking it opens the 
 
 <h2 id=rendering>Rendering</h2>
 
-This is a sketch of the additions to the default style sheet, for a select with [=base appearance=]:
+An <{option}> element in a <{selectedcontent}> element renders its children, with their own elements and styles, and not only its text. That includes the copy of the template.
 
-<div class=example id=example-default-style>
+These rules are added to the default style sheet, for a select with [=base appearance=]:
+
+<div id=default-style-sheet>
     <xmp highlight=css>
     select[multiple] > button selectedcontent {
       display: flex;
@@ -432,8 +486,8 @@ Authors should give a × button a name with <code>aria-label</code>, and make it
 
 1. Add <{selectedcontent/multipletemplate}> to the <{selectedcontent}> element, and {{HTMLSelectedContentElement/multipleTemplateElement}} to {{HTMLSelectedContentElement}}.
 1. Change the steps to [=clone multiple options into a selectedcontent=] as in [[#filling]].
-1. Allow <{selectedcontent}> in the picker, as in [[#selected-list]].
-1. Add the [=Deselect=] state to <{button/command}>, with the changes in [[#the-deselect-command]], and the [=command steps=] for <{option}>.
+1. Allow <{selectedcontent}> in the picker, and use the [=multiple select focusing steps=] in place of the [=popover focusing steps=], as in [[#selected-list]].
+1. Add the [=Deselect=] state to <{button/command}>, with the changes in [[#the-deselect-command]], the [=command steps=] for <{option}>, and when a [=deselect button=] is [=form control/disabled=].
 1. Add `::overflow-count` to the pseudo-elements, and the rules in [[#rendering]] to the default style sheet.
 
 The HTML parser doesn't change. It already keeps <{selectedcontent}>, <{template}>, and <{div}> elements in a <{select}>.
@@ -444,7 +498,7 @@ This specification builds on base appearance for <code>&lt;select multiple size=
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
 
-The template has to be in the same [=tree=] as the select, and its contents are cloned without the elements that HTML already leaves out of a <{selectedcontent}>, such as scripts and iframes. The rest is markup that the
+The attribute finds only a template in the same [=tree=] as the select. Script can also connect one from a tree around it, which that script can already reach. The template's contents are cloned without the elements that HTML already leaves out of a <{selectedcontent}>, such as scripts and iframes. The rest is markup that the
 page could have written itself.
 
 A page can already measure which items fit with script, so the count tells it nothing new.

@@ -153,4 +153,171 @@
     button.click();
     assert_equals($('#s').selectedOptions.length, 2, '(#the-deselect-command)');
   }, 'stopping propagation of the click does not stop the command');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    const seen = [];
+    $('#s').options[0].addEventListener('command', (event) => seen.push(event));
+    const above = record($('#s'), 'command');
+    await openPicker($('#s'));
+    await test_driver.click(deselectButton($('#list'), 'Apple'));
+    await settle();
+    assert_equals(seen.length, 1, 'one event (#the-deselect-command)');
+    assert_true(seen[0] instanceof CommandEvent, 'a CommandEvent (#the-deselect-command)');
+    assert_equals(`${seen[0].bubbles} ${seen[0].cancelable}`, 'false true', 'bubbles, cancelable, as for any command (#the-deselect-command)');
+    assert_array_equals(above, [], 'the select does not hear it (#the-deselect-command)');
+  }, 'the command event is like that of any command');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    let trusted = null;
+    $('#s').options[0].addEventListener('command', (event) => { trusted = event.isTrusted; });
+    deselectButton($('#list'), 'Apple').click();
+    assert_true(trusted, 'the user agent fires it (#the-deselect-command)');
+  }, 'the command event is trusted');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    const [apple, banana, cherry] = $('#s').options;
+    const events = record($('#s'), 'input', 'change');
+    apple.addEventListener('command', () => { apple.selected = false; });
+    banana.addEventListener('command', () => { banana.remove(); });
+    const buttons = ['Apple', 'Banana', 'Cherry'].map((name) => deselectButton($('#list'), name));
+    buttons[0].click();
+    assert_false(apple.selected, 'precondition: the listener ran (#the-deselect-command)');
+    await settle();
+    assert_array_equals(events, [], 'an option that is not selected any more: no events (#the-deselect-command)');
+    buttons[1].click();
+    assert_equals(banana.parentNode, null, 'precondition: the listener ran (#the-deselect-command)');
+    assert_true(banana.selected, 'an option that is not in the select any more stays selected (#the-deselect-command)');
+    await settle();
+    assert_array_equals(events, [], 'and there are no events (#the-deselect-command)');
+    deselectButton($('#list'), 'Cherry').click();
+    await settle();
+    assert_false(cherry.selected, 'the last one is not changed by a listener (#the-deselect-command)');
+    assert_array_equals(events, ['input', 'change'], 'so there are events (#the-deselect-command)');
+  }, 'a command listener deselects or removes the option');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<option selected>Apple</option>'));
+    const [apple] = $('#s').options;
+    apple.addEventListener('command', () => { $('#s').multiple = false; });
+    const events = record($('#s'), 'input', 'change');
+    deselectButton($('#list'), 'Apple').click();
+    assert_false($('#s').multiple, 'precondition: the listener ran (#the-deselect-command)');
+    assert_true(apple.selected, 'the option stays selected (#the-deselect-command)');
+    await settle();
+    assert_array_equals(events, [], 'and there are no events (#the-deselect-command)');
+  }, 'a command listener removes the multiple attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${control(FRUIT, '<slot></slot><button type="button" command="deselect">×</button><button type="button" class="other" command="deselect" commandfor="nothing">?</button>')}
+      <button type="button" id="outside" command="deselect">×</button>`);
+    const commands = [];
+    for (const option of $('#s').options) option.addEventListener('command', (event) => commands.push(event.source));
+    document.addEventListener('command', (event) => commands.push(event.source), { capture: true, signal: t.get_signal() });
+    const own = deselectButton($('#list'), 'Apple');
+    const other = own.parentElement.querySelector('.other');
+    other.click();
+    $('#outside').click();
+    other.commandForElement = $('#s').options[1];
+    other.click();
+    assert_array_equals(commands, [], 'no command event for a missing ID, a button in no item, or the option of another item (#the-deselect-command)');
+    assert_equals($('#s').selectedOptions.length, 3, 'and no change (#the-deselect-command)');
+    other.commandForElement = $('#s').options[0];
+    other.click();
+    assert_true(commands.length > 0 && commands.every((source) => source === other), 'its own option is a valid target (#the-deselect-command)');
+    assert_false($('#s').options[0].selected, 'and is deselected (#the-deselect-command)');
+  }, 'a target is valid only if it is the option of the button\'s item');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    const apple = $('#s').options[0];
+    deselectButton($('#list'), 'Apple').click();
+    assert_false(apple.selected, 'the option is deselected (#the-deselect-command)');
+    apple.removeAttribute('selected');
+    apple.setAttribute('selected', '');
+    assert_false(apple.selected, 'and dirty, so the selected attribute has no effect any more (#the-deselect-command)');
+  }, 'deselecting makes the option dirty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    await openPicker($('#s'));
+    for (const el of [$('#s').options[3], deselectButton($('#list'), 'Apple')]) {
+      el.focus();
+      assert_equals(document.activeElement, el, 'precondition: it can have the focus (#selected-list)');
+      const selected = $('#s').selectedOptions.length;
+      deselectButton($('#list'), selected === 3 ? 'Banana' : 'Cherry').click();
+      assert_equals($('#s').selectedOptions.length, selected - 1, 'precondition: the command works (#the-deselect-command)');
+      await settle();
+      assert_equals(document.activeElement, el, 'the focus was not in the item, so it stays (#the-deselect-command)');
+    }
+  }, 'the focus stays where it is if it was not in the item');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    await openPicker($('#s'));
+    deselectButton($('#list'), 'Cherry').focus();
+    await test_driver.send_keys(document.activeElement, '\uE007');
+    await settle();
+    assert_equals(document.activeElement, deselectButton($('#list'), 'Banana'), 'the closest one before it, and not the first (#the-deselect-command)');
+  }, 'after the last item, the focus goes to the one before it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    await openPicker($('#s'));
+    const [apple, banana, cherry] = ['Apple', 'Banana', 'Cherry'].map((name) => deselectButton($('#list'), name));
+    cherry.focus();
+    assert_equals(document.activeElement, cherry, 'precondition: the button can have the focus (#selected-list)');
+    banana.click();
+    cherry.click();
+    assert_equals(document.activeElement, apple, 'at once, past the item that was deselected just before (#the-deselect-command)');
+    await settle();
+    assert_equals(document.activeElement, apple, 'and it stays there (#the-deselect-command)');
+  }, 'the focus skips an item that was deselected in the same task');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<a href="#x">link</a><button type="button" command="deselect">×</button><button type="button" command="deselect" id="second">××</button><slot></slot>'));
+    await openPicker($('#s'));
+    const [apple, banana] = items($('#list'));
+    assert_not_equals(apple?.querySelector('a') ?? null, null, 'precondition: the template is used (#filling)');
+    apple.querySelector('a').focus();
+    apple.querySelector('button').click();
+    assert_equals(document.activeElement, banana.querySelector('button'), 'the focus was elsewhere in the item, and goes to the first deselect button in the next (#the-deselect-command)');
+  }, 'the focus goes to the first deselect button of the next item');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<slot></slot><button type="button" command="deselect"><b>remove</b> it</button>'));
+    await openPicker($('#s'));
+    await test_driver.click(deselectButton($('#list'), 'Banana').querySelector('b'));
+    await settle();
+    assert_array_equals(labels($('#s').selectedOptions), ['Apple', 'Cherry'], 'a click on an element in the button (#the-deselect-command)');
+    await test_driver.send_keys(document.activeElement, ' ');
+    await settle();
+    assert_array_equals(labels($('#s').selectedOptions), ['Apple'], 'and Space, on the next one (#the-deselect-command)');
+    assert_true($('#s').matches(':open'), 'the picker stays open (#the-deselect-command)');
+  }, 'a click on the button\'s content, and Space');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    $('#s').style.inlineSize = '500px';
+    $('#summary').setAttribute('multipletemplate', 'chip');
+    await settle();
+    const { right, top, height } = deselectButton($('#summary'), 'Apple').parentElement.getBoundingClientRect();
+    // The button is at the end of its item.
+    await new test_driver.Actions().pointerMove(Math.floor(right - 4), Math.round(top + height / 2)).pointerDown().pointerUp().send();
+    await settle();
+    assert_true($('#s').matches(':open'), 'a click there opens the picker, as it is part of the select\'s button (#two-lists)');
+    assert_equals($('#s').selectedOptions.length, 3, 'and removes nothing (#two-lists)');
+    await test_driver.click(deselectButton($('#list'), 'Apple'));
+    assert_equals($('#s').selectedOptions.length, 2, 'the same button in the picker does (#the-deselect-command)');
+  }, 'a deselect button in the select\'s button is inert');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT));
+    $('#s').style.inlineSize = '500px';
+    $('#summary').setAttribute('multipletemplate', 'chip');
+    await settle();
+    assert_greater_than(deselectButton($('#summary'), 'Apple').getBoundingClientRect().width, 0, 'the template\'s markup is rendered, and not only its text (#rendering)');
+  }, 'the select\'s button shows the copies of a template too');
 </script>

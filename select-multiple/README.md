@@ -24,7 +24,8 @@ Chips, a remove button, and a "+2" for a customizable `<select multiple size="1"
 - **`multipletemplate`** on `<selectedcontent>` holds the ID of a `<template>`. Each selected item is shown in a copy of it, with the
   item's contents in place of the `<slot>`.
 - **`command="deselect"`** on a button in the template removes its item. It needs no `commandfor`, fires `input` and `change`, keeps the
-  picker open, and moves the focus to the next item's button.
+  picker open, and moves the focus to the next item's button. The button of a disabled option is disabled too.
+- **The picker opens with the focus on an option**, as selects do today, and not on the first remove button.
 - **`selectedcontent::overflow-count`** shows how many selected items don't fit in the select's button. It is `"+" counter(overflow)`
   by default, and authors can use other words.
 - **The count opens the full list.** It is part of the select's button, so a click on it opens the picker, and the list with the remove
@@ -41,7 +42,8 @@ It builds on base appearance for `<select multiple size="1">`, which is
 | --- | --- |
 | [spec/](spec/) | The specification. Build it with `bikeshed spec spec/index.bs spec/index.html`. |
 | [polyfill/](polyfill/) | A polyfill and the [polyfill demo](polyfill/demo.html). |
-| [tests/](tests/) | Conformance tests for browsers. |
+| [demo/](demo/) | The [native demo](demo/index.html), with no polyfill: checks a browser's own implementation. |
+| [tests/](tests/) | Conformance tests for browsers, and [what they cover](tests/REQUIREMENTS.md). |
 
 ## License
 

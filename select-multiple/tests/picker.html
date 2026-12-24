@@ -1,0 +1,118 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Select multiple: the list in the picker, and the keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#selected-list">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/select.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  // The focus lands on an option also without this feature, so each test first proves that the picker has a button to pass over.
+  const withButtons = async (t, options) => {
+    const $ = await fixture(t, control(options));
+    assert_greater_than(items($('#list')).filter((item) => item.querySelector('button')).length, 0, 'precondition: the items have buttons (#filling)');
+    return $;
+  };
+
+  for (const [how, open] of [
+    ['a click', async (select) => { await test_driver.click(select); }],
+    ['Space', async (select) => { select.focus(); await test_driver.send_keys(select, ' '); }],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await withButtons(t, '<option>Apple</option><option selected disabled>Banana</option><option selected>Cherry</option>');
+      await open($('#s'));
+      await settle();
+      assert_true($('#s').matches(':open'), 'the picker is open');
+      assert_equals(document.activeElement, $('#s').options[2], 'the first selected option that is not disabled (#selected-list)');
+      assert_equals($('#s').selectedOptions.length, 2, 'and nothing is removed (#selected-list)');
+    }, `opening the picker with ${how} focuses an option`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control('<option disabled selected>Apple</option><option>Banana</option><option>Cherry</option>', '<a href="#x">link</a><slot></slot>'));
+    assert_not_equals(items($('#list'))[0]?.querySelector('a') ?? null, null, 'precondition: the item has a link to pass over (#filling)');
+    await openPicker($('#s'));
+    assert_equals(document.activeElement, $('#s').options[1], 'the first one that is not disabled (#selected-list)');
+  }, 'opening the picker when no enabled option is selected');
+
+  promise_test(async (t) => {
+    const $ = await withButtons(t, FRUIT);
+    $('#s').options[3].setAttribute('autofocus', '');
+    await openPicker($('#s'));
+    assert_equals(document.activeElement, $('#s').options[3], 'the option with the attribute (#selected-list)');
+  }, 'an autofocus attribute in the picker wins');
+
+  promise_test(async (t) => {
+    const $ = await withButtons(t, '<option disabled autofocus>Apple</option><option>Banana</option><option selected>Cherry</option>');
+    await openPicker($('#s'));
+    assert_equals(document.activeElement, $('#s').options[2], 'a disabled option can not have the focus, so the attribute has no effect (#selected-list)');
+  }, 'an autofocus attribute on a disabled option');
+
+  promise_test(async (t) => {
+    const $ = await withButtons(t, FRUIT);
+    for (const how of ['the first time', 'again']) {
+      await openPicker($('#s'));
+      assert_equals(document.activeElement, $('#s').options[0], `an option, ${how} (#selected-list)`);
+      await test_driver.send_keys(document.activeElement, '\uE00C');
+      await settle();
+      assert_false($('#s').matches(':open'), 'Escape closes the picker');
+    }
+    await test_driver.bless('showPicker', () => $('#s').showPicker());
+    await settle();
+    assert_true($('#s').matches(':open'), 'showPicker() opens it');
+    assert_equals(document.activeElement, $('#s').options[0], 'an option, opened by script (#selected-list)');
+  }, 'opening the picker again, and with showPicker()');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, control(FRUIT, '<slot></slot><button type="button" command="deselect" autofocus>×</button>'));
+    await openPicker($('#s'));
+    assert_equals(document.activeElement, deselectButton($('#list'), 'Apple'), 'the first button with the attribute (#selected-list)');
+  }, 'an autofocus attribute on the buttons');
+
+  promise_test(async (t) => {
+    const $ = await withButtons(t, '<option selected>Apple</option><option selected>Banana</option><option>Fig</option>');
+    await openPicker($('#s'));
+    const press = async (keys) => {
+      await test_driver.send_keys(document.activeElement, keys);
+      await settle();
+    };
+    assert_equals(document.activeElement, $('#s').options[0], 'an option has the focus (#selected-list)');
+    const shiftTab = () => new test_driver.Actions().keyDown('\uE008').keyDown('\uE004').keyUp('\uE004').keyUp('\uE008').send();
+    await shiftTab();
+    await settle();
+    assert_equals(document.activeElement, deselectButton($('#list'), 'Banana'), 'Shift+Tab goes back to the last button (#selected-list)');
+    await shiftTab();
+    await settle();
+    assert_equals(document.activeElement, deselectButton($('#list'), 'Apple'), 'and to the one before (#selected-list)');
+    await press('\uE004');
+    assert_equals(document.activeElement, deselectButton($('#list'), 'Banana'), 'Tab goes forward (#selected-list)');
+    await press('\uE004');
+    assert_equals(document.activeElement, $('#s').options[0], 'and on to the options (#selected-list)');
+    await press('\uE015');
+    assert_equals(document.activeElement, $('#s').options[1], 'the down arrow moves among the options (#selected-list)');
+    await press('\uE013');
+    await press('\uE013');
+    assert_equals(document.activeElement, $('#s').options[0], 'the up arrow too, and it does not go to the buttons (#selected-list)');
+  }, 'Tab goes through the buttons, and the arrow keys through the options');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<select id="s" multiple size="1"><button><selectedcontent></selectedcontent></button>
+      <option selected>Apple</option><option>Fig</option>
+      <selectedcontent id="list" multipletemplate="chip"></selectedcontent></select>
+      <template id="chip"><slot></slot><button type="button" command="deselect">×</button></template>`);
+    await openPicker($('#s'));
+    const button = deselectButton($('#list'), 'Apple');
+    assert_true(button.checkVisibility(), 'precondition: it is shown (#selected-list)');
+    assert_true(button.compareDocumentPosition($('#s').options[1]) === Node.DOCUMENT_POSITION_PRECEDING, 'precondition: the list comes last');
+    assert_greater_than(button.getBoundingClientRect().top, $('#s').options[1].getBoundingClientRect().top, 'it is in the picker, below the options (#selected-list)');
+    $('#s').options[1].focus();
+    await test_driver.send_keys(document.activeElement, '\uE004');
+    assert_equals(document.activeElement, button, 'Tab goes from the last option to the button (#selected-list)');
+  }, 'a list after the options');
+</script>

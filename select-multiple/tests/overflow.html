@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Select multiple: the count is part of the select's button</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/select-multiple/spec/#overflow-count">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/select.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  // Items of a fixed width: two of the four fit, and then the count.
+  async function overflowing(t) {
+    const $ = await fixture(t, `<style>
+      #s { box-sizing: border-box; inline-size: 180px; padding: 4px; font: 16px/20px sans-serif; }
+      #s::picker-icon { display: none; }
+      #summary > option { flex: none; inline-size: 60px; }
+    </style>${control('<option selected>Apple</option><option selected>Banana</option><option selected>Cherry</option><option selected>Dates</option>')}`);
+    assert_true($('#s').matches('select:has(selectedcontent > option:checked)'), 'precondition: the options are cloned');
+    return $;
+  }
+
+  promise_test(async (t) => {
+    const $ = await overflowing(t);
+    const [apple, banana, cherry, dates] = items($('#summary'));
+    assert_true(CSS.supports('selector(selectedcontent::overflow-count)'), 'precondition: the pseudo-element is supported (#overflow-count)');
+    const look = (item) => { const { display, visibility, position } = getComputedStyle(item); return `${display} ${visibility} ${position}`; };
+    assert_equals(getComputedStyle(apple).visibility, 'visible', 'precondition: the first item is shown');
+    for (const item of [banana, cherry, dates]) assert_equals(look(item), look(apple), `the computed style of ${item.label} is that of an item that fits (#overflow-count)`);
+    const { right } = $('#s').getBoundingClientRect();
+    assert_less_than_equal(banana.getBoundingClientRect().right, right, 'precondition: two items fit');
+    for (const x of [right + 10, right + 70]) {
+      assert_false($('#s').contains(document.elementFromPoint(x, banana.getBoundingClientRect().top + 5)), 'an overflow item is not hit where it would be (#overflow-count)');
+    }
+  }, 'overflow items keep their computed styles, and are not hit');
+
+  promise_test(async (t) => {
+    const $ = await overflowing(t);
+    assert_true(CSS.supports('selector(selectedcontent::overflow-count)'), 'precondition: the pseudo-element is supported (#overflow-count)');
+    const { right, top } = items($('#summary'))[1].getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(right + 12), Math.round(top + 10)).pointerDown().pointerUp().send();
+    await settle();
+    assert_true($('#s').matches(':open'), 'the picker opens (#overflow-count)');
+    assert_equals($('#s').selectedOptions.length, 4, 'and the selection stays (#overflow-count)');
+  }, 'a click on the count opens the picker');
+
+  promise_test(async (t) => {
+    const $ = await overflowing(t);
+    assert_true(CSS.supports('selector(selectedcontent::overflow-count)'), 'precondition: the pseudo-element is supported (#overflow-count)');
+    $('#s').style.inlineSize = '500px'; // The picker is as wide as the select, and cuts off what is wider.
+    $('#list').style.cssText = 'flex-wrap: nowrap; inline-size: 60px;';
+    await openPicker($('#s'));
+    for (const item of items($('#list'))) {
+      assert_true(item.checkVisibility({ visibilityProperty: true }), 'it is shown (#overflow-count)');
+      const { left, top, width, height } = item.getBoundingClientRect();
+      assert_true(width > 0 && item.contains(document.elementFromPoint(left + width / 2, top + height / 2)), 'and can be hit (#overflow-count)');
+    }
+  }, 'a list in the picker that is too narrow hides no items');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<style>#summary::overflow-count, #summary::after { content: normal; } #list::overflow-count { color: rgb(1, 2, 3); }</style>${control(FRUIT)}`);
+    assert_equals(getComputedStyle($('#list'), '::overflow-count').color, 'rgb(1, 2, 3)', 'a page can style it (#overflow-count)');
+    assert_equals(getComputedStyle($('#summary'), '::overflow-count').content, getComputedStyle($('#summary'), '::after').content, 'normal computes to what it does on ::after (#overflow-count)');
+  }, 'the computed style of ::overflow-count');
+</script>

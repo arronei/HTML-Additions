@@ -1,0 +1,152 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Filterable select: the keyboard</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#keyboard">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/filter.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  const highlighted = (select) => [...select.options].filter((option) => option.matches(':active-option')).map((option) => option.label).join(' ');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    assert_true(filter.matches(':focus-within'), '(#opening)');
+  }, 'opening the picker focuses the filter');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { options: FRUIT.replace('<option>B', '<option autofocus>B') });
+    await open(select);
+    assert_false(filter.matches(':focus-within'), 'not the filter (#opening)');
+    assert_equals(document.activeElement, select.options[1], 'but the option (#opening)');
+  }, 'an autofocus attribute in the picker wins');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    await press('app', KEY.enter);
+    assert_equals(select.value, 'Apple', 'the first match (#keyboard)');
+    assert_false(select.matches(':open'), 'the picker closes (#keyboard)');
+    assert_equals(document.activeElement, select, 'and the select has the focus (#keyboard)');
+    assert_equals(filter.value, '', 'the text is gone (#opening)');
+    await open(select);
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'and the whole list is back (#opening)');
+  }, 'Enter picks the first match, and closing the picker empties the filter');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    await press('app', KEY.down);
+    assert_true(filter.matches(':focus-within'), 'the focus stays in the filter (#keyboard)');
+    assert_equals(select.value, 'Apple', 'and moving does not choose (#keyboard)');
+    await press(KEY.down, KEY.enter);
+    assert_equals(select.value, 'Pineapple', 'the second match, which is the last (#keyboard)');
+  }, 'the arrow keys move among the matches');
+
+  promise_test(async (t) => {
+    const { select } = await control(t, { options: '<option>Apple</option><option disabled>Apricot</option><option>Avocado</option>' });
+    await open(select);
+    await press('a', KEY.down, KEY.enter);
+    assert_equals(select.value, 'Avocado', '(#keyboard)');
+  }, 'the arrow keys pass over disabled options');
+
+  promise_test(async (t) => {
+    const { select } = await control(t, { options: '<option>Apple</option><option selected>Banana</option><option>Cherry</option>' });
+    await open(select);
+    await press(KEY.down, KEY.enter);
+    assert_equals(select.value, 'Cherry', '(#keyboard)');
+  }, 'with no text, the selected option is highlighted first');
+
+  promise_test(async (t) => {
+    const { select } = await control(t);
+    await open(select);
+    await press('app');
+    assert_equals(highlighted(select), 'Apple', '(#active-option)');
+    await press(KEY.down);
+    assert_equals(highlighted(select), 'Pineapple', '(#active-option)');
+  }, ':active-option matches the highlighted option');
+
+  promise_test(async (t) => {
+    const { select } = await control(t);
+    await open(select);
+    await press('app');
+    assert_array_equals([...select.options].filter((option) => option.matches(':filtered')).map((option) => option.label), ['Banana', 'Grape'], '(#filtering)');
+  }, ':filtered matches the options that are left out');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const form = document.createElement('form');
+    form.innerHTML = '<button>Send</button>';
+    select.before(form);
+    form.append(select);
+    let submits = 0;
+    form.addEventListener('submit', (event) => { event.preventDefault(); submits++; });
+    await open(select);
+    await press('zzz', KEY.enter);
+    assert_equals(submits, 0, 'with no match (#keyboard)');
+    assert_true(select.matches(':open'), 'and nothing happens (#keyboard)');
+    assert_equals(filter.value, 'zzz', 'precondition: the text is in the filter');
+    await press(KEY.backspace, KEY.backspace, KEY.backspace, KEY.enter);
+    assert_equals(submits, 0, 'with a match (#keyboard)');
+  }, 'Enter never submits the form');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    await press('gr', KEY.escape);
+    assert_false(select.matches(':open'), 'one press closes the picker (#keyboard)');
+    assert_equals(select.value, 'Apple', 'nothing is chosen (#keyboard)');
+    assert_equals(filter.value, '', 'and the text is gone (#opening)');
+  }, 'Escape closes the picker');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const events = record(select, 'input', 'change');
+    select.focus();
+    await press('g');
+    assert_true(select.matches(':open'), 'the picker opens (#typing)');
+    assert_true(filter.matches(':focus-within'), 'the filter has the focus (#typing)');
+    assert_equals(filter.value, 'g', 'and the character (#typing)');
+    assert_equals(select.value, 'Apple', 'nothing is chosen (#typing)');
+    assert_array_equals(events, [], '(#typing)');
+    await press('r');
+    assert_equals(shown(select), 'Grape', 'typing goes on (#typing)');
+  }, 'typing on the closed select opens the picker and filters');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    select.focus();
+    await press(' ');
+    assert_true(select.matches(':open'), 'the picker opens (#typing)');
+    assert_equals(filter.value, '', 'with no text (#typing)');
+    assert_true(filter.matches(':focus-within'), '(#typing)');
+  }, 'Space opens the picker with an empty filter');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    select.options[1].focus();
+    assert_equals(document.activeElement, select.options[1], 'precondition: an option can have the focus');
+    await press('p');
+    assert_equals(filter.value, 'p', '(#typing)');
+    assert_true(filter.matches(':focus-within'), '(#typing)');
+  }, 'typing on an option goes to the filter');
+
+  promise_test(async (t) => {
+    const { select } = await control(t, { select: 'disabled' });
+    test_driver.click(select).catch(() => {});
+    await settle();
+    assert_false(select.matches(':open'), '(#base-only)');
+    select.disabled = false;
+    await settle();
+    await open(select);
+    await press('gr');
+    assert_equals(shown(select), 'Grape', 'and it works once the select is enabled (#text)');
+  }, 'a disabled select');
+</script>

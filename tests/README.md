@@ -79,6 +79,7 @@ requirement in the spec, and which requirements have no test.
 | [Range with several thumbs](../range-multiple/) | [Tests](../range-multiple/tests/) | [What the spec requires](../range-multiple/tests/REQUIREMENTS.md) |
 | [Range with several thumbs: version 2](../range-multiple-v2/) | [Tests](../range-multiple-v2/tests/) | [What the spec requires](../range-multiple-v2/tests/REQUIREMENTS.md) |
 | [Select multiple](../select-multiple/) | [Tests](../select-multiple/tests/) | [What the spec requires](../select-multiple/tests/REQUIREMENTS.md) |
+| [Filterable select](../filterable-select/) | [Tests](../filterable-select/tests/) | [What the spec requires](../filterable-select/tests/REQUIREMENTS.md) |
 | [Clearable attribute](../clearable-attribute/) | [Tests](../clearable-attribute/tests/) | [What the spec requires](../clearable-attribute/tests/REQUIREMENTS.md) |
 | [Reveal attribute](../reveal-attribute/) | [Tests](../reveal-attribute/tests/) | [What the spec requires](../reveal-attribute/tests/REQUIREMENTS.md) |
 | [Richtext attribute](../richtext-attribute/) | [Tests](../richtext-attribute/tests/) | [What the spec requires](../richtext-attribute/tests/REQUIREMENTS.md) |

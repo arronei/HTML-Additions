@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Filterable select: events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#events">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/filter.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const atSelect = record(select, 'beforeinput', 'input', 'change', 'beforefilter');
+    const atFilter = record(filter, 'beforeinput', 'input', 'change', 'beforefilter');
+    await open(select);
+    await press('g');
+    assert_array_equals(atFilter, ['beforeinput', 'input', 'beforefilter'], 'at the filter, in this order (#events)');
+    assert_array_equals(atSelect, [], 'nothing at the select while the user types (#events)');
+    await press(KEY.enter);
+    assert_array_equals(atSelect, ['input', 'change'], 'and its own events for a choice (#events)');
+    assert_equals(atFilter.filter((type) => type === 'change').length, 0, 'no change event at the filter (#events)');
+  }, 'typing fires events at the filter, and a choice at the select');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const seen = [];
+    filter.addEventListener('beforefilter', (event) => seen.push([event.constructor.name, event.query, event.cancelable, event.bubbles].join()));
+    await open(select);
+    await press(' gr');
+    assert_array_equals(seen, ['BeforeFilterEvent,g,true,false', 'BeforeFilterEvent,gr,true,false'], '(#beforefilter)');
+    assert_equals(new BeforeFilterEvent('x', { query: 'q' }).query, 'q', 'the constructor (#beforefilter)');
+    assert_equals(new BeforeFilterEvent('x').query, '', 'the default (#beforefilter)');
+  }, 'the beforefilter event has the query');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    filter.addEventListener('beforefilter', (event) => event.preventDefault());
+    await open(select);
+    await press('gr');
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'no option is filtered out (#beforefilter)');
+    select.append(new Option('Quince'));
+    await settle();
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple Quince', 'nor are new options (#beforefilter)');
+  }, 'canceling beforefilter leaves the options to the page');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { filter: 'minlength="3"' });
+    const queries = [];
+    filter.addEventListener('beforefilter', (event) => queries.push(event.query));
+    await open(select);
+    await press('ap');
+    assert_array_equals(queries, [], 'below the minimum (#filtering)');
+    await press('p');
+    assert_array_equals(queries, ['app'], 'at the minimum (#filtering)');
+    await press(KEY.backspace, KEY.backspace);
+    assert_array_equals(queries, ['app', ''], 'once, with an empty query, when it is below it again (#filtering)');
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'and all the options are back (#filtering)');
+  }, 'beforefilter and minlength');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const seen = record(filter, 'input', 'beforefilter');
+    await open(select);
+    filter.value = 'gr';
+    assert_array_equals(seen, ['beforefilter'], 'setting the value (#filtering)');
+    assert_equals(shown(select), 'Grape', 'filters at once (#filtering)');
+  }, 'script sets the value');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    filter.addEventListener('beforeinput', (event) => { if (event.data === 'x') event.preventDefault(); });
+    await open(select);
+    await press('gxr');
+    assert_equals(filter.value, 'gr', '(#events)');
+  }, 'canceling beforeinput keeps the text as it is');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const trusted = [];
+    for (const type of ['beforeinput', 'input', 'beforefilter']) filter.addEventListener(type, (event) => trusted.push(event.isTrusted));
+    await open(select);
+    await press('g');
+    assert_array_equals(trusted, [true, true, true], '(#events)');
+  }, 'the events are trusted');
+</script>

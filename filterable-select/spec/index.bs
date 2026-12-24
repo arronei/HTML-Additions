@@ -1,0 +1,661 @@
+<pre class=metadata>
+Title: Filterable Select
+Shortname: filterable-select
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/filterable-select/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification adds a <code>&lt;selectfilter></code> element, a text field that goes in the picker of a
+    customizable <code>&lt;select></code>. As the user types in it, the options that don't match are left out. The HTML
+    parser doesn't change, and a browser without the element shows the select as it does today.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:select
+spec:html; type:element; text:option
+spec:html; type:element; text:optgroup
+spec:html; type:element; text:button
+spec:html; type:element; text:input
+spec:html; type:element; text:div
+spec:html; type:element; text:label
+spec:html; type:element; text:hr
+spec:html; type:dfn; text:reflect
+spec:html; type:element-attr; for:select; text:multiple
+spec:dom; type:dfn; text:fire an event
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: form-elements.html
+        type: element
+            text: selectedcontent; url: #the-selectedcontent-element
+        type: dfn
+            text: list of options; url: #concept-select-option-list
+            text: selectedness; url: #concept-option-selectedness
+            text: option disabled; url: #concept-option-disabled
+            text: option label; url: #concept-option-label
+            text: send select update notifications; url: #send-select-update-notifications
+            text: get the nearest ancestor select; url: #option-element-nearest-ancestor-select
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: disabled; for: form control; url: #concept-fe-disabled
+            text: implicit submission; url: #implicit-submission
+            text: autofill; url: #autofill
+    urlPrefix: forms.html
+        type: dfn
+            text: labelable element; url: #category-label
+            text: listed element; url: #category-listed
+    urlPrefix: interaction.html
+        type: dfn
+            text: focusing steps; url: #focusing-steps
+    urlPrefix: popover.html
+        type: dfn
+            text: popover focusing steps; url: #popover-focusing-steps
+    urlPrefix: rendering.html
+        type: dfn
+            text: drop-down box; url: #drop-down-box
+            text: list box; url: #list-box
+            text: select popover; url: #select-popover
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: rules for parsing non-negative integers; url: #rules-for-parsing-non-negative-integers
+            text: valid non-negative integer; url: #valid-non-negative-integer
+            text: boolean attribute; url: #boolean-attribute
+            text: enumerated attribute; url: #enumerated-attribute
+spec: css-ui; urlPrefix: https://drafts.csswg.org/css-ui/
+    type: dfn
+        text: base appearance; url: #base-appearance
+spec: css-pseudo; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
+    type: dfn
+        text: tree-abiding pseudo-element; url: #tree-abiding
+spec: infra; urlPrefix: https://infra.spec.whatwg.org/
+    type: dfn
+        text: strip and collapse ASCII whitespace; url: #strip-and-collapse-ascii-whitespace
+        text: strip newlines; url: #strip-newlines
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+A long <{select}> is hard to use. Typing jumps to an option that starts with the same letters, but the user can't see what
+they typed, and can't find "Tanzania, United Republic of" by typing "united". Many design systems have a select with a search
+field for this reason, built from scratch with script.
+
+This specification adds a <{selectfilter}> element. It is a text field in the select's picker, and typing in it leaves out the options that don't match:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <label for="country">Ship to</label>
+    <select id="country" name="country">
+      <button><selectedcontent></selectedcontent></button>
+      <selectfilter placeholder="Filter countries"></selectfilter>
+      <option value="ca">Canada</option>
+      <option value="fr">France</option>
+      <option value="tz">Tanzania, United Republic of</option>
+      <option value="ae">United Arab Emirates</option>
+    </select>
+
+    <style>
+      select, ::picker(select) { appearance: base-select; }
+    </style>
+    </xmp>
+</div>
+
+<figure id=figure-intro>
+    <img src="images/intro.png" width=760 height=420 alt="A Ship to select with its picker open. The filter at the top of the picker has the text united, and under it are the four matching countries, with the first one highlighted: Tanzania, United Republic of; United Arab Emirates; United Kingdom; and United States.">
+    <figcaption>The user typed "united". The first match is highlighted, and <kbd>Enter</kbd> picks it.</figcaption>
+</figure>
+
+The user still picks one of the options. A control that also takes text that isn't in the list is a combo box, and out of scope here.
+
+<h3 id=why-an-element>Why an element of its own</h3>
+
+Open UI's [Filterable Select explainer](https://open-ui.org/components/filterable-select.explainer/) describes three ways to
+write this. Its Option B puts an <{input}> in the select, which is compact and gives the author the text field itself. The explainer lists
+four drawbacks. This specification keeps Option B's shape, and answers them:
+
+<table class=data>
+    <thead><tr><th>Drawback of a nested <code>input</code><th>Here
+    <tbody>
+    <tr><td>The HTML parser has to change. Today an <code>input</code> tag closes an open select, and pages with a missing <code>&lt;/select></code> rely on that.
+        <td>It doesn't change. The parser already keeps an element it doesn't know in a select.
+    <tr><td>In a browser without the change, the select is empty and its options are loose in the page.
+        <td>The select works, without a filter. See [[#fallback]].
+    <tr><td>It is hard to polyfill.
+        <td>The element stays where the author put it, and script can add a text field to it. [There is a polyfill](../polyfill/).
+    <tr><td>The text field scrolls away with the options.
+        <td>The options scroll in a box of their own. See [[#rendering]].
+</table>
+
+The name comes from a comment on [WHATWG HTML issue 12050](https://github.com/whatwg/html/issues/12050). The names <code>beforefilter</code>, <code>:filtered</code>, and
+<code>:active-option</code> come from the explainer.
+
+
+<h2 id=the-selectfilter-element>The <code>selectfilter</code> element</h2>
+
+<dl class=element>
+    <dt>Contexts in which this element can be used:
+    <dd>In a <{select}> element, after its <{button}> child, if it has one, and before its first <{option}> or <{optgroup}>: as a child of the <{select}>, or
+        in a <{div}> in it. A <{select}> has at most one.
+    <dt>Content model:
+    <dd>Nothing. Both tags are needed.
+    <dt>Content attributes:
+    <dd>Global attributes
+    <dd><{selectfilter/placeholder}>: a hint shown while the filter is empty
+    <dd><{selectfilter/matchtype}>: how the text is compared with the options
+    <dd><{selectfilter/minlength}>: how many characters it takes to filter
+    <dd><{selectfilter/clearable}>: a button that empties the filter
+    <dt>DOM interface:
+    <dd>{{HTMLSelectFilterElement}}
+</dl>
+
+The <dfn element export>selectfilter</dfn> element represents a text field for finding options in a <{select}> element.
+
+A <{select}> element's <dfn export for=select>filter</dfn> is the first <{selectfilter}> element, in tree order, whose nearest ancestor <{select}> is that element, and that has no <{option}>, <{optgroup}>,
+<{selectedcontent}>, or <{button}> ancestor in it. If there is none, it is null. A <{selectfilter}> element that isn't a select's [=select/filter=] isn't rendered, and does nothing.
+
+The filter can have other elements around it:
+
+<div class=example id=example-header>
+    <xmp highlight=html>
+    <select>
+      <button><selectedcontent></selectedcontent></button>
+      <div class="header">
+        <strong>Ship to</strong>
+        <selectfilter placeholder="Filter countries" clearable></selectfilter>
+      </div>
+      <option>Canada</option>
+      <option>France</option>
+    </select>
+    </xmp>
+</div>
+
+The <{selectfilter}> element is a [=labelable element=]. The global attributes for typing, such as <code>inputmode</code>, <code>enterkeyhint</code>, <code>autocapitalize</code>,
+<code>autocorrect</code>, and <code>spellcheck</code>, work on it as on an <{input}> element.
+
+Note: An unclosed <code>&lt;selectfilter></code> would have the options in it. A trailing slash, as in <code>&lt;selectfilter /></code>, doesn't close it.
+
+<h3 id=base-only>Only with base appearance</h3>
+
+A <{selectfilter}> element is <dfn export for=selectfilter>in use</dfn> if it is the [=select/filter=] of a <{select}> element, and
+
+* that select is a [=drop-down box=], and both it and its [=select popover=] have [=base appearance=], or
+* that select is a [=list box=], is being rendered, and has [=base appearance=].
+
+A <{selectfilter}> element that isn't [=selectfilter/in use=] isn't rendered, can't have the focus, filters nothing, and fires no events.
+
+Note: Other selects have nowhere to put it. Their pickers come from the platform, and show only options. Both the select and <code>::picker(select)</code> need <code>appearance: base-select</code>.
+
+<h3 id=text>The text</h3>
+
+A <{selectfilter}> element has a <dfn export for=selectfilter>value</dfn>, which is a string and is at first the empty string. It has no attribute for it, because options would then be left out before the user types.
+When the value is set, the user agent must [=strip newlines|strip newlines=] from it.
+
+The user agent must let the user edit the [=selectfilter/value=] as it does for an <{input}> element whose <code>type</code> is <code>text</code>, unless the <{select}> is [=form control/disabled=].
+Then the filter is disabled too. The user agent must not offer to [=autofill=] or remember the text.
+
+The <dfn element-attr for=selectfilter>placeholder</dfn> attribute is a hint that is shown while the [=selectfilter/value=] is the empty string, as on <{input}>. The element then matches <code>:placeholder-shown</code>.
+
+<h3 id=forms>Forms</h3>
+
+A <{selectfilter}> element isn't a [=listed element=]. It is never submitted, reset, or validated. The <{select}> is, as it is without a filter, and options that are left out don't change that.
+
+<h3 id=idl>The <code>HTMLSelectFilterElement</code> interface</h3>
+
+<xmp class=idl>
+[Exposed=Window]
+interface HTMLSelectFilterElement : HTMLElement {
+  [HTMLConstructor] constructor();
+
+  [CEReactions] attribute DOMString placeholder;
+  [CEReactions] attribute DOMString matchType;
+  [CEReactions] attribute long minLength;
+  [CEReactions] attribute boolean clearable;
+
+  attribute [LegacyNullToEmptyString] DOMString value;
+  readonly attribute NodeList labels;
+
+  undefined select();
+  attribute unsigned long selectionStart;
+  attribute unsigned long selectionEnd;
+  attribute DOMString selectionDirection;
+  undefined setRangeText(DOMString replacement);
+  undefined setRangeText(DOMString replacement, unsigned long start, unsigned long end, optional SelectionMode selectionMode = "preserve");
+  undefined setSelectionRange(unsigned long start, unsigned long end, optional DOMString direction);
+};
+</xmp>
+
+The <dfn attribute for=HTMLSelectFilterElement>placeholder</dfn> and <dfn attribute for=HTMLSelectFilterElement>clearable</dfn> attributes must [=reflect=] the content attributes of the same name.
+<dfn attribute for=HTMLSelectFilterElement>matchType</dfn> must [=reflect=] <{selectfilter/matchtype}>, limited to only known values. <dfn attribute for=HTMLSelectFilterElement>minLength</dfn>
+must [=reflect=] <{selectfilter/minlength}>, limited to only non-negative numbers.
+
+The <dfn attribute for=HTMLSelectFilterElement>value</dfn> attribute gets and sets the [=selectfilter/value=]. After setting it, the user agent must [=update the filter=].
+
+<dfn attribute for=HTMLSelectFilterElement>labels</dfn>, <dfn method for=HTMLSelectFilterElement lt="select()">select()</dfn>, <dfn attribute for=HTMLSelectFilterElement>selectionStart</dfn>,
+<dfn attribute for=HTMLSelectFilterElement>selectionEnd</dfn>, <dfn attribute for=HTMLSelectFilterElement>selectionDirection</dfn>,
+<dfn method for=HTMLSelectFilterElement lt="setRangeText(replacement)|setRangeText(replacement, start, end, selectionMode)|setRangeText(replacement, start, end)">setRangeText()</dfn>, and
+<dfn method for=HTMLSelectFilterElement lt="setSelectionRange(start, end, direction)|setSelectionRange(start, end)">setSelectionRange()</dfn> do what they do on a text <{input}>, for the filter's [=selectfilter/value=]. After
+<code>setRangeText()</code>, the user agent must [=update the filter=].
+
+
+<h2 id=filtering>Filtering</h2>
+
+The <dfn element-attr for=selectfilter>matchtype</dfn> attribute is an [=enumerated attribute=] with these keywords:
+
+<table class=data>
+    <thead><tr><th>Keyword<th>State<th>An option matches if its text
+    <tbody>
+    <tr><td><dfn attr-value for="selectfilter/matchtype">contains</dfn><td>Contains<td>has the query anywhere in it
+    <tr><td><dfn attr-value for="selectfilter/matchtype">starts-with</dfn><td>Starts With<td>starts with the query
+</table>
+
+Both its missing value default and its invalid value default are the Contains state.
+
+The <dfn element-attr for=selectfilter>minlength</dfn> attribute says how many characters the text needs to have before the options are filtered. Its value must be a [=valid non-negative integer=]. The filter's
+<dfn for=selectfilter>minimum length</dfn> is the result of applying the [=rules for parsing non-negative integers=] to the value, or 0 if there is no attribute or the result is an error.
+
+<div class=example id=example-minlength>
+    A list with thousands of cities isn't filtered for one or two letters, which would match most of it:
+    <xmp highlight=html>
+    <selectfilter placeholder="Filter cities" minlength="3"></selectfilter>
+    </xmp>
+
+    Names in a list that is in alphabetical order, where the user knows how the name starts:
+    <xmp highlight=html>
+    <selectfilter placeholder="Last name" matchtype="starts-with"></selectfilter>
+    </xmp>
+</div>
+
+Note: On an <{input}>, <code>minlength</code> makes shorter text invalid. Here nothing is validated.
+
+A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string that is at first empty, and a <dfn for=selectfilter>canceled flag</dfn>, which is at first false.
+
+<div algorithm="update the filter">
+    To <dfn export>update the filter</dfn>, given a <{selectfilter}> element |filter|:
+
+    1. Let |query| be |filter|'s [=selectfilter/value=], after [=strip and collapse ASCII whitespace|stripping and collapsing ASCII whitespace=].
+
+    1. If |filter| isn't [=selectfilter/in use=], or the length of |query| is less than |filter|'s [=selectfilter/minimum length=], set |query| to the empty string.
+
+    1. If |query| is |filter|'s [=selectfilter/query=], and either it is the empty string or |filter|'s <{selectfilter/matchtype}> state is the same as when these steps last ran, return.
+
+    1. Set |filter|'s [=selectfilter/query=] to |query|.
+
+    1. Let |continue| be the result of [=fire an event|firing an event=] named <code>beforefilter</code> at |filter|, using {{BeforeFilterEvent}}, with the {{Event/cancelable}} attribute initialized to true and the
+        {{BeforeFilterEvent/query}} attribute initialized to |query|.
+
+    1. If |filter|'s [=selectfilter/query=] is no longer |query|, return. A listener changed the text, and these steps ran for that.
+
+    1. Set |filter|'s [=selectfilter/canceled flag=] to false if |continue| is true, and to true otherwise.
+
+    1. [=Reset the highlighted option=] of |filter|'s select.
+</div>
+
+The user agent must [=update the filter=] after each edit by the user, once the <code>input</code> event has fired, and when the <{selectfilter/matchtype}> or <{selectfilter/minlength}> attribute changes. While the user
+composes text with an input method, it must wait until the composition ends.
+
+An <{option}> element in a <{select}>'s [=list of options=] is <dfn export>filtered</dfn> if the select has a [=select/filter=] whose [=selectfilter/query=] isn't the empty string and whose
+[=selectfilter/canceled flag=] is false, and the option doesn't [=match a query|match=] that query. An <{optgroup}> element is [=filtered=] if it has <{option}> elements in it and all of them are.
+
+<div algorithm="match a query">
+    To <dfn>match a query</dfn>, given an <{option}> element |option|, a string |query|, and the filter's <{selectfilter/matchtype}> state, returning true or false:
+
+    1. Let |text| be |option|'s [=option label|label=], after [=strip and collapse ASCII whitespace|stripping and collapsing ASCII whitespace=].
+
+    1. Convert both |text| and |query| for caseless matching: Unicode Normalization Form D, then default case folding, then Unicode Normalization Form C. [[!UNICODE]]
+
+    1. In the Starts With state, return true if |text| starts with |query|, and false otherwise.
+
+    1. In the Contains state, return true if |query| is a substring of |text|, and false otherwise.
+</div>
+
+Notes:
+
+* Case never matters, and "strasse" finds "Straße". Accents do matter; see [[#issues]].
+* An option's <code>value</code> isn't compared, because the user can't see it.
+* An option that is added or relabeled while the user filters is compared too. <code>beforefilter</code> doesn't fire for that.
+* Being [=filtered=] says nothing about being selected. A selected option that is left out is still selected and still submitted.
+* When a group is left out, so is its label. The label itself isn't compared.
+
+The <dfn selector export>:filtered</dfn> pseudo-class matches an <{option}> or <{optgroup}> element that is [=filtered=]. The default style sheet hides it.
+
+<div class=example id=example-dim>
+    A page can dim these options in place of hiding them. They can then still be picked:
+    <xmp highlight=css>
+    option:filtered { display: flex; opacity: 0.4; }
+    </xmp>
+</div>
+
+<h3 id=beforefilter>The <code>beforefilter</code> event</h3>
+
+<xmp class=idl>
+[Exposed=Window]
+interface BeforeFilterEvent : Event {
+  constructor(DOMString type, optional BeforeFilterEventInit eventInitDict = {});
+  readonly attribute DOMString query;
+};
+
+dictionary BeforeFilterEventInit : EventInit {
+  DOMString query = "";
+};
+</xmp>
+
+The <dfn attribute for=BeforeFilterEvent>query</dfn> attribute must return the value it was initialized to: what the options are about to be compared with, or the empty string when all of them are about to be shown.
+
+Canceling the event leaves every option as it is, and the page decides what to show. That is how a page can match in another way, or get options from a server:
+
+<div class=example id=example-server>
+    The list starts with a few common cities. The page asks its server once the user has typed three letters, and puts the first list back when there is no query.
+    <xmp highlight=html>
+    <select id="city" name="city">
+      <button><selectedcontent></selectedcontent></button>
+      <selectfilter placeholder="Filter cities" minlength="3"></selectfilter>
+      <option value="1">London</option>
+      <option value="2">Paris</option>
+      <option value="3">Tokyo</option>
+    </select>
+    </xmp>
+    <xmp highlight=js>
+    const select = document.getElementById("city");
+    const filter = select.querySelector("selectfilter");
+    const common = [...select.options];
+
+    filter.addEventListener("beforefilter", async (event) => {
+      event.preventDefault();
+      const { query } = event;
+      let options = common;
+      if (query) {
+        const response = await fetch(`/cities?q=${encodeURIComponent(query)}`);
+        options = (await response.json()).map(({ id, name }) => new Option(name, id));
+        // The user has typed on, or closed the picker.
+        if (filter.value.trim() !== query) return;
+      }
+      // Keep the chosen city, as a select can only submit an option that it has. Hide it if the server didn't find it.
+      const chosen = select.selectedOptions[0];
+      if (chosen) chosen.hidden = query !== "" && !options.some((option) => option.value === chosen.value);
+      for (const option of [...select.options]) if (option !== chosen) option.remove();
+      select.append(...options.filter((option) => option.value !== chosen?.value));
+    });
+    </xmp>
+</div>
+
+
+<h2 id=using>Using the filter</h2>
+
+<h3 id=opening>Opening and closing the picker</h3>
+
+When the picker of a <{select}> element whose [=select/filter=] is [=selectfilter/in use=] opens, and nothing that is rendered in the picker and can have the focus has an <code>autofocus</code> attribute, the user agent must run
+the [=focusing steps=] for the filter in place of the [=popover focusing steps=]. It must then [=reset the highlighted option=].
+
+When the picker closes, for whatever reason, the user agent must set the filter's [=selectfilter/value=] to the empty string and [=update the filter=]. The whole list is there the next time.
+
+Note: If there was a query, <code>beforefilter</code> fires with an empty one then, so a page with a list from a server can put its first list back.
+
+<h3 id=active-option>The highlighted option</h3>
+
+The focus stays in the filter while the user goes through the options, so that they can keep typing. A <{select}> element whose [=select/filter=] is [=selectfilter/in use=] and being rendered has a
+<dfn export>highlighted option</dfn>, which is an <{option}> or null.
+
+An option is <dfn>available</dfn> if it is in the select's [=list of options=], is being rendered, and isn't [=option disabled|disabled=].
+
+<div algorithm="reset the highlighted option">
+    To <dfn>reset the highlighted option</dfn> of a <{select}> element |select|:
+
+    1. If the [=selectfilter/query=] of |select|'s [=select/filter=] is the empty string and |select| has an [=available=] option whose [=selectedness=] is true, set |select|'s [=highlighted option=] to the first such option, and return.
+
+    1. Set |select|'s [=highlighted option=] to its first [=available=] option, or to null if there is none.
+</div>
+
+When the [=highlighted option=] stops being [=available=], the user agent must [=reset the highlighted option|reset=] it. When it changes, the user agent must scroll it into view in the picker.
+
+The <dfn selector export>:active-option</dfn> pseudo-class matches an <{option}> that is its select's [=highlighted option=].
+
+<h3 id=keyboard>Keys in the filter</h3>
+
+While the filter has the focus, these keys have a meaning of their own, unless an input method is composing text or the <code>keydown</code> event is canceled. All others edit the text.
+
+<table class=data>
+    <thead><tr><th>Key<th>What it does
+    <tbody>
+    <tr><td><kbd>↓</kbd>, <kbd>↑</kbd><td>Moves the [=highlighted option=] to the next or previous [=available=] option. At the last or first one, it stays there.
+    <tr><td><kbd>Enter</kbd><td>Chooses the [=highlighted option=], as a click on it does. In a drop-down select without <{select/multiple}>, that closes the picker. With <{select/multiple}>, it selects or deselects the option, and the
+        picker and the text stay. If there is no highlighted option, it does nothing. It never causes [=implicit submission=].
+    <tr><td><kbd>Esc</kbd><td>Closes the picker, whether there is text or not.
+</table>
+
+<h3 id=typing>Typing on the select</h3>
+
+Text that the user types while the focus is on a closed <{select}> whose [=select/filter=] is [=selectfilter/in use=] goes to the filter. The user agent must open the picker, focus the filter, and insert the text there. This takes
+the place of jumping to an option, so nothing is chosen until the user picks. A space opens the picker, as it does for any select, and isn't inserted.
+
+Text that is typed while the focus is on one of the select's options goes to the filter in the same way.
+
+<h3 id=clearing>The clear button</h3>
+
+The <dfn element-attr for=selectfilter>clearable</dfn> attribute is a [=boolean attribute=]. It gives the filter a clear button, as the [Clearable Attribute](../../clearable-attribute/spec/) proposal defines it for a text
+<{input}>: it is shown while there is text, is styled with <code>::clear-icon</code>, and fires <code>beforeinput</code> and <code>input</code>. It empties only the filter. Afterward the user agent must [=update the filter=].
+
+<code>clearable</code> on the <{select}> is separate. Its button is beside the select's arrow, and clears the choice.
+
+<h3 id=no-matches>When nothing matches</h3>
+
+A <{select}> element <dfn>has no matches</dfn> if its [=select/filter=]'s [=selectfilter/query=] isn't the empty string and none of the options in its [=list of options=] is being rendered.
+
+The <dfn selector export>::no-matches</dfn> pseudo-element of a <{select}> element is a [=tree-abiding pseudo-element=] that all properties apply to. It generates a box only while the select [=has no matches=], and is then where the
+options would be. For its <code>content</code> property, <code>normal</code> is a short text of the user agent's that says so, such as "No matches", in the language of the select.
+
+<div class=example id=example-no-matches>
+    A page can use other words, or none:
+    <xmp highlight=css>
+    select::no-matches { content: "We don't ship there yet"; font-style: italic; }
+    select.quiet::no-matches { content: none; }
+    </xmp>
+
+    Or show an element of its own:
+    <xmp highlight=html>
+    <select id="label">
+      <selectfilter placeholder="Filter labels"></selectfilter>
+      <div class="none">No such label. Ask a maintainer for it.</div>
+      <option>bug</option>
+      <option>documentation</option>
+    </select>
+
+    <style>
+      #label::no-matches { content: none; }
+      #label:has(option:not(:filtered)) .none { display: none; }
+    </style>
+    </xmp>
+</div>
+
+<h3 id=multiple>With several choices</h3>
+
+A filter works the same in a <code>&lt;select multiple></code>. With the [Select Multiple](../../select-multiple/spec/) proposal, the list of chosen items goes above it:
+
+<div class=example id=example-multiple>
+    <xmp highlight=html>
+    <select multiple size="1">
+      <button><selectedcontent></selectedcontent></button>
+      <selectedcontent multipletemplate="chip"></selectedcontent>
+      <selectfilter placeholder="Filter fruit"></selectfilter>
+      <option selected>Apple</option>
+      <option>Banana</option>
+      <option>Cherry</option>
+    </select>
+    </xmp>
+</div>
+
+The filter gets the focus when the picker opens, and not an option as that proposal says for a select without one.
+
+
+<h2 id=events>Events</h2>
+
+<table class=data>
+    <thead><tr><th>Event<th>Fires at<th>When
+    <tbody>
+    <tr><td><code>beforeinput</code>, <code>input</code><td>the <{selectfilter}><td>before and after each edit by the user, as on an <{input}>, but with {{Event/bubbles}} and {{Event/composed}} false
+    <tr><td><dfn event for=HTMLSelectFilterElement>beforefilter</dfn><td>the <{selectfilter}><td>before the options are compared with a new query. It can be canceled, and doesn't bubble.
+    <tr><td><code>input</code>, <code>change</code><td>the <{select}><td>when the user makes a choice, as without a filter
+</table>
+
+No <code>change</code> event fires at a <{selectfilter}> element.
+
+Note: A page listens for <code>input</code> and <code>change</code> on a select, or on a form around it, to learn of a choice. If the filter's events reached them, those listeners would run for every letter.
+
+
+<h2 id=rendering>Rendering</h2>
+
+These rules are added to the default style sheet, for a <{select}> with [=base appearance=]:
+
+<xmp class=lang-css highlight=css>
+selectfilter {
+  display: block;
+  box-sizing: border-box;
+  padding: 0.25em 0.5em;
+  border-block-end: 1px solid;
+  cursor: text;
+}
+
+option:filtered, optgroup:filtered, select:has(option:filtered) hr { display: none; }
+
+option:active-option {
+  background-color: color-mix(in lab, currentColor 10%, transparent);
+  outline: 2px solid;
+  outline-offset: -2px;
+}
+
+select::no-matches { padding: 0.5em; color: GrayText; }
+</xmp>
+
+The text and the placeholder are rendered as in a text <{input}>. <code>::placeholder</code>, <code>::selection</code>, <code>caret-color</code>, and <code>field-sizing</code> apply to a <{selectfilter}> element as they do there.
+
+**The options scroll, and the filter doesn't.** The *top part* is the child of the <{select}> that is its [=select/filter=] or has it as a descendant. The children after it, and the <code>::no-matches</code> box, are laid out in a box of their
+own, the <dfn selector export>::select-listbox</dfn> pseudo-element, which has <code>overflow: auto</code> and takes the space that the top part and what is before it leave in the picker or list box.
+
+Note: The name and the idea come from [Open UI issue 1441](https://github.com/openui/open-ui/issues/1441) and Chromium's prototype.
+
+
+<h2 id=fallback>Browsers without the element</h2>
+
+*This section is non-normative.*
+
+<table class=data>
+    <thead><tr><th>Browser<th>What the user gets
+    <tbody>
+    <tr><td>With this feature, and base appearance on the select and its picker<td>The filter
+    <tr><td>With base appearance, but not this feature<td>A customizable select. The <code>selectfilter</code> element is in it, and is empty.
+    <tr><td>Without base appearance<td>A classic select. Older parsers drop the tag, and keep the options.
+</table>
+
+In all of them, the user can pick any option that is in the markup, and the form submits the same. So a page that gets its options from a server should start with a list that is useful without a filter.
+
+A page can style an empty <code>selectfilter</code> only in the browsers that need it, or check for <code>"HTMLSelectFilterElement" in window</code>.
+
+
+<h2 id=accessibility>Accessibility</h2>
+
+* The filter should be exposed as a search field that controls the select's list of options, with the [=highlighted option=] as its active descendant.
+* Its name is that of its <{label}>, <code>aria-label</code>, or <code>aria-labelledby</code>, and otherwise the <{selectfilter/placeholder}>. If there is none of these, the user agent should give it one, such as "Filter".
+* When the typing pauses, the user agent should announce how many options are left. When there are none, it should announce the text of <code>::no-matches</code>, or that nothing matches if that has no content.
+* Options that are [=filtered=] and hidden aren't exposed, and don't count in the size of the list.
+* The clear button isn't a tab stop, as in the Clearable Attribute proposal.
+
+A listbox can't have a text field in it, so the picker as a whole should be exposed as a group or a dialog, and the <code>::select-listbox</code> box as the listbox. [ARIA issue 2841](https://github.com/w3c/aria/issues/2841) discusses this.
+
+
+<h2 id=html-changes>Changes to HTML</h2>
+
+*This section is non-normative.*
+
+* Add the <{selectfilter}> element, and allow it in <{select}>.
+* Add it to the [=labelable element|labelable elements=].
+* In a select whose filter is [=selectfilter/in use=], change what gets the focus when the picker opens, and what typing on the select does.
+* Add <code>:filtered</code>, <code>:active-option</code>, <code>::no-matches</code>, and <code>::select-listbox</code>, and the rules in [[#rendering]].
+
+The HTML parser doesn't change.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+Filtering happens in the browser, on options that the page already has. The page can read the text in the filter, as it can in any text field on it, and a page that gets options from a server sends it there. The text is never submitted with the
+form, and the user agent doesn't store it.
+
+The element adds no way to run script, and the parser treats it as it treats any unknown element today, so it opens no new gap between a browser and a sanitizer.
+
+
+<h2 class=no-num id=later>For later</h2>
+
+*This section is non-normative.*
+
+* <span id=later-match-control>**Letting the user choose how to match.**</span> The filter could show buttons or a menu to switch between "contains", "starts with", "ends with", and others. An attribute could list the ones to offer, in the words of
+    <{selectfilter/matchtype}>:
+    <xmp highlight=html>
+    <selectfilter placeholder="Filter parts" matchtypes="contains starts-with ends-with"></selectfilter>
+    </xmp>
+    Until then a page can put its own buttons next to the filter and set <code>matchType</code>, which filters again at once.
+* <span id=later-keywords>**More ways to match.**</span> <{selectfilter/matchtype}> is a set of keywords so that others can be added: <code>ends-with</code>, the start of any word, or a pattern.
+* <span id=later-highlight>**Showing the match.**</span> A highlight pseudo-element could mark the part of each option that matches.
+* <span id=later-loading>**Loading.**</span> While a page waits for its server, the picker could say so.
+
+
+<h2 id=alternates>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-nested-input>A nested input</h3>
+
+Option B of the Open UI explainer, as it is written there. It has the drawbacks in [[#why-an-element]]. In return, it reuses all of <{input}>, and scripts and style sheets that are made for inputs work on it. Chromium proposed
+[the parser change](https://github.com/whatwg/html/pull/13243) in November 2026. If browsers make it, a nested <{input}> could get the behavior of this specification too.
+
+<h3 id=alt-sibling>An input beside the select</h3>
+
+Option A: <code>&lt;input filter="id"></code>, outside a select that is a list box. It works with the parser as it is, but for a drop-down the author has to build the button and the popover, and close the popover after a choice.
+
+<h3 id=alt-attribute>An attribute on the select</h3>
+
+Option C: <code>&lt;select filterable></code>. It is the shortest, and falls back as well as this proposal does. But the author can't reach the text field or put it in a header, so the select would need attributes, properties, and events for the
+placeholder, the text, and the rest.
+
+<h3 id=alt-base-only>Only limiting it to base appearance</h3>
+
+A nested <{input}> that works only in a select with [=base appearance=] would still break in other browsers. The parser runs before there are any styles, and can't know which selects have it.
+
+<h3 id=alt-starts-with>Starts with, by default</h3>
+
+It is what typing on a select does today. But it finds less, and the user has to know how the option starts.
+
+<h3 id=alt-no-matchtype>No attribute for matching</h3>
+
+Every filter could use "contains", and a page that wants something else could cancel <code>beforefilter</code>. That is a lot of script for a common need.
+
+<h3 id=alt-own-message>Only the author's message</h3>
+
+The picker could be empty when nothing matches, unless the page has something for it. Many pages wouldn't, and a screen reader user wouldn't know why there is nothing to go to.
+
+<h3 id=alt-typing>Typing as today</h3>
+
+Typing on the closed select could go on jumping to an option, with the filter only in the open picker. The user then can't see what they typed, and the value changes with each letter.
+
+
+<h2 id=issues>Open issues</h2>
+
+Issue: **Roles.** What roles should the picker, the filter, and the list have, for one choice and for several? See the ARIA issue in [[#accessibility]].
+
+Issue: **Accents.** Should "reunion" find "Réunion"? Many users would expect it, but in Swedish "a" and "å" are different letters. Should it depend on the language of the select, as finding in a page does in some browsers?
+
+Issue: **Input methods.** Waiting for the composition to end is right for Pinyin, where the text on the way is Latin letters. Korean users may expect each syllable to filter as it is composed.
+
+Issue: **On-screen keyboards.** Focusing the filter when the picker opens brings up the keyboard, which covers much of the list. Should a device without a hardware keyboard leave the focus on the options until the user taps the filter?
+
+Issue: **The label of a group.** Should typing the label of an <{optgroup}> show all of its options?
+
+Issue: **After the options.** Content after the options, such as an "Edit labels" link, scrolls with them. Should there be a way to keep it in view, as the filter is?
+
+Issue: **Other words for an option.** Should an option be able to list other words that find it, such as "Holland" for "Netherlands"? The page can do it today with <code>beforefilter</code>.
+
+Issue: **How the default styles look.** Is the outline on the [=highlighted option=] right, and should it look different from an option under the pointer?

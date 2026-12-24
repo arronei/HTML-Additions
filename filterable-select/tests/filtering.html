@@ -1,0 +1,102 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Filterable select: which options match</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#filtering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/filter.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  const cases = [
+    ['app', '', 'Apple Pineapple', 'contains is the default'],
+    ['app', 'matchtype="starts-with"', 'Apple', 'starts-with'],
+    ['app', 'matchtype="nonsense"', 'Apple Pineapple', 'an unknown matchtype is contains'],
+    ['APP', '', 'Apple Pineapple', 'case does not matter'],
+    ['  grape ', '', 'Grape', 'spaces around the text do not matter'],
+    ['ap', 'minlength="3"', 'Apple Banana Grape Pineapple', 'fewer characters than minlength'],
+    ['app', 'minlength="3"', 'Apple Pineapple', 'as many characters as minlength'],
+    ['   ', '', 'Apple Banana Grape Pineapple', 'only spaces'],
+  ];
+  for (const [text, attributes, expected, name] of cases) {
+    promise_test(async (t) => {
+      const { select } = await control(t, { filter: attributes });
+      await open(select);
+      await press('gr');
+      assert_equals(shown(select), attributes.includes('minlength') ? 'Apple Banana Grape Pineapple' : 'Grape', 'precondition: the filter works (#filtering)');
+      await press(KEY.backspace, KEY.backspace, text);
+      assert_equals(shown(select), expected, `"${text}" (#filtering)`);
+    }, name);
+  }
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, {
+      options: '<option>New\n   York</option><option label="Straße">x</option><option value="paris">Lyon</option><option>Caf\u00e9</option>',
+    });
+    await open(select);
+    for (const [text, expected] of [['new york', 'New York'], ['STRASSE', 'Straße'], ['x', ''], ['paris', ''], ['cafe\u0301', 'Café']]) {
+      filter.value = text;
+      assert_equals(shown(select), expected, `"${text}" (#filtering)`);
+    }
+  }, 'the text that is compared is the option\'s label');
+
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, {
+      options: '<optgroup id="a" label="Trees"><option>Apple</option><option>Pear</option></optgroup><hr id="hr"><optgroup id="b" label="Bushes"><option>Currant</option></optgroup>',
+    });
+    await open(select);
+    filter.value = 'pear';
+    assert_equals(shown(select), 'Pear', 'the options (#filtering)');
+    assert_true($('#a').checkVisibility(), 'a group with a match (#filtering)');
+    assert_false($('#b').checkVisibility(), 'a group with none (#filtering)');
+    assert_false($('#hr').checkVisibility(), 'the separator (#rendering)');
+    filter.value = '';
+    assert_true($('#b').checkVisibility() && $('#hr').checkVisibility(), 'and all of them again (#filtering)');
+  }, 'groups and separators');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.value = 'app';
+    select.append(new Option('Apple pie'), new Option('Quince'));
+    select.options[2].label = 'Red apple';
+    await settle();
+    assert_equals(shown(select), 'Apple Red apple Pineapple Apple pie', 'new and changed options (#filtering)');
+    filter.matchType = 'starts-with';
+    await settle();
+    assert_equals(shown(select), 'Apple Apple pie', 'another matchtype (#filtering)');
+    filter.minLength = 4;
+    await settle();
+    assert_equals(select.options.length, 6);
+    assert_equals(shown(select), 'Apple Banana Red apple Pineapple Apple pie Quince', 'a longer minlength (#filtering)');
+  }, 'the options, matchtype, and minlength change while the user filters');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { select: 'multiple size="4"', options: FRUIT.replace('<option>', '<option selected>') });
+    filter.focus();
+    await press('gr');
+    assert_equals(shown(select), 'Grape', 'the list is filtered (#filtering)');
+    assert_equals(select.value, 'Apple', 'an option that is filtered out stays selected (#filtering)');
+  }, 'a list box');
+
+  promise_test(async (t) => {
+    const { $, select } = await control(t, { options: `<div><selectfilter id="second"></selectfilter></div>${FRUIT}` });
+    await open(select);
+    assert_true($('#f').checkVisibility(), 'the first one (#the-selectfilter-element)');
+    assert_false($('#second').checkVisibility(), 'the second one (#the-selectfilter-element)');
+    $('#second').value = 'grape';
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'and it does not filter (#the-selectfilter-element)');
+  }, 'only the first filter in a select is used');
+
+  promise_test(async (t) => {
+    assert_true('HTMLSelectFilterElement' in self, 'the browser has the selectfilter element');
+    const $ = await fixture(t, `<select id="s"><button><selectedcontent></selectedcontent></button><div><b>Fruit</b> <selectfilter id="f"></selectfilter></div>${FRUIT}</select>`);
+    await open($('#s'));
+    await press('gr');
+    assert_equals(shown($('#s')), 'Grape', '(#the-selectfilter-element)');
+  }, 'a filter in a div, after a button');
+</script>

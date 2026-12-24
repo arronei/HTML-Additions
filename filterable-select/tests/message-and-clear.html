@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Filterable select: no matches, and the clear button</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#no-matches">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/filter.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    const list = () => select.options[3].getBoundingClientRect();
+    assert_true(CSS.supports('selector(select::no-matches)'), 'the pseudo-element (#no-matches)');
+    filter.value = 'zzz';
+    assert_not_equals(getComputedStyle(select, '::no-matches').content, 'none', 'its default content (#no-matches)');
+    assert_equals(list().height, 0, 'and there are no options (#no-matches)');
+  }, '::no-matches has text by default');
+
+  // Reads the text from the page as a user finds it. The polyfill's message is an element.
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { before: '<style>#none { display: none; } #s:not(:has(option:not(:filtered))) #none { display: block; }</style>', options: `<div id="none">Nothing here</div>${FRUIT}` });
+    await open(select);
+    assert_false(document.querySelector('#none').checkVisibility(), 'with matches (#no-matches)');
+    filter.value = 'zzz';
+    assert_true(document.querySelector('#none').checkVisibility(), 'without (#no-matches)');
+  }, 'a page can show an element of its own when nothing matches');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { filter: 'clearable' });
+    const events = record(filter, 'beforeinput', 'input', 'beforefilter');
+    const atSelect = record(select, 'beforeinput', 'input', 'change');
+    await open(select);
+    await press('gr');
+    events.length = 0;
+    const box = filter.getBoundingClientRect();
+    const rtl = getComputedStyle(filter).direction === 'rtl';
+    const inset = 8 + 7; // The default padding of 0.5em, and half of the 1em slot.
+    await new test_driver.Actions().pointerMove(Math.round(rtl ? box.left + inset : box.right - inset), Math.round(box.top + box.height / 2)).pointerDown().pointerUp().send();
+    await settle();
+    assert_equals(filter.value, '', 'the text (#clearing)');
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'and the filtering (#clearing)');
+    assert_equals(select.value, 'Apple', 'but not the choice (#clearing)');
+    assert_array_equals(events, ['beforeinput', 'input', 'beforefilter'], 'the events (#clearing)');
+    assert_array_equals(atSelect, [], 'none at the select (#clearing)');
+    assert_true(select.matches(':open') && filter.matches(':focus-within'), 'the picker stays open, with the focus in the filter (#clearing)');
+  }, 'the clear button empties only the filter');
+</script>

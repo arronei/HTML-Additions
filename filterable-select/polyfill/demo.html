@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filterable select: polyfill demo</title>
+<script src="../../resources/demo-polyfill.js" data-polyfill="filterable-select.js"
+        data-native="'HTMLSelectFilterElement' in window"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 22rem; }
+  code, output { font-family: ui-monospace, monospace; }
+  output { display: block; position: sticky; top: 0; z-index: 1; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
+           background: light-dark(#eee, #333); white-space: pre-wrap; }
+  .try { color: GrayText; margin: 0.25rem 0 0.5rem; }
+  #unsupported { padding: 0.75rem; border: 1px solid #d4a72c; border-radius: 0.5rem; }
+  .field { display: grid; gap: 0.25rem; justify-items: start; }
+
+  select, ::picker(select) { appearance: base-select; }
+  select { inline-size: 20rem; max-inline-size: 100%; border-radius: 0.5rem; }
+  ::picker(select) { max-block-size: 17rem; border-radius: 0.5rem; margin-block-start: 0.25rem; }
+  select:not(.classic) { background: Field; }
+
+  .header { padding: 0.5rem 0.5rem 0; }
+  .header strong { display: block; }
+  .header selectfilter { margin-block: 0.25rem 0.5rem; border: 1px solid GrayText; border-radius: 0.35rem; }
+
+  .classic, .classic::picker(select) { appearance: auto; }
+</style>
+
+<h1>Filterable select: polyfill demo</h1>
+<p>
+  Live versions of the examples in the <a href="../spec/index.html">Filterable Select spec</a>. This page runs the polyfill. To check a
+  browser’s own implementation, use the <a href="../demo/index.html">native demo</a>, which has no polyfill.
+</p>
+<p id="unsupported" hidden>
+  <strong>This browser shows classic selects.</strong> The filter needs <code>appearance: base-select</code>, which this browser doesn’t have
+  yet. Every select here still works, without the filter. That is what the spec asks for.
+</p>
+<output id="out">Nothing has changed yet.</output>
+
+<h2>A long list</h2>
+<p class="try">
+  Open the select and type “united”. Press <kbd>↓</kbd> and <kbd>Enter</kbd> to pick. Or don’t open it: focus it and start typing.
+</p>
+<div class="field">
+  <label for="country">Ship to</label>
+  <select id="country" class="countries">
+    <button><selectedcontent></selectedcontent></button>
+    <selectfilter placeholder="Filter countries"></selectfilter>
+  </select>
+</div>
+
+<h2>A header, a clear button, and a way to match</h2>
+<p class="try">
+  The filter is in a header of the page’s own, which stays in view. The buttons under the select set <code>matchtype</code>. Type “an” with each.
+</p>
+<div class="field">
+  <label for="origin">Made in</label>
+  <select id="origin" class="countries">
+    <button><selectedcontent></selectedcontent></button>
+    <div class="header">
+      <strong>Country of origin</strong>
+      <selectfilter id="origin-filter" placeholder="Filter countries" clearable></selectfilter>
+    </div>
+  </select>
+  <fieldset id="match">
+    <legend>An option matches if it</legend>
+    <label><input type="radio" name="match" value="contains" checked> contains the text</label>
+    <label><input type="radio" name="match" value="starts-with"> starts with it</label>
+  </fieldset>
+</div>
+
+<h2>Options from a server</h2>
+<p class="try">
+  With <code>minlength="3"</code>, nothing happens for the first two letters. Type “san”. The page cancels <code>beforefilter</code> and asks
+  a pretend server, which takes a moment. The list starts with three common cities.
+</p>
+<div class="field">
+  <label for="city">City</label>
+  <select id="city">
+    <button><selectedcontent></selectedcontent></button>
+    <selectfilter placeholder="Filter cities: 3 letters or more" minlength="3"></selectfilter>
+    <option>London</option>
+    <option>Paris</option>
+    <option>Tokyo</option>
+  </select>
+</div>
+
+<h2>Without base appearance</h2>
+<p class="try">
+  The same markup as the first one, in a classic select. It works, and has no filter. Browsers without the element show this too.
+</p>
+<div class="field">
+  <label for="classic">Ship to</label>
+  <select id="classic" class="countries classic">
+    <button><selectedcontent></selectedcontent></button>
+    <selectfilter placeholder="Filter countries"></selectfilter>
+  </select>
+</div>
+
+<script>
+  'use strict';
+  const COUNTRIES = `Argentina, Australia, Austria, Bangladesh, Belgium, Brazil, Canada, Chile, China, Colombia, Denmark, Egypt, Ethiopia, Finland,
+    France, Germany, Ghana, Greece, India, Indonesia, Ireland, Italy, Japan, Kenya, Mexico, Morocco, Netherlands, New Zealand, Nigeria, Norway,
+    Pakistan, Peru, Philippines, Poland, Portugal, South Africa, South Korea, Spain, Sweden, Switzerland, Thailand, Turkey, Uganda, Ukraine,
+    United Arab Emirates, United Kingdom, United States, Vietnam`.split(',').map((name) => name.trim());
+  COUNTRIES.splice(COUNTRIES.indexOf('Thailand'), 0, 'Tanzania, United Republic of');
+  for (const select of document.querySelectorAll('.countries')) select.append(...COUNTRIES.map((name) => new Option(name)));
+
+  const out = document.getElementById('out');
+  document.addEventListener('change', ({ target }) => {
+    if (target.localName === 'select') out.textContent = `change at ${target.id}: ${target.value}`;
+  });
+
+  document.getElementById('match').addEventListener('change', ({ target }) => {
+    document.getElementById('origin-filter').matchType = target.value;
+  });
+
+  // The pretend server
+  const CITIES = ['San Antonio', 'San Diego', 'San Francisco', 'San José', 'San Juan', 'San Salvador', 'Santiago', 'Santo Domingo', 'Lausanne',
+    'London', 'Paris', 'Tokyo', 'Berlin', 'Lagos', 'Lima', 'Madrid', 'Mumbai', 'Nairobi', 'Toronto', 'Vancouver'];
+  const search = async (query) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return CITIES.filter((name) => name.toLowerCase().includes(query.toLowerCase()));
+  };
+
+  const city = document.getElementById('city');
+  const cityFilter = city.querySelector('selectfilter');
+  const common = [...city.options];
+  cityFilter.addEventListener('beforefilter', async (event) => {
+    event.preventDefault();
+    const { query } = event;
+    let options = common;
+    if (query) {
+      out.textContent = `asking the server for “${query}”…`;
+      options = (await search(query)).map((name) => new Option(name));
+      if (cityFilter.value.trim() !== query) return;
+      out.textContent = `the server found ${options.length} for “${query}”`;
+    }
+    const chosen = city.selectedOptions[0];
+    if (chosen) chosen.hidden = query !== '' && !options.some((option) => option.value === chosen.value);
+    for (const option of [...city.options]) if (option !== chosen) option.remove();
+    city.append(...options.filter((option) => option.value !== chosen?.value));
+  });
+
+  document.getElementById('unsupported').hidden = CSS.supports('appearance', 'base-select');
+</script>
+</html>

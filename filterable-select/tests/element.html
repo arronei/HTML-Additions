@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Filterable select: the element and its properties</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#the-selectfilter-element">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/filter.js"></script>
+<link rel="stylesheet" href="resources/select.css">
+<body>
+<script>
+  'use strict';
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    assert_true(filter instanceof HTMLSelectFilterElement, 'from the parser (#the-selectfilter-element)');
+    assert_true(document.createElement('selectfilter') instanceof HTMLSelectFilterElement, 'from script (#the-selectfilter-element)');
+    assert_equals(filter.parentElement, select, 'it stays in the select (#the-selectfilter-element)');
+    assert_equals(select.options.length, 4, 'and so do the options (#the-selectfilter-element)');
+  }, 'the parser keeps the element and the options in the select');
+
+  test(() => {
+    const filter = document.createElement('selectfilter');
+    filter.placeholder = 'Filter';
+    assert_equals(filter.getAttribute('placeholder'), 'Filter', 'placeholder (#idl)');
+    filter.clearable = true;
+    assert_true(filter.hasAttribute('clearable'), 'clearable (#idl)');
+    filter.clearable = false;
+    assert_false(filter.hasAttribute('clearable'), 'clearable, removed (#idl)');
+    assert_equals(filter.minLength, -1, 'minLength, by default (#idl)');
+    filter.minLength = 3;
+    assert_equals(filter.getAttribute('minlength'), '3', 'minLength (#idl)');
+    assert_throws_dom('IndexSizeError', () => { filter.minLength = -1; }, 'a negative minLength (#idl)');
+    filter.setAttribute('minlength', 'x');
+    assert_equals(filter.minLength, -1, 'an invalid minlength (#idl)');
+  }, 'the properties that reflect attributes');
+
+  test(() => {
+    const filter = document.createElement('selectfilter');
+    assert_equals(filter.matchType, 'contains', 'no attribute (#idl)');
+    for (const [value, expected] of [['starts-with', 'starts-with'], ['STARTS-WITH', 'starts-with'], ['contains', 'contains'], ['ends-with', 'contains'], ['', 'contains']]) {
+      filter.setAttribute('matchtype', value);
+      assert_equals(filter.matchType, expected, `matchtype="${value}" (#idl)`);
+    }
+    filter.matchType = 'starts-with';
+    assert_equals(filter.getAttribute('matchtype'), 'starts-with', 'the setter (#idl)');
+  }, 'matchType is limited to the known values');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.value = 'apple';
+    assert_equals(filter.value, 'apple', 'the value (#text)');
+    filter.setSelectionRange(1, 3, 'backward');
+    assert_array_equals([filter.selectionStart, filter.selectionEnd, filter.selectionDirection], [1, 3, 'backward'], 'setSelectionRange() (#text)');
+    filter.setRangeText('XY');
+    assert_equals(filter.value, 'aXYle', 'setRangeText() (#text)');
+    filter.select();
+    assert_array_equals([filter.selectionStart, filter.selectionEnd], [0, 5], 'select() (#text)');
+    filter.value = null;
+    assert_equals(filter.value, '', 'null is the empty string (#idl)');
+    filter.value = 'a\nb';
+    assert_equals(filter.value, 'ab', 'newlines are removed (#text)');
+  }, 'the value and the selection');
+
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, { after: '<label id="l" for="f">Find a fruit</label>' });
+    assert_array_equals([...filter.labels], [$('#l')], 'labels (#the-selectfilter-element)');
+    await open(select);
+    filter.blur();
+    $('#l').click();
+    assert_true(filter.matches(':focus-within'), 'a click on the label (#the-selectfilter-element)');
+  }, 'a label for the filter');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.focus();
+    assert_equals(document.activeElement, filter, 'the focused element is the filter (#text)');
+  }, 'the filter itself is the active element');
+
+  promise_test(async (t) => {
+    const { $, filter } = await control(t, { filter: 'name="q"', before: '<form id="form">', after: '</form>' });
+    const form = document.createElement('form');
+    const select = $('#s');
+    select.name = 'fruit';
+    select.replaceWith(form);
+    form.append(select);
+    filter.value = 'grape';
+    assert_equals(new URLSearchParams(new FormData(form)).toString(), 'fruit=Apple', 'only the select is submitted (#forms)');
+    assert_false([...form.elements].includes(filter), 'it is not one of the form controls (#forms)');
+    form.reset();
+    assert_true(form.checkValidity(), 'and it is not validated (#forms)');
+  }, 'the filter is not part of the form');
+</script>

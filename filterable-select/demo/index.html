@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filterable select: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="&lt;selectfilter&gt;"
+        data-native="'HTMLSelectFilterElement' in window"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  select, ::picker(select) { appearance: base-select; }
+  select { inline-size: 16rem; max-inline-size: 100%; }
+  #scroll::picker(select) { max-block-size: 9rem; }
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Filterable select: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <a href="../spec/index.html">Filterable Select spec</a>. It loads
+    <strong>no polyfill</strong>. In a browser without the feature, every check of it reads <strong>NOT SUPPORTED</strong>, and the
+    checks by eye are disabled. To see the behavior without a patched build, use the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    The checks run when the page loads, on selects of their own. Rows marked <strong>CHECK BY EYE</strong> are for you: follow the
+    instruction, compare with the reference, and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="matching-heading">
+    <h2 id="matching-heading">Which options match</h2>
+    <p class="spec">Script sets the filter’s text here, which filters as typing does.</p>
+    <div id="matching-checks"></div>
+  </section>
+  <section aria-labelledby="using-heading">
+    <h2 id="using-heading">Using the filter</h2>
+    <p class="spec">These need a keyboard and a mouse.</p>
+    <div id="using-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const FRUIT = '<option>Apple</option><option>Banana</option><option>Grape</option><option>Pineapple</option>';
+  const select = (filter = '', options = FRUIT, attributes = '') => `<select ${attributes}><button><selectedcontent></selectedcontent></button>
+    <selectfilter ${filter}></selectfilter>${options}</select>`;
+
+  // Each check builds its own select in a shadow tree and removes it when it is done.
+  const settle = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  async function scratch(html, fn) {
+    const host = document.createElement('div');
+    host.className = 'scratch';
+    host.setAttribute('aria-hidden', 'true');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>select, ::picker(select) { appearance: base-select; }</style>${html}`;
+    document.body.append(host);
+    await settle();
+    try {
+      return await fn(root.querySelector('select'), root.querySelector('selectfilter'));
+    } finally {
+      host.remove();
+    }
+  }
+  const left = (select) => [...select.options].filter((option) => !option.matches(':filtered')).map((option) => option.label).join(', ') || '(none)';
+
+  const M = { in: '#matching-checks' };
+  for (const [label, attributes, text, expected] of [
+    ['Contains, by default', '', 'app', 'Apple, Pineapple'],
+    ['Starts with', 'matchtype="starts-with"', 'app', 'Apple'],
+    ['Fewer characters than minlength', 'minlength="4"', 'app', 'Apple, Banana, Grape, Pineapple'],
+    ['Nothing matches', '', 'zzz', '(none)'],
+  ]) {
+    D.check(`${label}: “${text}”`, spec('filtering'), () => scratch(select(attributes), (el, filter) => {
+      filter.value = text;
+      return D.same(expected, left(el));
+    }), M);
+  }
+  D.check('beforefilter has the query, and canceling it filters nothing', spec('beforefilter'), () => scratch(select(), (el, filter) => {
+    let query = '(no event)';
+    filter.addEventListener('beforefilter', (event) => { query = event.query; event.preventDefault(); });
+    filter.value = 'app';
+    return D.same('query: app; left: Apple, Banana, Grape, Pineapple', `query: ${query}; left: ${left(el)}`);
+  }), M);
+
+  const box = (html) => `<div style="box-sizing:border-box;width:16rem;padding:.25em .5em;border:1px solid;border-radius:.5em">${html}</div>`;
+  const works = () => D.supported && CSS.supports('appearance', 'base-select');
+  const U = { in: '#using-checks', precondition: works };
+  D.look('Typing and picking', spec('keyboard'), {
+    instruction: 'Click the select and type <kbd>app</kbd>. Two options are left, and the first is highlighted. Press <kbd>↓</kbd> and then <kbd>Enter</kbd>: the picker closes, and Pineapple is chosen. Open it again: the filter is empty, and all four options are there.',
+    live: select('placeholder="Filter fruit"', FRUIT, 'aria-label="Fruit"'), reference: `<p>After “app” and ↓:</p>${box('app|<hr>Apple<br><b>[ Pineapple ]</b>')}`, ...U,
+  });
+  D.look('Typing on the closed select', spec('typing'), {
+    instruction: 'Focus the select with <kbd>Tab</kbd>, and type <kbd>g</kbd>. The picker opens with “g” in the filter, Grape is the only option, and the select’s button still says Apple. Press <kbd>Esc</kbd> once: the picker closes.',
+    live: select('placeholder="Filter fruit"', FRUIT, 'aria-label="Fruit, for the keyboard"'), reference: box('Apple ▾<hr>g|<hr><b>[ Grape ]</b>'), ...U,
+  });
+  D.look('The filter stays in view', spec('rendering'), {
+    instruction: 'Open the select and scroll the options. The filter stays at the top, and the options go under it.',
+    live: select('placeholder="Filter numbers"', Array.from({ length: 40 }, (_, i) => `<option>Number ${i + 1}</option>`).join(''), 'id="scroll" aria-label="Number"'),
+    reference: box('Filter numbers<hr>Number 21<br>Number 22<br>Number 23'), ...U,
+  });
+  D.look('Nothing matches, and the clear button', spec('no-matches'), {
+    instruction: 'Open the select and type <kbd>zzz</kbd>. A message such as “No matches” is where the options were. Click the × in the filter: the text goes away and the options are back. The choice is still Apple.',
+    live: select('placeholder="Filter fruit" clearable', FRUIT, 'aria-label="Fruit, with a clear button"'), reference: box('zzz| &nbsp; ×<hr>No matches'), ...U,
+  });
+</script>
+</html>

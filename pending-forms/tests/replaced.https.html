@@ -1,0 +1,137 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: submissions whose navigation is stopped or replaced</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // Each form is in a frame, where it can really navigate, and the test decides when the server answers.
+  promise_setup(async () => { await page_loaded; await start_server(); });
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    page.window.stop();
+    await no_longer_submitting(page.form, 'window.stop() stops the navigation (#submission-over)');
+    page.request.answer(HTML_PAGE);
+    await settle();
+    assert_page_stayed(page);
+  }, 'stopping the page while the server hasn\'t answered ends the submission');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    const elsewhere = server(t);
+    page.window.location.href = elsewhere.url;
+    await elsewhere.request();
+    await no_longer_submitting(page.form, 'another navigation of the same navigable replaced the form\'s (#submission-over)');
+    assert_false(elsewhere.requests[0].answered, 'while that navigation is still going');
+    assert_page_stayed(page);
+  }, 'a link or script that navigates the page elsewhere ends the submission');
+
+  promise_test(async (t) => {
+    const second = server(t);
+    const page = await waiting_form(t, '', `<form id="f2" action="server">${second.field}<button id="b2">Go</button></form>`);
+    page.$('b2').click();
+    await second.request();
+    await no_longer_submitting(page.form, 'the second form\'s navigation replaced the first form\'s (#submission-over)');
+    assert_submitting(page.document, [page.$('f2'), page.$('b2')], 'only the second form\'s navigation is still going');
+    second.requests[0].answer(NO_CONTENT);
+    await no_longer_submitting(page.$('f2'), 'a 204 response ends the second form\'s navigation (#submission-over)');
+  }, 'another form\'s submission ends this one\'s');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t, '');
+    page.$('b').insertAdjacentHTML('afterend', '<button id="again">Go again</button>');
+    page.$('again').click();
+    // Whether the first navigation is stopped now, or when the second one starts, differs between browsers.
+    assert_true(page.form.submitting && page.$('again').matches(':submitting'), 'the second submission has started (#patch-submit)');
+    const second = await page.to.request(2);
+    await eventually(() => !page.button.matches(':submitting'), 'the second navigation should replace the first, whose button then stops matching (#submission-over)');
+    await settle();
+    assert_submitting(page.document, [page.form, page.$('again')], 'the second submission is still going');
+    second.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'a 204 response ends the second submission (#submission-over)');
+  }, 'a second submission of the same form replaces the first one\'s navigation, and only the first one ends');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    page.form.submit();
+    const second = await page.to.request(2);
+    await eventually(() => !page.button.matches(':submitting'), 'the navigation of form.submit() should replace the first, whose button then stops matching (#submission-over)');
+    assert_submitting(page.document, [page.form], 'form.submit() isn\'t checked against singlesubmit (#patch-submit), and has no button');
+    second.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'a 204 response ends the submission (#submission-over)');
+  }, 'form.submit() submits a form that blocks new submissions, and replaces its navigation');
+
+  for (const [what, change] of [
+    ['history.replaceState()', (view) => view.history.replaceState(null, '', '?changed')],
+    ['history.pushState()', (view) => view.history.pushState(null, '', '?changed')],
+    ['a move to a fragment', (view) => { view.location.hash = '#changed'; }],
+  ]) {
+    promise_test(async (t) => {
+      const page = await waiting_form(t);
+      change(page.window);
+      assert_true(page.window.location.href.includes('changed'), 'precondition: the page\'s address changed');
+      await settle();
+      assert_submitting(page.document, [page.form, page.button],
+        `the form's navigation goes on: ${what} doesn't replace it (#submission-over; HTML, URL and history update steps and navigate to a fragment)`);
+      const loaded = new Promise((resolve) => { page.frame.onload = resolve; });
+      page.request.answer(HTML_PAGE);
+      await loaded;
+      assert_equals(page.frame.contentDocument.title, 'Next page', 'and gets its document');
+    }, `${what} during a submission doesn't end it`);
+  }
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t, 'singlesubmit="0.05s"');
+    const submits = count_submits(page.form);
+    page.form.singleSubmit = '0.001s';
+    await wait(50);
+    page.button.click();
+    assert_equals(submits.length, 1, 'the form accepts a new submission after the limit (#time-limit)');
+    page.form.singleSubmit = '';
+    const second = await page.to.request(2);
+    await settle();
+    assert_submitting(page.document, [page.form, page.button], 'the new navigation replaced the old one and is still going (#time-limit)');
+    page.button.click();
+    assert_equals(submits.length, 1, 'and blocks the next press');
+    second.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'a 204 response ends the second submission (#submission-over)');
+  }, 'after the time limit a new submission replaces the navigation of the first');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const page = await page_in_frame(t, `<form id="f" action="server" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    page.window.history.pushState(null, '', '?later');
+    page.$('b').click();
+    const request = await to.request();
+    assert_submitting(page.document, [page.$('f'), page.$('b')], 'while the browser waits for the response');
+    page.window.history.back();
+    await eventually(() => !page.window.location.href.includes('later'), 'the page should go back within the document');
+    await no_longer_submitting(page.$('f'), 'going back stops the navigation, also within the document (#submission-over, note; HTML, apply the history step)');
+    request.answer(HTML_PAGE);
+    await settle();
+    assert_page_stayed(page);
+  }, 'going back within the document ends the submission');
+
+  promise_test(async (t) => {
+    // Chromium 159 goes on with the form's navigation here. HTML makes the intercepted one the ongoing navigation, which
+    // stops it. See REQUIREMENTS.md, Ambiguities.
+    const page = await waiting_form(t);
+    let finish = null;
+    page.window.navigation.addEventListener('navigate', (event) => {
+      if (event.hashChange) event.intercept({ handler: () => new Promise((resolve) => { finish = resolve; }) });
+    });
+    page.window.location.hash = '#changed';
+    await eventually(() => finish, 'a navigate listener should take over the move to a fragment');
+    await no_longer_submitting(page.form, 'the intercepted move replaces the form\'s navigation (#submission-over, note; HTML, navigate to a fragment)');
+    assert_page_stayed(page);
+    finish();
+  }, 'a move to a fragment that a navigate listener takes over ends the submission');
+</script>

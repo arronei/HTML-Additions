@@ -1,0 +1,118 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: submissions whose navigation is refused or produces no document</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // Each form is in a frame, where it can really navigate, and the test decides when the server answers.
+  promise_setup(async () => { await page_loaded; await start_server(); });
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const page = await page_in_frame(t, `<form id="f" action="server">${to.field}<button id="b">Go</button></form>`);
+    const policy = page.document.createElement('meta');
+    policy.httpEquiv = 'Content-Security-Policy';
+    policy.content = 'form-action \'none\'';
+    page.document.head.append(policy);
+    const form = page.$('f');
+    let formdata = null;
+    form.addEventListener('formdata', () => { formdata = form.submitting; });
+    page.$('b').click();
+    assert_true(formdata, 'precondition: the form was submitting while its entry list was constructed (#patch-submit)');
+    await no_longer_submitting(form, 'Content Security Policy refused the navigation (#submission-over)');
+    await settle();
+    assert_equals(to.requests.length, 0, 'and the server got no request');
+    // HTML shows an error page in place of the form's, and browsers keep the form's. Either way the state is over.
+    assert_false(form.submitting, 'the form stays that way');
+  }, 'a navigation that Content Security Policy refuses ends the submission');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const page = await page_in_frame(t, `<form id="f" action="server" target="_top">${to.field}<button id="b">Go</button></form>`,
+      { sandbox: 'allow-scripts allow-forms allow-same-origin' });
+    let formdata = null;
+    page.$('f').addEventListener('formdata', () => { formdata = page.$('f').submitting; });
+    page.$('b').click();
+    assert_true(formdata, 'precondition: the form was submitting while its entry list was constructed (#patch-submit)');
+    await no_longer_submitting(page.$('f'), 'the sandbox doesn\'t let the frame navigate the top page (#submission-over)');
+    await settle();
+    assert_equals(to.requests.length, 0, 'and the server got no request');
+    assert_page_stayed(page);
+  }, 'a navigation that sandboxing refuses ends the submission');
+
+  promise_test(async (t) => {
+    const before = server(t);
+    const to = server(t);
+    const page = await page_in_frame(t, '');
+    const answered = before.request().then((request) => request.answer(HTML_PAGE));
+    await load_in_frame(page.frame, before.url);
+    await answered;
+    await load_in_frame(page.frame, `resources/form.html${page_query}`);
+    const doc = page.frame.contentDocument;
+    doc.body.innerHTML = `<form id="f" action="server">${to.field}<button id="b">Go</button></form>`;
+    const form = doc.getElementById('f');
+    // Go back, to a page that the server doesn't answer yet, and submit the form meanwhile.
+    page.window.history.back();
+    await before.request(2);
+    doc.getElementById('b').click();
+    assert_true(form.submitting, 'the form is submitting at first (#patch-submit)');
+    await no_longer_submitting(form, 'a navigable that is moving through its history refuses the navigation (#submission-over)');
+    assert_equals(page.frame.contentDocument, doc, 'while the form\'s page is still there');
+    assert_equals(to.requests.length, 0, 'and the server got no request for the form');
+  }, 'a navigation that is refused because the page is moving through its history ends the submission');
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, `<form id="f" action="javascript:void (document.title = 'the script ran')"><button id="b">Go</button></form>`);
+    let formdata = null;
+    page.$('f').addEventListener('formdata', () => { formdata = page.$('f').submitting; });
+    page.$('b').click();
+    assert_true(formdata, 'precondition: the form was submitting while its entry list was constructed (#patch-submit)');
+    await eventually(() => page.document.title === 'the script ran', 'the action\'s script should run');
+    await no_longer_submitting(page.$('f'), 'the script produced no document (#submission-over)');
+    assert_page_stayed(page);
+  }, 'a javascript: URL that produces no document ends the submission');
+
+  promise_test(async (t) => {
+    // The sandbox keeps the browser from asking whether to open other software, which would stop the test run. What
+    // happens after it asks is a step in manual/over-manual.https.html.
+    const page = await page_in_frame(t, '<form id="f" method="post" action="x-pending-forms-test:hello"><button id="b">Go</button></form>',
+      { sandbox: 'allow-scripts allow-forms allow-same-origin' });
+    let formdata = null;
+    page.$('f').addEventListener('formdata', () => { formdata = page.$('f').submitting; });
+    page.$('b').click();
+    assert_true(formdata, 'precondition: the form was submitting while its entry list was constructed (#patch-submit)');
+    await no_longer_submitting(page.$('f'), 'the sandbox refused to hand the URL to other software, and there is no document to load (#submission-over)');
+    assert_page_stayed(page);
+  }, 'a URL for other software that sandboxing refuses to open ends the submission');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    const { parentNode } = page.form;
+    page.form.remove();
+    await settle();
+    assert_true(page.form.submitting, 'removing a form doesn\'t stop its navigation (#interaction)');
+    parentNode.append(page.form);
+    assert_submitting(page.document, [page.form, page.button], 'nor does putting it back');
+    page.request.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'a 204 response ends the navigation (#submission-over)');
+  }, 'a form that is removed and put back is still submitting');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    page.form.remove();
+    page.request.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'the navigation is over, also for a form that is out of the document (#submission-over)');
+    page.document.body.append(page.form);
+    const submits = count_submits(page.form);
+    page.button.click();
+    assert_equals(submits.length, 1, 'so the form can be submitted once it is back (#the-singlesubmit-attribute)');
+  }, 'a submission ends while its form is out of the document');
+</script>

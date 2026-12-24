@@ -1,0 +1,149 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: navigations that a navigate listener takes over</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  // Hands the page's navigations to the test, which decides how each is intercepted. The page stays.
+  function on_navigate(t, listener) {
+    const events = [];
+    const handle = (event) => { events.push(event); listener(event, events.length); };
+    navigation.addEventListener('navigate', handle);
+    t.add_cleanup(async () => {
+      await wait(20); // A navigation of a subtest that failed may still be about to start.
+      navigation.removeEventListener('navigate', handle);
+    });
+    return events;
+  }
+  const deferred = () => {
+    const parts = {};
+    parts.promise = new Promise((resolve, reject) => Object.assign(parts, { resolve, reject }));
+    return parts;
+  };
+  const FORM = '<form id="f" method="post"><button id="b">Save</button></form>';
+
+  promise_test(async (t) => {
+    const handlers = [deferred(), deferred()];
+    const events = on_navigate(t, (event) => handlers.forEach(({ promise }) => event.intercept({ handler: () => promise })));
+    const $ = fixture(t, FORM);
+    $('b').click();
+    await eventually(() => events.length, 'the form should navigate');
+    handlers[1].resolve();
+    await settle();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'one handler has finished and one hasn\'t (#submission-over)');
+    handlers[0].resolve();
+    await no_longer_submitting($('f'), 'the form should stop submitting once every handler has finished (#submission-over)');
+  }, 'an intercepted navigation is over when every handler has finished');
+
+  promise_test(async (t) => {
+    const handlers = [deferred(), deferred()];
+    const events = on_navigate(t, (event) => handlers.forEach(({ promise }) => event.intercept({ handler: () => promise })));
+    const $ = fixture(t, FORM);
+    $('b').click();
+    await eventually(() => events.length, 'the form should navigate');
+    await settle();
+    assert_true($('f').submitting, 'neither handler has finished (#submission-over)');
+    handlers[1].reject(new Error('expected by the test'));
+    await no_longer_submitting($('f'), 'the form should stop submitting as soon as one handler has failed (#submission-over)');
+    handlers[0].resolve();
+  }, 'an intercepted navigation is over when one handler has failed, though another hasn\'t finished');
+
+  promise_test(async (t) => {
+    const events = on_navigate(t, (event) => event.intercept());
+    const $ = fixture(t, FORM);
+    $('b').click();
+    assert_true($('f').submitting, 'the form is submitting at first (#patch-submit)');
+    await no_longer_submitting($('f'), 'there is no handler to wait for (#submission-over)');
+    assert_equals(events.length, 1, 'the listener took the navigation over');
+  }, 'an intercepted navigation with no handler is over at once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" action="#there"><button id="b">Go</button></form>');
+    const address = location.href;
+    history.replaceState(null, '', '?'); // A GET form gives its action an empty query.
+    const handler = deferred();
+    const events = on_navigate(t, (event) => event.intercept({ handler: () => handler.promise }));
+    t.add_cleanup(() => history.replaceState(null, '', address));
+    $('b').click();
+    await eventually(() => events.length, 'the form should navigate');
+    assert_true(events[0].hashChange, 'precondition: the form only moves to a fragment');
+    await settle();
+    assert_true($('f').submitting, 'the navigation lasts as long as its handler, though it only moves to a fragment (#submission-over)');
+    handler.resolve();
+    await no_longer_submitting($('f'), 'the form should stop submitting when the handler has finished (#submission-over)');
+  }, 'an intercepted move to a fragment lasts until its handler has finished');
+
+  promise_test(async (t) => {
+    const events = on_navigate(t, (event) => event.intercept({ handler: () => new Promise(() => {}) }));
+    const $ = fixture(t, FORM);
+    $('b').click();
+    await eventually(() => events.length, 'the form should navigate');
+    await settle();
+    assert_true($('f').submitting, 'the handler hasn\'t finished (#submission-over)');
+    stop();
+    await no_longer_submitting($('f'), 'window.stop() stops an intercepted navigation (#submission-over)');
+  }, 'stopping an intercepted navigation ends the submission');
+
+  promise_test(async (t) => {
+    const events = on_navigate(t, (event) => event.intercept({ handler: () => new Promise(() => {}) }));
+    const $ = fixture(t, FORM);
+    $('b').click();
+    await eventually(() => events.length, 'the form should navigate');
+    await settle();
+    assert_true($('f').submitting, 'the handler hasn\'t finished (#submission-over)');
+    const { committed, finished } = navigation.navigate('?elsewhere');
+    committed.catch(() => {});
+    finished.catch(() => {});
+    await no_longer_submitting($('f'), 'another navigation of the same navigable replaced the form\'s (#submission-over)');
+    assert_equals(events.length, 2, 'and that navigation is still going');
+    assert_equals(events[1].signal.aborted, false, 'and that navigation is still going');
+    stop();
+  }, 'a navigation that replaces an intercepted one ends the submission');
+
+  promise_test(async (t) => {
+    const handler = deferred();
+    let cancel = true;
+    const events = on_navigate(t, (event) => {
+      if (cancel) event.preventDefault();
+      else event.intercept({ handler: () => handler.promise });
+    });
+    const $ = fixture(t, '<form id="f" method="post" singlesubmit><button id="b">Save</button></form>');
+    $('b').click();
+    assert_true($('f').submitting, 'the form is submitting at first (#patch-submit)');
+    await no_longer_submitting($('f'), 'a canceled navigate event refuses the navigation (#submission-over)');
+    cancel = false;
+    $('b').click();
+    assert_true($('f').submitting, 'the form can be submitted again (#the-singlesubmit-attribute)');
+    await eventually(() => events.length === 2, 'the form should navigate the second time');
+    handler.resolve();
+    await no_longer_submitting($('f'), 'the form should stop submitting when the handler has finished');
+  }, 'a form whose navigate event is canceled can be submitted again');
+
+  promise_test(async (t) => {
+    const handler = deferred();
+    const events = on_navigate(t, (event) => event.intercept({ handler: () => handler.promise }));
+    const $ = fixture(t, FORM);
+    const promises = [deferred(), deferred()];
+    $('f').addEventListener('submit', (event) => promises.forEach(({ promise }) => event.waitUntil(promise)));
+    $('b').click();
+    await eventually(() => events.length, 'the form should navigate');
+    promises[0].resolve();
+    promises[1].promise.catch(() => {}); // Whether a rejection is still reported is an open issue in the spec.
+    promises[1].reject(new Error('expected by the test'));
+    await settle();
+    assert_true($('f').submitting, 'the promises are settled and the navigation isn\'t over (#script)');
+    assert_equals(events[0].signal.aborted, false, 'a rejected promise doesn\'t stop the navigation (#script)');
+    handler.resolve();
+    await no_longer_submitting($('f'), 'the navigation was the last thing to wait for (#pending-submissions)');
+  }, 'a submission whose promises are settled first lasts until its navigation is over');
+</script>

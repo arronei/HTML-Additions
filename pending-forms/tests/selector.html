@@ -1,0 +1,191 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: :submitting</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#the-submitting-pseudo-class">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  promise_test(async () => {
+    assert_supported();
+    assert_true(CSS.supports('selector(:submitting)'), ':submitting is a selector (#the-submitting-pseudo-class)');
+    assert_true(CSS.supports('selector(form:SUBMITTING > button:not(:Submitting))'), 'in any ASCII case (Selectors)');
+    assert_false(CSS.supports('selector(:submitting(form))'), 'it isn\'t a function');
+    assert_false(CSS.supports('selector(::submitting)'), 'or a pseudo-element');
+    assert_throws_dom('SyntaxError', () => document.querySelector(':submitting()'), 'also for querySelector()');
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('form:SUBMITTING { color: red }');
+    assert_equals(sheet.cssRules[0].selectorText, 'form:submitting', 'it is serialized in lowercase (CSSOM)');
+  }, ':submitting is a pseudo-class without arguments');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="f"><fieldset id="set"><legend>Legend</legend><label id="l">Text <input id="i"></label>
+      <button id="b"><span id="span">Save</span></button><button id="plain" type="button">Plain</button><button id="reset" type="reset">Reset</button>
+      <input id="submit" type="submit"><input id="image" type="image" alt="Send"><output id="o"></output><select id="s"></select>
+      <textarea id="ta"></textarea></fieldset></form><button id="outside" form="f">Send</button><form id="f2"><button id="b2">Other</button></form>`);
+    const submissions = hold_submissions($('f'));
+    const root = $('f').parentNode;
+    for (const id of ['b', 'submit', 'image', 'outside']) {
+      assert_submitting(root, [], 'before the submission');
+      $(id).click();
+      assert_submitting(root, [$('f'), $(id)], `submitted with "${id}": only the form and the button that was pressed match`);
+      assert_true($(id).closest(':submitting') === $(id), 'closest() finds the button');
+      submissions.pop().end();
+      await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    }
+    $('f').requestSubmit($('submit'));
+    assert_submitting(root, [$('f'), $('submit')], 'requestSubmit(button) counts as a press');
+    submissions.pop().end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    $('f').requestSubmit();
+    assert_submitting(root, [$('f')], 'requestSubmit() has no button');
+    submissions.pop().end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    $('span').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assert_submitting(root, [$('f'), $('b')], 'a click inside the button presses the button');
+    submissions.pop().end();
+  }, 'only the form and the submit button that was pressed match');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><input id="i"><button id="b">Save</button><button id="other">Other</button></form>');
+    const submissions = hold_submissions($('f'));
+    await test_driver.send_keys($('i'), '\uE007');
+    assert_equals(submissions.length, 1, 'Enter submits the form');
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'Enter in a field presses the default button (HTML, implicit submission)');
+    submissions[0].end();
+  }, 'the default button matches after Enter in a field');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Save</button><button id="b2">Publish</button></form>');
+    const root = $('f').parentNode;
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    $('b2').click();
+    $('b').click();
+    assert_equals(submissions.length, 3, 'precondition: without singlesubmit, every press submits the form');
+    assert_submitting(root, [$('f'), $('b'), $('b2')], 'each button is the submitter of a pending submission');
+    submissions[0].end();
+    await settle();
+    assert_submitting(root, [$('f'), $('b'), $('b2')], 'the first button still has another one');
+    submissions[2].end();
+    await eventually(() => !$('b').matches(':submitting'), 'the first button should stop matching when both of its submissions are over');
+    assert_submitting(root, [$('f'), $('b2')], 'the second button\'s submission is still going');
+    submissions[1].end();
+    await no_longer_submitting($('f'), 'the form should stop when the last one is over');
+    assert_submitting(root, [], 'after the last one');
+  }, 'every submitter of a pending submission matches, until its own submissions are over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Save</button></form><form id="f2"><button id="b2">Other</button></form>');
+    const root = $('f').parentNode;
+    const button = $('b');
+    const submissions = hold_submissions($('f'));
+    button.click();
+    assert_submitting(root, [$('f'), button], 'after the press');
+    $('f2').append(button);
+    assert_submitting(root, [$('f')], 'the button\'s form owner is now a form that isn\'t submitting');
+    button.setAttribute('form', 'f');
+    assert_submitting(root, [$('f'), button], 'and now the first form again');
+    button.type = 'button';
+    assert_submitting(root, [$('f')], 'it isn\'t a submit button any more');
+    button.type = 'submit';
+    assert_submitting(root, [$('f'), button], 'and now it is');
+    button.remove();
+    assert_false(button.matches(':submitting'), 'a button with no form owner doesn\'t match');
+    $('f').append(button);
+    assert_submitting(root, [$('f'), button], 'and does when it is back');
+    button.disabled = true;
+    assert_submitting(root, [$('f'), button], 'a page that disables the button doesn\'t change the state');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    assert_submitting(root, [], 'afterwards');
+  }, 'whether a button matches follows its form owner and its type');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>
+      .t { --x: idle; }
+      #f:submitting { --x: form; } #f:submitting #inner { --x: descendant; } #f:submitting + #next { --x: sibling; }
+      #outer:has(:submitting) { --x: has; } button:not(:submitting) { --x: not; } #b:submitting { --x: button; }
+      #b:submitting::before { content: "sending"; }</style>
+      <div id="outer" class="t"><form id="f" class="t"><p id="inner" class="t"></p><button id="b">Save</button><button id="other">Other</button></form>
+      <p id="next" class="t"></p></div>`);
+    const styles = () => ['f', 'inner', 'next', 'outer', 'b', 'other'].map((id) => getComputedStyle($(id)).getPropertyValue('--x').trim());
+    const idle = ['idle', 'idle', 'idle', 'idle', 'not', 'not'];
+    await wait(0);
+    assert_array_equals(styles(), idle, 'before the submission');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    assert_array_equals(styles(), ['form', 'descendant', 'sibling', 'has', 'button', 'not'], 'style follows the state at once, for every element that a selector reaches');
+    assert_equals(getComputedStyle($('b'), '::before').content, '"sending"', 'also for a pseudo-element of the button');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    assert_array_equals(styles(), idle, 'afterwards');
+  }, 'style is updated when the state changes, for the form, the button, and the elements around them');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>
+      #f .a:submitting { --x: pseudo-class; } #f .a { --x: class; }
+      #f button:submitting { --y: pseudo-class; } #f .a { --y: class; }</style>
+      <form id="f"><button id="b" class="a">Save</button></form>`);
+    await wait(0);
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    const style = getComputedStyle($('b'));
+    assert_equals(style.getPropertyValue('--x').trim(), 'pseudo-class', 'a pseudo-class adds specificity (Selectors)');
+    assert_equals(style.getPropertyValue('--y').trim(), 'pseudo-class', 'more than a type selector adds, so it wins over a class of an earlier or later rule with fewer types');
+    submissions[0].end();
+  }, ':submitting has the specificity of a pseudo-class');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<form id="f" singlesubmit><fieldset id="set"><input id="i" value="x"><button id="b">Save</button>
+      <input id="submit" type="submit" value="Send"><button id="other">Other</button></fieldset></form>`);
+    const submissions = hold_submissions($('f'));
+    const ids = ['f', 'set', 'i', 'b', 'submit', 'other'];
+    const look = () => ids.map((id) => {
+      const style = getComputedStyle($(id));
+      return [...style].map((name) => `${name}: ${style.getPropertyValue(name)}`).join('; ');
+    });
+    await wait(0);
+    const before = look();
+    // requestSubmit() rather than a click, which would also change what has focus and is hovered over.
+    $('f').requestSubmit($('b'));
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'precondition: the state');
+    look().forEach((style, index) => assert_equals(style, before[index],
+      `${ids[index]}: nothing looks different until the page styles it, because the user agent style sheet has no rule for it (#the-submitting-pseudo-class)`));
+    submissions[0].end();
+  }, 'nothing looks different until the page styles it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><input id="i" name="submitting"><input name="singleSubmit"><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    $('b').click();
+    assert_equals(submissions.length, 1, 'the form still ignores the second press');
+    assert_true($('f').matches(':submitting'), 'and matches :submitting');
+    assert_equals($('f').submitting, $('i'), 'a control\'s name hides the form\'s own property, as for every property of a form (HTML, HTMLFormElement\'s named properties)');
+    const { get } = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'submitting');
+    assert_true(get.call($('f')), 'which still returns the state');
+    submissions[0].end();
+  }, 'controls named "submitting" or "singleSubmit" don\'t change how the form works');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Save</button></form><form id="f2"><button id="b2">Other</button></form>');
+    const root = $('f').parentNode;
+    const submissions = [hold_submissions($('f')), hold_submissions($('f2'))];
+    $('b').click();
+    $('b2').click();
+    assert_submitting(root, [$('f'), $('b'), $('f2'), $('b2')], 'precondition: both forms are submitting, each with its own button');
+    $('f2').append($('b'));
+    assert_submitting(root, [$('f'), $('f2'), $('b2')],
+      'the button submitted the first form, and isn\'t the submitter of a pending submission of its form owner now, though that form is submitting too');
+    submissions.forEach(([{ end }]) => end());
+  }, 'a button that moves into another form that is submitting doesn\'t match there');
+</script>

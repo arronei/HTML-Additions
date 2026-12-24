@@ -32,8 +32,9 @@ A form knows when it is being submitted, and can refuse to be submitted twice:
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A JavaScript implementation, with a [demo](polyfill/demo.html) and its own tests. |
-| [tests/](tests/) | Conformance tests in web-platform-tests format. |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A JavaScript implementation, the [polyfill demo](polyfill/demo.html), and its own [tests](polyfill/test.html). |
+| [tests/](tests/) | Conformance tests in web-platform-tests format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md): every testable requirement in the spec, the tests that check it, and where the spec is ambiguous. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

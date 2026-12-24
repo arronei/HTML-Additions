@@ -1,0 +1,219 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: forms whose target is a frame or the page around</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(async () => { await page_loaded; await start_server(); });
+
+  // A form that submits to a frame in this page. The frame already has a page of this origin.
+  async function waiting_target(t) {
+    const to = server(t);
+    const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+      <form id="f" action="resources/server" target="result" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    await load_in_frame($('frame'), `resources/form.html${page_query}`);
+    $('b').click();
+    const request = await to.request();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'while the frame waits for the response');
+    return { $, form: $('f'), button: $('b'), frame: $('frame'), to, request };
+  }
+
+  promise_test(async (t) => {
+    const { form, button, frame, request, to } = await waiting_target(t);
+    const before = frame.contentDocument;
+    const submits = count_submits(form);
+    button.click();
+    assert_equals(submits.length, 0, 'singlesubmit ignores new submissions meanwhile (#the-singlesubmit-attribute)');
+    let loaded = false;
+    frame.onload = () => { loaded = true; };
+    request.answer({ ...HTML_PAGE, open: true });
+    await no_longer_submitting(form, 'the frame has its new document (#submission-over)');
+    assert_not_equals(frame.contentDocument, before, 'the frame has another document by then (#submission-over)');
+    assert_false(loaded, 'the document has become active, and doesn\'t have to be loaded (#submission-over)');
+    assert_submitting(form.parentNode, [], 'once the frame has its new document');
+    // The browser may not have parsed any of it yet.
+    await eventually(() => frame.contentDocument.title === 'Next page', 'the new document should be the response');
+    button.click();
+    assert_equals(submits.length, 1, 'the form can be used again (#submission-over)');
+    assert_true(form.submitting, 'and is submitting again');
+    request.finish();
+    (await to.request(2)).answer(HTML_PAGE);
+    await no_longer_submitting(form, 'the frame has the second document (#submission-over)');
+  }, 'a form that targets a frame can be used again when the new document is active, before it has loaded');
+
+  for (const [what, answer] of [
+    ['a 204 response', NO_CONTENT],
+    ['a 205 response', { status: 205 }],
+    ['a download', DOWNLOAD],
+  ]) {
+    promise_test(async (t) => {
+      const { form, button, frame, request } = await waiting_target(t);
+      const before = frame.contentDocument;
+      request.answer(answer);
+      await no_longer_submitting(form, `${what} ends the navigation without a new document (#submission-over)`);
+      assert_equals(frame.contentDocument, before, 'the frame keeps its document');
+      assert_submitting(form.parentNode, [], 'once the navigation is over');
+      button.click();
+      assert_true(form.submitting, 'the form can be used again (#submission-over)');
+    }, `${what} in the target frame ends the submission`);
+  }
+
+  promise_test(async (t) => {
+    const { form, frame } = await waiting_target(t);
+    frame.contentWindow.stop();
+    await no_longer_submitting(form, 'window.stop() in the frame stops the navigation (#submission-over)');
+  }, 'stopping the target frame ends the submission');
+
+  promise_test(async (t) => {
+    const { form, frame } = await waiting_target(t);
+    const elsewhere = server(t);
+    frame.contentWindow.location.href = elsewhere.url;
+    await elsewhere.request();
+    await no_longer_submitting(form, 'another navigation of the frame replaced the form\'s (#submission-over)');
+    assert_false(elsewhere.requests[0].answered, 'while that navigation is still going');
+  }, 'another navigation of the target frame ends the submission');
+
+  promise_test(async (t) => {
+    const { form, frame } = await waiting_target(t);
+    frame.remove();
+    await no_longer_submitting(form, 'the navigation\'s navigable went away with the frame (#submission-over)');
+  }, 'removing the target frame ends the submission');
+
+  promise_test(async (t) => {
+    const other = server(t);
+    const { $, form, button } = await waiting_target(t);
+    $('f').insertAdjacentHTML('afterend', `<iframe name="elsewhere"></iframe>
+      <form id="f2" action="resources/server" target="elsewhere">${other.field}<button id="b2">Go</button></form>`);
+    $('b2').click();
+    (await other.request()).answer(HTML_PAGE);
+    await no_longer_submitting($('f2'), 'the other frame has its new document (#submission-over)');
+    await settle();
+    assert_submitting(form.parentNode, [form, button], 'the first form\'s navigation, in another frame, is still going');
+  }, 'a navigation of another frame doesn\'t end the submission');
+
+  promise_test(async (t) => {
+    const [first, second] = [server(t), server(t)];
+    const $ = fixture(t, `<iframe name="one"></iframe><iframe name="two"></iframe><form id="f" method="post">
+      <button id="a" formtarget="one" formaction="${first.url}">One</button><button id="b" formtarget="two" formaction="${second.url}">Two</button></form>`);
+    const root = $('f').parentNode;
+    $('a').click();
+    const to_one = await first.request();
+    $('b').click();
+    const to_two = await second.request();
+    await settle();
+    assert_submitting(root, [$('f'), $('a'), $('b')], 'only a navigation of the same navigable replaces the first (#submission-over), so both are pending');
+    to_two.answer(HTML_PAGE);
+    await eventually(() => !$('b').matches(':submitting'), 'the second submission should end when its frame has its new document');
+    assert_submitting(root, [$('f'), $('a')], 'the first one still waits for its response');
+    to_one.answer(HTML_PAGE);
+    await no_longer_submitting($('f'), 'both frames have their new documents (#submission-over)');
+  }, 'submissions of one form to two frames go on beside each other');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+      <form id="f" action="resources/server" target="_top">${to.field}<button id="b" formtarget="result">Go</button></form>`);
+    $('b').click();
+    const request = await to.request();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'while the frame that formtarget names waits');
+    const before = $('frame').contentDocument;
+    request.answer(HTML_PAGE);
+    await no_longer_submitting($('f'), 'the frame has its new document (#submission-over)');
+    assert_not_equals($('frame').contentDocument, before, 'the frame has another document by then (#submission-over)');
+    await eventually(() => $('frame').contentDocument.title === 'Next page', 'the response should go to the frame');
+  }, 'a button\'s formtarget is the target that counts');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+      <form id="f" action="resources/next.html" target="result" singlesubmit>
+      <input type="hidden" name="pipe" value="header(X-Frame-Options,DENY)"><button id="b">Go</button></form>`);
+    $('b').click();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'at first');
+    await no_longer_submitting($('f'), 'the frame got an error page, which is a new document (#submission-over)');
+  }, 'an error page in the target frame ends the submission');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+      <form id="f" method="post" action="data:text/html,<p>Another origin" target="result" singlesubmit><button id="b">Go</button></form>`);
+    $('b').click();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'at first');
+    await no_longer_submitting($('f'), 'the frame has its new document, though from another origin (#submission-over)');
+    assert_equals($('frame').contentDocument, null, 'precondition: the document in the frame is of another origin');
+  }, 'a document from another origin in the target frame ends the submission');
+
+  for (const [what, pipe] of [
+    ['a 204 response', 'trickle(d0.3)|status(204)'],
+    ['a download', 'trickle(d0.3)|header(Content-Disposition,attachment)'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+        <form id="f" action="${cross_origin('resources/next.html')}" target="result" singlesubmit>
+        <input type="hidden" name="pipe" value="${pipe}"><button id="b">Go</button></form>`);
+      await load_in_frame($('frame'), cross_origin('resources/next.html'));
+      assert_equals($('frame').contentDocument, null, 'precondition: the frame has a page of another origin');
+      let loads = 0;
+      $('frame').onload = () => loads++;
+      $('b').click();
+      assert_submitting($('f').parentNode, [$('f'), $('b')], 'at first');
+      await no_longer_submitting($('f'), `${what} ends the navigation, though the frame is of another origin and may be in another process (#submission-over)`);
+      assert_equals(loads, 0, 'the frame keeps its document');
+    }, `${what} in a target frame of another origin ends the submission`);
+  }
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const outer = await page_in_frame(t, '<iframe id="inner"></iframe>');
+    await load_in_frame(outer.$('inner'), `resources/form.html${page_query}`);
+    const doc = outer.$('inner').contentDocument;
+    doc.body.innerHTML = `<form id="f" action="server" target="_parent" singlesubmit>${to.field}<button id="b">Go</button></form>`;
+    const form = doc.getElementById('f');
+    doc.getElementById('b').click();
+    const request = await to.request();
+    assert_submitting(doc, [form, doc.getElementById('b')], 'while the page around the form\'s frame waits');
+    request.answer(NO_CONTENT);
+    await no_longer_submitting(form, 'a 204 response ends the navigation of the parent (#submission-over)');
+    doc.getElementById('b').click();
+    (await to.request(2)).answer(HTML_PAGE);
+    await eventually(() => outer.frame.contentDocument !== outer.document, 'the parent should get its new document');
+    assert_false(form.submitting, 'the form\'s document is gone with the page around it (#pending-submissions)');
+  }, 'a form that targets its parent is submitting until the parent\'s navigation is over');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+      <form id="f" action="resources/form.html#there" target="result" singlesubmit><button id="b">Go</button></form>`);
+    await load_in_frame($('frame'), `resources/form.html${page_query}`);
+    const view = $('frame').contentWindow;
+    view.history.replaceState(null, '', '?'); // A GET form gives its action an empty query.
+    const before = view.document;
+    $('b').click();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'at first');
+    await no_longer_submitting($('f'), 'the frame only moved to a fragment (#submission-over)');
+    assert_equals(view.document, before, 'the frame keeps its document');
+    assert_equals(view.location.hash, '#there', 'and moved to the fragment');
+  }, 'a submission that only moves the target frame to a fragment is over at once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<iframe id="frame" name="result"></iframe>
+      <form id="f" method="post" action="resources/next.html" target="result" singlesubmit><button id="b">Go</button></form>`);
+    await load_in_frame($('frame'), `resources/form.html${page_query}`);
+    const view = $('frame').contentWindow;
+    let finish = null;
+    view.navigation.addEventListener('navigate', (event) => {
+      event.intercept({ handler: () => new Promise((resolve) => { finish = resolve; }) });
+    });
+    $('b').click();
+    await eventually(() => finish, 'the frame\'s navigate listener should take the navigation over');
+    await settle();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'the handler in the frame hasn\'t finished');
+    finish();
+    await no_longer_submitting($('f'), 'the handler in the frame has finished (#submission-over)');
+  }, 'a navigation that the target frame\'s page takes over lasts until its handler has finished');
+</script>

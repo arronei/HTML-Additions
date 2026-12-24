@@ -51,4 +51,73 @@
     $('b').click();
     assert_throws_dom('InvalidStateError', () => event.waitUntil(Promise.resolve()));
   }, 'waitUntil() throws after the submit event has been dispatched');
+
+  // The subtests below were added with the requirement-by-requirement tests (see REQUIREMENTS.md).
+
+  test(() => {
+    for (const name of ['singleSubmit', 'submitting']) {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, name);
+      assert_equals(typeof descriptor?.get, 'function', `${name} is an accessor on HTMLFormElement.prototype (#script)`);
+      assert_true(descriptor.enumerable && descriptor.configurable, `${name} is enumerable and configurable (Web IDL)`);
+      assert_throws_js(TypeError, () => descriptor.get.call(document.createElement('button')), `${name} works on forms only (Web IDL)`);
+      assert_false(name in HTMLElement.prototype, `${name} isn't on other elements (#script)`);
+      assert_false(name in HTMLButtonElement.prototype, `${name} isn't on buttons (#script)`);
+    }
+    const form = document.createElement('form');
+    assert_throws_js(TypeError, () => { form.submitting = true; }, 'setting a read-only attribute throws in strict mode (Web IDL)');
+    assert_false(form.submitting, 'and changes nothing (#script)');
+  }, 'singleSubmit and submitting are accessors on HTMLFormElement only');
+
+  test(() => {
+    const form = document.createElement('form');
+    for (const [value, expected] of [['', ''], [' 10 S ', ' 10 S '], [5, '5'], [true, 'true'], ['PT1M', 'PT1M']]) {
+      form.singleSubmit = value;
+      assert_equals(form.getAttribute('singlesubmit'), expected, `${JSON.stringify(value)} is converted to a string and written as it is (#script)`);
+      assert_equals(form.singleSubmit, expected, 'and read as it is written, without parsing (#script)');
+    }
+    form.singleSubmit = undefined;
+    assert_false(form.hasAttribute('singlesubmit'), 'undefined is null for a nullable string (Web IDL), which removes the attribute (#script)');
+    assert_equals(form.singleSubmit, null, 'null when the attribute is absent (#script)');
+    const parsed = new DOMParser().parseFromString('<form SINGLESUBMIT=10s></form>', 'text/html').querySelector('form');
+    assert_equals(parsed.singleSubmit, '10s', 'the content attribute is matched in any ASCII case in HTML');
+  }, 'singleSubmit converts values and returns them as they are');
+
+  test(() => {
+    assert_supported();
+    const reactions = [];
+    class Form extends HTMLFormElement {
+      static observedAttributes = ['singlesubmit'];
+      attributeChangedCallback(name, before, after) { reactions.push([name, before, after]); }
+    }
+    customElements.define('pending-form', Form, { extends: 'form' });
+    const form = document.createElement('form', { is: 'pending-form' });
+    assert_implements_optional(form instanceof Form, 'customized built-in elements');
+    form.singleSubmit = '10s';
+    assert_array_equals(reactions.pop() ?? [], ['singlesubmit', null, '10s'], 'the setter runs custom element reactions before it returns ([CEReactions], #script)');
+    form.singleSubmit = null;
+    assert_array_equals(reactions.pop() ?? [], ['singlesubmit', '10s', null], 'also when it removes the attribute');
+  }, 'the singleSubmit setter runs custom element reactions');
+
+  test(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(SubmitEvent.prototype, 'waitUntil');
+    assert_equals(typeof descriptor?.value, 'function', 'waitUntil() is a method of SubmitEvent (#script)');
+    assert_true(descriptor.enumerable && descriptor.writable && descriptor.configurable, 'an ordinary operation (Web IDL)');
+    assert_false('waitUntil' in Event.prototype, 'and not of every event');
+    assert_throws_js(TypeError, () => new SubmitEvent('submit').waitUntil(), 'without an argument it throws a TypeError, before its own steps (Web IDL)');
+  }, 'waitUntil() is an operation of SubmitEvent with one required argument');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Go</button></form>');
+    let result = 'not called';
+    let formdata = null;
+    let event;
+    $('f').addEventListener('submit', (e) => { event = e; result = e.waitUntil(Promise.resolve()); });
+    $('f').addEventListener('formdata', () => {
+      try { event.waitUntil(Promise.resolve()); } catch (e) { formdata = e.name; }
+      $('f').remove(); // So that the form doesn't navigate.
+    });
+    $('b').click();
+    assert_equals(result, undefined, 'waitUntil() returns nothing (#script)');
+    assert_equals(formdata, 'InvalidStateError', 'it throws in a formdata listener: the submit event\'s dispatch is over (#script)');
+  }, 'waitUntil() returns undefined, and throws once formdata fires');
 </script>

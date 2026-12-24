@@ -1,0 +1,257 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: the changes to the submit algorithm</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  // Records what the form's state is while each event is dispatched, and right after the call that submits it.
+  function record(form) {
+    const seen = [];
+    form.addEventListener('submit', () => seen.push(`submit ${form.submitting}`));
+    form.addEventListener('formdata', () => seen.push(`formdata ${form.submitting}`));
+    return seen;
+  }
+
+  // Submits the form as a button would, and checks that it was submitting while its entry list was constructed, so
+  // that "not submitting" afterwards means that it stopped.
+  function submit_and_stop(form, button, why) {
+    const seen = record(form);
+    button.click();
+    assert_array_equals(seen, ['submit false', 'formdata true'],
+      'precondition: the form starts submitting after its submit event and before formdata (#patch-submit)');
+    assert_false(form.submitting, `${why}: no navigation was planned, so the form is no longer submitting when the call returns (#patch-submit)`);
+    assert_false(form.matches(':submitting') || button.matches(':submitting'), `${why}: and nothing matches :submitting (#the-submitting-pseudo-class)`);
+  }
+
+  for (const [how, submit, expected] of [
+    ['a click', (form, button) => button.click(), ['submit false', 'formdata true']],
+    ['requestSubmit()', (form) => form.requestSubmit(), ['submit false', 'formdata true']],
+    ['requestSubmit(button)', (form, button) => form.requestSubmit(button), ['submit false', 'formdata true']],
+    ['submit()', (form) => form.submit(), ['formdata true']],
+  ]) {
+    promise_test(async (t) => {
+      const navigations = hold_navigations(t);
+      const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+      const seen = record($('f'));
+      submit($('f'), $('b'));
+      assert_array_equals(seen, expected, 'the form is submitting when formdata fires, and not yet when submit does (#patch-submit)');
+      assert_true($('f').submitting, 'the form is submitting as soon as the call returns, before the navigation starts (#patch-submit)');
+      assert_equals(navigations.length, 0, 'the navigation is a task of its own (HTML, plan to navigate)');
+      await eventually(() => navigations.length, 'the form should navigate');
+      await settle();
+      assert_true($('f').submitting, 'the form is submitting while the navigation lasts (#submission-over)');
+      navigations[0].finish();
+      await no_longer_submitting($('f'), 'the form should stop submitting when the navigation is over (#submission-over)');
+      assert_equals(navigations.length, 1, 'the form was submitted once');
+    }, `the form starts submitting between submit and formdata when it is submitted with ${how}`);
+  }
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const form = $('f');
+    form.addEventListener('formdata', () => form.remove());
+    submit_and_stop(form, $('b'), 'a formdata listener removed the form');
+    await settle();
+    assert_equals(navigations.length, 0, 'a form that isn\'t connected doesn\'t navigate (HTML, cannot navigate)');
+  }, 'a form that a formdata listener removes stops submitting at once');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const form = $('f');
+    let finish;
+    form.addEventListener('submit', (event) => {
+      event.waitUntil(new Promise((resolve) => { finish = resolve; }));
+      form.remove();
+    });
+    $('b').click();
+    assert_true(form.submitting, 'the form waits for the promise, though it can\'t navigate any more (#patch-submit)');
+    await settle();
+    assert_true(form.submitting, 'and keeps waiting');
+    assert_equals(navigations.length, 0, 'a form that isn\'t connected doesn\'t navigate (HTML, cannot navigate)');
+    finish();
+    await no_longer_submitting(form, 'the promise was the only thing left to wait for: the navigation\'s hold was released when the steps returned (#patch-submit)');
+  }, 'a form that a submit listener removes waits only for its promises');
+
+  promise_test(async (t) => {
+    // In a frame, because a browser that doesn't follow HTML here navigates to an error page.
+    const page = await page_in_frame(t, '<form id="f" method="post" action="https://:80/"><button id="b">Save</button></form>');
+    submit_and_stop(page.$('f'), page.$('b'), 'the action isn\'t a valid URL');
+    await settle();
+    assert_equals(page.frame.contentDocument, page.document, 'nothing navigates');
+  }, 'a form whose action isn\'t a valid URL stops submitting at once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <dialog id="d"><form id="f" method="dialog"><button id="b" value="yes">Close</button></form></dialog>
+      <form id="outside" method="dialog"><button id="b2">Nothing</button></form>
+      <dialog id="d3"><form id="f3" method="post" singlesubmit><button id="b3" formmethod="dialog" value="no">Close</button></form></dialog>`);
+    $('d').show();
+    $('d3').show();
+    for (const [form, button, what] of [['f', 'b', 'method=dialog'], ['outside', 'b2', 'method=dialog outside a dialog'], ['f3', 'b3', 'formmethod=dialog']]) {
+      // Some browsers construct no entry list here, though HTML does before it looks at the method. If formdata fires, it has to
+      // see the state.
+      $(form).addEventListener('formdata', () => { formdata.push($(form).submitting); });
+      const formdata = [];
+      let finish;
+      $(form).addEventListener('submit', (event) => event.waitUntil(new Promise((resolve) => { finish = resolve; })), { once: true });
+      $(button).click();
+      assert_true($(form).submitting, `precondition: ${what} with a promise to wait for is submitting (#patch-submit)`);
+      finish();
+      await no_longer_submitting($(form), `${what}: the promise was the only thing left to wait for (#patch-submit)`);
+      $(button).click();
+      assert_false($(form).submitting, `${what}: no navigation was planned, so the form is no longer submitting when the call returns (#patch-submit)`);
+      assert_false($(form).matches(':submitting') || $(button).matches(':submitting'), `${what}: and nothing matches :submitting (#the-submitting-pseudo-class)`);
+      assert_false(formdata.includes(false), `${what}: a formdata event sees a form that is submitting (#patch-submit)`);
+    }
+    assert_equals($('d').returnValue, 'yes', 'the dialog closed');
+    assert_equals($('d3').returnValue, 'no', 'the dialog closed');
+  }, 'a form with method=dialog has stopped submitting once the dialog is closed');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<dialog id="d"><form id="f" method="dialog"><button id="b">Close</button></form></dialog>');
+    $('d').show();
+    let finish;
+    $('f').addEventListener('submit', (event) => event.waitUntil(new Promise((resolve) => { finish = resolve; })));
+    $('b').click();
+    assert_false($('d').open, 'the dialog closes: waitUntil() doesn\'t cancel or delay the submission (#script)');
+    assert_true($('f').submitting, 'the form is submitting until the promise is settled (#patch-submit)');
+    finish();
+    await no_longer_submitting($('f'), 'the promise was the only thing left to wait for (#patch-submit)');
+  }, 'a form with method=dialog waits for the promises of its submit event');
+
+  promise_test(async (t) => {
+    const { $ } = await page_in_frame(t, `<form id="f" method="post" action="next.html" target="_blank"><button id="b">Save</button></form>`,
+      { sandbox: 'allow-scripts allow-forms allow-same-origin' });
+    submit_and_stop($('f'), $('b'), 'the sandbox allows no new window');
+  }, 'a form whose target gets no navigable, because a sandbox blocks the popup, stops submitting at once');
+
+  promise_test(async (t) => {
+    const { $ } = await page_in_frame(t, '<form id="f" action="next.html"><button id="b">Save</button></form>',
+      { sandbox: 'allow-scripts allow-same-origin' });
+    const control = await page_in_frame(t, '<form id="f"><button id="b">Save</button></form>',
+      { sandbox: 'allow-scripts allow-same-origin allow-forms' });
+    for (const [form, button, allowed] of [[control.$('f'), control.$('b'), true], [$('f'), $('b'), false]]) {
+      const events = [];
+      form.addEventListener('submit', (event) => {
+        events.push('submit');
+        event.preventDefault();
+        event.waitUntil(new Promise(() => {}));
+      });
+      button.click();
+      form.requestSubmit();
+      assert_equals(form.submitting, allowed, `the form ${allowed ? 'is' : 'is not'} submitting with${allowed ? '' : 'out'} allow-forms: the first step returns (#patch-submit)`);
+      assert_equals(events.length, allowed ? 2 : 0, 'and submit fires only if forms are allowed');
+    }
+  }, 'a form in a document sandboxed against submitting forms never starts submitting');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    $('f').submit();
+    $('f').submit();
+    $('f').requestSubmit();
+    assert_true($('f').submitting, 'the form is submitting');
+    await eventually(() => navigations.length, 'the form should navigate');
+    await settle();
+    assert_equals(navigations.length, 1, 'a later submission replaces the planned navigation of an earlier one (HTML, plan to navigate)');
+    assert_true($('f').submitting, 'the last submission is still going');
+    navigations[0].finish();
+    await no_longer_submitting($('f'),
+      'the holds of the submissions whose planned navigation was removed must have been released (#patch-submit)');
+  }, 'submissions whose planned navigation is replaced before it starts are over');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const submits = count_submits($('f'));
+    let inside = null;
+    $('f').addEventListener('submit', () => { $('f').submit(); inside = $('f').submitting; });
+    $('b').click();
+    assert_equals(inside, true, 'submit() submits the form while its submit event is dispatched (#patch-submit)');
+    await eventually(() => navigations.length, 'the form should navigate');
+    await settle();
+    assert_equals(navigations.length, 1, 'both submissions planned a navigation, and the second replaced the first (HTML, plan to navigate)');
+    assert_equals(submits.length, 1, 'submit fired once');
+    assert_true($('f').submitting, 'the form is submitting while the navigation lasts');
+    navigations[0].finish();
+    await no_longer_submitting($('f'), 'both submissions are over (#patch-submit)');
+  }, 'submit() in a submit listener that doesn\'t cancel leaves nothing behind');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const submits = count_submits($('f'));
+    let formdatas = 0;
+    $('f').addEventListener('submit', () => $('f').requestSubmit());
+    $('f').addEventListener('formdata', () => {
+      if (++formdatas > 1) return;
+      $('f').requestSubmit();
+      $('f').submit();
+    });
+    $('b').click();
+    assert_equals(submits.length, 1, 'requestSubmit() does nothing while the form fires submission events (#patch-submit)');
+    assert_equals(formdatas, 1, 'and neither call does anything while the form constructs its entry list (#patch-submit)');
+    assert_true($('f').submitting, 'the first submission goes on');
+    await eventually(() => navigations.length, 'the form should navigate');
+    navigations[0].finish();
+    await no_longer_submitting($('f'), 'the calls that did nothing left no pending submission (#patch-submit)');
+    assert_equals(navigations.length, 1, 'the form navigated once');
+  }, 'submissions that start inside submit and formdata are not counted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    const seen = [];
+    $('f').addEventListener('formdata', () => seen.push($('f').submitting));
+    new FormData($('f'));
+    assert_false($('f').submitting, 'constructing an entry list from script isn\'t a submission (#patch-submit)');
+    $('b').click();
+    assert_true($('f').submitting, 'precondition: a submission is');
+    new FormData($('f'), $('b'));
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    assert_array_equals(seen, [false, true], 'formdata only reports the state');
+  }, 'new FormData(form) starts no submission and ends none');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" method="post"><input id="i" required><button id="b">Save</button><button id="skip" formnovalidate>Skip</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    assert_equals(submissions.length, 0, 'an invalid form fires no submit event');
+    assert_false($('f').submitting, 'and isn\'t submitting (#patch-submit)');
+    $('skip').click();
+    assert_equals(submissions.length, 1, 'a button that skips validation submits it');
+    assert_submitting($('f').parentNode, [$('f'), $('skip')], 'after the submission that skipped validation');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+  }, 'a submission that fails validation never starts, and one that skips it does');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, `<form id="one" method="post" action="?one"><button id="b1">One</button></form>
+      <form id="two" method="post" action="?two"><button id="b2">Two</button></form>`);
+    $('b1').click();
+    $('b2').click();
+    assert_submitting($('one').parentNode, [$('one'), $('b1'), $('two'), $('b2')], 'both forms were submitted');
+    await no_longer_submitting($('one'), 'the second form\'s navigation replaced the first form\'s (#submission-over)');
+    // Whether the first form's navigation still starts, or is dropped before that, makes no difference here.
+    const last = () => navigations.at(-1);
+    await eventually(() => last()?.url.endsWith('?two'), 'the second form should navigate');
+    await settle();
+    assert_submitting($('one').parentNode, [$('two'), $('b2')], 'only the second navigation is still going');
+    last().finish();
+    await no_longer_submitting($('two'), 'the second form should stop when its navigation is over');
+  }, 'each form has its own pending submissions');
+</script>

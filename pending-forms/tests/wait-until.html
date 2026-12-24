@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>Pending forms: waitUntil()</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#script">
+<meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -20,7 +21,9 @@
     $('f').addEventListener('submit', (event) => {
       event.preventDefault();
       event.waitUntil(new Promise((resolve) => finishers.push(resolve)));
-      event.waitUntil(new Promise((_, r) => { reject = r; }));
+      const failing = new Promise((_, r) => { reject = r; });
+      failing.catch(() => {}); // Whether the browser still reports the rejection as unhandled is an open issue in the spec.
+      event.waitUntil(failing);
     });
     await test_driver.click($('b'));
     await until(() => $('f').submitting);
@@ -53,4 +56,142 @@
     assert_true($('f').submitting, 'at first');
     await until(() => !$('f').submitting);
   }, 'a value that isn\'t a promise is converted to one');
+
+  // The subtests below were added with the requirement-by-requirement tests (see REQUIREMENTS.md).
+
+  const FORM = '<form id="f"><button id="b">Post</button></form>';
+  const deferred = () => {
+    const parts = {};
+    parts.promise = new Promise((resolve, reject) => Object.assign(parts, { resolve, reject }));
+    parts.promise.catch(() => {}); // Whether a rejection is still reported is an open issue in the spec.
+    return parts;
+  };
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f"><button id="b">Post</button></form><form id="f2"><button id="b2">Post</button></form>');
+    const [outer, inner] = [deferred(), deferred()];
+    $('f').addEventListener('submit', (event) => {
+      event.preventDefault();
+      $('b2').click(); // Fires another form's submit event before this one's is over.
+      event.waitUntil(outer.promise);
+    });
+    $('f2').addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil(inner.promise);
+    });
+    const root = $('f').parentNode;
+    $('b').click();
+    assert_submitting(root, [$('f'), $('b'), $('f2'), $('b2')], 'each form waits for the promise that its own event got (#script)');
+    inner.resolve();
+    await no_longer_submitting($('f2'), 'the inner form should stop when its promise is settled');
+    assert_submitting(root, [$('f'), $('b')], 'the outer form\'s promise isn\'t settled');
+    outer.resolve();
+    await no_longer_submitting($('f'), 'the outer form should stop when its promise is settled');
+  }, 'each submit event has its own promises, also when one is dispatched inside another');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    const { promise, resolve } = deferred();
+    let error = null;
+    let late = false;
+    $('f').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await null;
+      late = true;
+      try { event.waitUntil(promise); } catch (e) { error = e; }
+    });
+    let between = false;
+    $('f').parentNode.addEventListener('submit', () => { between = late; });
+    await test_driver.click($('b'));
+    await eventually(() => late, 'the listener should go on');
+    assert_true(between, 'precondition: for a real click, microtasks run between two listeners');
+    assert_equals(error, null, 'waitUntil() works in a microtask while the event is still being dispatched (#script; DOM, dispatch flag)');
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'and the form waits for its promise');
+    resolve();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+  }, 'waitUntil() can be called later in the dispatch of the event');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    const seen = [];
+    let make;
+    $('f').addEventListener('submit', (event) => {
+      event.preventDefault();
+      for (const value of make()) event.waitUntil(value);
+    });
+    const { promise, resolve } = deferred();
+    const thenable = { then(done) { this.done = done; } };
+    for (const [what, values, settle_it] of [
+      ['a promise that is already fulfilled', () => [Promise.resolve()], () => {}],
+      ['a promise that is already rejected', () => { const p = Promise.reject(new Error('expected by the test')); p.catch(() => {}); return [p]; }, () => {}],
+      ['undefined, converted to a promise', () => [undefined], () => {}],
+      ['the same promise twice', () => [promise, promise], () => resolve()],
+      ['an object with a then() method', () => [thenable], () => thenable.done()],
+    ]) {
+      make = values;
+      $('b').click();
+      assert_submitting($('f').parentNode, [$('f'), $('b')], `${what}: the form is submitting when the call returns (#patch-submit)`);
+      await wait(0);
+      settle_it();
+      await no_longer_submitting($('f'), `${what}: the form should stop once it is settled (#pending-submissions)`);
+      seen.push(what);
+    }
+    assert_equals(seen.length, 5, 'every case ran');
+  }, 'settled promises, repeated promises, and values that aren\'t promises');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    const parts = [deferred(), deferred(), deferred()];
+    const first = (event) => event.waitUntil(parts[0].promise);
+    addEventListener('submit', first, true);
+    t.add_cleanup(() => removeEventListener('submit', first, true));
+    $('f').addEventListener('submit', (event) => event.preventDefault());
+    $('f').addEventListener('submit', (event) => event.waitUntil(parts[1].promise));
+    const last = (event) => event.waitUntil(parts[2].promise);
+    addEventListener('submit', last);
+    t.add_cleanup(() => removeEventListener('submit', last));
+    $('b').click();
+    for (const { resolve } of parts) {
+      assert_submitting($('f').parentNode, [$('f'), $('b')], 'every listener\'s promise counts, before and after the event is canceled, and wherever the listener is (#script)');
+      await settle();
+      assert_true($('f').submitting, 'the form keeps waiting while a promise is left (#pending-submissions)');
+      resolve();
+      await wait(0);
+    }
+    await no_longer_submitting($('f'), 'the form should stop when the last promise is settled');
+  }, 'promises from listeners in different places all count');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    const parts = [deferred(), deferred()];
+    let presses = 0;
+    $('f').addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil(parts[presses++].promise);
+    });
+    $('b').click();
+    $('f').requestSubmit();
+    parts[1].resolve();
+    await settle();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'the first submission is still going, and it is the one with the button (#pending-submissions)');
+    parts[0].resolve();
+    await no_longer_submitting($('f'), 'the form should stop when both submissions are over');
+  }, 'overlapping submissions end independently, in any order');
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, FORM);
+    const root = page.document;
+    const [form, button] = [page.$('f'), page.$('b')];
+    const submissions = hold_submissions(form);
+    button.click();
+    page.window.stop();
+    await settle();
+    assert_submitting(root, [form, button], 'window.stop() stops a navigation, and this submission has none: it waits only for its promise (#pending-submissions)');
+    page.window.history.pushState(null, '', '?changed');
+    assert_true(page.window.location.href.includes('changed'), 'precondition: the page\'s address changed');
+    await settle();
+    assert_submitting(root, [form, button], 'the same for history.pushState()');
+    submissions[0].end();
+    await no_longer_submitting(form, 'the form should stop when the promise is settled');
+  }, 'stopping the page and history.pushState() don\'t end a submission that only waits for promises');
 </script>

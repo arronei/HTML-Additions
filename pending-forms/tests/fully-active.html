@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: documents that stop being fully active</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#pending-submissions">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  const FORM = '<form id="f" singlesubmit><button id="b">Save</button></form>';
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, FORM);
+    const form = page.$('f');
+    const button = page.$('b');
+    const submissions = hold_submissions(form);
+    button.click();
+    assert_submitting(page.document, [form, button], 'before');
+    page.frame.remove();
+    assert_false(form.submitting, 'the form\'s pending submissions are emptied when its document stops being fully active (#pending-submissions)');
+    assert_false(form.matches(':submitting') || button.matches(':submitting'), 'so nothing matches :submitting');
+    submissions[0].end();
+    await settle();
+    assert_false(form.submitting, 'a promise that is settled later changes nothing (#pending-submissions, release a hold)');
+  }, 'removing a frame ends the submissions of the forms in it');
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, FORM);
+    const form = page.$('f');
+    hold_submissions(form);
+    page.$('b').click();
+    assert_true(form.submitting, 'before');
+    await load_in_frame(page.frame, 'resources/next.html');
+    assert_not_equals(page.frame.contentDocument, page.document, 'precondition: the frame has another document');
+    assert_false(form.submitting, 'the form\'s pending submissions are emptied when its document stops being fully active (#pending-submissions)');
+  }, 'navigating away ends the submissions of the page\'s forms, whatever they wait for');
+
+  promise_test(async (t) => {
+    const outer = await page_in_frame(t, '<iframe id="inner"></iframe>');
+    const inner = outer.$('inner');
+    await load_in_frame(inner, `resources/form.html${page_query}`);
+    const doc = inner.contentDocument;
+    doc.body.innerHTML = FORM;
+    const form = doc.getElementById('f');
+    hold_submissions(form);
+    doc.getElementById('b').click();
+    assert_true(form.submitting, 'before');
+    await load_in_frame(outer.frame, 'resources/next.html');
+    assert_false(form.submitting, 'a document in a frame isn\'t fully active when the page around it isn\'t (#pending-submissions; HTML, fully active)');
+  }, 'navigating the page around a frame ends the submissions of the forms in the frame');
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, FORM);
+    const form = page.$('f');
+    const button = page.$('b');
+    const submissions = hold_submissions(form);
+    button.click();
+    assert_equals(submissions.length, 1, 'precondition: the form can be submitted');
+    page.frame.remove();
+    form.requestSubmit();
+    form.submit();
+    button.click();
+    assert_equals(submissions.length, 1, 'a form whose document isn\'t fully active can\'t be submitted (HTML, cannot navigate)');
+    assert_false(form.submitting, 'so it isn\'t submitting (#patch-submit)');
+  }, 'a form whose document isn\'t fully active never starts submitting');
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, '<form id="f"><button id="b">Save</button></form>');
+    const form = page.$('f');
+    let presses = 0;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil(new Promise(() => {}));
+      if (++presses === 2) page.frame.remove();
+    });
+    page.$('b').click();
+    assert_true(form.submitting, 'precondition: a promise that never settles keeps the form submitting');
+    page.$('b').click();
+    assert_equals(presses, 2, 'precondition: the second press fires submit, whose listener removes the frame');
+    assert_false(form.submitting, 'the steps return after submit when the document isn\'t fully active any more, so no submission starts (#patch-submit)');
+    await settle();
+    assert_false(form.submitting, 'also not later');
+  }, 'a submit listener that removes its own frame leaves no submission behind, whatever promise it gave');
+
+  promise_test(async (t) => {
+    const page = await page_in_frame(t, '<form id="f" method="post"><button id="b">Save</button></form>');
+    const form = page.$('f');
+    let during = null;
+    form.addEventListener('submit', (event) => event.waitUntil(new Promise(() => {})));
+    form.addEventListener('formdata', () => {
+      during = form.submitting;
+      page.frame.remove();
+    });
+    page.$('b').click();
+    assert_true(during, 'precondition: the form is submitting when formdata fires (#patch-submit)');
+    assert_false(form.submitting, 'the submission is gone with the form\'s document, though its promise isn\'t settled (#pending-submissions)');
+    await settle();
+    assert_false(form.submitting, 'also not later');
+  }, 'a formdata listener that removes its own frame ends the submission, whatever it waits for');
+
+  promise_test(async (t) => {
+    const id = `pending-forms-restored-${performance.now()}`;
+    const $ = fixture(t, `<a id="open" target="_blank" rel="noopener" href="resources/restored.html${page_query || '?'}#${id}">Open</a>`);
+    const channel = new BroadcastChannel(id);
+    t.add_cleanup(() => channel.close());
+    let report = null;
+    channel.onmessage = ({ data }) => { report = data; };
+    // A page in a frame, or with an opener, isn't kept in the back/forward cache, so this one is in its own tab.
+    await test_driver.click($('open'));
+    await eventually(() => report, 'the page in the new tab should come back');
+    assert_implements_optional(report.persisted, 'the browser keeps the page in its back/forward cache');
+    assert_array_equals(report.before, [true, true, 1], 'before it left, both forms were submitting, and the one with singlesubmit ignored a second press');
+    assert_array_equals(report.after, [false, false, 0], 'the page comes back with no form that is submitting, and nothing matches :submitting (#pending-submissions)');
+    assert_equals(report.submits, 2, 'and its button works (#pending-submissions, note)');
+  }, 'a page that comes back from the back/forward cache has no form that is submitting');
+</script>

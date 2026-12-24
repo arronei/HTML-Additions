@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: how the navigation of a submission ends</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // Each form is in a frame, where it can really navigate, and the test decides when the server answers.
+  promise_setup(async () => { await page_loaded; await start_server(); });
+
+  for (const [what, answer] of [
+    ['a 204 response', NO_CONTENT],
+    ['a 205 response', { status: 205 }],
+    ['a download', DOWNLOAD],
+  ]) {
+    promise_test(async (t) => {
+      const page = await waiting_form(t);
+      const { form, button, request, to } = page;
+      const submits = count_submits(form);
+      button.click();
+      form.requestSubmit();
+      assert_equals(submits.length, 0, 'singlesubmit ignores new submissions while the browser waits (#the-singlesubmit-attribute)');
+      await settle();
+      assert_true(form.submitting, 'the state has no time limit (#submission-over)');
+      request.answer(answer);
+      await no_longer_submitting(form, `${what} ends the navigation without a new document (#submission-over)`);
+      assert_page_stayed(page);
+      button.click();
+      assert_equals(submits.length, 1, 'the form can be submitted again (#the-singlesubmit-attribute)');
+      assert_true(form.submitting, 'and is submitting again');
+      (await to.request(2)).answer(answer);
+      await no_longer_submitting(form, `${what} ends the second submission too (#submission-over)`);
+    }, `${what} ends the submission, and the form can be submitted again`);
+  }
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    page.request.answer({ ...DOWNLOAD, open: true });
+    await no_longer_submitting(page.form, 'the navigation is over when the response is a download, not when the download is complete (#submission-over, #example-download)');
+    assert_page_stayed(page);
+  }, 'a download ends the submission when it starts, not when it is complete');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const page = await page_in_frame(t, `<form id="f" method="post" action="${to.url}"><input name="text" value="hello"><button id="b" name="way" value="post">Go</button></form>`);
+    page.$('b').click();
+    const request = await to.request();
+    assert_equals(request.method, 'POST', 'precondition: the form posts');
+    assert_equals(request.body, 'text=hello&way=post', 'the pressed button is part of the submission as usual (#the-singlesubmit-attribute)');
+    assert_submitting(page.document, [page.$('f'), page.$('b')], 'while the browser waits for the response to the POST');
+    request.answer(NO_CONTENT);
+    await no_longer_submitting(page.$('f'), 'a 204 response ends the navigation of a POST too (#submission-over)');
+    assert_page_stayed(page);
+  }, 'a POST is submitting until its response arrives too');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    const other = server(t);
+    page.request.answer({ status: 303, headers: { location: other.url } });
+    const redirected = await other.request();
+    await settle();
+    assert_submitting(page.document, [page.form, page.button], 'a redirect doesn\'t end the navigation');
+    redirected.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'the response that the redirect led to does (#submission-over)');
+    assert_page_stayed(page);
+  }, 'a submission lasts through a redirect');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    let loaded = false;
+    page.frame.onload = () => { loaded = true; };
+    const finished = new Promise((resolve) => page.frame.addEventListener('load', resolve));
+    page.request.answer({ ...HTML_PAGE, open: true });
+    await eventually(() => page.frame.contentDocument !== page.document, 'the new document should become active');
+    assert_submitting(page.document, [], 'the form\'s document is no longer fully active, so the form has no pending submission (#pending-submissions)');
+    assert_false(loaded, 'though the new document is still loading');
+    page.request.finish();
+    await finished;
+  }, 'the submission is over when the next page replaces the form\'s, before it has loaded');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const page = await page_in_frame(t, `<form id="f" action="server" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    let finish;
+    page.$('f').addEventListener('submit', (event) => event.waitUntil(new Promise((resolve) => { finish = resolve; })));
+    page.$('b').click();
+    (await to.request()).answer(NO_CONTENT);
+    // Another form's request, answered after this one's, shows that the browser has dealt with the answer above.
+    const later = await waiting_form(t);
+    later.request.answer(NO_CONTENT);
+    await no_longer_submitting(later.form, 'a 204 response ends the navigation (#submission-over)');
+    await settle();
+    assert_submitting(page.document, [page.$('f'), page.$('b')], 'the navigation is over, and the promise isn\'t settled');
+    finish();
+    await no_longer_submitting(page.$('f'), 'the promise was the last thing to wait for (#pending-submissions)');
+  }, 'a 204 response doesn\'t end a submission that waits for a promise too');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const page = await page_in_frame(t, `<form id="f" action="server" singlesubmit>${to.field}<input id="i" name="text" value="first"><button id="b" name="way" value="pressed">Go</button></form>`);
+    page.$('b').click();
+    page.$('i').value = 'second';
+    const request = await to.request();
+    assert_equals(request.url.searchParams.get('text'), 'first', 'the submission already has its data, so a later edit isn\'t part of it (#the-singlesubmit-attribute)');
+    assert_equals(request.url.searchParams.get('way'), 'pressed', 'the pressed button is included as usual (#the-singlesubmit-attribute)');
+    assert_equals(page.$('i').value, 'second', 'the control can still be edited');
+    assert_false(page.$('i').matches(':disabled') || page.$('i').matches(':read-only'), 'it is neither disabled nor read-only');
+    page.$('f').reset();
+    await settle();
+    assert_submitting(page.document, [page.$('f'), page.$('b')], 'resetting the form doesn\'t end a submission (#interaction)');
+    request.answer(NO_CONTENT);
+    await no_longer_submitting(page.$('f'), 'a 204 response ends the navigation (#submission-over)');
+  }, 'the data is the form\'s from when it was submitted, and edits and a reset change nothing about the submission');
+
+  promise_test(async (t) => {
+    const page = await waiting_form(t);
+    const submits = count_submits(page.form);
+    await keeps_submitting(page.form, 1500, 'the state has no time limit: the form is submitting for as long as the browser waits for the response (#submission-over)');
+    page.button.click();
+    assert_equals(submits.length, 0, 'and singlesubmit with no value has none either (#time-limit)');
+    page.request.answer(NO_CONTENT);
+    await no_longer_submitting(page.form, 'a 204 response ends the navigation (#submission-over)');
+    assert_page_stayed(page);
+  }, 'a submission lasts for as long as the response takes');
+</script>

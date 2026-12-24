@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: what the page can see of the browser's message</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#message">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  // Script can't see the message, so these check only that it stays out of the page: manual/message-manual.html has
+  // the rest.
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><input id="i"><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    const events = [];
+    await test_driver.click($('b'));
+    assert_equals(submissions.length, 1, 'the first press submits the form');
+    const records = [];
+    const observer = new MutationObserver((list) => records.push(...list));
+    observer.observe(document, { childList: true, attributes: true, characterData: true, subtree: true });
+    t.add_cleanup(() => observer.disconnect());
+    const listener = (event) => events.push(event.type);
+    const types = ['focusin', 'focusout', 'blur', 'invalid', 'toggle', 'beforetoggle', 'scroll', 'resize', 'submit'];
+    for (const type of types) addEventListener(type, listener, true);
+    t.add_cleanup(() => types.forEach((type) => removeEventListener(type, listener, true)));
+    const size = document.documentElement.getBoundingClientRect().height;
+    // A press of its own, not the second click of a double click, so the browser shows its message.
+    await test_driver.click($('i'));
+    events.length = 0;
+    await test_driver.click($('b'));
+    events.length = 0;
+    await test_driver.click($('b'));
+    await settle();
+    assert_equals(submissions.length, 1, 'the presses are ignored, so the browser shows its message');
+    assert_equals(document.activeElement, $('b'), 'it doesn\'t move focus (#message)');
+    assert_true(document.hasFocus(), 'nor take it away from the page (#message)');
+    assert_array_equals(events, [], 'the page gets no event for it (#message)');
+    assert_equals(records.map(({ type, target, attributeName }) => `${type} ${attributeName ?? ''} at ${target.localName}`).join(', '), '', 'the message isn\'t in the DOM (#message)');
+    assert_equals(document.documentElement.getBoundingClientRect().height, size, 'and takes no space in the page');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    await test_driver.click($('b'));
+    assert_equals(submissions.length, 2, 'the user doesn\'t have to close the message before the button works again (#message)');
+    submissions[1].end();
+  }, 'the message isn\'t in the page, moves no focus, and doesn\'t get in the way');
+</script>

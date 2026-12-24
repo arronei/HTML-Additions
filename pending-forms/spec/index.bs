@@ -148,7 +148,8 @@ A <dfn>pending submission</dfn> is a [=struct=] with these [=struct/items=]:
 :: A number: how many things the submission is still waiting for. These are its navigation, and
     each promise passed to {{SubmitEvent/waitUntil()}}.
 : <dfn for="pending submission">start</dfn>
-:: The moment the submission started.
+:: The moment the submission started: the [=current high resolution time=] given the form's
+    [=relevant global object=]. This clock doesn't jump when the time of day is set.
 
 Each <{form}> element has <dfn for=form>pending submissions</dfn>, a [=list=] of
 [=pending submissions=], initially empty.
@@ -179,6 +180,7 @@ navigation is <dfn>over</dfn> as soon as one of these is true:
 
 * It was stopped, by the user, by script, or because another navigation of the same navigable
     replaced it.
+* Its navigable went away: the frame was removed, or the tab was closed.
 * It was refused: by sandboxing or Content Security Policy, because a <code>navigate</code> event
     listener canceled it, because the user chose to stay when <code>beforeunload</code> asked, or
     because the navigable was already moving through its history.
@@ -192,7 +194,13 @@ navigation is <dfn>over</dfn> as soon as one of these is true:
 * A new document, which may be an error page, became the active document of the navigable. If that
     is the form's own [=node navigable=], the form's document is no longer [=fully active=], and
     nothing is left to update. If the form's <code>target</code> names another navigable, such as an
-    <{iframe}> or a new tab, the form stops [=form/submitting=] and can be used again.
+    <{iframe}> or a new tab, the form stops [=form/submitting=] and can be used again. The initial
+    <code>about:blank</code> document of a new navigable doesn't count.
+
+Note: <code>history.pushState()</code>, <code>history.replaceState()</code>, and a move to a fragment
+that no <code>navigate</code> listener intercepts don't stop a navigation that is waiting for its
+response, although they abort the <code>signal</code> of its {{NavigateEvent}}. Going back or
+forward does stop it, also within the document.
 
 The state itself has no time limit. The form is [=form/submitting=] for as long as the browser is
 waiting for the response, and the user can end the wait with the browser's Stop command. How long
@@ -205,8 +213,9 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
 
 <div algorithm="form submission (patched)">
     To [=submit=] a <{form}> element |form| from an element |submitter|, given
-    <var ignore>submitted from <code>submit()</code> method</var> and a
-    [=user navigation involvement=] |userInvolvement|:
+    <var ignore>submitted from <code>submit()</code> method</var>, a
+    [=user navigation involvement=] |userInvolvement|, <ins>and a boolean |continues| (default
+    false)</ins>:
 
     1. If |form| [=cannot navigate=], if its [=constructing entry list=] is true, or if its document
         is sandboxed against submitting forms, then return, as today.
@@ -218,7 +227,7 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
         1. If |form|'s [=firing submission events=] is true, then return.
 
         1. <ins>If |form| [=form/blocks new submissions=], then [=report an ignored submission=] given
-            |form|, |submitter|, and |userInvolvement|, and return.</ins>
+            |form|, |submitter|, |userInvolvement|, and |continues|, and return.</ins>
 
         1. Set |form|'s [=firing submission events=] to true, set the user validity of its controls,
             and, unless |submitter|'s no-validate state is true, [=interactively validate the
@@ -235,9 +244,13 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
 
         1. <ins>Increase |holds| by |promises|'s [=list/size=].</ins>
 
+        1. <ins>If |form|'s [=Node/node document=] is not [=fully active=], for example because a
+            listener removed the frame it is in, then return.</ins>
+
     1. <ins>Let |pending| be a new [=pending submission=] whose [=pending submission/submitter=] is
         |submitter| if it is a [=submit button=], and null otherwise, whose
-        [=pending submission/holds=] is |holds|, and whose [=pending submission/start=] is now.</ins>
+        [=pending submission/holds=] is |holds|, and whose [=pending submission/start=] is the
+        [=current high resolution time=] given |form|'s [=relevant global object=].</ins>
 
     1. <ins>If |holds| is not 0, then [=list/append=] |pending| to |form|'s
         [=form/pending submissions=].</ins>
@@ -257,8 +270,8 @@ changed as follows. Inserted text is <ins>marked like this</ins>.
         when no navigable can be chosen for the target, such as a blocked popup.</ins>
 
         <ins>Otherwise, [=release a hold=] on |pending| of |form| when the navigation is [=over=], or
-        when |form|'s [=planned navigation=] is removed from its task queue by a later submission,
-        whichever is first.</ins>
+        when |form|'s [=planned navigation=] is removed from its task queue without having run, whichever
+        is first.</ins>
 </div>
 
 Note: The check for <{form/singlesubmit}> comes before constraint validation and before the
@@ -284,7 +297,7 @@ A <{form}> element |form| <dfn for=form>blocks new submissions</dfn> if all of t
 
 * it has a <{form/singlesubmit}> attribute;
 * it is [=form/submitting=];
-* its [=form/time limit=] is null, or less than that time has passed since the
+* its [=form/time limit=] is null, or less than that time has passed, on the same clock, since the
     [=pending submission/start=] of the last item in its [=form/pending submissions=].
 
 A form that [=form/blocks new submissions=] ignores every new one, whichever of its
@@ -341,6 +354,9 @@ isn't stopped, and the form still matches <a selector>:submitting</a>, because t
 waiting. If the user then submits again, the new navigation replaces the old one, as it does in any
 form, and the limit starts over.
 
+Note: If script cancels <code>submit</code> and uses {{SubmitEvent/waitUntil()}}, there is no navigation
+to replace. Both submissions are then pending, and both buttons match <a selector>:submitting</a>.
+
 <div class=example id=example-time-limit>
     <xmp highlight=html>
     <form action="/comments" method="post" singlesubmit="10s">
@@ -360,18 +376,26 @@ arrived. An order or a payment is better without a limit, or with a server that 
 
 <div algorithm>
     To <dfn>report an ignored submission</dfn> given a <{form}> element |form|, an element
-    |submitter|, and a [=user navigation involvement=] |userInvolvement|:
+    |submitter|, a [=user navigation involvement=] |userInvolvement|, and a boolean |continues|:
 
     1. If |userInvolvement| is "<code>none</code>", then return.
 
-    1. If the user's press continues an earlier one, then return. It does if it is a click whose
-        {{UIEvent/detail}} is greater than 1, as in a double click, or a repeat from a key that is
-        held down.
+    1. If |continues| is true, because the press [=continues an earlier press=], then return.
 
     1. Show the user a message that says that |form| is still being sent. If |submitter| is a
         [=submit button=] that is [=being rendered=], show the message beside it. Otherwise, show it beside the
         focused control of |form|, if any, or beside |form|.
 </div>
+
+A user's press <dfn>continues an earlier press</dfn> if it is a click whose {{UIEvent/detail}} is
+greater than 1, as in a double click, or if it comes from a key that is held down and repeats. A
+<code>click</code> event that the user agent fires because of a key press, at a [=submit button=] or
+for [=implicit submission=], continues an earlier press if that key press was a repeat. A held
+<kbd>Space</kbd>, which fires one <code>click</code> when it is released, is a single press and
+doesn't. The activation behavior of every kind of [=submit button=], which includes <code>&lt;input
+type=submit></code> and <code>&lt;input type=image></code>, passes this on, and so does implicit
+submission of a form without a submit button: in that case each gives [=submit=] true for its last
+argument.
 
 The message is the browser's own, in the browser's language, like the one it shows for a field that
 isn't valid. It isn't in the DOM, and the page can't read or style it. The user agent:
@@ -381,6 +405,7 @@ isn't valid. It isn't in the DOM, and the page can't read or style it. The user 
     interrupting;
 * must remove it when |form| no longer [=form/blocks new submissions=], and may remove it earlier,
     for example when the user moves on or after a few seconds;
+* must also remove it when the element it is shown beside is no longer [=being rendered=];
 * must show at most one for a form at a time.
 
 Note: The click is still ignored, and the message offers no way to send the form anyway. A press
@@ -598,6 +623,9 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 * While a form [=form/blocks new submissions=], user agents should expose its [=submit buttons=] to assistive
     technologies as unavailable, as <code>aria-disabled="true"</code> does. Otherwise a screen reader
     user would press a button that does nothing and not know why.
+    The buttons are available again as soon as the form no longer blocks, also when only the
+    [=form/time limit=] has passed. An author's
+    <code>aria-disabled</code> doesn't change it, because the button does nothing whatever it says.
 * The message in [[#message]] is announced as a status message, so a user who can't see it learns the
     same thing.
 * User agents should not expose the form as <code>aria-busy="true"</code>. Assistive technologies may

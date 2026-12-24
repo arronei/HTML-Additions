@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A page that leaves and comes back</title>
+<script>
+  if (location.search.includes('polyfill')) document.write('<script src="../../polyfill/pending-forms.js"><\/script>');
+</script>
+<body>
+<form id="waits" singlesubmit><button>Waits for a promise</button></form>
+<form id="navigates" action="back.html" singlesubmit><button>Navigates</button></form>
+<script>
+  // Submits both forms. The second one's navigation goes to back.html, which goes back. Then the page reports, on the
+  // channel that the test named in the fragment, whether it came from the back/forward cache and what its forms say.
+  'use strict';
+  const waits = document.getElementById('waits');
+  const navigates = document.getElementById('navigates');
+  let submits = 0;
+  let before = null;
+  waits.addEventListener('submit', (event) => {
+    submits++;
+    event.preventDefault();
+    event.waitUntil(new Promise(() => {}));
+  });
+  const press = () => waits.firstChild.click();
+  const report = (data) => {
+    // Opened only now, because an open channel can keep a page out of the cache.
+    const channel = new BroadcastChannel(location.hash.slice(1));
+    channel.postMessage(data);
+    setTimeout(() => window.close(), 100);
+  };
+  addEventListener('pageshow', (event) => setTimeout(() => {
+    if (event.persisted) {
+      const after = [waits.submitting, navigates.submitting, document.querySelectorAll(':submitting').length];
+      press();
+      report({ persisted: true, before, after, submits });
+    } else if (history.state === 'left') {
+      report({ persisted: false });
+    } else {
+      history.replaceState('left', '');
+      press();
+      press();
+      navigates.firstChild.click();
+      before = [waits.submitting, navigates.submitting, submits];
+    }
+  }, 50));
+</script>

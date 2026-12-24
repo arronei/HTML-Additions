@@ -1,0 +1,76 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: forms whose target is another tab</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(async () => { await page_loaded; await start_server(); });
+
+  // Submits the form with a real click, as a popup blocker expects, to a tab that this page has opened and can close.
+  async function waiting_tab(t) {
+    const to = server(t);
+    const name = `pending-forms-tab-${performance.now()}`;
+    const $ = fixture(t, `<form id="f" action="resources/server" target="${name}" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    let tab = null;
+    t.add_cleanup(() => tab?.close());
+    $('b').addEventListener('click', () => { tab ??= window.open('about:blank', name); }, { once: true });
+    await test_driver.click($('b'));
+    const request = await to.request();
+    assert_not_equals(tab, null, 'precondition: the tab opened');
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'while the tab waits for the response');
+    return { form: $('f'), button: $('b'), tab, request };
+  }
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const $ = fixture(t, `<form id="f" action="resources/server" target="_blank" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    const submits = count_submits($('f'));
+    await test_driver.click($('b'));
+    const request = await to.request();
+    // Give the new tab time to show its first, empty document, which isn't the one the form asked for.
+    await settle();
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'while the new tab waits for the response');
+    $('b').click();
+    assert_equals(submits.length, 1, 'and singlesubmit ignores a new submission (#the-singlesubmit-attribute)');
+    request.answer({ ...HTML_PAGE, body: '<!doctype html><title>New tab</title><script>window.close()<\/script>' });
+    await no_longer_submitting($('f'), 'the new tab has its new document (#submission-over)');
+    assert_submitting($('f').parentNode, [], 'once the new tab has its new document');
+  }, 'a form that opens a new tab is submitting until the new tab has the response');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const $ = fixture(t, `<form id="f" action="resources/server" target="_blank" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    await test_driver.click($('b'));
+    const request = await to.request();
+    await keeps_submitting($('f'), 1500, 'the state has no time limit: the form is submitting for as long as the new tab waits for the response (#submission-over)');
+    request.answer({ ...HTML_PAGE, body: '<!doctype html><title>New tab</title><script>window.close()<\/script>' });
+    await no_longer_submitting($('f'), 'the new tab has its new document (#submission-over)');
+  }, 'a form that opens a new tab is submitting for as long as the response takes');
+
+  promise_test(async (t) => {
+    const { form, request } = await waiting_tab(t);
+    request.answer(NO_CONTENT);
+    await no_longer_submitting(form, 'a 204 response ends the navigation of the tab (#submission-over)');
+  }, 'a 204 response in another tab ends the submission');
+
+  promise_test(async (t) => {
+    const { form, button, tab } = await waiting_tab(t);
+    const submits = count_submits(form);
+    form.addEventListener('submit', (event) => event.preventDefault()); // So that the press at the end opens no other tab.
+    await settle();
+    assert_true(form.submitting, 'before the tab is closed');
+    tab.close();
+    await no_longer_submitting(form, 'the navigation\'s navigable went away with the tab (#submission-over)');
+    assert_submitting(form.parentNode, [], 'once the tab is closed');
+    button.click();
+    assert_equals(submits.length, 1, 'the form can be used again (#the-singlesubmit-attribute)');
+  }, 'closing the tab ends the submission');
+</script>

@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pending forms: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="pending forms"
+        data-native="'singleSubmit' in HTMLFormElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input, textarea { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example + .example { margin-top: 0.75rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  .example form { border-inline-start: 4px solid GrayText; padding: 0.25rem 1rem 3rem; margin-block: 0.75rem; }
+  .example output { display: block; margin-top: 0.5rem; white-space: pre-wrap; min-block-size: 1.5em; }
+  .busy { display: none; }
+  /* Fixtures for the automated checks: rendered (so style can be checked), but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+  .scratch iframe { inline-size: 200px; block-size: 100px; }
+</style>
+<!-- The page's own look for a form that is submitting. A browser without :submitting drops these rules. -->
+<style>
+  .example form:submitting { border-color: orange; }
+  .example button:submitting { cursor: progress; }
+  .example button:submitting .idle { display: none; }
+  .example button:submitting .busy { display: inline; }
+  .example form:submitting button:not(:submitting) { opacity: 0.5; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Pending forms: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>singlesubmit</code> attribute, the
+    <code>:submitting</code> pseudo-class, and <code>SubmitEvent.waitUntil()</code> against the
+    <a href="../spec/index.html">Pending Forms spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the check of behavior the feature must not
+    change reads <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on forms of their own, so using the examples
+    doesn’t change them. A row that reads <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked
+    <strong>CHECK BY EYE</strong> are for you: follow the instruction and press Pass or Fail. Each row links to the part of
+    the spec it checks. A service worker (<a href="server-sw.js">server-sw.js</a>) stands in for a slow server.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="single-heading">
+    <h2 id="single-heading">One submission at a time</h2>
+    <p class="spec">With <code>singlesubmit</code>, a form ignores new submissions until the current one is over, whichever way
+      they are made. Nothing is disabled and focus stays where it is. A user who waits and presses again sees a message
+      from the browser; a double click shows nothing.</p>
+    <div class="example">
+      <form id="order" singlesubmit data-wait="10000">
+        <p>Order form: sending takes 10 seconds.</p>
+        <input name="note" aria-label="Note" value="Leave it at the door">
+        <button><span class="idle">Place order</span><span class="busy">Placing order…</span></button>
+        <output aria-live="off"></output>
+      </form>
+    </div>
+    <div class="example">
+      <form id="hides" singlesubmit data-wait="15000">
+        <p>Sending takes 15 seconds. A second and a half after your second press, the page hides the button.</p>
+        <button>Send</button>
+        <output aria-live="off"></output>
+      </form>
+    </div>
+    <div id="single-checks"></div>
+  </section>
+
+  <section aria-labelledby="limit-heading">
+    <h2 id="limit-heading">A time limit</h2>
+    <p class="spec"><code>singlesubmit="4s"</code> lets the user try again after four seconds. A value that isn’t a duration, such
+      as <code>4</code>, means no limit.</p>
+    <div class="example">
+      <form id="limited" singlesubmit="4s" data-wait="10000">
+        <p>Comment form: the limit is 4 seconds, and sending takes 10.</p>
+        <button><span class="idle">Post</span><span class="busy">Posting…</span></button>
+        <output aria-live="off"></output>
+      </form>
+    </div>
+    <div id="limit-checks"></div>
+  </section>
+
+  <section aria-labelledby="state-heading">
+    <h2 id="state-heading"><code>:submitting</code></h2>
+    <p class="spec">The form and the button that was pressed match <code>:submitting</code> from the end of the <code>submit</code>
+      event until the submission is over, with or without the attribute. Nothing looks different until the page styles
+      it.</p>
+    <div class="example">
+      <form id="two" data-wait="4000">
+        <p>Two buttons, and no <code>singlesubmit</code>.</p>
+        <button name="action" value="draft"><span class="idle">Save draft</span><span class="busy">Saving…</span></button>
+        <button name="action" value="publish"><span class="idle">Publish</span><span class="busy">Publishing…</span></button>
+        <output aria-live="off"></output>
+      </form>
+    </div>
+    <div id="state-checks"></div>
+  </section>
+
+  <section aria-labelledby="over-heading">
+    <h2 id="over-heading">When a submission is over</h2>
+    <p class="spec">The browser ends the state when the navigation is over: a new page arrives, the response is a download or has no
+      content, the user presses Stop, or something else replaces or refuses the navigation.</p>
+    <div class="example">
+      <form id="slow" action="server" singlesubmit>
+        <p>These really leave the page, or would. The server takes 8 seconds.</p>
+        <input type="hidden" name="delay" value="8000">
+        <button name="then" value="page"><span class="idle">Get the next page</span><span class="busy">Waiting…</span></button>
+        <button name="then" value="file"><span class="idle">Export a file</span><span class="busy">Waiting…</span></button>
+        <button formaction="mailto:someone@example.com" formmethod="post" formenctype="text/plain"><span class="idle">Send with your mail program</span><span class="busy">Waiting…</span></button>
+        <button name="then" value="page" formtarget="_blank"><span class="idle">Get the next page in a new tab</span><span class="busy">Waiting…</span></button>
+      </form>
+      <label><input type="checkbox" id="ask"> Ask before leaving this page</label>
+    </div>
+    <div id="over-checks"></div>
+  </section>
+
+  <section aria-labelledby="script-heading">
+    <h2 id="script-heading">Forms that script submits: <code>waitUntil()</code></h2>
+    <p class="spec">A <code>submit</code> listener that cancels the event and sends the form with <code>fetch()</code> passes its promise to
+      <code>event.waitUntil()</code>. The form is submitting until every promise is settled.</p>
+    <div id="script-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">Assistive technology</h2>
+    <p class="spec">While a form ignores submissions, its submit buttons should be exposed as unavailable, as
+      <code>aria-disabled="true"</code> does. The browser’s message is announced as a status message. The form isn’t
+      busy.</p>
+    <div class="example">
+      <form id="at" singlesubmit data-wait="15000">
+        <p>Sending takes 15 seconds.</p>
+        <button>Send</button>
+        <button aria-disabled="false">Send and close</button>
+        <output aria-live="off"></output>
+      </form>
+    </div>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+  // Without the feature there is nothing to wait for, so the checks don't.
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, D.supported ? ms : 0));
+
+  // The examples that stay on the page: script "sends" them, which takes as long as data-wait says.
+  for (const form of document.querySelectorAll('form[data-wait]')) {
+    let sent = 0;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      sent++;
+      form.querySelector('output').value = `Submitted ${sent} time${sent === 1 ? '' : 's'}.`;
+      event.waitUntil?.(wait(Number(form.dataset.wait)));
+    });
+  }
+  // This example hides its button after the second press, and shows it again when the form has been sent.
+  {
+    const button = $('hides').querySelector('button');
+    let presses = 0;
+    button.addEventListener('click', () => {
+      presses++;
+      if (presses === 1) setTimeout(() => { button.hidden = false; presses = 0; }, Number($('hides').dataset.wait));
+      if (presses === 2) setTimeout(() => { button.hidden = presses > 0; }, 1500);
+    });
+  }
+  // The examples that really submit need the server's stand-in.
+  const server = (async () => {
+    if (!('serviceWorker' in navigator)) return 'Service workers aren’t available here, for example because the page isn’t served from a secure origin.';
+    try {
+      const registration = await navigator.serviceWorker.register('server-sw.js');
+      const worker = registration.installing ?? registration.waiting ?? registration.active;
+      if (worker.state !== 'activated') {
+        await new Promise((resolve) => worker.addEventListener('statechange', () => { if (worker.state === 'activated') resolve(); }));
+      }
+      return null;
+    } catch (error) {
+      return `The service worker that stands in for a server didn’t start: ${error.message}`;
+    }
+  })();
+  $('slow').addEventListener('submit', (event) => { if (!D.supported || !navigator.serviceWorker) event.preventDefault(); });
+  addEventListener('beforeunload', (event) => { if ($('ask').checked) event.preventDefault(); });
+
+  // Each automated check builds its own form in a box, and removes it when done.
+  async function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      await wait(0);
+      return await fn((id) => box.querySelector(`#x-${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  // Cancels the form's submissions and lets each last until its end() is called. Without the feature there is no
+  // waitUntil(), and the submissions are only counted.
+  function hold(form) {
+    const list = [];
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      let end = () => {};
+      event.waitUntil?.(new Promise((resolve) => { end = resolve; }));
+      list.push({ submitter: event.submitter, end });
+    });
+    return list;
+  }
+  // Waits until the condition holds, for up to four seconds.
+  async function until(condition) {
+    if (!D.supported) return false;
+    const start = performance.now();
+    while (!condition()) {
+      if (performance.now() - start > 4000) return false;
+      await wait(20);
+    }
+    return true;
+  }
+  const matching = (root) => {
+    try { return [...root.querySelectorAll(':submitting')].map((el) => el.id.replace('x-', '')).join(', ') || 'nothing'; } catch { return 'no :submitting selector'; }
+  };
+
+  // One submission at a time.
+  D.checkAsync('A second press is ignored until the first submission is over', spec('the-singlesubmit-attribute'),
+    () => scratch('<form id="x-f" singlesubmit><button id="x-b">Go</button></form>', async (x) => {
+      const list = hold(x('f'));
+      x('b').click();
+      x('b').click();
+      const during = list.length;
+      list[0].end();
+      await until(() => !x('f').submitting);
+      x('b').click();
+      const after = list.length;
+      list.at(-1).end();
+      return D.same('1 submission after two presses, 2 after one more once it is over', `${during} submission after two presses, ${after} after one more once it is over`);
+    }), { in: '#single-checks' });
+  D.checkAsync('Another button, requestSubmit(), and a click that script dispatches are ignored too', spec('the-singlesubmit-attribute'),
+    () => scratch('<form id="x-f" singlesubmit><button id="x-b">Go</button><input id="x-i" type="submit"></form><button id="x-o" form="x-f">Outside</button>', (x) => {
+      const list = hold(x('f'));
+      x('b').click();
+      x('i').click();
+      x('o').click();
+      x('f').requestSubmit();
+      x('f').requestSubmit(x('b'));
+      x('b').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      list[0].end();
+      return D.same('1 submission', `${list.length} submission${list.length === 1 ? '' : 's'}`);
+    }), { in: '#single-checks' });
+  D.checkAsync('An ignored press still fires click, but no submit event, and validates nothing', spec('patch-submit'),
+    () => scratch('<form id="x-f" singlesubmit><input id="x-i"><button id="x-b">Go</button></form>', (x) => {
+      const events = [];
+      const list = hold(x('f'));
+      for (const type of ['click', 'submit', 'invalid']) x('f').addEventListener(type, () => events.push(type), true);
+      x('b').click();
+      x('i').required = true;
+      x('b').click();
+      list[0]?.end();
+      return D.same('click, submit, click', events.join(', '));
+    }), { in: '#single-checks' });
+  D.checkAsync('The buttons keep focus and aren’t disabled', spec('the-singlesubmit-attribute'),
+    () => scratch('<form id="x-f" singlesubmit><button id="x-b">Go</button></form>', (x) => {
+      const list = hold(x('f'));
+      x('b').focus({ preventScroll: true });
+      x('b').click();
+      x('b').click();
+      const got = `submissions: ${list.length}; focused: ${document.activeElement === x('b')}; :disabled: ${x('b').matches(':disabled')}`;
+      list[0].end();
+      return D.same('submissions: 1; focused: true; :disabled: false', got);
+    }), { in: '#single-checks' });
+  D.checkAsync('Without the attribute, nothing is ignored', spec('the-singlesubmit-attribute'),
+    () => scratch('<form id="x-f"><button id="x-b">Go</button></form>', (x) => {
+      const list = hold(x('f'));
+      x('b').click();
+      x('b').click();
+      list.forEach(({ end }) => end());
+      return D.same('2 submissions', `${list.length} submissions`);
+    }), { in: '#single-checks', unchanged: true });
+  D.checkAsync('The attribute counts when the button is pressed: adding it blocks the next press, removing it lets one through', spec('the-singlesubmit-attribute'),
+    () => scratch('<form id="x-f"><button id="x-b">Go</button></form>', (x) => {
+      const list = hold(x('f'));
+      const got = [];
+      for (const value of [null, '', null]) {
+        x('f').singleSubmit = value;
+        if (value === null) x('f').removeAttribute('singlesubmit');
+        x('b').click();
+        got.push(list.length);
+      }
+      list.forEach(({ end }) => end());
+      return D.same('1, 1, 2', got.join(', '));
+    }), { in: '#single-checks' });
+
+  // What the checks by eye need before they can be passed: that a fresh form ignores a second press here.
+  const works = () => {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.innerHTML = '<form singlesubmit><button>Go</button></form>';
+    document.body.append(box);
+    const list = hold(box.firstChild);
+    box.querySelector('button').click();
+    box.querySelector('button').click();
+    const submitting = box.firstChild.submitting;
+    list[0].end();
+    box.remove();
+    return (list.length === 1 && submitting === true) || 'A form with singlesubmit doesn’t ignore a second press here.';
+  };
+  D.look('A double click submits once and shows no message', spec('message'), {
+    in: '#single-checks', precondition: works,
+    instruction: '<p>Double-click “Place order” in the first example above. The count should be 1, and no message should show. The bar at the side turns ' +
+      'orange and the button reads “Placing order…” for 10 seconds, and then everything goes back.</p>',
+  });
+  D.look('A second press after a pause shows the browser’s message, beside the button', spec('message'), {
+    in: '#single-checks', precondition: works,
+    instruction: '<p>Click “Place order”, wait two seconds, and click it again. A message from the browser, in the browser’s language, should show ' +
+      'beside the button and say that the form is still being sent. It shouldn’t move focus (Tab goes on from the button) or need to be closed. Click a third time: ' +
+      'there should still be only one message. It should be gone at the latest when the bar stops being orange, and the count should stay 1.</p>',
+  });
+  D.look('Enter that is held down shows no message; a new press of Enter does', spec('message'), {
+    in: '#single-checks', precondition: works,
+    instruction: '<p>Put the cursor in the Note field of the first example above, and press Enter and hold it for two seconds. The count should go up by 1, and no ' +
+      'message should show. Let go, and press Enter once more: the message should show beside “Place order”.</p>',
+  });
+
+  D.look('The message goes away with the button it is shown beside', spec('message'), {
+    in: '#single-checks', precondition: works,
+    instruction: '<p>Click “Send” in the second example above, wait two seconds, and click it again. The message should show beside the button. A second and a half later the ' +
+      'page hides the button, and the message should be gone too, though the bar stays orange. (After 15 seconds the button is back.)</p>',
+  });
+
+  // A time limit.
+  D.checkAsync('After the limit, the form accepts a new submission, and still matches :submitting', spec('time-limit'),
+    () => scratch('<form id="x-f" singlesubmit="0.2s"><button id="x-b">Go</button></form>', async (x) => {
+      const list = hold(x('f'));
+      x('f').singleSubmit = '1h';
+      x('b').click();
+      x('b').click();
+      const during = list.length;
+      x('f').singleSubmit = '0.2s';
+      await wait(250);
+      const state = matching(x('f').parentNode);
+      x('b').click();
+      const after = list.length;
+      list.forEach(({ end }) => end());
+      return D.same('1 submission; f, b match; then 2', `${during} submission; ${state} match; then ${after}`);
+    }), { in: '#limit-checks' });
+  D.checkAsync('Values that aren’t a duration, and zero, mean no limit', spec('time-limit'), async () => {
+    const values = ['0.05s', '', '0s', '0.05', '50ms', 'soon', '-0.05s', '0.05m'];
+    return scratch(values.map((value, i) => `<form id="x-f${i}" singlesubmit="${value}"><button id="x-b${i}">Go</button></form>`).join(''), async (x) => {
+      const lists = values.map((_, i) => hold(x(`f${i}`)));
+      values.forEach((_, i) => x(`b${i}`).click());
+      await wait(100);
+      values.forEach((_, i) => x(`b${i}`).click());
+      const accepted = values.filter((_, i) => lists[i].length === 2).map((value) => JSON.stringify(value)).join(', ');
+      lists.flat().forEach(({ end }) => end());
+      return D.same('Only "0.05s" accepts a press after 0.1 seconds', `Only ${accepted || 'nothing'} accepts a press after 0.1 seconds`);
+    });
+  }, { in: '#limit-checks' });
+  D.checkAsync('After the limit, a form that script sends has two submissions, and both buttons match', spec('time-limit'),
+    () => scratch('<form id="x-f" singlesubmit="0.1s"><button id="x-a">A</button><button id="x-b">B</button></form>', async (x, box) => {
+      const list = hold(x('f'));
+      x('a').click();
+      await wait(150);
+      x('b').click();
+      const got = [matching(box)];
+      list[0].end();
+      await until(() => !matching(box).includes('a'));
+      got.push(matching(box));
+      list.at(-1).end();
+      return D.same('f, a, b → f, b', got.join(' → '));
+    }), { in: '#limit-checks' });
+  D.look('The message goes away when the limit passes', spec('message'), {
+    in: '#limit-checks', precondition: works,
+    instruction: '<p>Click “Post” in the example above, wait a second, and click it again. The message should show, and be gone four seconds after the first click ' +
+      'at the latest, though the bar is still orange. Now click “Post” again: the count should go up to 2.</p>',
+  });
+
+  // :submitting.
+  D.checkAsync('Only the form and the button that was pressed match, until the submission is over', spec('the-submitting-pseudo-class'),
+    () => scratch('<form id="x-f"><button id="x-a">A</button><button id="x-b">B</button></form>', async (x, box) => {
+      const list = hold(x('f'));
+      const got = [matching(box)];
+      x('b').click();
+      got.push(matching(box));
+      list[0].end();
+      await until(() => !x('f').submitting);
+      got.push(matching(box));
+      return D.same('nothing → f, b → nothing', got.join(' → '));
+    }), { in: '#state-checks' });
+  D.checkAsync('The state starts after the submit event and before formdata', spec('patch-submit'),
+    () => scratch('<form id="x-f" method="post"><button id="x-b">Go</button></form>', (x) => {
+      const got = [];
+      const form = x('f');
+      form.addEventListener('submit', (event) => {
+        got.push(`submit: ${form.submitting}`);
+        if (!D.supported) event.preventDefault();
+      });
+      form.addEventListener('formdata', () => { got.push(`formdata: ${form.submitting}`); form.remove(); }); // So that the form doesn't navigate.
+      x('b').click();
+      got.push(`afterwards, with no navigation: ${form.submitting}`);
+      return D.same('submit: false; formdata: true; afterwards, with no navigation: false', got.join('; '));
+    }), { in: '#state-checks' });
+  D.checkAsync('The page’s style follows the state, and the browser adds none of its own', spec('the-submitting-pseudo-class'),
+    () => scratch('<style>#x-s:submitting { outline-style: dotted; }</style><form id="x-s"><button id="x-b">Go</button></form><form id="x-p"><button id="x-q">Go</button></form>', (x) => {
+      const look = (el) => { const style = getComputedStyle(el); return [...style].map((name) => style.getPropertyValue(name)).join(); };
+      const lists = [hold(x('s')), hold(x('p'))];
+      const before = look(x('p')) + look(x('q'));
+      x('s').requestSubmit(x('b'));
+      x('p').requestSubmit(x('q'));
+      const got = `styled form: ${getComputedStyle(x('s')).outlineStyle}; plain form and button changed: ${look(x('p')) + look(x('q')) !== before}`;
+      const state = matching(x('p').parentNode);
+      lists.flat().forEach(({ end }) => end());
+      return D.same('s, b, p, q match; styled form: dotted; plain form and button changed: false', `${state} match; ${got}`);
+    }), { in: '#state-checks' });
+  D.look('Only the pressed button shows that it is busy', spec('example-label'), {
+    in: '#state-checks', precondition: works,
+    instruction: '<p>Click “Publish” in the example above. It should read “Publishing…” for four seconds while “Save draft” fades and the bar is orange. Click “Save ' +
+      'draft” within that time: this form has no <code>singlesubmit</code>, so both should be busy, and the count should go up.</p>',
+  });
+
+  // When a submission is over: forms in a frame, which really navigate.
+  async function framed(html, fn) {
+    const missing = await server;
+    if (missing) return { skip: missing };
+    return scratch('<iframe id="x-frame" src="frame.html" title="A form for a check"></iframe>', async (x) => {
+      const frame = x('frame');
+      const loaded = () => frame.contentDocument?.URL.includes('frame.html') && frame.contentDocument.readyState === 'complete';
+      if (!loaded()) await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+      const doc = frame.contentDocument;
+      doc.body.innerHTML = html;
+      return fn(frame, doc, (id) => doc.getElementById(`x-${id}`));
+    });
+  }
+  const serverForm = (then, delay, attributes = '') => `<form id="x-f" action="server" singlesubmit ${attributes}><input type="hidden" name="delay" value="${delay}">` +
+    `<input type="hidden" name="then" value="${then}"><button id="x-b">Go</button></form>`;
+  D.checkAsync('A form that navigates is submitting until the response arrives, here one with no content (204), and works again', spec('submission-over'),
+    () => framed(serverForm('nothing', 400), async (frame, doc, x) => {
+      x('b').click();
+      const got = [matching(doc)];
+      await until(() => x('f').submitting === false);
+      got.push(matching(doc));
+      x('b').click();
+      got.push(`after another press: ${matching(doc)}`);
+      return D.same('f, b → nothing → after another press: f, b', got.join(' → '));
+    }), { in: '#over-checks' });
+  D.checkAsync('Stopping the page ends the submission', spec('submission-over'),
+    () => framed(serverForm('page', 4500), async (frame, doc, x) => {
+      x('b').click();
+      const got = [matching(doc)];
+      await wait(100);
+      got.push(matching(doc));
+      frame.contentWindow.stop();
+      await until(() => x('f').submitting === false);
+      got.push(matching(doc));
+      return D.same('f, b → f, b → nothing', got.join(' → '));
+    }), { in: '#over-checks' });
+  D.checkAsync('history.replaceState() during a submission doesn’t end it', spec('submission-over'),
+    () => framed(serverForm('nothing', 800), async (frame, doc, x) => {
+      x('b').click();
+      await wait(200);
+      frame.contentWindow.history.replaceState(null, '', '?changed');
+      await wait(100);
+      const got = [matching(doc)];
+      await until(() => x('f').submitting === false);
+      got.push(matching(doc));
+      return D.same('f, b → nothing', got.join(' → '));
+    }), { in: '#over-checks' });
+  D.checkAsync('Going back within the page ends the submission', spec('submission-over'),
+    () => framed(serverForm('page', 3000), async (frame, doc, x) => {
+      frame.contentWindow.history.pushState(null, '', '?later');
+      x('b').click();
+      await wait(100);
+      const got = [matching(doc)];
+      frame.contentWindow.history.back();
+      await until(() => x('f').submitting === false);
+      got.push(`${matching(doc)}, on ${frame.contentWindow.location.search === '?later' ? 'the later' : 'the earlier'} entry of ${frame.contentDocument === doc ? 'the same' : 'another'} page`);
+      return D.same('f, b → nothing, on the earlier entry of the same page', got.join(' → '));
+    }), { in: '#over-checks' });
+  D.checkAsync('A form whose target is a frame is submitting until the frame has its new document', spec('submission-over'),
+    async () => {
+      const missing = await server;
+      if (missing) return { skip: missing };
+      return scratch(`<iframe id="x-frame" name="x-result" title="The target of a check"></iframe>${serverForm('page', 300, 'target="x-result"')}`, async (x, box) => {
+        x('f').addEventListener('submit', (event) => { if (!D.supported) event.preventDefault(); });
+        const before = x('frame').contentDocument;
+        x('b').click();
+        const got = [matching(box)];
+        await until(() => x('f').submitting === false);
+        got.push(`${matching(box)}, with ${x('frame').contentDocument === before ? 'the old' : 'a new'} document in the frame`);
+        await until(() => x('frame').contentDocument.title); // The browser may not have parsed it yet.
+        got.push(`“${x('frame').contentDocument.title}”`);
+        return D.same('f, b → nothing, with a new document in the frame → “The next page”', got.join(' → '));
+      });
+    }, { in: '#over-checks' });
+  D.checkAsync('Removing a page from its frame ends the submissions of its forms', spec('pending-submissions'),
+    () => framed('<form id="x-f"><button id="x-b">Go</button></form>', (frame, doc, x) => {
+      const form = x('f');
+      hold(form);
+      x('b').click();
+      const during = form.submitting;
+      frame.remove();
+      return D.same('true → false', `${during} → ${form.submitting}`);
+    }), { in: '#over-checks' });
+
+  const ready = () => (navigator.serviceWorker ? works() : 'Service workers aren’t available here, so there is no slow server.');
+  D.look('The Stop button makes the form work again', spec('submission-over'), {
+    in: '#over-checks', precondition: ready,
+    instruction: '<p>Click “Get the next page” above. The button should read “Waiting…”. Within 8 seconds, press the browser’s Stop button (or Esc). The button should go back ' +
+      'to normal at once, and a new click should work.</p>',
+  });
+  D.look('The Back button brings back a form that works', spec('pending-submissions'), {
+    in: '#over-checks', precondition: ready,
+    instruction: '<p>Click “Get the next page” and wait for it. Then go back. No button should read “Waiting…”, and a new click on it should work.</p>',
+  });
+  D.look('A download ends the state when it starts', spec('example-download'), {
+    in: '#over-checks', precondition: ready,
+    instruction: '<p>Click “Export a file”. After 8 seconds the browser should start a download, or ask about one, and the button should go back to normal.</p>',
+  });
+  D.look('Staying on the page after the browser asked ends the state', spec('submission-over'), {
+    in: '#over-checks', precondition: ready,
+    instruction: '<p>Check “Ask before leaving this page”, click “Get the next page”, and choose to stay when the browser asks. The button should go back to normal. Then clear the checkbox.</p>',
+  });
+  D.look('Handing over to a mail program ends the state', spec('submission-over'), {
+    in: '#over-checks', precondition: ready,
+    instruction: '<p>Click “Send with your mail program”. Whether a mail program opens, the browser asks first, or nothing is set up for mail, the button shouldn’t be left reading “Waiting…” once ' +
+      'you have answered.</p>',
+  });
+  D.look('A new tab’s response ends the state in this one', spec('submission-over'), {
+    in: '#over-checks', precondition: ready,
+    instruction: '<p>Click “Get the next page in a new tab”, and come back to this tab at once. The button should read “Waiting…” until the new tab has its page. Try again, ' +
+      'and close the new tab before the 8 seconds are over: the button should go back to normal too.</p>',
+  });
+
+  // waitUntil() and the IDL.
+  D.checkAsync('The form waits for every promise, whether it is fulfilled or rejected', spec('script'),
+    () => scratch('<form id="x-f"><button id="x-b">Go</button></form>', async (x) => {
+      let resolve;
+      let reject;
+      const failing = new Promise((_, r) => { reject = r; });
+      failing.catch(() => {});
+      x('f').addEventListener('submit', (event) => {
+        event.preventDefault();
+        event.waitUntil?.(new Promise((r) => { resolve = r; }));
+        event.waitUntil?.(failing);
+      });
+      x('b').click();
+      const got = [x('f').submitting];
+      reject(new Error('expected by the check'));
+      await wait(50);
+      got.push(x('f').submitting);
+      resolve?.();
+      await wait(50);
+      got.push(x('f').submitting);
+      return D.same('true → true → false', got.join(' → '));
+    }), { in: '#script-checks' });
+  D.checkAsync('waitUntil() throws an InvalidStateError outside the event’s dispatch', spec('script'),
+    () => scratch('<form id="x-f"><button id="x-b">Go</button></form>', (x) => {
+      const call = (event) => { try { event.waitUntil(Promise.resolve()); return 'works'; } catch (error) { return error.name; } };
+      const got = [`new event: ${call(new SubmitEvent('submit'))}`];
+      let kept;
+      x('f').addEventListener('submit', (event) => { event.preventDefault(); kept = event; got.push(`in a listener: ${call(event)}`); });
+      x('b').click();
+      got.push(`later: ${call(kept)}`);
+      return D.same('new event: InvalidStateError; in a listener: works; later: InvalidStateError', got.join('; '));
+    }), { in: '#script-checks' });
+  D.checkAsync('singleSubmit reflects the attribute, and submitting is read-only', spec('script'), () => {
+    const form = document.createElement('form');
+    const got = [];
+    const show = () => got.push(`${JSON.stringify(form.singleSubmit)}/${form.getAttribute('singlesubmit')}`);
+    show();
+    form.setAttribute('singlesubmit', 'soon');
+    show();
+    form.singleSubmit = '10s';
+    show();
+    form.singleSubmit = null;
+    show();
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'submitting');
+    got.push(`submitting: ${form.submitting}, ${descriptor && !descriptor.set ? 'read-only' : 'not read-only'}`);
+    return D.same('null/null, "soon"/soon, "10s"/10s, null/null, submitting: false, read-only', got.join(', '));
+  }, { in: '#script-checks' });
+
+  // Assistive technology.
+  D.look('The buttons are exposed as unavailable while the form ignores submissions', spec('a11y'), {
+    in: '#at-checks', precondition: works,
+    instruction: '<p>With a screen reader, or the browser’s accessibility inspector, look at “Send” in the example above. It is a plain button. Activate it: for 15 seconds it should ' +
+      'be reported as unavailable (dimmed, or disabled), and it should keep focus. Afterward it should be available again. The form itself shouldn’t be reported as busy.</p>',
+  });
+  D.look('A page can’t say that a button is available while it isn’t', spec('a11y'), {
+    in: '#at-checks', precondition: works,
+    instruction: '<p>“Send and close” in the example above has <code>aria-disabled="false"</code>. Activate “Send”, and look at “Send and close” in the same way: it should be reported as ' +
+      'unavailable too, because it does nothing whatever the page says.</p>',
+  });
+  D.look('The message is announced as a status, without interrupting', spec('message'), {
+    in: '#at-checks', precondition: works,
+    instruction: '<p>With a screen reader on, activate “Send”, wait two seconds, and activate it again. The screen reader should say that the form is still being sent, after ' +
+      'what it was already saying, and focus should stay on the button.</p>',
+  });
+</script>

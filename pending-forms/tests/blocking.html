@@ -1,0 +1,238 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: what singlesubmit ignores</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#the-singlesubmit-attribute">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  const ENTER = '\uE007';
+
+  // Each kind of submit button, one of them outside its form.
+  const BUTTONS = `<form id="f" singlesubmit><button id="button">Save</button> <input id="submit" type="submit" value="Save">
+    <input id="image" type="image" alt="Save" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" width="40" height="20"></form> <button id="outside" form="f">Save</button>`;
+
+  for (const id of ['button', 'submit', 'image', 'outside']) {
+    promise_test(async (t) => {
+      const $ = fixture(t, BUTTONS);
+      const submissions = hold_submissions($('f'));
+      await test_driver.click($(id));
+      assert_equals(submissions.length, 1, 'the first press submits the form');
+      assert_submitting($('f').parentNode, [$('f'), $(id)], 'after the first press');
+      for (const other of ['button', 'submit', 'image', 'outside']) {
+        await test_driver.click($(other));
+        assert_equals(submissions.length, 1, `a press on "${other}" is ignored: the attribute blocks all of the form's submit buttons (#the-singlesubmit-attribute)`);
+        assert_false($(other).matches(':disabled'), 'no button is disabled (#the-singlesubmit-attribute)');
+      }
+      assert_submitting($('f').parentNode, [$('f'), $(id)], 'an ignored press doesn\'t make its button match');
+      submissions[0].end();
+      await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+      await test_driver.click($('submit'));
+      assert_equals(submissions.length, 2, 'the form can be submitted again (#the-singlesubmit-attribute)');
+      submissions[1].end();
+    }, `a press on one submit button blocks them all: ${id}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><input id="i"></form>');
+    const submissions = hold_submissions($('f'));
+    await test_driver.send_keys($('i'), ENTER);
+    assert_equals(submissions.length, 1, 'Enter submits a form that has one text field and no button (HTML, implicit submission)');
+    assert_submitting($('f').parentNode, [$('f')], 'after a submission with no button');
+    await test_driver.send_keys($('i'), ENTER);
+    assert_equals(submissions.length, 1, 'implicit submission is ignored too (#the-singlesubmit-attribute)');
+    assert_equals(document.activeElement, $('i'), 'and focus stays in the field');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    await test_driver.send_keys($('i'), ENTER);
+    assert_equals(submissions.length, 2, 'the form can be submitted again (#the-singlesubmit-attribute)');
+    submissions[1].end();
+  }, 'Enter in the only field of a form without a button is ignored');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    const clicks = [];
+    $('b').addEventListener('click', (event) => clicks.push(event.detail));
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('b') })
+      .pointerDown().pointerUp().pointerDown().pointerUp().send();
+    assert_array_equals(clicks, [1, 2], 'precondition: a double click');
+    assert_equals(submissions.length, 1, 'a double click submits the form once (#example-intro)');
+    submissions[0].end();
+  }, 'a double click submits the form once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('f').parentNode.addEventListener('click', (event) => event.stopPropagation());
+    const capture = (event) => event.stopImmediatePropagation();
+    $('b').click();
+    $('b').addEventListener('click', capture);
+    $('b').click();
+    $('b').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert_equals(submissions.length, 1, 'the check is in the submit algorithm, which a listener that stops the event doesn\'t keep from running (#patch-submit)');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    $('b').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert_equals(submissions.length, 2, 'precondition: a click that script dispatches submits the form');
+    submissions[1].end();
+  }, 'a press is ignored when a listener stops the click\'s propagation, and when script dispatches the click');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit novalidate><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    assert_equals(submissions.length, 1, 'the first press submits the form');
+    $('b').addEventListener('click', () => $('f').removeAttribute('singlesubmit'), { once: true });
+    $('b').click();
+    assert_equals(submissions.length, 2, 'the attribute is checked when the form is submitted, after the button\'s click listeners (#patch-submit)');
+    $('b').addEventListener('click', () => $('f').setAttribute('singlesubmit', ''), { once: true });
+    $('b').click();
+    assert_equals(submissions.length, 2, 'the same the other way around');
+    submissions.forEach(({ end }) => end());
+  }, 'a click listener that removes or adds the attribute decides about its own press');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><input id="i"><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    const seen = [];
+    for (const type of ['submit', 'formdata', 'invalid']) $('f').addEventListener(type, () => seen.push(type), true);
+    $('b').click();
+    assert_array_equals(seen, ['submit'], 'the first press submits the form');
+    // A field that the first submission didn't have.
+    $('i').insertAdjacentHTML('afterend', '<input id="late" required>');
+    const late = $('late');
+    await test_driver.click($('b'));
+    $('f').requestSubmit();
+    assert_array_equals(seen, ['submit'], 'an ignored submission fires no submit, formdata, or invalid event (#patch-submit, note)');
+    assert_false(late.matches(':user-invalid'), 'it doesn\'t set the user validity of the form\'s controls (#patch-submit)');
+    assert_equals(document.activeElement, $('b'), 'and focus stays on the button, not on the invalid field (#the-singlesubmit-attribute)');
+    submissions[0].end();
+    await no_longer_submitting($('f'), 'the form should stop when the promise is settled');
+    $('b').click();
+    assert_array_equals(seen, ['submit', 'invalid'], 'the next press is validated');
+    assert_true(late.matches(':user-invalid'), 'precondition: a press that isn\'t ignored sets the user validity');
+  }, 'an ignored submission fires no event, validates nothing, and moves no focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><button id="b">Save</button></form><form id="f2" singlesubmit><button id="b2">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    const others = hold_submissions($('f2'));
+    $('b').click();
+    $('b').click();
+    assert_equals(submissions.length, 1, 'the form ignores the second press');
+    $('b2').click();
+    assert_equals(others.length, 1, 'another form that isn\'t submitting doesn\'t (#the-singlesubmit-attribute)');
+    $('b2').click();
+    assert_equals(others.length, 1, 'until it is');
+    assert_throws_dom('NotFoundError', () => $('f').requestSubmit($('b2')), 'requestSubmit() still checks that the button is the form\'s');
+    submissions[0].end();
+    others[0].end();
+  }, 'only the form that is submitting ignores new submissions');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<dialog id="d"><form id="f" singlesubmit><input id="i" required><button id="b">Save</button>
+      <button id="close" formmethod="dialog" formnovalidate>Close</button></form></dialog>`);
+    let submits = 0;
+    let wait_for = null;
+    $('f').addEventListener('submit', (event) => {
+      submits++;
+      if (event.submitter === $('b')) event.preventDefault();
+      if (wait_for) event.waitUntil(wait_for);
+    });
+    $('d').show();
+    $('b').click();
+    assert_equals(submits, 0, 'the form is invalid');
+    $('i').value = 'text';
+    $('b').click();
+    $('b').click();
+    assert_equals(submits, 2, 'neither the invalid press nor a canceled one blocks the next: the form isn\'t submitting (#pending-submissions)');
+    $('close').click();
+    $('d').show();
+    $('close').click();
+    assert_equals(submits, 4, 'nor does closing a dialog');
+    assert_false($('d').open, 'which worked both times');
+    let end;
+    wait_for = new Promise((resolve) => { end = resolve; });
+    $('b').click();
+    $('b').click();
+    assert_equals(submits, 5, 'a submission that waits for a promise does (#script)');
+    end();
+  }, 'submissions that never start, or are over at once, block nothing');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post" singlesubmit><button id="b">Save</button></form>');
+    const submits = count_submits($('f'));
+    $('f').submit();
+    $('b').click();
+    $('f').requestSubmit();
+    assert_equals(submits.length, 0, 'the form is submitting, though form.submit() started it, so both are ignored (#the-singlesubmit-attribute)');
+    await eventually(() => navigations.length, 'the form should navigate');
+    navigations[0].finish();
+    await no_longer_submitting($('f'), 'the form should stop when its navigation is over');
+    $('b').click();
+    assert_equals(submits.length, 1, 'the form can be submitted again');
+    await eventually(() => navigations.length === 2, 'the form should navigate again');
+  }, 'a submission that form.submit() started blocks the next press');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><button id="b">Save</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    const copy = $('f').cloneNode(true);
+    copy.id = 'copy';
+    copy.firstChild.id = 'copied';
+    $('f').after(copy);
+    const copies = hold_submissions(copy);
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'a clone starts with no pending submissions');
+    copy.firstChild.click();
+    assert_equals(copies.length, 1, 'and can be submitted (#pending-submissions)');
+    submissions[0].end();
+    copies[0].end();
+  }, 'a clone of a form that is submitting isn\'t submitting');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit><button id="b">Save</button></form>');
+    const form = $('f');
+    const submissions = hold_submissions(form);
+    $('b').click();
+    const { parentNode } = form;
+    form.remove();
+    assert_true(form.submitting, 'a form that is removed is still submitting (#interaction)');
+    assert_true(form.matches(':submitting'), 'and matches :submitting');
+    parentNode.append(form);
+    form.reset();
+    assert_submitting(parentNode, [form, $('b')], 'also after it is put back, and after a reset (#interaction)');
+    $('b').click();
+    assert_equals(submissions.length, 1, 'so it still ignores new submissions');
+    submissions[0].end();
+    await no_longer_submitting(form, 'the form should stop when the promise is settled');
+  }, 'removing, putting back, or resetting a form doesn\'t end its submission');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="host"></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<form id="f" singlesubmit><button id="b">Save</button></form>';
+    const form = root.getElementById('f');
+    const button = root.getElementById('b');
+    const submissions = hold_submissions(form);
+    const press = () => new test_driver.Actions().pointerMove(0, 0, { origin: button }).pointerDown().pointerUp().send();
+    await press();
+    await eventually(() => submissions.length, 'the form should be submitted');
+    assert_submitting(root, [form, button], 'in a shadow tree');
+    await press();
+    button.click();
+    assert_equals(submissions.length, 1, 'a form in a shadow tree ignores new submissions too');
+    submissions[0].end();
+    await no_longer_submitting(form, 'the form should stop when the promise is settled');
+  }, 'a form in a shadow tree works the same');
+</script>

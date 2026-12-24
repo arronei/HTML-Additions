@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: the time limit</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#time-limit">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  // Waits until this many milliseconds have passed on the clock that the page sees.
+  async function elapse(ms) {
+    const start = performance.now();
+    while (performance.now() - start <= ms) await wait(ms);
+  }
+
+  // Submits a form with this value, waits longer than a limit of 0.05 seconds, and presses again. A form with a limit of
+  // 0.05 seconds, given last, is the control: it shows that the browser has limits, and that this one has passed.
+  // However slow the machine is, a correct browser passes: the limits below are either at most 0.05 seconds, or so
+  // long that they don't pass during the test.
+  function limit_test(value, limited, why) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<form id="f" singlesubmit><button id="b">Post</button></form>
+        <form id="control" singlesubmit="0.05s"><button id="c">Post</button></form>`);
+      $('f').setAttribute('singlesubmit', value);
+      const submissions = hold_submissions($('f'));
+      const controls = hold_submissions($('control'));
+      $('b').click();
+      $('c').click();
+      await elapse(60);
+      $('c').click();
+      assert_equals(controls.length, 2, 'precondition: a form with singlesubmit="0.05s" accepts a new submission after that time (#time-limit)');
+      $('b').click();
+      assert_equals(submissions.length, limited ? 2 : 1, `${why} (#time-limit; HTML, rules to parse a duration string)`);
+      assert_true($('f').submitting, 'either way the form is still submitting');
+      [...submissions, ...controls].forEach(({ end }) => end());
+    }, `singlesubmit=${JSON.stringify(value)} ${limited ? 'has a short limit' : 'has no limit, or a long one'}`);
+  }
+
+  limit_test('0.05s', true, 'seconds with a fraction');
+  limit_test('.05s', true, 'the parser accepts a fraction with no digits before the point');
+  limit_test('0.0001s', true, 'the parser accepts any number of digits after the point, and the limit is longer than zero');
+  limit_test(' 0.05s', true, 'white space at the start is skipped');
+  limit_test('0.05 S\n', true, 'white space is skipped before the unit and at the end, and a unit can be uppercase');
+  limit_test('0m 0.05s', true, 'several components add up');
+  limit_test('0.01s0.04s', true, 'the parser accepts a unit twice, and components with nothing between them');
+  limit_test('PT0.05S', true, 'the ISO 8601 form');
+  limit_test('PT0.05s', true, 'the parser accepts lowercase units after P');
+  limit_test('P0DT0H0M0.05S', true, 'the ISO 8601 form with every part');
+  limit_test('T0.05S', true, 'the parser accepts T with no P');
+
+  limit_test('', false, 'the empty string is no duration');
+  limit_test('0s', false, 'a duration of zero isn\'t longer than zero');
+  limit_test('PT0S', false, 'a duration of zero isn\'t longer than zero');
+  limit_test('P', false, 'P with no component is no duration');
+  limit_test('0.05', false, 'a number needs its unit');
+  limit_test('50', false, 'a number needs its unit, so this isn\'t 50 milliseconds');
+  limit_test('50ms', false, '50 minutes followed by an "s" is no duration, and there are no milliseconds');
+  limit_test('0.05ms', false, 'there are no milliseconds');
+  limit_test('0.0005m', false, 'only seconds can have a fraction');
+  limit_test('0.05sec', false, 'nothing can follow the unit but another component');
+  limit_test('0.05s.', false, 'nothing can follow the unit but another component');
+  limit_test('0,05s', false, 'a comma is no decimal point');
+  limit_test('5e-2s', false, 'there are no exponents');
+  limit_test('-0.05s', false, 'there is no sign');
+  limit_test('+0.05s', false, 'there is no sign');
+  limit_test('pt0.05s', false, 'P must be uppercase');
+  limit_test('P1MT0.05S', false, 'months are no duration, because their length varies');
+  limit_test('1y 0.05s', false, 'years are no duration');
+  limit_test('0.05s\u00A0', false, 'a no-break space isn\'t ASCII white space');
+  limit_test('\u0660.05s', false, 'only ASCII digits count');
+  limit_test('soon', false, 'a word is no duration');
+  limit_test('3600s', false, 'an hour hasn\'t passed');
+  limit_test('1m', false, 'without P, "m" is a minute, which hasn\'t passed');
+  limit_test('1m 0.05s', false, 'the components add up to more than a minute');
+  limit_test('PT1M', false, 'a minute hasn\'t passed');
+  limit_test('1h', false, 'an hour hasn\'t passed');
+  limit_test('1D', false, 'a day hasn\'t passed');
+  limit_test('2w', false, 'two weeks haven\'t passed');
+  limit_test('99999999999999999999s', false, 'a number that is too large for an integer type is still a long time');
+</script>

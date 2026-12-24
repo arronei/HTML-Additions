@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: when the time limit is checked, and from when it counts</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#time-limit">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  promise_setup(() => page_loaded);
+
+  async function elapse(ms) {
+    const start = performance.now();
+    while (performance.now() - start <= ms) await wait(ms);
+  }
+  const seconds = (ms) => `${Math.floor(ms) / 1000}s`;
+  const FORM = '<form id="f" singlesubmit="1h"><button id="b">Post</button></form>';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    await elapse(50);
+    $('b').click();
+    assert_equals(submissions.length, 1, 'an hour hasn\'t passed');
+    $('f').singleSubmit = '0.05s';
+    $('b').click();
+    assert_equals(submissions.length, 2, 'the limit is the attribute\'s value now, not its value when the submission started (#time-limit)');
+    $('f').singleSubmit = '1h';
+    await elapse(50);
+    $('b').click();
+    assert_equals(submissions.length, 2, 'the same when it gets longer');
+    submissions.forEach(({ end }) => end());
+  }, 'the time limit is read from the attribute at each submission');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit="1h"><button id="b">Post</button><button id="other">Publish</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    const first = performance.now();
+    await elapse(1000);
+    $('f').singleSubmit = '0.05s';
+    const second = performance.now();
+    $('other').click();
+    assert_equals(submissions.length, 2, 'the first limit has passed');
+    // Longer than the time since the second submission, and shorter than the time since the first.
+    $('f').singleSubmit = seconds(second - first);
+    $('b').click();
+    assert_equals(submissions.length, 2, 'the limit starts over with the second submission: it counts from the start of the last pending submission (#the-singlesubmit-attribute, #time-limit)');
+    submissions[1].end();
+    await eventually(() => !$('other').matches(':submitting'), 'the second submission should end when its promise is settled');
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'the first submission is still going');
+    $('b').click();
+    assert_equals(submissions.length, 3, 'once the second has ended, the first is the last pending submission, and its time has passed (#the-singlesubmit-attribute)');
+    submissions.forEach(({ end }) => end());
+  }, 'the time limit counts from the start of the last submission that is still pending');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    const promises = [];
+    $('f').addEventListener('submit', (event) => {
+      event.preventDefault();
+      event.waitUntil(new Promise((resolve) => promises.push(resolve)));
+      // A slow listener.
+      const start = performance.now();
+      while (promises.length === 1 && performance.now() - start < 1000);
+    });
+    const before = performance.now();
+    $('b').click();
+    const slow = performance.now() - before;
+    $('f').singleSubmit = seconds(slow);
+    $('b').click();
+    assert_equals(promises.length, 1, 'the submission starts after its submit event, so the time that the listeners took doesn\'t count (#patch-submit)');
+    $('f').singleSubmit = '0.001s';
+    await elapse(5);
+    $('b').click();
+    assert_equals(promises.length, 2, 'precondition: a limit that has passed lets the press through');
+    promises.forEach((resolve) => resolve());
+  }, 'the time limit counts from after the submit event');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="f" singlesubmit="0.05s"><button id="b">Post</button><button id="other">Publish</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    await elapse(60);
+    assert_submitting($('f').parentNode, [$('f'), $('b')], 'the state has no time limit: when the limit passes, only the next submission is let through (#time-limit)');
+    $('other').click();
+    assert_equals(submissions.length, 2, 'the form accepts a new submission after the limit (#time-limit)');
+    assert_submitting($('f').parentNode, [$('f'), $('b'), $('other')], 'the first submission isn\'t stopped, so both are pending (#time-limit)');
+    submissions[0].end();
+    await eventually(() => !$('b').matches(':submitting'), 'the first submission should end when its promise is settled');
+    assert_submitting($('f').parentNode, [$('f'), $('other')], 'the second is still going');
+    submissions[1].end();
+    await no_longer_submitting($('f'), 'the form should stop when both are over');
+  }, 'after the time limit the first submission goes on beside the second');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post" singlesubmit="1h"><button id="b">Post</button></form>');
+    const submissions = hold_submissions($('f'));
+    $('b').click();
+    const first = performance.now();
+    await elapse(1000);
+    const second = performance.now();
+    $('f').submit();
+    // Longer than the time since form.submit(), and shorter than the time since the press.
+    $('f').singleSubmit = seconds(second - first);
+    $('b').click();
+    assert_equals(submissions.length, 1, 'the limit starts over with form.submit(), whose submission counts like any other (#patch-submit, #the-singlesubmit-attribute)');
+    await eventually(() => navigations.length, 'the navigation of form.submit() should start');
+    navigations[0].finish();
+    await eventually(() => {
+      $('b').click();
+      return submissions.length === 2;
+    }, 'once it is over, the first submission is the last one again, and its time has passed');
+    submissions.forEach(({ end }) => end());
+  }, 'form.submit() starts the time limit over');
+
+  promise_test(async (t) => {
+    const navigations = hold_navigations(t);
+    const $ = fixture(t, '<form id="f" method="post" singlesubmit="1h"><button id="b">Post</button></form>');
+    const submits = count_submits($('f'));
+    let slow = 0;
+    $('f').addEventListener('formdata', () => {
+      if (slow) return;
+      const start = performance.now();
+      while (performance.now() - start < 1000);
+      slow = performance.now() - start;
+    });
+    $('b').click();
+    assert_true(slow >= 1000 && $('f').submitting, 'precondition: the form is submitting, and its formdata listener was slow');
+    $('b').click();
+    assert_equals(submits.length, 1, 'precondition: an hour hasn\'t passed');
+    $('f').singleSubmit = seconds(slow);
+    $('b').click();
+    assert_equals(submits.length, 2, 'the submission starts before its formdata event, so the time that the listeners took counts (#patch-submit)');
+    await eventually(() => navigations.length, 'the form should navigate');
+  }, 'the time limit counts from before the formdata event');
+</script>

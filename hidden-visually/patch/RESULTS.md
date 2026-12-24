@@ -12,7 +12,7 @@ Ran 2026-12-16 04:46 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 11 tests: 11 passed.
 
-<details><summary>11 passed</summary>
+<details markdown="1"><summary>11 passed</summary>
 
 - `hidden-visually/tests/accessibility.html`
 - `hidden-visually/tests/focus.html`
@@ -43,28 +43,27 @@ Ran 2026-12-16 06:52 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [39168:18160:1215/225141.944:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) ("" vs. <null>). "\u05D0" => <null>
+  STDERR: [39168:18160:1215/225141.944:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff68ae6fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff68ae94e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff68b0a3b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff68b0a3656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff68b104b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff68b104b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff68b1039e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::TextDiffRange::CheckValid [0x7ff69c0f4050+6e0]
   STDERR: 	content_shell!blink::CharacterData::SetDataAndUpdate [0x7ff695231ca0+270]
   STDERR: 	content_shell!blink::CharacterData::setData [0x7ff69523193a+1fa]
   STDERR: 	content_shell!blink::BaseButtonInputType::ValueAttributeChanged [0x7ff69c693a65+145]
   STDERR: 	content_shell!blink::HTMLInputElement::ParseAttribute [0x7ff68eb9af35+2095]
-  STDERR: 	content_shell!blink::Element::AttributeChanged [0x7ff68ec42989+189]
-  ```
+  STDERR: 	content_shell!blink::Element::AttributeChanged [0x7ff68ec42989+189]</pre>
+
   </details>
 - `external/wpt/html/dom/elements/global-attributes/title-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>176 passed</summary>
+<details markdown="1"><summary>176 passed</summary>
 
 - `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
 - `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
@@ -260,28 +259,27 @@ Ran 2026-12-16 04:48 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: FAIL CRASH.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [38060:38616:1215/204747.738:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) ("" vs. <null>). "\u05D0" => <null>
+  STDERR: [38060:38616:1215/204747.738:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
   STDERR: 	base!base::debug::CollectStackTrace [0x7fffddf72435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fffddf4cf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7fffdddae5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7fffdddae499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7fffddd7956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7fffddd7956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7fffddd78bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::TextDiffRange::CheckValid [0x7fff9a75116f+19f]
   STDERR: 	blink_core!blink::CharacterData::SetDataAndUpdate [0x7fff9a53de27+f7]
   STDERR: 	blink_core!blink::CharacterData::setData [0x7fff9a53dcdf+9f]
   STDERR: 	blink_core!blink::BaseButtonInputType::ValueAttributeChanged [0x7fff9b03ad3d+6d]
   STDERR: 	blink_core!blink::HTMLInputElement::ParseAttribute [0x7fff9ceb318b+82b]
-  STDERR: 	blink_core!blink::Element::AttributeChanged [0x7fff9ce25268+38]
-  ```
+  STDERR: 	blink_core!blink::Element::AttributeChanged [0x7fff9ce25268+38]</pre>
+
   </details>
 - `external/wpt/html/dom/elements/global-attributes/title-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>170 passed</summary>
+<details markdown="1"><summary>170 passed</summary>
 
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-L.html`
@@ -466,7 +464,7 @@ Ran 2026-12-16 09:02 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 166 stories: 166 passed.
 
-<details><summary>166 passed</summary>
+<details markdown="1"><summary>166 passed</summary>
 
 - `blink_perf.css/AtScope_html_1 (AtScope)` (-0.8%)
 - `blink_perf.css/AtScopeAncestor_html_1 (AtScopeAncestor)` (-1.2%)
@@ -639,8 +637,14 @@ Ran 2026-12-16 09:02 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: No new parsing beyond ASCII case-insensitive comparison against two fixed keywords, and the IDL setter stores a lowercased copy of one of them. No new allocations, IPC or cross-origin behavior. The rendering change is a user agent CSS rule using existing properties and selectors plus one new internal pseudo-class, :-internal-popover-invoker-open, which only parses in UA style sheets and reads the existing garbage-collected invoker/popover links through Element::GetOpenPopoverTarget(); SetPopoverInvoker invalidates the old and new invoker with PseudoStateChanged, adding no new stored pointers. No script runs during style or layout. Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing beyond ASCII case-insensitive comparison against two fixed keywords, and the IDL setter stores a lowercased copy of one of them.
+- No new allocations, IPC or cross-origin behavior.
+- The rendering change is a user agent CSS rule using existing properties and selectors plus one new internal pseudo-class, :-internal-popover-invoker-open, which only parses in UA style sheets and reads the existing garbage-collected invoker/popover links through Element::GetOpenPopoverTarget(); SetPopoverInvoker invalidates the old and new invoker with PseudoStateChanged, adding no new stored pointers.
+- No script runs during style or layout.
+- Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

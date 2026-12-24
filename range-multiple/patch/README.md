@@ -26,11 +26,56 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new IPC, nothing cross-origin. The value string is split with WTF::String::Split and parsed with the existing ParseToDecimalForNumberType; indexing the split tokens is guarded by size checks, and Left()/substr() take positions from find(), bounds-safe WTF calls. The values setter takes a bindings-converted Vector<double> (non-finite numbers are rejected by the bindings) and only builds a string from at most two numbers. The cached FrozenArray is a traced Member. Keyboard and pointer changes run from event default handlers, as the single range does, not during style or layout; RatioValue (read during layout) only parses the value string. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the multiple attribute on <input type=range> behind the RangeMultiple runtime feature (implied by HTMLAdditions). A multiple range's value is "low,high": the value sanitization algorithm strictly splits on the comma, strips ASCII whitespace, fills a missing or invalid number with the minimum or maximum, clamps each number as the spec's "clamp a range number" does (up to the minimum; down to the maximum only when the maximum isn't below the minimum; to the nearest step from the minimum, ties to the greater), sorts them, and writes each as ToString(n) (so -0 is "0"). Changing min, max, or step re-sanitizes; gaining multiple re-sanitizes (an unchanged value comes from the value attribute again), and losing it keeps the low value. A new values IDL attribute (FrozenArray<double>) returns the low and high numbers, or the one number of a single range, as a frozen array that stays the same object while the numbers don't change; setting it sets the value as the value setter would, and it throws InvalidStateError on non-range inputs. valueAsNumber returns NaN and its setter throws InvalidStateError on a multiple range. stepUp(n, thumb) and stepDown(n, thumb) take a thumb, "low" or "high" (any other string is a TypeError on every input while the feature is on): on a multiple range they move that thumb by n steps, clamped and stopped at the other thumb, set the dirty value flag and fire no events, and throw InvalidStateError with no thumb or no allowed step; on other inputs the thumb is ignored. The keyboard moves one active thumb at a time: focus(), a label, and Tab start on the low thumb, Tab from the low thumb moves to the high thumb and Shift+Tab back, Shift+Tab into the control starts on the high thumb; the arrow, Page, Home and End keys move the active thumb as on a single range, a key that would carry it past the other thumb leaves it where it is (Home on the high thumb goes to the low value, End on the low thumb to the high value), firing input then change. A pointer press picks and moves the nearer thumb (before or after two thumbs that meet picks the low or high one; on them, the drag direction picks), and dragging moves it up to the other thumb. The accessibility tree exposes a multiple range as a group named by its label (a slider again without multiple) with two slider children, low then high (AXSliderThumb, nodeless objects that the input's AXSlider adds as its only children and that are destroyed when detached from it, as inline text boxes are). Each is named the group's name followed by a localized "low" or "high" (new IDS_AX_RANGE_THUMB_LOW/HIGH strings), has the thumb's number as its value, the minimum or the low value as its min and the high value or the maximum as its max, the input's step, and the range's orientation; it supports set value, increment, decrement (stopped at the other thumb, firing input and change) and focus (which focuses the input and makes that thumb active). The input keeps DOM focus; the tree's focus is on the active thumb, and switching thumbs marks the input dirty so the focus moves. Value changes post value-changed events on both thumbs. Form submission and reset need no change.
+Adds the `multiple` attribute on `<input type=range>`, for a slider with a low and a high thumb, behind the `RangeMultiple` runtime feature (implied by HTMLAdditions).
+
+**Value**
+
+- A multiple range's value is `"low,high"`.
+- Sanitization strictly splits on the comma, strips ASCII whitespace, and fills a missing or invalid number with the minimum or maximum. It clamps each number, sorts them, and writes each as ToString(n), so -0 is `"0"`.
+- Clamping follows the spec's "clamp a range number": up to the minimum, down to the maximum only when the maximum isn't below the minimum, and to the nearest step from the minimum, ties to the greater.
+- Changing `min`, `max` or `step` re-sanitizes. Gaining `multiple` re-sanitizes too, and an unchanged value comes from the `value` attribute again. Losing it keeps the low value.
+
+**`values` and `valueAsNumber`**
+
+- The new `values` IDL attribute (`FrozenArray<double>`) returns the low and high numbers, or the one number of a single range. The array stays the same object while the numbers don't change.
+- Setting it sets the value as the `value` setter would. It throws `InvalidStateError` on non-range inputs.
+- On a multiple range, `valueAsNumber` returns NaN and its setter throws `InvalidStateError`.
+
+**`stepUp()` and `stepDown()`**
+
+- `stepUp(n, thumb)` and `stepDown(n, thumb)` take a thumb, `"low"` or `"high"`. Any other string is a `TypeError` on every input while the feature is on.
+- On a multiple range they move that thumb by n steps, clamped and stopped at the other thumb. They set the dirty value flag and fire no events.
+- They throw `InvalidStateError` there with no thumb or no allowed step. On other inputs the thumb is ignored.
+
+**Keyboard**
+
+- The keyboard moves one active thumb at a time.
+- `focus()`, a label and Tab start on the low thumb. Tab from the low thumb moves to the high thumb and Shift+Tab back, and Shift+Tab into the control starts on the high thumb.
+- The arrow, Page, Home and End keys move the active thumb as on a single range, firing `input` then `change`.
+- A key that would carry it past the other thumb leaves it where it is. Home on the high thumb goes to the low value, and End on the low thumb to the high value.
+
+**Pointer**
+
+- A press picks and moves the nearer thumb. Before or after two thumbs that meet it picks the low or high one, and on them the drag direction picks.
+- Dragging moves the thumb up to the other thumb.
+
+**Accessibility**
+
+- A multiple range is a group named by its label, and a slider again without `multiple`. It has two slider children, low then high.
+- They are `AXSliderThumb` objects: nodeless, added by the input's `AXSlider` as its only children, and destroyed when detached from it, as inline text boxes are.
+- Each is named the group's name followed by a localized "low" or "high" (new `IDS_AX_RANGE_THUMB_LOW` and `IDS_AX_RANGE_THUMB_HIGH` strings).
+- Each has the thumb's number as its value, the minimum or the low value as its min, the high value or the maximum as its max, the input's step, and the range's orientation.
+- Each supports set value, increment, decrement (stopped at the other thumb, firing `input` and `change`) and focus (which focuses the input and makes that thumb active).
+- The input keeps DOM focus, and the tree's focus is on the active thumb. Switching thumbs marks the input dirty so the focus moves.
+- Value changes post value-changed events on both thumbs.
+
+**What doesn't change**
+
+- Form submission and reset need no change.
 
 ### Not implemented yet
 
@@ -38,7 +83,11 @@ Adds the multiple attribute on <input type=range> behind the RangeMultiple runti
 - The thumbs aren't separate focusable areas: the active thumb is tracked on the one focusable input, and Tab/Shift+Tab are intercepted to switch thumbs. The UA focus ring is drawn around the whole control, not on the active thumb.
 - A press on the drawn thumb of a multiple range picks a thumb by moving to the pressed point (as a press on the track does), so a press slightly off the thumb's center can move it by a step.
 - Touch input moves the active thumb (the low one when the touch focuses the control); it doesn't pick the nearer one.
-- Accessibility: each thumb slider reports the bounds of the whole control (only one thumb is drawn, so there is no per-thumb box yet). The thumb objects are recreated, with new ids, whenever the group's children are rebuilt. When a pointer press switches the active thumb, the tree's focus moves with the value change that follows, not on the press. The new "low"/"high" strings have no translations, so every locale reads the English words. The thumbs are checked only by edge-cases.html through Chromium's accessibilityController (testdriver.js can't reach them, since they aren't elements); no platform (UIA/IA2/AX API/ATK) mapping was checked.
+- Accessibility: each thumb slider reports the bounds of the whole control (only one thumb is drawn, so there is no per-thumb box yet).
+  - The thumb objects are recreated, with new ids, whenever the group's children are rebuilt.
+  - When a pointer press switches the active thumb, the tree's focus moves with the value change that follows, not on the press.
+  - The new "low"/"high" strings have no translations, so every locale reads the English words.
+  - The thumbs are checked only by edge-cases.html through Chromium's accessibilityController (testdriver.js can't reach them, since they aren't elements); no platform (UIA/IA2/AX API/ATK) mapping was checked.
 - Not verified by building: the accessibility thumbs are new nodeless AXObjects (modelled on AXInlineTextBox and AXValidationMessage); Blink's accessibility consistency CHECKs (parents, included children, serialization) are reasoned about from reading, not run.
 - `::slider-thumb`, `::slider-thumb(low)`, `::slider-thumb(high)`, `::slider-fill` and the thumb states after them aren't implemented: Chromium has no CSS Form Control Styling pseudo-elements yet, so styling.html fails.
 - The `thumb` argument of stepUp()/stepDown() is a DOMString in the IDL, converted to the spec's RangeThumb enum in C++, so that the argument changes nothing while the feature is off; the TypeError's message is Blink's enum message, written by hand.
@@ -168,7 +217,20 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the spec and tests at 9104e99 (the patch was written against an older spec where stepUp()/stepDown() threw on a multiple range): stepUp(n, thumb) and stepDown(n, thumb) now step the named thumb; sanitization and stepping clamp as "clamp a range number" says, so a maximum below the minimum no longer pins both numbers to the minimum; -0 is written "0"; focusing through a label (a mouse focus with no drag) now focuses the low thumb; the accessibility role is group for a multiple range, updated when multiple changes. The wpt_internal tests are resynced from the proposal (mingap.html left out), and edge-cases.html covers reversed ranges, large and negative step counts, the thumb argument on other inputs, focus() after Shift+Tab, and the role across type changes. Then the two thumbs were exposed as slider children of the group, as the spec's #a11y requires: a new AXSliderThumb (modules/accessibility/ax_slider_thumb.{h,cc}), AXSlider adding the two thumbs for a multiple range, AXObjectCacheImpl creating them, focusing the active one and marking them dirty with the input, HTMLInputElement helpers to read the numbers and set or switch the active thumb, two new strings in blink_strings.grd, and an edge-cases.html subtest using accessibilityController.
+Brought up to the spec and tests at 9104e99.
+
+**What changed**
+
+- Brought up to the spec and tests at 9104e99 (the patch was written against an older spec where `stepUp()`/`stepDown()` threw on a multiple range): `stepUp(n, thumb)` and `stepDown(n, thumb)` now step the named thumb.
+- Sanitization and stepping clamp as "clamp a range number" says, so a maximum below the minimum no longer pins both numbers to the minimum.
+- -0 is written "0".
+- Focusing through a label (a mouse focus with no drag) now focuses the low thumb.
+- The accessibility role is group for a multiple range, updated when multiple changes.
+- Then the two thumbs were exposed as slider children of the group, as the spec's #a11y requires: a new `AXSliderThumb` (`modules/accessibility/ax_slider_thumb.{h,cc}`), AXSlider adding the two thumbs for a multiple range, `AXObjectCacheImpl` creating them, focusing the active one and marking them dirty with the input, `HTMLInputElement` helpers to read the numbers and set or switch the active thumb, two new strings in `blink_strings.grd`, and an `edge-cases.html` subtest using `accessibilityController`.
+
+**Tests**
+
+- The `wpt_internal` tests are resynced from the proposal (`mingap.html` left out), and `edge-cases.html` covers reversed ranges, large and negative step counts, the thumb argument on other inputs, `focus()` after Shift+Tab, and the role across type changes.
 
 ## Feedback
 

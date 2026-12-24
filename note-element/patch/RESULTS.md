@@ -17,28 +17,25 @@ Ran 2026-12-18 05:32 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `note-element/tests/dynamic.html`: **failed** (2/4 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  changing styles changes the presentation and the mark
+  <pre>FAIL  changing styles changes the presentation and the mark
   assert_greater_than_equal: a footnote, below the text expected a number greater than or equal to 39 but got 21
   FAIL  removing the text a note was written in removes the note
-  assert_equals: only the remaining note is shown expected 17 but got 0
-  ```
+  assert_equals: only the remaining note is shown expected 17 but got 0</pre>
+
   </details>
 - `note-element/tests/keyboard.html`: **failed** (1/3 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  the call goes to the footnote, and the marker comes back
+  <pre>FAIL  the call goes to the footnote, and the marker comes back
   assert_true: Enter on the call scrolls to the note expected true got false
   FAIL  the call is in the tab order where the note was written, and the marker where it is shown
-  assert_equals: the content after the call expected Element node <button id="mid">Mid</button> but got Element node <button id="after">After</button>
-  ```
+  assert_equals: the content after the call expected Element node &lt;button id=&quot;mid&quot;&gt;Mid&lt;/button&gt; but got Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt;</pre>
+
   </details>
 - `note-element/tests/rendering.html`: **failed** (2/8 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  by default a note is a footnote at the end of its footnote scope
+  <pre>FAIL  by default a note is a footnote at the end of its footnote scope
   assert_greater_than_equal: below the last child expected a number greater than or equal to 39 but got 1
   FAIL  a note goes to the first notes element after it in its scope
   assert_greater_than_equal: top expected a number greater than or equal to 39 but got 21
@@ -49,42 +46,39 @@ Ran 2026-12-18 05:32 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   FAIL  a single notes element shows every footnote of its scope, wherever it is
   assert_less_than_equal: the first note: bottom expected a number less than or equal to 21 but got 38
   FAIL  adding a notes element moves the notes before it
-  assert_greater_than_equal: with one notes element, the first note is in it: top expected a number greater than or equal to 59 but got 21
-  ```
+  assert_greater_than_equal: with one notes element, the first note is in it: top expected a number greater than or equal to 59 but got 21</pre>
+
   </details>
 - `wpt_internal/note-element/keyboard.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the call goes to the footnote, and the marker comes back
     assert_true: Enter on the call scrolls to the note expected true got false
   [FAIL] the call is in the tab order where the note was written, and the marker where it is shown
-    assert_equals: the content after the call expected Element node <button id="mid">Mid</button> but got Element node <button id="after">After</button>
+    assert_equals: the content after the call expected Element node &lt;button id=&quot;mid&quot;&gt;Mid&lt;/button&gt; but got Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt;
   [FAIL] the call toggles a popover note
     assert_true: Enter shows it expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/note-element/dynamic.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] changing styles changes the presentation and the mark
     assert_greater_than_equal: below the text expected a number greater than or equal to 19 but got 1
   [FAIL] removing the text a note was written in removes the note
     assert_equals: only the remaining note is shown expected 18 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/note-element/rendering.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] by default a note is a footnote at the end of its footnote scope
     assert_greater_than_equal: below the last child expected a number greater than or equal to 39 but got 1
@@ -92,11 +86,11 @@ Ran 2026-12-18 05:32 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_greater_than_equal: top expected a number greater than or equal to 19 but got 1
   [FAIL] float: sidenote puts the note in the inline-end margin, beside its call
     assert_greater_than_equal: a second sidenote moves down expected a number greater than or equal to 19 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>5 passed</summary>
+<details markdown="1"><summary>5 passed</summary>
 
 - `note-element/tests/accessibility.html` (3/3 subtests)
 - `note-element/tests/parsing.html` (3/3 subtests)
@@ -132,8 +126,13 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new parsing of untrusted input in C++ beyond one fixed CSS keyword (`footnote`) handled by the generated keyword parser, and two tag names added to the generated tag tables. The accessibility code walks the DOM tree of the note's footnote scope with ElementTraversal (stack-local raw pointers, no stored pointers, no script during the walk) and generates a counter representation with the existing CounterStyle code. No new IPC, no cross-origin behavior, no script runs during style or layout. Numbering a note is O(n) in the size of its scope, so computing names for many notes is O(n^2): a performance, not a memory-safety, concern.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing of untrusted input in C++ beyond one fixed CSS keyword (`footnote`) handled by the generated keyword parser, and two tag names added to the generated tag tables.
+- The accessibility code walks the DOM tree of the note's footnote scope with ElementTraversal (stack-local raw pointers, no stored pointers, no script during the walk) and generates a counter representation with the existing CounterStyle code.
+- No new IPC, no cross-origin behavior, no script runs during style or layout.
+- Numbering a note is O(n) in the size of its scope, so computing names for many notes is O(n^2): a performance, not a memory-safety, concern.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

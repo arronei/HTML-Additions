@@ -12,7 +12,7 @@ Ran 2026-12-18 05:15 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 9 tests: 9 passed.
 
-<details><summary>9 passed</summary>
+<details markdown="1"><summary>9 passed</summary>
 
 - `autosave-attribute/tests/clearing.html` (9/9 subtests)
 - `autosave-attribute/tests/exclusions.html` (17/17 subtests)
@@ -52,8 +52,14 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new IPC and nothing cross-origin: drafts are kept in a renderer-local map keyed by the document's serialized origin, and opaque origins have no store, so a page reads only drafts its own origin saved in the same renderer process. No untrusted input is parsed in C++ beyond attribute strings handled with WTF String helpers (no raw buffers or indexing). GC objects are held in Member/HeapVector/HeapHashMap locals, and the save microtask holds the form with WrapWeakPersistent. Script runs only where the spec fires events: the restore, input and change events, dispatched just before DOMContentLoaded and from DidNotifySubtreeInsertionsToDocument, never during style or layout; the restore loop works on copies of the draft entries and the control list. Drafts persist in memory until the renderer exits, which on a shared profile matches the spec's shared-device note.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new IPC and nothing cross-origin: drafts are kept in a renderer-local map keyed by the document's serialized origin, and opaque origins have no store, so a page reads only drafts its own origin saved in the same renderer process.
+- No untrusted input is parsed in C++ beyond attribute strings handled with WTF String helpers (no raw buffers or indexing).
+- GC objects are held in Member/HeapVector/HeapHashMap locals, and the save microtask holds the form with WrapWeakPersistent.
+- Script runs only where the spec fires events: the restore, input and change events, dispatched just before DOMContentLoaded and from DidNotifySubtreeInsertionsToDocument, never during style or layout; the restore loop works on copies of the draft entries and the control list.
+- Drafts persist in memory until the renderer exits, which on a shared profile matches the spec's shared-device note.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

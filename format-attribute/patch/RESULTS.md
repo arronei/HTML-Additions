@@ -12,7 +12,7 @@ Ran 2026-12-18 05:18 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 15 tests: 15 passed.
 
-<details><summary>15 passed</summary>
+<details markdown="1"><summary>15 passed</summary>
 
 - `format-attribute/tests/dates.html` (8/8 subtests)
 - `format-attribute/tests/durations.html` (4/4 subtests)
@@ -58,8 +58,13 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new IPC, no script during style or layout, nothing cross-origin. The format attribute and datetime/value strings are parsed in C++ over std::string_view with explicit bounds checks (no raw pointer arithmetic); digit runs are capped so int64 arithmetic can't overflow, exponents are limited to +/-1000 and fraction digits clamped to 0-100 so a short attribute can't request a huge formatted string, and dates outside the ECMAScript range are rejected before ICU sees them. ICU objects are owned by std::unique_ptr; the renderer object is Oilpan-managed (Member/WeakPersistent), its timer is a HeapTaskRunnerTimer, and the shadow tree is only changed from attribute/children/insertion callbacks or a posted task, never during style recalc. The formatted value exposes only navigator.languages, the default time zone and the current time, which script can already read.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new IPC, no script during style or layout, nothing cross-origin.
+- The format attribute and datetime/value strings are parsed in C++ over std::string_view with explicit bounds checks (no raw pointer arithmetic); digit runs are capped so int64 arithmetic can't overflow, exponents are limited to +/-1000 and fraction digits clamped to 0-100 so a short attribute can't request a huge formatted string, and dates outside the ECMAScript range are rejected before ICU sees them.
+- ICU objects are owned by std::unique_ptr; the renderer object is Oilpan-managed (Member/WeakPersistent), its timer is a HeapTaskRunnerTimer, and the shadow tree is only changed from attribute/children/insertion callbacks or a posted task, never during style recalc.
+- The formatted value exposes only navigator.languages, the default time zone and the current time, which script can already read.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

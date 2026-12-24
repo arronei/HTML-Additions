@@ -30,14 +30,63 @@ them cover yet.
 
 ## What the patch implements
 
-Implements Pending Forms in Blink behind PendingForms (implied by HTMLAdditions). Each form keeps a list of pending submissions (submitter, hold count, monotonic start) in a lazily created PendingFormSubmissions object. The list is not cloned, survives removal and reset, and is emptied when the document is destroyed or enters the back/forward cache. The submit algorithm checks singlesubmit before user validity, validation and the submit event (form.submit() skips the check, requestSubmit() and implicit submission don't). It starts the pending submission after the submit event and before formdata, unless the document stopped being fully active, and releases the navigation hold on every early return: the form removed in formdata, a dialog, a blocked popup or sandboxed target, an invalid action URL (with the feature on the navigation to an error page is skipped, as in HTML), a javascript: URL, and a planned navigation that a later one removes from the task queue. The end of a navigation is learned in the renderer, with no new IPC. A target local frame's client navigation ends in FrameLoader::ClearClientNavigation, which every commit, browser drop (204, 205, download, external protocol, CSP refusal), stop and replacement goes through. A navigation that a navigate listener intercepted ends when its NavigateEvent finishes or aborts. The NavigateEvent of a cross-document navigation is deliberately not used. A remote (cross-process) target frame is followed with the DidStartLoading/DidStopLoading broadcasts the browser already sends to proxies, and a detached target frame ends everything it was watched for. When the navigation begins, a target that is hidden from the form releases its hold at once (#submission-over). A target is hidden when its active document is cross-origin to the form's, it is neither the form's frame nor an ancestor of it, and its parent document isn't same origin with the form's. This covers an existing window that shows another origin, and a frame nested in a cross-origin frame. The form is still submitting during formdata. singlesubmit is parsed with HTML's rules to parse a duration string and read at each press. :submitting matches the form and the submit button of a pending submission of its form owner. singleSubmit reflects as a nullable DOMString, submitting is read-only, and SubmitEvent.waitUntil() holds the submission until each promise settles. An ignored user press (not script, not a double click or held key) shows the validation bubble beside the button without moving focus. Submit buttons are exposed to accessibility as unavailable while the form blocks.
+Lets a form know that its submission is still under way, and block a second one, behind `PendingForms` (implied by HTMLAdditions).
+
+**API**
+
+- `singlesubmit` is parsed with HTML's rules to parse a duration string, and read at each press. `singleSubmit` reflects as a nullable `DOMString`.
+- `submitting` is read-only.
+- `:submitting` matches the form and the submit button of a pending submission of its form owner.
+- `SubmitEvent.waitUntil()` holds the submission until each promise settles.
+
+**The list of pending submissions**
+
+- Each form keeps a list of pending submissions (submitter, hold count, monotonic start) in a lazily created `PendingFormSubmissions` object.
+- The list is not cloned, survives removal and reset, and is emptied when the document is destroyed or enters the back/forward cache.
+
+**Submitting**
+
+- The submit algorithm checks `singlesubmit` before user validity, validation and the `submit` event. `form.submit()` skips the check, and `requestSubmit()` and implicit submission don't.
+- It starts the pending submission after the `submit` event and before `formdata`, unless the document stopped being fully active. The form is still submitting during `formdata`.
+- It releases the navigation hold on every early return:
+  - the form removed in `formdata`
+  - a dialog
+  - a blocked popup or sandboxed target
+  - an invalid action URL (with the feature on, the navigation to an error page is skipped, as in HTML)
+  - a `javascript:` URL
+  - a planned navigation that a later one removes from the task queue
+
+**When a navigation ends**
+
+- The end is learned in the renderer, with no new IPC.
+- A target local frame's client navigation ends in `FrameLoader::ClearClientNavigation`. Every commit, browser drop (204, 205, download, external protocol, CSP refusal), stop and replacement goes through it.
+- A navigation that a `navigate` listener intercepted ends when its `NavigateEvent` finishes or aborts. The `NavigateEvent` of a cross-document navigation is deliberately not used.
+- A remote (cross-process) target frame is followed with the `DidStartLoading` and `DidStopLoading` broadcasts the browser already sends to proxies.
+- A detached target frame ends everything it was watched for.
+
+**Targets hidden from the form**
+
+- When the navigation begins, a target that is hidden from the form releases its hold at once (`#submission-over`).
+- A target is hidden when its active document is cross-origin to the form's, it is neither the form's frame nor an ancestor of it, and its parent document isn't same origin with the form's.
+- This covers an existing window that shows another origin, and a frame nested in a cross-origin frame.
+
+**An ignored press**
+
+- An ignored user press (not script, not a double click or held key) shows the validation bubble beside the button without moving focus.
+- Submit buttons are exposed to accessibility as unavailable while the form blocks.
 
 ### Not implemented yet
 
-- A form whose target is `_blank` (implicit noopener) or another noopener window: the browser creates and navigates the new tab, and this process has no handle on it. The hold is released when the window is requested, so the form stops submitting at once. Following it needs an IPC from the browser. Expected to fail: targets-tab.https.html "a form that opens a new tab is submitting until the new tab has the response" and "a form that opens a new tab is submitting for as long as the response takes". A named tab opened with an opener in this process works.
+- A form whose target is `_blank` (implicit noopener) or another noopener window: the browser creates and navigates the new tab, and this process has no handle on it.
+  - The hold is released when the window is requested, so the form stops submitting at once.
+  - Following it needs an IPC from the browser.
+  - Expected to fail: targets-tab.https.html "a form that opens a new tab is submitting until the new tab has the response" and "a form that opens a new tab is submitting for as long as the response takes".
+  - A named tab opened with an opener in this process works.
 - A move to a fragment that a navigate listener intercepts while a form's cross-document navigation is waiting doesn't end the submission, because Chromium goes on with that navigation (REQUIREMENTS.md ambiguity 2). Expected to fail: replaced.https.html "a move to a fragment that a navigate listener takes over ends the submission".
 - Remote (cross-process) target frames that aren't hidden from the form (a cross-origin iframe directly in the form's page): the end is when the browser says the frame stopped loading, so after the new document's load rather than when it became active. If the browser never reports that the frame started loading, the hold is released after 10 seconds so that the form is never blocked for good.
-- The message is the validation bubble with a fixed English string, "This form is still being sent.". It is not localized, it is announced the way the validation bubble is (not as a status message), and it is hidden when the form stops blocking, when the time limit passes (limits over a day aren't watched), or when the bubble hides itself. Hiding it when its anchor stops being rendered is left to the validation bubble.
+- The message is the validation bubble with a fixed English string, "This form is still being sent.".
+  - It is not localized, it is announced the way the validation bubble is (not as a status message), and it is hidden when the form stops blocking, when the time limit passes (limits over a day aren't watched), or when the bubble hides itself.
+  - Hiding it when its anchor stops being rendered is left to the validation bubble.
 - Accessibility: submit buttons report the disabled restriction while the form blocks. Whether the form is exposed as busy is unchanged (it isn't). No test can check this automatically.
 - A button whose type changes during a submission isn't restyled until something else invalidates it (querySelector and matches() are right at once). A custom element with ElementInternals submit behavior never matches :submitting.
 - A javascript: action counts as over when the navigation is handed to the frame, not when its script has run.
@@ -187,7 +236,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows HTML-Additions 58d37b9. A form whose document has no frame now meets only the second condition of "hidden from the form" (not the form's navigable or an ancestor). The target's origin and its parent document's origin are still compared with the form document's origin, which a frameless document keeps from the context that created it. So a same-origin target is still followed. Before, a frameless form counted as hidden whatever the target. Added the new targets-tab.https.html subtest for a form moved into a document with no navigable. Earlier: when its navigation begins, a form stops submitting at once if the target is hidden from the form (aae2319).
+Follows HTML-Additions 58d37b9.
+
+- A form whose document has no frame now meets only the second condition of "hidden from the form" (not the form's navigable or an ancestor).
+- The target's origin and its parent document's origin are still compared with the form document's origin, which a frameless document keeps from the context that created it.
+- So a same-origin target is still followed.
+- Before, a frameless form counted as hidden whatever the target.
+- Added the new `targets-tab.https.html` subtest for a form moved into a document with no navigable.
+
+**Earlier**
+
+- When its navigation begins, a form stops submitting at once if the target is hidden from the form (aae2319).
 
 ## Feedback
 

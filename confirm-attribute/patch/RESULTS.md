@@ -17,16 +17,15 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the rest of the page is inert while the prompt is open
-    promise_test: Unhandled rejection with value: object "Error: element event-dispatch intercepted error"
-  Harness: the test ran to completion.
-  ```
+    promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>8 passed</summary>
+<details markdown="1"><summary>8 passed</summary>
 
 - `confirm-attribute/tests/actions.html` (10/10 subtests)
 - `confirm-attribute/tests/idl.html` (8/8 subtests)
@@ -54,107 +53,100 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] headers
     assert_true: Condition never became true expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/confirm-attribute/submit.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] declining fires cancel at the button and doesn't submit
-    assert_array_equals: nothing but the click before the answer lengths differ, expected array ["click:b"] length 1, got ["click:b", "confirm:b", "submit:f"] length 3
+  [FAIL] declining fires cancel at the button and doesn&#39;t submit
+    assert_array_equals: nothing but the click before the answer lengths differ, expected array [&quot;click:b&quot;] length 1, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 3
   [FAIL] confirming fires confirm, then submit with the button as submitter
-    assert_array_equals: lengths differ, expected array ["click:b", "confirm:b", "submit:f"] length 3, got ["click:b", "confirm:b", "submit:f", "click:b", "confirm:b", "submit:f"] length 6
+    assert_array_equals: lengths differ, expected array [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 3, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 6
   [FAIL] the prompt shows only after constraint validation passes
-    assert_array_equals: valid lengths differ, expected array ["click:b", "confirm:b", "submit:f"] length 3, got ["click:b", "confirm:b", "submit:f", "click:b", "confirm:b", "submit:f"] length 6
+    assert_array_equals: valid lengths differ, expected array [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 3, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 6
   [FAIL] formnovalidate skips validation but still asks
-    assert_array_equals: lengths differ, expected array ["click:b", "confirm:b", "submit:f"] length 3, got ["click:b", "confirm:b", "submit:f", "click:b", "confirm:b", "submit:f"] length 6
+    assert_array_equals: lengths differ, expected array [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 3, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;] length 6
   [FAIL] implicit submission asks when the default button has the attribute
-    assert_equals: expected "cancel" but got "confirm"
-  [FAIL] requestSubmit(button) asks, and requestSubmit() doesn't
-    assert_array_equals: lengths differ, expected array ["confirm:b", "submit:f", "submit:f"] length 3, got ["confirm:b", "submit:f", "click:b", "confirm:b", "submit:f", "submit:f"] length 6
+    assert_equals: expected &quot;cancel&quot; but got &quot;confirm&quot;
+  [FAIL] requestSubmit(button) asks, and requestSubmit() doesn&#39;t
+    assert_array_equals: lengths differ, expected array [&quot;confirm:b&quot;, &quot;submit:f&quot;, &quot;submit:f&quot;] length 3, got [&quot;confirm:b&quot;, &quot;submit:f&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;submit:f&quot;, &quot;submit:f&quot;] length 6
   [FAIL] input type=submit and type=image ask too
-    assert_array_equals: lengths differ, expected array ["click:submit", "confirm:submit", "submit:f", "click:image", "confirm:image", "submit:f"] length 6, got ["click:submit", "confirm:submit", "submit:f", "click:image", "confirm:image", "submit:f", "click:image", "confirm:image", "submit:f", "click:submit", "confirm:submit", "submit:f"] length 12
-  ```
+    assert_array_equals: lengths differ, expected array [&quot;click:submit&quot;, &quot;confirm:submit&quot;, &quot;submit:f&quot;, &quot;click:image&quot;, &quot;confirm:image&quot;, &quot;submit:f&quot;] length 6, got [&quot;click:submit&quot;, &quot;confirm:submit&quot;, &quot;submit:f&quot;, &quot;click:image&quot;, &quot;confirm:image&quot;, &quot;submit:f&quot;, &quot;click:image&quot;, &quot;confirm:image&quot;, &quot;submit:f&quot;, &quot;click:submit&quot;, &quot;confirm:submit&quot;, &quot;submit:f&quot;] length 12</pre>
+
   </details>
 - `wpt_internal/confirm-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] a button inside a link asks for itself only
-    assert_array_equals: only the button asks lengths differ, expected array ["click:b", "confirm:b"] length 2, got ["click:b", "confirm:b", "confirm:a"] length 3
-  Harness: the test ran to completion.
-  ```
+    assert_array_equals: only the button asks lengths differ, expected array [&quot;click:b&quot;, &quot;confirm:b&quot;] length 2, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;confirm:a&quot;] length 3
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/confirm-attribute/actions.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] a reset button resets only after the user confirms
-    assert_equals: expected "cancel" but got "confirm"
+    assert_equals: expected &quot;cancel&quot; but got &quot;confirm&quot;
   [FAIL] a custom command fires only after the user confirms
-    assert_array_equals: lengths differ, expected array ["click:b", "cancel:b", "click:b", "confirm:b", "command:list"] length 5, got ["click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list"] length 12
+    assert_array_equals: lengths differ, expected array [&quot;click:b&quot;, &quot;cancel:b&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;] length 5, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;] length 12
   [FAIL] a built-in command runs only after the user confirms
     assert_false: declined expected false got true
-  [FAIL] a command button in a form asks before its command, and doesn't submit
-    assert_array_equals: lengths differ, expected array ["click:b", "confirm:b", "command:list"] length 3, got ["click:b", "confirm:b", "command:list", "click:b", "confirm:b", "command:list"] length 6
+  [FAIL] a command button in a form asks before its command, and doesn&#39;t submit
+    assert_array_equals: lengths differ, expected array [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;] length 3, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;, &quot;click:b&quot;, &quot;confirm:b&quot;, &quot;command:list&quot;] length 6
   [FAIL] a popover target button shows or hides the popover only after the user confirms
     assert_true: confirmed expected true got false
   [FAIL] a link is followed only after the user confirms
-    assert_equals: declined expected "" but got "#signed-out"
+    assert_equals: declined expected &quot;&quot; but got &quot;#signed-out&quot;
   [FAIL] a button with no action of its own asks, and fires confirm or cancel
-    assert_equals: expected "confirm" but got "no answer"
-  ```
+    assert_equals: expected &quot;confirm&quot; but got &quot;no answer&quot;</pre>
+
   </details>
 - `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] focus starts on the cancel button, so Enter declines
-    assert_equals: expected "cancel" but got "confirm"
+    assert_equals: expected &quot;cancel&quot; but got &quot;confirm&quot;
   [FAIL] Esc declines
-    assert_equals: expected "cancel" but got "no answer"
+    assert_equals: expected &quot;cancel&quot; but got &quot;no answer&quot;
   [FAIL] focus moves into the prompt, and back to the element when it closes
-    assert_not_equals: focus is in the prompt got disallowed value Element node <button type="button" id="b" confirm="Delete this file?">...
+    assert_not_equals: focus is in the prompt got disallowed value Element node &lt;button type=&quot;button&quot; id=&quot;b&quot; confirm=&quot;Delete this file?&quot;&gt;...
   [FAIL] the rest of the page is inert while the prompt is open
-    assert_array_equals: lengths differ, expected array ["click:b", "cancel:b"] length 2, got ["click:b", "confirm:b", "click:other"] length 3
-  [FAIL] activating the element again while its prompt is open doesn't open another
+    assert_array_equals: lengths differ, expected array [&quot;click:b&quot;, &quot;cancel:b&quot;] length 2, got [&quot;click:b&quot;, &quot;confirm:b&quot;, &quot;click:other&quot;] length 3
+  [FAIL] activating the element again while its prompt is open doesn&#39;t open another
     assert_equals: expected 1 but got 3
   [FAIL] removing the element closes its prompt without an answer
     assert_false: expected false got true
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`: **flaky** (FAIL PASS). Passed on a retry: FAIL PASS.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] <a> that is not connected should be followed
+  [FAIL] &lt;a&gt; that is not connected should be followed
     assert_unreached: Reached unreachable code
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS TIMEOUT FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The element has no supported sources.
   [FAIL] invoking video with play-pause action makes video play
@@ -167,11 +159,11 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_false: expected false got true
   [FAIL] invoking playing video with pause action makes it pause
     assert_false: expected false got true
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>137 passed</summary>
+<details markdown="1"><summary>137 passed</summary>
 
 - `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
 - `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
@@ -328,20 +320,18 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] headers
     assert_true: Condition never became true expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS TIMEOUT FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The element has no supported sources.
   [FAIL] invoking video with play-pause action makes video play
@@ -354,21 +344,20 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_false: expected false got true
   [FAIL] invoking playing video with pause action makes it pause
     assert_false: expected false got true
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS TIMEOUT FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The play() request was interrupted by a call to pause(). https://goo.gl/LdLk22
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>136 passed</summary>
+<details markdown="1"><summary>136 passed</summary>
 
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
@@ -519,7 +508,7 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 27 stories: 27 passed.
 
-<details><summary>27 passed</summary>
+<details markdown="1"><summary>27 passed</summary>
 
 - `blink_perf.events/hit_test_lots_of_layers_html_1 (hit-test-lots-of-layers)` (-0.7%)
 - `blink_perf.events/is_input_pending_include_continuous_events_html_1 (is-input-pending-include-continuous-events)` (-0.2%)
@@ -553,17 +542,31 @@ Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: No new parsing or IPC. The message is set as text content and as an aria-label of user-agent elements in a closed user-agent shadow root, never parsed as markup. The prompt is an ordinary modal <dialog> in the page's own document (top layer, inert, close watcher), so it can't show anything a page couldn't show with showModal(), it doesn't look like browser UI, and it doesn't block other pages. Script runs at the same points as before (activation behavior, form submission) plus when the user answers, never during style or layout. Removal from the DOM only updates a map and posts a task to close the dialog, since script and events are forbidden there. All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does. Nothing is cross-origin.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing or IPC.
+- The message is set as text content and as an aria-label of user-agent elements in a closed user-agent shadow root, never parsed as markup.
+- The prompt is an ordinary modal `<dialog>` in the page's own document (top layer, inert, close watcher), so it can't show anything a page couldn't show with showModal(), it doesn't look like browser UI, and it doesn't block other pages.
+- Script runs at the same points as before (activation behavior, form submission) plus when the user answers, never during style or layout.
+- Removal from the DOM only updates a map and posts a task to close the dialog, since script and events are forbidden there.
+- All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does.
+- Nothing is cross-origin.
 
 ## Changes to tests
 
 After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
 
-- `wpt_internal/confirm-attribute/edge-cases.html`: Rewritten to answer the prompt with key presses (helpers.js) instead of relying on content_shell answering window.confirm() synchronously with OK; adds cases for cancel's event properties, the prompt not being in the DOM, two open prompts, removing and re-inserting the element, and asking again from a confirm listener. The old 'submitting again from a confirm listener is ignored' and 'removing the element from a confirm listener stops the action' expectations follow the spec now: a new prompt opens, and the action runs but finds no form owner. The patch's own test was written for the old blocking window.confirm() implementation, which the spec doesn't allow; it isn't one of the proposal's tests. Spec: Script keeps running; showing the prompt doesn't block it. ... Set element's confirm prompt to null. ... Fire an event named confirm at element ... Run prompt's action.
-- `wpt_internal/confirm-attribute/edge-cases.html`: 'an invalid form doesn't ask' (line 175) passes its event types to record() with 'invalid' added: record(t, ['click', 'confirm', 'cancel', 'submit', 'invalid']). The assertion is unchanged. helpers.js record() no longer listens for invalid by default, so the test couldn't see the invalid event it asserts. A harness fix; the assertion is unchanged.
-- `wpt_internal/confirm-attribute/edge-cases.html`: Strengthened the negative tests ('doesn't apply', 'empty attribute', 'canceled click', 'invalid form', 'form.submit()'): after the action they press Esc and wait, so a prompt opened by mistake fires cancel and fails the unchanged assertions. Added tests for the onconfirm content attribute, for clicks on the prompt's buttons not bubbling into the page, and for an activation during the confirmed action asking again. Review feedback: the negative tests never answered a prompt, so one opened by mistake went unnoticed. This only adds checks; no expected value changed.
-- `wpt_internal/confirm-attribute/edge-cases.html`: Every `cancel` the patch's own tests expected from a declined prompt is now `decline` (event lists, answers and the 'decline bubbles, can't be canceled, and is trusted' test). The spec renamed the event; this follows the spec, not the code. Spec: If confirmed is false, then fire an event named decline at element, with the bubbles attribute initialized to true, and return.
+- `wpt_internal/confirm-attribute/edge-cases.html`: Rewritten to answer the prompt with key presses (helpers.js) instead of relying on content_shell answering window.confirm() synchronously with OK; adds cases for cancel's event properties, the prompt not being in the DOM, two open prompts, removing and re-inserting the element, and asking again from a confirm listener. The old 'submitting again from a confirm listener is ignored' and 'removing the element from a confirm listener stops the action' expectations follow the spec now: a new prompt opens, and the action runs but finds no form owner.
+  - Why: The patch's own test was written for the old blocking window.confirm() implementation, which the spec doesn't allow; it isn't one of the proposal's tests.
+  - Spec: Script keeps running; showing the prompt doesn't block it. ... Set element's confirm prompt to null. ... Fire an event named confirm at element ... Run prompt's action.
+- `wpt_internal/confirm-attribute/edge-cases.html`: 'an invalid form doesn't ask' (line 175) passes its event types to record() with 'invalid' added: record(t, ['click', 'confirm', 'cancel', 'submit', 'invalid']). The assertion is unchanged.
+  - Why: helpers.js record() no longer listens for invalid by default, so the test couldn't see the invalid event it asserts. A harness fix; the assertion is unchanged.
+- `wpt_internal/confirm-attribute/edge-cases.html`: Strengthened the negative tests ('doesn't apply', 'empty attribute', 'canceled click', 'invalid form', 'form.submit()'): after the action they press Esc and wait, so a prompt opened by mistake fires cancel and fails the unchanged assertions. Added tests for the onconfirm content attribute, for clicks on the prompt's buttons not bubbling into the page, and for an activation during the confirmed action asking again.
+  - Why: Review feedback: the negative tests never answered a prompt, so one opened by mistake went unnoticed. This only adds checks; no expected value changed.
+- `wpt_internal/confirm-attribute/edge-cases.html`: Every `cancel` the patch's own tests expected from a declined prompt is now `decline` (event lists, answers and the 'decline bubbles, can't be canceled, and is trusted' test).
+  - Why: The spec renamed the event; this follows the spec, not the code.
+  - Spec: If confirmed is false, then fire an event named decline at element, with the bubbles attribute initialized to true, and return.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

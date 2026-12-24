@@ -26,11 +26,30 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Passed: All 177 tests ran as expected (176 passed, 1 didn't). | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 171 tests ran as expected (170 passed, 1 didn't). | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.3% overall (slowest story MixinInvalidationOneShadow_html_1 8.3%); blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 2%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing beyond ASCII case-insensitive comparison against two fixed keywords, and the IDL setter stores a lowercased copy of one of them. No new allocations, IPC or cross-origin behavior. The rendering change is a user agent CSS rule using existing properties and selectors plus one new internal pseudo-class, :-internal-popover-invoker-open, which only parses in UA style sheets and reads the existing garbage-collected invoker/popover links through Element::GetOpenPopoverTarget(); SetPopoverInvoker invalidates the old and new invoker with PseudoStateChanged, adding no new stored pointers. No script runs during style or layout. Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `visual` and `until-focus` keywords to the `hidden` attribute. With the feature on, they no longer map to `display: none`. A user agent style rule (behind `@supports blink-feature(HiddenVisually) or blink-feature(HTMLAdditions)`) clips the element to a 1px box out of the flow, so it takes up no space and paints nothing but stays in the accessibility tree. `until-focus` is shown while it is revealed: while it, or something inside it, has focus, while it is or contains the fragment target, and while it is or contains the trigger of a showing popover (each showing popover's own trigger, so a trigger of two popovers stays shown until both close). The `:revealed` pseudo-class matches a revealed `until-focus` element, in author style sheets too. Find-in-page (and `window.find()`) skips text in visually hidden elements. The earlier names `visually` and `visually-until-focus` are plain hidden values. Setting a visually hidden keyword doesn't take focus away. `element.hidden` returns and stores the keywords, lowercased.
+Adds the `visual` and `until-focus` keywords to the `hidden` attribute, which hide an element from sight but keep it for assistive technology.
+
+**Rendering**
+
+- With the feature on, the keywords no longer map to `display: none`.
+- A user agent style rule (behind `@supports blink-feature(HiddenVisually) or blink-feature(HTMLAdditions)`) clips the element to a 1px box out of the flow. It takes up no space and paints nothing, but stays in the accessibility tree.
+
+**When `until-focus` is shown**
+
+- While it, or something inside it, has focus.
+- While it is or contains the fragment target.
+- While it is or contains the trigger of a showing popover. This uses each showing popover's own trigger, so a trigger of two popovers stays shown until both close.
+- The `:revealed` pseudo-class matches a revealed `until-focus` element, in author style sheets too.
+
+**Other behavior**
+
+- Find-in-page (and `window.find()`) skips text in visually hidden elements.
+- Setting a visually hidden keyword doesn't take focus away.
+- `element.hidden` returns and stores the keywords, lowercased.
+- The earlier names `visually` and `visually-until-focus` are plain hidden values.
 
 ### Not implemented yet
 
@@ -155,7 +174,18 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Made `:revealed` the one pseudo-class shared with reveal-attribute. `:revealed` is one pseudo-class shared with hidden-visually, as both specs say: it matches an input whose value is revealed or an element with hidden="until-focus" while it shows (either is enough). Both patches carry the same shared code (a `CSSRevealedPseudoClass` runtime feature implied by HTML Additions, and `Element::MatchesRevealedPseudoClass()`), so they stack cleanly; with one patch alone it covers that patch's case. The flag now lists `CSSRevealedPseudoClass` too. Renamed the keywords to `visual` and `until-focus` (the earlier names now fall through to plain hidden), added the `:revealed` pseudo-class and the find-in-page exclusion, put the user agent rule behind `@supports`, and made the popover case use each showing popover's trigger, so a trigger of two showing popovers stays revealed until both close. Tests resynced from the proposal (now with revealed.html, find-in-page.tentative.html, copy.https.html, reftests and manual pages); the patch's own dynamic.html is now edge-cases.html, with cases for the earlier keywords, author `:revealed` invalidation and find.
+Made `:revealed` the one pseudo-class shared with reveal-attribute.
+
+**What changed**
+
+- `:revealed` is one pseudo-class shared with hidden-visually, as both specs say: it matches an input whose value is revealed or an element with hidden="until-focus" while it shows (either is enough).
+- Both patches carry the same shared code (a `CSSRevealedPseudoClass` runtime feature implied by HTML Additions, and `Element::MatchesRevealedPseudoClass()`), so they stack cleanly; with one patch alone it covers that patch's case.
+- The flag now lists `CSSRevealedPseudoClass` too.
+- Renamed the keywords to `visual` and `until-focus` (the earlier names now fall through to plain hidden), added the `:revealed` pseudo-class and the find-in-page exclusion, put the user agent rule behind `@supports`, and made the popover case use each showing popover's trigger, so a trigger of two showing popovers stays revealed until both close.
+
+**Tests**
+
+- Tests resynced from the proposal (now with `revealed.html`, `find-in-page.tentative.html`, `copy.https.html`, reftests and manual pages); the patch's own `dynamic.html` is now `edge-cases.html`, with cases for the earlier keywords, author `:revealed` invalidation and find.
 
 ## Feedback
 

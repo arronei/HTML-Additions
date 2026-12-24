@@ -26,16 +26,47 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing of untrusted input in C++ beyond one fixed CSS keyword (`footnote`) handled by the generated keyword parser, and two tag names added to the generated tag tables. The accessibility code walks the DOM tree of the note's footnote scope with ElementTraversal (stack-local raw pointers, no stored pointers, no script during the walk) and generates a counter representation with the existing CounterStyle code. No new IPC, no cross-origin behavior, no script runs during style or layout. Numbering a note is O(n) in the size of its scope, so computing names for many notes is O(n^2): a performance, not a memory-safety, concern. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Level 1 only. Adds the `note` and `notes` elements (`HTMLElement` to script) and the `float` value `footnote`, which parses only with the feature on. A note whose computed float is footnote is a footnote: its box is moved, without changing the DOM, into its notes area, which is the box of the first `notes` element of its footnote scope (the nearest article, aside, nav, section or body; otherwise the last one before it), or else an anonymous block kept as the last child of the scope's box. This follows Blink's overscroll-area reparenting: the note attaches its box to the area through a redirected attach context, and `IsLayoutObjectReparented` covers it. The note generates `::footnote-call` (a layout sibling where the note is written, like `::scroll-marker-group`) and `::footnote-marker` (a child, after `::marker`). Their `content: normal` is the note mark: the note's number in its scope in its `list-style-type` counter style, string or `symbols()`. Each resets the `footnote` counter to that number. Both are focusable (tabindex 0) in box-tree order, so the call follows the text and the marker and content come in the notes area. A trusted click or Enter on one focuses the other. `:focus-visible` applies after them. Copying a selection puts each footnote's mark where its call is and the footnote's text after the selection. Accessibility: the footnote is `doc-footnote`, named "Footnote <mark>". The call is `doc-noteref`, named "Footnote <mark>", and the marker is `link`, named "Back to reference <mark>". `aria-label` and `aria-labelledby` override the names. A note in place has no role.
+Adds the `note` and `notes` elements (`HTMLElement` to script) and the `float: footnote` value, which move a note to a notes area. This is level 1 only.
+
+**Where a footnote goes**
+
+- `footnote` parses only with the feature on. A note whose computed `float` is `footnote` is a footnote.
+- Its box is moved, without changing the DOM, into its notes area. That is the box of the first `notes` element of its footnote scope, or else an anonymous block kept as the last child of the scope's box.
+- The scope is the nearest article, aside, nav, section or body; otherwise the last one before it.
+- This follows Blink's overscroll-area reparenting: the note attaches its box to the area through a redirected attach context, and `IsLayoutObjectReparented` covers it.
+
+**Call and marker**
+
+- The note generates `::footnote-call` (a layout sibling where the note is written, like `::scroll-marker-group`) and `::footnote-marker` (a child, after `::marker`).
+- Their `content: normal` is the note mark: the note's number in its scope, in its `list-style-type` counter style, string or `symbols()`.
+- Each resets the `footnote` counter to that number.
+
+**Focus and activation**
+
+- Both are focusable (tabindex 0) in box-tree order, so the call follows the text, and the marker and content come in the notes area.
+- A trusted click or Enter on one focuses the other. `:focus-visible` applies after them.
+
+**Copying**
+
+- Copying a selection puts each footnote's mark where its call is, and the footnote's text after the selection.
+
+**Accessibility**
+
+- The footnote is `doc-footnote`, named "Footnote `<mark>`".
+- The call is `doc-noteref`, named "Footnote `<mark>`", and the marker is `link`, named "Back to reference `<mark>`".
+- `aria-label` and `aria-labelledby` override the names.
+- A note in place has no role.
 
 ### Not implemented yet
 
 - level2_excluded: the spec's level 2 isn't patched (Arron's rule: no patches for level 2). `float: sidenote` and `float: popover` don't parse, so the note stays a footnote, as the spec says for a level 1 user agent. There is no sidenote layout, popover presentation or paged-media footnote area. The current tests have no level 2 subtests, so none are skipped.
-- Not built: this update adds two public pseudo-element ids (`kPseudoIdFootnoteCall` and `kPseudoIdFootnoteMarker`, after `kPseudoIdOverscrollAreaParent`) and two selector types, plus new files `html_note_element.{h,cc}` and `html_notes_element.{h,cc}`. It also changes focus traversal (`focus_controller.cc`), clipboard text (`frame_selection.cc`) and box-tree sibling logic (`layout_tree_builder_traversal.cc`). None of it was checked by a compiler.
+- Not built: this update adds two public pseudo-element ids (`kPseudoIdFootnoteCall` and `kPseudoIdFootnoteMarker`, after `kPseudoIdOverscrollAreaParent`) and two selector types, plus new files `html_note_element.{h,cc}` and `html_notes_element.{h,cc}`.
+  - It also changes focus traversal (`focus_controller.cc`), clipboard text (`frame_selection.cc`) and box-tree sibling logic (`layout_tree_builder_traversal.cc`).
+  - None of it was checked by a compiler.
 - The footnote boxes are moved only when the scope's box (or the notes element's box) is a block flow. In a flex, grid, inline or multicol scope the footnote is shown where it's written.
 - A `notes` element that is `display: none` shows none of its footnotes.
 - If content is added to a `notes` element after its footnotes are attached, it can end up after them.
@@ -206,12 +237,27 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the reviewed tests (27 to 181 subtests). Footnotes are now moved into their notes area: a notes element's box, or an anonymous `LayoutNotesArea` at the end of the scope's box. Before, they were rendered in place. This adds `::footnote-call` and `::footnote-marker`, with the note mark as `content: normal` and the `footnote` counter, and makes them focusable in box-tree order with click/Enter activation and `:focus-visible`. Copied text now includes call and marker text. The call gets the `doc-noteref` role and the marker the `link` role, with the names from REQUIREMENTS.md. `note` and `notes` now have their own C++ classes, `HTMLNoteElement` and `HTMLNotesElement`, still `HTMLElement` to script. The wpt_internal copies were resynced, adding calls, copying.https, dom, focus, interface, nested, numbering, manual/ and resources/helpers.js. edge-cases.html gained tests for:
-- pseudo-element parsing;
-- the pseudo-elements on other elements;
-- adding and removing a notes element;
-- rebuilding a notes element's box;
-- a flex scope. The old patch's `CORE_EXPORT` on `ListStyleTypeData` was removed, because modules/ no longer uses it.
+Brought up to the reviewed tests (27 to 181 subtests).
+
+**What changed**
+
+- Footnotes are now moved into their notes area: a notes element's box, or an anonymous `LayoutNotesArea` at the end of the scope's box.
+- Before, they were rendered in place.
+- This adds `::footnote-call` and `::footnote-marker`, with the note mark as `content: normal` and the `footnote` counter, and makes them focusable in box-tree order with click/Enter activation and `:focus-visible`.
+- Copied text now includes call and marker text.
+- The call gets the `doc-noteref` role and the marker the `link` role, with the names from `REQUIREMENTS.md`.
+- `note` and `notes` now have their own C++ classes, `HTMLNoteElement` and `HTMLNotesElement`, still `HTMLElement` to script.
+- The old patch's `CORE_EXPORT` on `ListStyleTypeData` was removed, because modules/ no longer uses it.
+
+**Tests**
+
+- The `wpt_internal` copies were resynced, adding calls, `copying.https`, dom, focus, interface, nested, numbering, manual/ and `resources/helpers.js`.
+- `edge-cases.html` gained tests for:
+  - Pseudo-element parsing.
+  - The pseudo-elements on other elements.
+  - Adding and removing a notes element.
+  - Rebuilding a notes element's box.
+  - A flex scope.
 
 ## Feedback
 

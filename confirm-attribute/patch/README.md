@@ -26,11 +26,41 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Not passed: 139 tests ran as expected (137 passed, 2 didn't), 6 didn't: New failures: external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html, wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 139 tests ran as expected (136 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.events -0.2% overall (slowest story EventsDispatchingInDeeplyNestedV1ShadowTrees_html_1 0.4%); blink_perf.dom 0% overall (slowest story deep_tree_clonenode_html_1 4.7%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing or IPC. The message is set as text content and as an aria-label of user-agent elements in a closed user-agent shadow root, never parsed as markup. The prompt is an ordinary modal <dialog> in the page's own document (top layer, inert, close watcher), so it can't show anything a page couldn't show with showModal(), it doesn't look like browser UI, and it doesn't block other pages. Script runs at the same points as before (activation behavior, form submission) plus when the user answers, never during style or layout. Removal from the DOM only updates a map and posts a task to close the dialog, since script and events are forbidden there. All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does. Nothing is cross-origin. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `confirm` attribute to `<button>`, `<input type=submit|image|reset|button>`, and `<a href>` and `<area href>`. When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action: a user-agent `<dialog>` (role `alertdialog`, named by the message) in the top layer with a `::backdrop`, holding the message (line breaks kept), a Cancel button and a confirm button labeled with the element's name. It doesn't block script. The rest of the document is inert, focus starts on Cancel and returns to the previously focused element when the prompt closes, and Esc or another close request declines. The answer fires a bubbling, non-cancelable `confirm` or `decline` event at the element; only after `confirm` does the action run (submitting or resetting the form, running a `commandfor` command, toggling a `popovertarget` popover, following or downloading the link), with the transient activation of the click on the confirm button. Activating the element again while its prompt is open doesn't open another, and removing the element (or an ancestor, or its shadow host) closes its prompt at once, without an answer, giving focus back. At each rendering update, after the page's animation frame callbacks, a prompt whose element can no longer ask (its attribute removed or emptied, a link without `href`, an input changed to a type the attribute doesn't apply to, or a disabled button or input) closes as declined, in tree order, and activating the confirm button of such an element declines. Links opened in a new tab or window with a modifier key or a middle click ask first in the page and then open where the user chose. A submit button or input with a form owner asks after constraint validation and before the `submit` event, so it covers clicks, implicit submission and `requestSubmit(button)`; `requestSubmit()` and `form.submit()` don't ask. `confirmMessage` reflects the attribute on all four interfaces, and `onconfirm` and `ondecline` are on `GlobalEventHandlers` and work as content attributes on HTML elements.
+Adds the `confirm` attribute to buttons and links, which asks the user before the element's action runs. It works on `<button>`, `<input type=submit|image|reset|button>`, `<a href>` and `<area href>`.
+
+**The prompt**
+
+- When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action. It doesn't block script.
+- The prompt is a user-agent `<dialog>` in the top layer with a `::backdrop`, with role `alertdialog`, named by the message.
+- It holds the message (line breaks kept), a Cancel button, and a confirm button labeled with the element's name.
+- The rest of the document is inert. Focus starts on Cancel, and returns to the previously focused element when the prompt closes.
+- Activating the element again while its prompt is open doesn't open another.
+
+**The answer**
+
+- The answer fires a bubbling, non-cancelable `confirm` or `decline` event at the element. Esc or another close request declines.
+- Only after `confirm` does the action run, with the transient activation of the click on the confirm button. That is submitting or resetting the form, running a `commandfor` command, toggling a `popovertarget` popover, or following or downloading the link.
+
+**Changes while the prompt is open**
+
+- Removing the element, an ancestor or its shadow host closes its prompt at once, without an answer, giving focus back.
+- At each rendering update, after the page's animation frame callbacks, a prompt whose element can no longer ask closes as declined, in tree order. Activating the confirm button of such an element declines.
+- An element can no longer ask when its attribute was removed or emptied, it is a link without `href`, an input changed to a type the attribute doesn't apply to, or a disabled button or input.
+
+**Links and forms**
+
+- Links opened in a new tab or window with a modifier key or a middle click ask first in the page, and then open where the user chose.
+- A submit button or input with a form owner asks after constraint validation and before the `submit` event, so it covers clicks, implicit submission and `requestSubmit(button)`.
+- `requestSubmit()` and `form.submit()` don't ask.
+
+**API**
+
+- `confirmMessage` reflects the attribute on all four interfaces.
+- `onconfirm` and `ondecline` are on `GlobalEventHandlers`, and work as content attributes on HTML elements.
 
 ### Not implemented yet
 
@@ -183,7 +213,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows the spec's new "Changes while the prompt is open" section: at each rendering update (an internal animation frame callback, after the page's own), every open prompt whose element can no longer ask closes as declined, in tree order, and activating the confirm button of such an element declines. Removing an element, an ancestor or its shadow host now closes its prompt at once (before the removal, so focus goes back and the page stops being inert synchronously), from ContainerNode::RemoveChild and RemoveChildren; other removal paths still close it in a task. Links opened in a new tab or window already asked through the click and auxclick paths and open where the user chose after confirming. wpt_internal tests resynced from the proposal (c8db1b2: 10 test files, a reftest, two manual tests, resources/helpers.js and opened.html) and edge-cases.html extended for removal of an ancestor's children and a shadow host, changes that keep a prompt open, and a decline listener that stops another element from asking.
+Follows the spec's new section on changes while the prompt is open.
+
+**What changed**
+
+- Follows the spec's new "Changes while the prompt is open" section: at each rendering update (an internal animation frame callback, after the page's own), every open prompt whose element can no longer ask closes as declined, in tree order, and activating the confirm button of such an element declines.
+- Removing an element, an ancestor or its shadow host now closes its prompt at once (before the removal, so focus goes back and the page stops being inert synchronously), from `ContainerNode::RemoveChild` and `RemoveChildren`; other removal paths still close it in a task.
+- Links opened in a new tab or window already asked through the click and auxclick paths and open where the user chose after confirming.
+
+**Tests**
+
+- `wpt_internal` tests resynced from the proposal (c8db1b2: 10 test files, a reftest, two manual tests, `resources/helpers.js` and `opened.html`) and `edge-cases.html` extended for removal of an ancestor's children and a shadow host, changes that keep a prompt open, and a decline listener that stops another element from asking.
 
 ## Feedback
 

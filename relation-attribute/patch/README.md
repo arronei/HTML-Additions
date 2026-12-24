@@ -26,11 +26,42 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Passed: 256 tests ran as expected (255 passed, 1 didn't), 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 252 tests ran as expected (251 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.3% overall (slowest story deep_tree_clonenode_html_1 5.3%); blink_perf.parser -0.1% overall (slowest story in_button_scope_deeply_nested_html_1 6.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing beyond an ASCII case-insensitive keyword compare, no IPC, nothing cross-origin: groups never cross a tree or shadow root. Group members are held in a stack HeapVector of Members while iterating, so removals can't dangle. No script runs while checkboxes are updated: SetChecked is called with kDispatchNoEvent and the only events are the clicked checkbox's own input/change, fired after propagation. A static guard stops the updates from re-entering. Updates also run from InsertedInto/RemovedFrom and form-owner changes, as radio groups already do, and only change checkedness, indeterminate and pseudo-class state. The cost is the O(n) tree walk per change noted in gaps (a performance issue, not memory safety). | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `relationfor` and `mirror` attributes to `<input type=checkbox>` behind the RelationAttribute runtime feature (implied by the Enable HTML Additions switch), with reflecting `relationFor` and `mirror` IDL attributes. A checkbox group is every checkbox with the same non-empty name, form owner and tree. The parent of a group is the first checkbox in tree order, with the group's form owner and tree, whose `relationfor` is exactly the group's name; it may be outside the group. Its children are the other members without `mirror`. The parent shows checked, unchecked or indeterminate from its counted children (those that aren't disabled, or all of them if every one is), where a child that is itself an indeterminate parent counts as mixed, so parents nest to any depth. Clicking a parent or setting its `checked` checks or unchecks every enabled descendant and updates the parents above it; mirrored checkboxes take the clicked one's checkedness. A click fires `input` and `change` at the clicked checkbox and then, as trusted events in tree order, at every other checkbox whose checkedness or indeterminate state the click changed, including parents above a clicked child (their state is saved when the click starts, since they already change in the legacy-pre-activation behavior). Parents are updated at once whenever a child's checkedness changes for any reason, a child becomes disabled or enabled (own attribute or fieldset), or checkboxes join or leave a group (insertion, removal, name, type, relationfor, mirror, form owner); a parent's reset or checked-attribute change recomputes it. Mirrored checkboxes that differ are brought into step with the first in tree order when one joins or leaves, gains or loses `mirror`, or is reset or changed by its checked attribute. Accessibility exposes a parent as controlling its children (kControlsIds) unless the author wrote aria-controls.
+Adds the `relationfor` and `mirror` attributes to `<input type=checkbox>`, for parent checkboxes and checkboxes that stay in step. They are behind the `RelationAttribute` runtime feature (implied by the Enable HTML Additions switch), with reflecting `relationFor` and `mirror` IDL attributes.
+
+**Groups, parents and children**
+
+- A checkbox group is every checkbox with the same non-empty name, form owner and tree.
+- Its parent is the first checkbox in tree order, with the group's form owner and tree, whose `relationfor` is exactly the group's name. It may be outside the group.
+- Its children are the other members without `mirror`.
+
+**The parent's state**
+
+- The parent shows checked, unchecked or indeterminate from its counted children: those that aren't disabled, or all of them if every one is.
+- A child that is itself an indeterminate parent counts as mixed, so parents nest to any depth.
+- Parents are updated at once whenever a child's checkedness changes for any reason, a child becomes disabled or enabled (own attribute or fieldset), or checkboxes join or leave a group (insertion, removal, name, type, `relationfor`, `mirror`, form owner).
+- A parent's reset or `checked`-attribute change recomputes it.
+
+**Clicking and setting `checked`**
+
+- Clicking a parent or setting its `checked` checks or unchecks every enabled descendant and updates the parents above it.
+
+**Mirrored checkboxes**
+
+- They take the clicked one's checkedness.
+- Ones that differ are brought into step with the first in tree order when one joins or leaves, gains or loses `mirror`, or is reset or changed by its `checked` attribute.
+
+**Events**
+
+- A click fires `input` and `change` at the clicked checkbox, and then, as trusted events in tree order, at every other checkbox whose checkedness or indeterminate state the click changed.
+- That includes parents above a clicked child. Their state is saved when the click starts, since they already change in the legacy-pre-activation behavior.
+
+**Accessibility**
+
+- A parent is exposed as controlling its children (`kControlsIds`), unless the author wrote `aria-controls`.
 
 ### Not implemented yet
 
@@ -159,7 +190,22 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Rewritten for the reviewed spec (HTML-Additions e163da7): `relation=parent|linked` is replaced by `relationfor` (names the group a checkbox is the parent of, so parents can sit outside their group and nest) and a boolean `mirror`; the `relation` IDL attribute and its keywords are gone. New: nested parents and the mixed state; disabled children skipped and not counted (updated when a child or fieldset changes disabledness); input and change fire, as trusted events in tree order, at every other checkbox a click changed, including parents that only became or stopped being indeterminate; the parent is updated at once on a child's change for any reason, including before click listeners; mirrored checkboxes are brought into step with the first in tree order when they join, leave, are reset or change by their checked attribute; a parent is exposed to accessibility as controlling its children. wpt_internal tests resynced from the proposal (11 test files, 2 reftests, a manual test and resources/helpers.js) and edge-cases.html rewritten.
+Rewritten for the reviewed spec, with new `relationfor` and `mirror` attributes.
+
+**What changed**
+
+- Rewritten for the reviewed spec (HTML-Additions e163da7): `relation=parent|linked` is replaced by `relationfor` (names the group a checkbox is the parent of, so parents can sit outside their group and nest) and a boolean `mirror`; the `relation` IDL attribute and its keywords are gone.
+- New:
+  - Nested parents and the mixed state.
+  - Disabled children skipped and not counted (updated when a child or fieldset changes disabledness).
+  - Input and change fire, as trusted events in tree order, at every other checkbox a click changed, including parents that only became or stopped being indeterminate.
+  - The parent is updated at once on a child's change for any reason, including before click listeners.
+  - Mirrored checkboxes are brought into step with the first in tree order when they join, leave, are reset or change by their checked attribute.
+  - A parent is exposed to accessibility as controlling its children.
+
+**Tests**
+
+- `wpt_internal` tests resynced from the proposal (11 test files, 2 reftests, a manual test and `resources/helpers.js`) and `edge-cases.html` rewritten.
 
 ## Feedback
 

@@ -17,43 +17,39 @@ Ran 2026-12-18 05:25 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `include-element/tests/loading.html`: **failed** (12/13 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  a lazy include loads when its fallback is near the viewport
-  assert_equals: not loaded far from the viewport expected "placeholder" but got ".included-header { color: rgb(0, 128, 0); }\nIncluded header\n"
-  ```
+  <pre>FAIL  a lazy include loads when its fallback is near the viewport
+  assert_equals: not loaded far from the viewport expected &quot;placeholder&quot; but got &quot;.included-header { color: rgb(0, 128, 0); }\nIncluded header\n&quot;</pre>
+
   </details>
 - `include-element/tests/sanitizing.html`: **failed** (3/4 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  by default, scripts, frames, event handlers, and javascript: URLs are removed
-  promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of null (reading 'hasAttribute')"
-  ```
+  <pre>FAIL  by default, scripts, frames, event handlers, and javascript: URLs are removed
+  promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;hasAttribute&#39;)&quot;</pre>
+
   </details>
 - `wpt_internal/include-element/loading.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] a lazy include loads when its fallback is near the viewport
-    assert_equals: not loaded far from the viewport expected "placeholder" but got ".included-header { color: rgb(0, 128, 0); }\\nIncluded header\\n"
-  Harness: the test ran to completion.
-  ```
+    assert_equals: not loaded far from the viewport expected &quot;placeholder&quot; but got &quot;.included-header { color: rgb(0, 128, 0); }\\nIncluded header\\n&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/include-element/sanitizing.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] by default, scripts, frames, event handlers, and javascript: URLs are removed
-    promise_test: Unhandled rejection with value: object "TypeError: Cannot read properties of null (reading 'hasAttribute')"
-  Harness: the test ran to completion.
-  ```
+    promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;hasAttribute&#39;)&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>11 passed</summary>
+<details markdown="1"><summary>11 passed</summary>
 
 - `include-element/tests/csp.html` (2/2 subtests)
 - `include-element/tests/fragments.html` (6/6 subtests)
@@ -95,8 +91,17 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Not passed**: Not obviously unsafe, but it inserts fetched markup into the page, so it needs a careful look. Fetches go through ThreadableLoader in CORS mode with same-origin credentials, so cross-origin content needs Access-Control-Allow-Origin and CSP (connect-src) applies; no new IPC. Default content is sanitized with the existing Sanitizer (built-in safe default, plus include/style/link and style attributes, then removeUnsafe(), which removes script, iframe, object, embed, frame, base, SVG script and use, event handlers and javascript: URLs); unsafe content runs scripts with the page's origin by design. Unverified by reading alone: that the streaming sanitizer applies the same way when parsing with an include context element, that template contents are sanitized, and that removeUnsafe() after AllowElement leaves a valid configuration (Sanitizer::isValid is DCHECKed). Script runs only from the fetch completion task (mutation and load/error events) and the error task, never during style or layout. Recursion is bounded by the repeated-URL check and the 16-level depth limit. The fetcher holds the element strongly until it is cancelled or done; the element drops the fetcher when it is disconnected. <include unsafe> lets injected markup run fetched scripts, which load under strict-dynamic CSP; needs a design decision (parser-inserted treatment, nonce, or Trusted Types).
+**Not passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- Not obviously unsafe, but it inserts fetched markup into the page, so it needs a careful look.
+- Fetches go through ThreadableLoader in CORS mode with same-origin credentials, so cross-origin content needs Access-Control-Allow-Origin and CSP (connect-src) applies; no new IPC.
+- Default content is sanitized with the existing Sanitizer (built-in safe default, plus include/style/link and style attributes, then removeUnsafe(), which removes script, iframe, object, embed, frame, base, SVG script and use, event handlers and javascript: URLs); unsafe content runs scripts with the page's origin by design.
+- Unverified by reading alone: that the streaming sanitizer applies the same way when parsing with an include context element, that template contents are sanitized, and that removeUnsafe() after AllowElement leaves a valid configuration (Sanitizer::isValid is DCHECKed).
+- Script runs only from the fetch completion task (mutation and load/error events) and the error task, never during style or layout.
+- Recursion is bounded by the repeated-URL check and the 16-level depth limit.
+- The fetcher holds the element strongly until it is cancelled or done; the element drops the fetcher when it is disconnected.
+- `<include unsafe>` lets injected markup run fetched scripts, which load under strict-dynamic CSP; needs a design decision (parser-inserted treatment, nonce, or Trusted Types).
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

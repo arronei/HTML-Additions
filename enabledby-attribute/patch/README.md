@@ -26,11 +26,51 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Passed: 329 tests ran as expected (326 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 324 tests ran as expected (321 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new IPC, parsing of untrusted bytes, or cross-origin data. The attribute value is only used as an ID lookup in the element's own tree scope (Element::GetElementAttribute). The registry is a Document supplement holding Member<> references to connected elements, removed in RemovedFrom; the IdTargetObserver holds a Member<Document> and is unregistered when the entry goes; the scheduled microtask binds a WeakPersistent. Recursion in the dormancy algorithm is bounded by the cycle path (each element appears at most once on it), so depth is bounded by the number of elements with the attribute. Recompute is reentrancy-guarded, runs no script (restyle and disabled-state invalidation only, inside an EventDispatchForbiddenScope), and is deferred to a microtask when script is forbidden or the lifecycle doesn't allow tree mutations. Focus moves only from the existing focus-clearing timer task, where script may run. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `enabledby` global attribute on HTML elements. Its value is the ID of a controlling element (found with the attr-associated element rules, so `enabledByElement` can also set it, and IDs are looked up in the element's own tree, connected or not); until that control is on, the element is dormant. A checkbox or radio button is on when checked, an `<option>` when selected, any other `<input>`, `<select>` or `<textarea>` when its value isn't empty, and nothing else is on; a control that is disabled (by its own attribute, a disabled fieldset outside its first legend, or for an option its select) or that is in a dormant subtree is off, a missing ID makes the element dormant, and cycles are dormant. Dormancy is worked out live from the spec's algorithm with a path to stop cycles. `:dormant` (a new pseudo-class, parsed only with the feature on) matches dormant elements, and html.css hides them with `[enabledby]:dormant { display: none }`, which author rules can override. Form controls and fieldsets in a dormant subtree, including the dependent element itself and controls in a fieldset's first legend, are disabled through the ancestor-disabled state Blink already keeps for disabled fieldsets, so they match `:disabled`, aren't submitted, are barred from constraint validation, can't be focused and get `formDisabledCallback`, while their `disabled` IDL attribute stays false and values are kept. A per-document registry of connected elements with the attribute tracks each one's dormancy and, synchronously when a control's value, checkedness, selectedness or disabled state changes, when the attribute changes, or when the ID it names moves (an IdTargetObserver, also in the middle of an insertion or removal), restyles the elements whose dormancy changed and resets their controls' disabled state, as a fieldset's `disabled` does; in a tree that isn't connected, a control's change resets the disabled state under every element with the attribute in that tree. In update the rendering, right after animation frame callbacks, each document fires `dormantchange` (a non-bubbling, non-cancelable `ToggleEvent` with `oldState`/`newState` of `dormant`/`enabled`) at each connected element with the attribute whose state differs from the one last reported, in shadow-including tree order, recording the first state without an event and forgetting it when the attribute is removed; then, if the focused element has a dormant shadow-including inclusive ancestor, focus moves to the nearest such ancestor's controlling element that is focusable, or the focus fixup rule applies (the focus-clearing timer leaves such focus to this step). `enabledBy`, `enabledByElement` and `ondormantchange` (IDL and content attribute) are exposed.
+Adds the `enabledby` global attribute on HTML elements, which keeps an element dormant until the control it names is on.
+
+**The controlling element**
+
+- The value is the ID of a controlling element, found with the attr-associated element rules, so `enabledByElement` can also set it. IDs are looked up in the element's own tree, connected or not.
+- A checkbox or radio button is on when checked, an `<option>` when selected, and any other `<input>`, `<select>` or `<textarea>` when its value isn't empty. Nothing else is on.
+- A control is off when it is disabled or in a dormant subtree. Disabled means by its own attribute, by a disabled fieldset outside its first legend, or for an option by its select.
+- A missing ID makes the element dormant, and cycles are dormant. Dormancy is worked out live from the spec's algorithm, with a path to stop cycles.
+
+**Styling**
+
+- `:dormant`, a new pseudo-class parsed only with the feature on, matches dormant elements.
+- `html.css` hides them with `[enabledby]:dormant { display: none }`, which author rules can override.
+
+**Form controls**
+
+- Form controls and fieldsets in a dormant subtree are disabled, including the dependent element itself and controls in a fieldset's first legend.
+- They match `:disabled`, aren't submitted, are barred from constraint validation, can't be focused and get `formDisabledCallback`. Their `disabled` IDL attribute stays false and values are kept.
+- This uses the ancestor-disabled state Blink already keeps for disabled fieldsets.
+
+**Keeping it up to date**
+
+- A per-document registry of connected elements with the attribute tracks each one's dormancy.
+- It restyles the elements whose dormancy changed and resets their controls' disabled state, as a fieldset's `disabled` does.
+- That happens synchronously when a control's value, checkedness, selectedness or disabled state changes, when the attribute changes, or when the ID it names moves (an `IdTargetObserver`, also in the middle of an insertion or removal).
+- In a tree that isn't connected, a control's change resets the disabled state under every element with the attribute in that tree.
+
+**The `dormantchange` event**
+
+- In update the rendering, right after animation frame callbacks, it fires at each connected element with the attribute whose state differs from the one last reported, in shadow-including tree order.
+- It is a non-bubbling, non-cancelable `ToggleEvent` with `oldState` and `newState` of `dormant` or `enabled`.
+- The first state is recorded without an event, and forgotten when the attribute is removed.
+
+**Focus**
+
+- After those events, if the focused element has a dormant shadow-including inclusive ancestor, focus moves to the nearest such ancestor's controlling element that is focusable. Otherwise the focus fixup rule applies.
+- The focus-clearing timer leaves such focus to this step.
+
+**API**
+
+- `enabledBy`, `enabledByElement` and `ondormantchange` (IDL and content attribute) are exposed.
 
 ### Not implemented yet
 
@@ -171,7 +211,14 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Resynced the proposal's tests to 8a53317 (22 new dormantchange subtests in events.html, plus new subtests in conditions.html, forms.html and user-input.html, and the tests' README, REQUIREMENTS and baseline files). No code change: the patch already does what they check. In particular, removing the `enabledby` attribute (also through `enabledByElement = null`) forgets the element's reported dormancy at once, so removing it and adding it again before the next frame records the new state without an event, while changing the value without removing it keeps the reported state. Earlier today: brought up to 8568f40 (the dormantchange event, the ondormantchange handler, the focus step in update the rendering, live updates during insertion and removal, disconnected trees).
+Resynced the proposal's tests to 8a53317 (22 new dormantchange subtests in `events.html`, plus new subtests in `conditions.html`, `forms.html` and `user-input.html`, and the tests' README, REQUIREMENTS and baseline files).
+
+- No code change: the patch already does what they check.
+- In particular, removing the `enabledby` attribute (also through `enabledByElement = null`) forgets the element's reported dormancy at once, so removing it and adding it again before the next frame records the new state without an event, while changing the value without removing it keeps the reported state.
+
+**Earlier today**
+
+- Brought up to 8568f40 (the dormantchange event, the ondormantchange handler, the focus step in update the rendering, live updates during insertion and removal, disconnected trees).
 
 ## Feedback
 

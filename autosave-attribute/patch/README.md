@@ -26,11 +26,41 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new IPC and nothing cross-origin: drafts are kept in a renderer-local map keyed by the document's serialized origin, and opaque origins have no store, so a page reads only drafts its own origin saved in the same renderer process. No untrusted input is parsed in C++ beyond attribute strings handled with WTF String helpers (no raw buffers or indexing). GC objects are held in Member/HeapVector/HeapHashMap locals, and the save microtask holds the form with WrapWeakPersistent. Script runs only where the spec fires events: the restore, input and change events, dispatched just before DOMContentLoaded and from DidNotifySubtreeInsertionsToDocument, never during style or layout; the restore loop works on copies of the draft entries and the control list. Drafts persist in memory until the renderer exits, which on a shared profile matches the spec's shared-device note. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the autosave content attribute on <form>, reflected by HTMLFormElement.autosave, HTMLFormElement.clearDraft(), and onrestore on GlobalEventHandlers (an event handler IDL and content attribute on every element, documents and windows). A form with the attribute keeps a draft of its changed, saveable controls (text-like, date and time, number, range, color, checkbox and radio inputs, textareas and selects with a non-empty name, excluding autocomplete off, current-password, new-password, one-time-code and cc- fields, with off inherited from the form), keyed by the attribute's value, or by the page URL without query and fragment and the form's position for an empty value, in a per-origin draft store. Each draft entry keeps the control's saved value and its page value (the checked attribute, the values of options with a selected attribute, the textarea's child text content, or the value attribute). Changes made after the form's draft had its chance to be restored mark the form pending and save it in a microtask; saving keeps the form's waiting entries that no control has claimed. Drafts are restored without asking the user, just before DOMContentLoaded for parsed forms and in the post-connection steps for forms inserted later, once per form: a cancelable, bubbling restore event fires first; if it isn't canceled, the draft's entries become the form's waiting entries, and each entry that finds its control leaves them and is restored unless the control is already changed or its page value differs from the entry's (values, checkedness and selectedness are set, marking the controls dirty and :user-valid, then input and change fire at each restored control). A control that later joins the form (its form owner becomes the form, or it gains a name) queues a DOM manipulation task that restores the waiting entries the same way, with no second restore event. Drafts older than a week are dropped. Reset, clearDraft(), a dialog or non-HTTP submission, and an HTTP(S) submission whose navigation commits with a 2xx or 3xx status clear the draft and the waiting entries; a 4xx or 5xx response keeps it. Opaque origins never save or restore.
+Adds the `autosave` attribute on `<form>`, which keeps a draft of what the user entered and restores it later.
+
+**API**
+
+- `HTMLFormElement.autosave` reflects the attribute, and `HTMLFormElement.clearDraft()` clears the draft.
+- `onrestore` is on `GlobalEventHandlers`, as an event handler IDL and content attribute on every element, documents and windows.
+
+**What is saved**
+
+- Changed controls with a non-empty name: text-like, date and time, number, range, color, checkbox and radio inputs, textareas and selects.
+- Controls with `autocomplete` of `off`, `current-password`, `new-password`, `one-time-code` or a `cc-` field are left out, with `off` inherited from the form.
+- Each entry keeps the control's saved value and its page value: the `checked` attribute, the values of options with a `selected` attribute, the textarea's child text content, or the `value` attribute.
+
+**Where and when it is saved**
+
+- Drafts are in a per-origin store, keyed by the attribute's value. For an empty value the key is the page URL without query and fragment, and the form's position.
+- Changes made after the form's draft had its chance to be restored mark the form pending and save it in a microtask. Saving keeps the form's waiting entries that no control has claimed.
+- Opaque origins never save or restore.
+
+**Restoring**
+
+- Drafts are restored without asking the user, once per form: just before `DOMContentLoaded` for parsed forms, and in the post-connection steps for forms inserted later.
+- A cancelable, bubbling `restore` event fires first. If it isn't canceled, the draft's entries become the form's waiting entries.
+- Each entry that finds its control leaves them and is restored, unless the control is already changed or its page value differs from the entry's.
+- Restoring sets values, checkedness and selectedness, marks the controls dirty and `:user-valid`, then fires `input` and `change` at each restored control.
+- A control that later joins the form (its form owner becomes the form, or it gains a name) queues a DOM manipulation task that restores the waiting entries the same way, with no second `restore` event.
+
+**Clearing**
+
+- Reset, `clearDraft()`, a dialog or non-HTTP submission, and an HTTP(S) submission whose navigation commits with a 2xx or 3xx status clear the draft and the waiting entries. A 4xx or 5xx response keeps it.
+- Drafts older than a week are dropped.
 
 ### Not implemented yet
 
@@ -172,7 +202,20 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Updated to the 2026-12-22 spec (f2fd453): draft entries keep each control's page value, and a control whose page value changed since the draft was saved keeps the page's value; the restored draft's entries wait on the form, a control that joins later (form owner or name) takes its entry in a queued task, and saving keeps entries no control has claimed; reset and clearDraft() empty the waiting entries; onrestore is on GlobalEventHandlers (event_target.h, global_event_handlers.idl, the onrestore content attribute). The wpt_internal copy is resynced with the proposal's current tests (the requirement-by-requirement set from e74a133 plus late-controls.html and stale.html), and edge-cases.html adds tests for late controls, stale late controls, reset, waiting entries after clearDraft(), a stale multiple select and the onrestore content attribute. Rechecked against 0a38b47 (tests only: controls that already have the saved value, values set by script before restore, the page value before sanitizing, dropped entries not saved again, open tabs left alone, onrestore on SVG, MathML, Document and Window, and more late-control cases): the code already does each, so only the wpt_internal copy was resynced.
+Updated to the 2026-12-22 spec and its current tests.
+
+**What changed**
+
+- Updated to the 2026-12-22 spec (f2fd453):
+  - Draft entries keep each control's page value, and a control whose page value changed since the draft was saved keeps the page's value.
+  - The restored draft's entries wait on the form, a control that joins later (form owner or name) takes its entry in a queued task, and saving keeps entries no control has claimed.
+  - Reset and `clearDraft()` empty the waiting entries.
+  - onrestore is on `GlobalEventHandlers` (`event_target.h`, `global_event_handlers.idl`, the onrestore content attribute).
+- Rechecked against 0a38b47 (tests only: controls that already have the saved value, values set by script before restore, the page value before sanitizing, dropped entries not saved again, open tabs left alone, onrestore on SVG, MathML, Document and Window, and more late-control cases): the code already does each, so only the `wpt_internal` copy was resynced.
+
+**Tests**
+
+- The `wpt_internal` copy is resynced with the proposal's current tests (the requirement-by-requirement set from e74a133 plus `late-controls.html` and `stale.html`), and `edge-cases.html` adds tests for late controls, stale late controls, reset, waiting entries after `clearDraft()`, a stale multiple select and the onrestore content attribute.
 
 ## Feedback
 

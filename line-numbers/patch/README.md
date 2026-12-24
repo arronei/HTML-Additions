@@ -30,7 +30,37 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the `linenumbers`, `linestart` and `marklines` attributes with the `lineNumbers`, `lineStart` and `markLines` IDL attributes, the `::line-number`, `::marked-line` and `::marked-line(<ident>)` pseudo-elements, and links to lines (`#id:L3`, `#id:L2-L4`). The pseudo-elements are internal pseudo ids styled like scrollbar parts: `::line-number` through the element's pseudo style cache, and a mark through a style request whose identifier list is the line's kinds, cached under the kinds joined by spaces, so all the kinds' rules cascade into one box. A `pre` or `code` that shows line numbers (and has no ancestor line container that does) gets a gutter added to its inline-start padding in `CalculateInitialFragmentGeometry`, as wide as the wider of its first and last number plus the `::line-number` padding and border, taking room from the content box and adding to intrinsic sizes. `BoxFragmentPainter` paints the marks behind the children and the numbers in the foreground, from the element's line boxes, where a line box after a forced break starts a new source line. A line fragment is parsed when no element has the whole fragment as its ID; the document's line target is a supplement, the line container becomes `:target`, and the first target line is scrolled into view. The UA rules from #default-style-sheet are in html.css behind `@supports blink-feature(LineNumbers) or blink-feature(HTMLAdditions)`.
+Adds line numbers and marked lines to `pre` and `code`, with links to lines (`#id:L3`, `#id:L2-L4`).
+
+**API**
+
+- The attributes are `linenumbers`, `linestart` and `marklines`, with the `lineNumbers`, `lineStart` and `markLines` IDL attributes.
+- The pseudo-elements are `::line-number`, `::marked-line` and `::marked-line(<ident>)`.
+
+**Pseudo-elements**
+
+- They are internal pseudo ids styled like scrollbar parts.
+- `::line-number` goes through the element's pseudo style cache.
+- A mark goes through a style request whose identifier list is the line's kinds, cached under the kinds joined by spaces. So all the kinds' rules cascade into one box.
+
+**Layout**
+
+- A `pre` or `code` that shows line numbers, and has no ancestor line container that does, gets a gutter added to its inline-start padding in `CalculateInitialFragmentGeometry`.
+- The gutter is as wide as the wider of its first and last number plus the `::line-number` padding and border. It takes room from the content box and adds to intrinsic sizes.
+
+**Painting**
+
+- `BoxFragmentPainter` paints the marks behind the children and the numbers in the foreground.
+- It works from the element's line boxes, where a line box after a forced break starts a new source line.
+
+**Links to lines**
+
+- A line fragment is parsed when no element has the whole fragment as its ID.
+- The document's line target is a supplement. The line container becomes `:target`, and the first target line is scrolled into view.
+
+**Default styles**
+
+- The UA rules from `#default-style-sheet` are in `html.css`, behind `@supports blink-feature(LineNumbers) or blink-feature(HTMLAdditions)`.
 
 ### Not implemented yet
 

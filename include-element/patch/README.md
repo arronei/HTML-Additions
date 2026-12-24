@@ -26,11 +26,52 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Not passed: Not obviously unsafe, but it inserts fetched markup into the page, so it needs a careful look. Fetches go through ThreadableLoader in CORS mode with same-origin credentials, so cross-origin content needs Access-Control-Allow-Origin and CSP (connect-src) applies; no new IPC. Default content is sanitized with the existing Sanitizer (built-in safe default, plus include/style/link and style attributes, then removeUnsafe(), which removes script, iframe, object, embed, frame, base, SVG script and use, event handlers and javascript: URLs); unsafe content runs scripts with the page's origin by design. Unverified by reading alone: that the streaming sanitizer applies the same way when parsing with an include context element, that template contents are sanitized, and that removeUnsafe() after AllowElement leaves a valid configuration (Sanitizer::isValid is DCHECKed). Script runs only from the fetch completion task (mutation and load/error events) and the error task, never during style or layout. Recursion is bounded by the repeated-URL check and the 16-level depth limit. The fetcher holds the element strongly until it is cancelled or done; the element drops the fetcher when it is disconnected. <include unsafe> lets injected markup run fetched scripts, which load under strict-dynamic CSP; needs a design decision (parser-inserted treatment, nonce, or Trusted Types). | [Details](RESULTS.md#security-review) |
+| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the include element and HTMLIncludeElement ([HTMLConstructor] constructor, so customized built-ins can extend it; src reflected as a URL, loading limited to eager and lazy, blocking as a DOMTokenList supporting render, unsafe as a boolean). A connected include fetches its src with a CORS request, same-origin credentials and an empty destination, decodes the body with UTF-8 decode (a UTF-8 BOM is removed, a UTF-16 BOM is not honored), and requires an ok status, a body (204 and 205 fail) and a text/html MIME type. Without unsafe, the resource is parsed with the include as the context element in an inert document, the #id element is picked out (or the include fails), and the result is sanitized with the include sanitizer configuration: the built-in safe default plus include (src, loading, blocking), style (media, blocking), link (rel, href, media, crossorigin, integrity, blocking), and style, id and class per HTML element only, then removeUnsafe(). If the response URL's origin isn't the document's, every style and link in the sanitized fragment is scoped to its include: its sheet, @imports included, applies as if inside an implicit @scope rooted at the owner's nearest include ancestor (nothing without one), and clones keep the flag. With unsafe, the fragment is inserted as written, its scripts run and count as parser-inserted for CSP, so 'strict-dynamic' doesn't vouch for them; clones don't carry that. The include URL is set before the content replaces the children (one replace-all), then load fires; failures fire error from a DOM manipulation task and keep the children. Setting src (even to the same value), changing or removing it restarts or cancels the load, moving a loaded include doesn't reload it, disconnecting aborts the fetch, and an include fails when an ancestor include last inserted the same whole URL or it has 16 include ancestors. blocking="render" adds the include to the render-blocking set before <body>, or, for an include the document's parser created, until the document's first rendering, throttling lifecycle updates again if they had begun. loading="lazy" waits until a box of any descendant (text included) is within the lazy-image margin of the viewport, checked after each rendering update, and loads at once when no descendant has a box. Fetches delay the document's load event, and html.css gives include display: contents behind @supports blink-feature(IncludeElement) or blink-feature(HTMLAdditions).
+Adds the `include` element, which fetches an HTML fragment and puts it in the page, sanitized unless the author says `unsafe`.
+
+**API**
+
+- `HTMLIncludeElement` has an `[HTMLConstructor]` constructor, so customized built-ins can extend it.
+- `src` is reflected as a URL, `loading` is limited to `eager` and `lazy`, `blocking` is a `DOMTokenList` supporting `render`, and `unsafe` is a boolean.
+
+**Fetching**
+
+- A connected include fetches its `src` with a CORS request, same-origin credentials and an empty destination.
+- The body is decoded with UTF-8 decode: a UTF-8 BOM is removed, and a UTF-16 BOM is not honored.
+- It requires an ok status, a body (204 and 205 fail) and a `text/html` MIME type.
+- Fetches delay the document's load event.
+
+**Sanitizing**
+
+- Without `unsafe`, the resource is parsed with the include as the context element in an inert document. The `#id` element is picked out, or the include fails, and the result is sanitized.
+- The configuration is the built-in safe default plus `include` (`src`, `loading`, `blocking`), `style` (`media`, `blocking`), `link` (`rel`, `href`, `media`, `crossorigin`, `integrity`, `blocking`), and `style`, `id` and `class` per HTML element only, then `removeUnsafe()`.
+
+**Styles from another origin**
+
+- If the response URL's origin isn't the document's, every `style` and `link` in the sanitized fragment is scoped to its include, and clones keep the flag.
+- Its sheet, `@import`s included, applies as if inside an implicit `@scope` rooted at the owner's nearest include ancestor, or nothing without one.
+
+**`unsafe`**
+
+- The fragment is inserted as written and its scripts run. They count as parser-inserted for CSP, so `'strict-dynamic'` doesn't vouch for them. Clones don't carry that.
+
+**Inserting and reloading**
+
+- The include URL is set before the content replaces the children (one replace-all), then `load` fires. Failures fire `error` from a DOM manipulation task and keep the children.
+- Setting `src` (even to the same value), changing or removing it restarts or cancels the load. Moving a loaded include doesn't reload it, and disconnecting aborts the fetch.
+- An include fails when an ancestor include last inserted the same whole URL, or when it has 16 include ancestors.
+
+**`blocking` and `loading`**
+
+- `blocking="render"` adds the include to the render-blocking set before `<body>`. For an include the document's parser created, it does so until the document's first rendering, throttling lifecycle updates again if they had begun.
+- `loading="lazy"` waits until a box of any descendant (text included) is within the lazy-image margin of the viewport, checked after each rendering update. It loads at once when no descendant has a box.
+
+**Default style**
+
+- `html.css` gives `include` `display: contents`, behind `@supports blink-feature(IncludeElement) or blink-feature(HTMLAdditions)`.
 
 ### Not implemented yet
 
@@ -210,7 +251,31 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the spec and the 194-subtest tests of 37b8e86. New: scoped style sheets for sanitized fragments from another origin; blocking="render" that really blocks the first rendering for parser-created includes; lazy loading that watches every descendant's box, text included, and loads at once with none; an [HTMLConstructor] constructor; style, id and class allowed on HTML elements only. Fixed: sanitized content is parsed and picked in an inert document and sanitized as a tree, instead of a re-serialized #id target parsed with a streaming sanitizer in the page's document; a UTF-16 byte order mark is no longer honored; a 204 or 205 response fails; setting src to its current value loads again; the repeated-include check compares whole URLs, fragments included; blocking tokens match ASCII case-insensitively; the lazy margin follows the effective connection type as for images; the UA rule moved to html.css behind @supports. Checked and already right: clones of an unsafe include's scripts don't carry "from an include". wpt_internal resynced from tests/, and edge-cases.html extended. Synced with 0f15b23: a lazy include doesn't block rendering while it waits, which the spec now says too, so that deviation is gone (one new render-blocking subtest).
+Brought up to the spec and the 194-subtest tests of 37b8e86.
+
+**What changed**
+
+- New:
+  - Scoped style sheets for sanitized fragments from another origin.
+  - blocking="render" that really blocks the first rendering for parser-created includes.
+  - Lazy loading that watches every descendant's box, text included, and loads at once with none.
+  - An [HTMLConstructor] constructor.
+  - style, id and class allowed on HTML elements only.
+- Fixed:
+  - sanitized content is parsed and picked in an inert document and sanitized as a tree, instead of a re-serialized #id target parsed with a streaming sanitizer in the page's document.
+  - A UTF-16 byte order mark is no longer honored.
+  - A 204 or 205 response fails.
+  - Setting src to its current value loads again.
+  - The repeated-include check compares whole URLs, fragments included.
+  - blocking tokens match ASCII case-insensitively.
+  - The lazy margin follows the effective connection type as for images.
+  - The UA rule moved to `html.css` behind `@supports`.
+- Checked and already right: clones of an unsafe include's scripts don't carry "from an include".
+- Synced with 0f15b23: a lazy include doesn't block rendering while it waits, which the spec now says too, so that deviation is gone (one new render-blocking subtest).
+
+**Tests**
+
+- `wpt_internal` resynced from tests/, and `edge-cases.html` extended.
 
 ## Feedback
 

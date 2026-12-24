@@ -26,11 +26,26 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Passed: 265 tests ran as expected (264 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 260 tests ran as expected; 3 others fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.7% overall (slowest story clone_node_containing_form_elements_inserted_into_collection_html_1 1.6%); blink_perf.parser -0.2% overall (slowest story query_selector_all_id_deep_html_1 8.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing: the attribute value is an ID looked up through the existing element-reference machinery (GetElementAttribute, IdTargetObserver), and values are compared with String equality. The only new state is a lazily created, garbage-collected set of weak references from a matched control to its matching controls; entries can go stale, which only costs an extra validity check. Notifications are not reentrant across controls: a value change asks each matching control to recheck validity, and a validity check never changes a value, so cycles terminate. matchvalue is registered as an element-reflection attribute, which a DCHECK enforced. No IPC, cross-origin access or script during style or layout. The validation message is a fixed string. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `matchvalue` attribute to `<input>`. An input of type text, search, tel, url, email or password whose `matchvalue` names another such input suffers from a value mismatch while the two values differ: `validity.valueMismatch` is true, the input matches `:invalid`, `validationMessage` asks to enter the same value again, and the form doesn't submit. `matchValue` and `matchValueElement` reflect the attribute. Validity, and with it `:valid`, `:invalid`, `:user-invalid` and the form's and fieldsets' state, updates at once when either value changes, and when the attribute, `matchValueElement`, an ID, either control's type or the tree changes (including inserting or removing either control, or the element set through `matchValueElement`), or either control's form is reset.
+Adds the `matchvalue` attribute to `<input>`, which makes an input invalid until its value matches another input's.
+
+**Validation**
+
+- It applies to an input of type text, search, tel, url, email or password whose `matchvalue` names another such input.
+- While the two values differ, `validity.valueMismatch` is true, the input matches `:invalid`, `validationMessage` asks to enter the same value again, and the form doesn't submit.
+
+**API**
+
+- `matchValue` and `matchValueElement` reflect the attribute.
+
+**Keeping it up to date**
+
+- Validity updates at once, and with it `:valid`, `:invalid`, `:user-invalid` and the form's and fieldsets' state.
+- It does so when either value changes, when either control's form is reset, and when the attribute, `matchValueElement`, an ID, either control's type or the tree changes.
+- Tree changes include inserting or removing either control, or the element set through `matchValueElement`.
 
 ### Not implemented yet
 
@@ -154,7 +169,18 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Resynced the proposal's tests to a80a40a: new subtests for the type-to-confirm example (a read-only or disabled first field is still compared), for the message falling back to one without a name (never the ID or name attribute), and for a read-only or disabled matched control compared at every moment, plus validation-message.optional.html, which checks the optional naming of the matched control and is expected to fail (the patch's message never names it). No code change: the message is one fixed text, and disabled and read-only matched controls were already compared. Before that: Synced with the rewritten tests (43 to 112 subtests, now checking that `:valid`/`:invalid` and the applied style are right at once). The matching control is now restyled at once when the matched control changes type (the matched control now notifies its matching controls from `UpdateType`), when the matching control itself is inserted or removed (its ID is looked up in its new tree), and when an element set through `matchValueElement` is inserted again. A matching control now registers with an element set through `matchValueElement` while that element is out of the tree, and with an input that isn't matchable yet, so a later insertion or type change reaches it. Tests resynced (new: trees.html, no-filling.html, resources/helpers.js, manual pages); edge-cases.html gained tests for those three paths. The spec change in ee1b07c (the message may name the field, the type-to-confirm example) needs no code change: naming is optional, and disabled and read-only matched controls were already compared.
+Resynced the proposal's tests, with no code change.
+
+- No code change: the message is one fixed text, and disabled and read-only matched controls were already compared.
+- Resynced the proposal's tests to a80a40a: new subtests for the type-to-confirm example (a read-only or disabled first field is still compared), for the message falling back to one without a name (never the ID or name attribute), and for a read-only or disabled matched control compared at every moment, plus `validation-message.optional.html`, which checks the optional naming of the matched control and is expected to fail (the patch's message never names it).
+
+**Before that**
+
+- Synced with the rewritten tests (43 to 112 subtests, now checking that `:valid`/`:invalid` and the applied style are right at once).
+- The matching control is now restyled at once when the matched control changes type (the matched control now notifies its matching controls from `UpdateType`), when the matching control itself is inserted or removed (its ID is looked up in its new tree), and when an element set through `matchValueElement` is inserted again.
+- A matching control now registers with an element set through `matchValueElement` while that element is out of the tree, and with an input that isn't matchable yet, so a later insertion or type change reaches it.
+- The spec change in ee1b07c (the message may name the field, the type-to-confirm example) needs no code change: naming is optional, and disabled and read-only matched controls were already compared.
+- Tests resynced (new: `trees.html`, `no-filling.html`, `resources/helpers.js`, manual pages); `edge-cases.html` gained tests for those three paths.
 
 ## Feedback
 

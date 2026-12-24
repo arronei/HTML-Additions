@@ -26,11 +26,43 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Not passed: 157 tests ran as expected (156 passed, 1 didn't), 3 didn't: New failures: external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 153 tests ran as expected (152 passed, 1 didn't), 2 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.3% overall (slowest story modify_element_id_html_1 3%); blink_perf.parser -0.1% overall (slowest story not_in_button_scope_deeply_nested_html_1 2.6%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parser: URLs are resolved with the existing Document::CompleteURL and compared as KURL serializations and path strings using WTF String methods, with no raw indexing. The only new state is a GarbageCollected Supplement<Document> holding a traced HeapHashSet<Member<HTMLAnchorElementBase>>, and the microtask is bound with WrapWeakPersistent, so no dangling pointers. The update runs in a microtask, never during style or layout; it collects links into a HeapVector before setting or removing aria-current, so attribute changes can't disturb the traversal, and a re-entrancy flag keeps its own changes from counting as author changes. It only reads the document's own URL and writes aria-current on its own elements: no IPC, no fetching, nothing cross-origin, and iframes are compared with their own document's URL. All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled(). | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `autocurrent` global attribute, the `HTMLElement.autoCurrent` IDL attribute (reflecting it limited to `page` and `section`; empty and invalid values are `page`), and the `:current-page` and `:current-section` pseudo-classes, parsed only with the feature on. A link's automatic current state is not stored: `AutocurrentLinks::AutomaticCurrentState()` works it out each time it is asked, for selector matching and for the accessibility tree. An `a` or `area` element with an `href` is a candidate link only when it is in a document tree (connected and not in a shadow tree, so a document that script creates with `createHTMLDocument` or `DOMParser` counts, and is compared with its own URL) and has an ancestor in the same tree with an `autocurrent` attribute; the nearest such ancestor is its container. A link with any `aria-current` content attribute has no state. Otherwise the link's resolved `href` is the current page (state `page`, `:current-page`) when it has no fragment and its serialization, without fragment, query and one trailing empty path segment, equals the document URL's trimmed the same way; with a `section` container it is a section (state `true`, `:current-section`) when it has no fragment, neither URL has an opaque path, the scheme, host and port match, and its trimmed path segments, other than the root alone, are a prefix of the page's. The accessibility tree exposes the state as `aria-current` (`page` or `true`) when the content attribute is absent, while the DOM and `ariaCurrent` are untouched. A document supplement, created when an element first gets the attribute (or one with it is adopted), lets documents that never use it skip the work; links are restyled, and the accessibility tree told, when `autocurrent` changes on an ancestor, when a link's `href` or `aria-current` changes, and when the document's URL or base URL changes (`Document::UpdateBaseURL`, which `SetURL` calls, so pushState, replaceState, fragment navigations, traversals and Navigation API commits are covered, as are `<base>` changes); inserted and removed links are restyled by the insertion or removal itself.
+Adds the `autocurrent` global attribute, which marks the links to the current page and section without the author writing `aria-current`.
+
+**API**
+
+- `HTMLElement.autoCurrent` reflects the attribute, limited to `page` and `section`. Empty and invalid values are `page`.
+- The `:current-page` and `:current-section` pseudo-classes are parsed only with the feature on.
+
+**Which links are candidates**
+
+- An `a` or `area` element with an `href`, in a document tree, that has an ancestor in the same tree with an `autocurrent` attribute. The nearest such ancestor is its container.
+- In a document tree means connected and not in a shadow tree. A document that script creates with `createHTMLDocument` or `DOMParser` counts, and is compared with its own URL.
+- A link with any `aria-current` content attribute has no state.
+
+**Current page**
+
+- The state is `page`, matching `:current-page`, when the link's resolved `href` has no fragment and equals the document's URL. Both are compared without fragment, query and one trailing empty path segment.
+
+**Current section**
+
+- With a `section` container, a link can also have the state `true`, matching `:current-section`.
+- That needs no fragment, no opaque path in either URL, and the same scheme, host and port. The link's trimmed path segments, other than the root alone, must be a prefix of the page's.
+
+**Accessibility**
+
+- The accessibility tree exposes the state as `aria-current` (`page` or `true`) when the content attribute is absent. The DOM and `ariaCurrent` are untouched.
+
+**Keeping it up to date**
+
+- The state is not stored. `AutocurrentLinks::AutomaticCurrentState()` works it out each time it is asked, for selector matching and for the accessibility tree.
+- Links are restyled, and the accessibility tree told, when `autocurrent` changes on an ancestor, when a link's `href` or `aria-current` changes, and when the document's URL or base URL changes.
+- URL changes are caught in `Document::UpdateBaseURL`, which `SetURL` calls. That covers `pushState`, `replaceState`, fragment navigations, traversals, Navigation API commits and `<base>` changes.
+- Inserted and removed links are restyled by the insertion or removal itself.
+- A document supplement, created when an element first gets the attribute (or one with it is adopted), lets documents that never use it skip the work.
 
 ### Not implemented yet
 
@@ -153,7 +185,16 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Rewritten for the proposal's current spec and tests (ae730cf). The user agent no longer writes `aria-current`: the state is worked out on demand and exposed through the new `:current-page` and `:current-section` pseudo-classes and, as `aria-current`, through the accessibility tree, so the microtask update and the set of automatically current elements are gone, and the state is current at once after every change. Only links in a document tree are candidates (shadow-tree, disconnected, template-content and document-fragment links stay unmarked, and a link leaving the document loses its state), links in script-made documents are compared with that document's URL, the query is no longer compared on either URL, and any `aria-current` attribute takes a link over. Resynced the proposal's tests (new: candidate-links-in-a-document-tree, examples, manual/) and rewrote edge-cases.html for the new model (author takeover and hand-back, removal, template contents, created and DOMParser documents, SVG links, style invalidation on URL, container, and aria-current changes, and segment matching).
+Rewritten for the proposal's current spec and tests (ae730cf).
+
+**What changed**
+
+- The user agent no longer writes `aria-current`: the state is worked out on demand and exposed through the new `:current-page` and `:current-section` pseudo-classes and, as `aria-current`, through the accessibility tree, so the microtask update and the set of automatically current elements are gone, and the state is current at once after every change.
+- Only links in a document tree are candidates (shadow-tree, disconnected, template-content and document-fragment links stay unmarked, and a link leaving the document loses its state), links in script-made documents are compared with that document's URL, the query is no longer compared on either URL, and any `aria-current` attribute takes a link over.
+
+**Tests**
+
+- Resynced the proposal's tests (new: candidate-links-in-a-document-tree, examples, manual/) and rewrote `edge-cases.html` for the new model (author takeover and hand-back, removal, template contents, created and DOMParser documents, SVG links, style invalidation on URL, container, and aria-current changes, and segment matching).
 
 ## Feedback
 

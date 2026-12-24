@@ -26,11 +26,35 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Not passed: 60 tests ran as expected (59 passed, 1 didn't), 2 didn't: New failures: external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 55 tests ran as expected (53 passed, 2 didn't). | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.1% overall (slowest story custom_element_default_style_html_1 1.2%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing beyond ASCII case-insensitive matching of fixed keywords. No new IPC: copy-text and share use the existing SystemClipboard (the path document.execCommand('copy') uses) and only write, never read, and only with transient activation and the clipboard-write permissions policy; password inputs are never copied. print calls LocalDOMWindow::print(), which keeps the sandbox allow-modals and prerendering checks, and targets an iframe only when it is a local frame whose origin the button's document can access, so a page can't print a cross-origin frame. Fullscreen and media reuse Blink's existing commands with their user-activation and permissions-policy checks. Everything runs from the button's activation behavior after the cancelable command event, not during style or layout, and holds no new pointers. The new enum values only add branches; the one switch over CommandEventType (HTMLElement::command()) has a default. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribute of `<button>`, and makes `request-fullscreen`, `exit-fullscreen`, `play-pause`, `play`, `pause`, `toggle`, `open` and `close` (on `<details>`) available on their own, reusing the steps Blink already has behind HTMLCommandActionsV2 without turning on that feature's other commands. Copy, share, print and the fullscreen commands are valid for any HTML element; the media commands for media elements; toggle, open and close for details. The old names `copy-text`, `toggle-fullscreen` and `toggle-muted` read as "". A print or share button with no `commandfor` attribute targets its node document's document element (a `commandfor` that names nothing still gives no target). A successful copy, or a share that falls back to copying the link, queues a trusted, bubbling, non-cancelable `copied` event at the button on the DOM manipulation task source. `exit-fullscreen` and `fullscreen` exit when the target is shown fullscreen (the fullscreen element is it or a shadow-including descendant), and a fullscreen request without user activation is still made and fails with fullscreenerror. The activation behavior returns when a command event listener disconnected the target. `print` on an iframe prints the frame's document whatever its origin, when the frame is in the same process. Gated on BuiltinCommands, implied by HTMLAdditions.
+Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribute of `<button>`, gated on `BuiltinCommands`, implied by HTMLAdditions.
+
+**Commands**
+
+- `request-fullscreen`, `exit-fullscreen`, `play-pause`, `play`, `pause`, `toggle`, and `open` and `close` (on `<details>`) are also available on their own. They reuse the steps Blink already has behind `HTMLCommandActionsV2`, without turning on that feature's other commands.
+- Copy, share, print and the fullscreen commands are valid for any HTML element, the media commands for media elements, and `toggle`, `open` and `close` for `details`.
+- The old names `copy-text`, `toggle-fullscreen` and `toggle-muted` read as `""`.
+
+**Targets**
+
+- A print or share button with no `commandfor` attribute targets its node document's document element. A `commandfor` that names nothing still gives no target.
+- The activation behavior returns when a `command` event listener disconnected the target.
+
+**Copy and share**
+
+- A successful copy, or a share that falls back to copying the link, queues a trusted, bubbling, non-cancelable `copied` event at the button on the DOM manipulation task source.
+
+**Fullscreen**
+
+- `exit-fullscreen` and `fullscreen` exit when the target is shown fullscreen: the fullscreen element is it or a shadow-including descendant.
+- A fullscreen request without user activation is still made, and fails with `fullscreenerror`.
+
+**Print**
+
+- `print` on an iframe prints the frame's document whatever its origin, when the frame is in the same process.
 
 ### Not implemented yet
 
@@ -157,7 +181,22 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Tests resynced from the proposal, which now names copy.https.html and share.optional.https.html itself, so the patch no longer renames them. Second patch, for proposal commit 1935b86: keywords renamed to `copy`, `fullscreen` and `mute` (old names unknown); print and share with no commandfor target the document element; a `copied` event queued at the button after a successful clipboard write (copy, and share's fallback); exit-fullscreen and fullscreen use "shown fullscreen" (shadow-including descendants), and fullscreen requests are made without activation so they fail with fullscreenerror; activation returns when the listener disconnected the target; print on a same-process cross-origin iframe now prints it. Tests resynced from the proposal; edge-cases extended for old names, the no-target path, and copied ordering. Previously: First patch.
+Tests resynced from the proposal, which now names `copy.https.html` and `share.optional.https.html` itself, so the patch no longer renames them.
+
+**Second patch**
+
+- For proposal commit 1935b86:
+  - Keywords renamed to `copy`, `fullscreen` and `mute` (old names unknown).
+  - Print and share with no commandfor target the document element.
+  - A `copied` event queued at the button after a successful clipboard write (copy, and share's fallback).
+  - exit-fullscreen and fullscreen use "shown fullscreen" (shadow-including descendants), and fullscreen requests are made without activation so they fail with fullscreenerror.
+  - Activation returns when the listener disconnected the target.
+  - Print on a same-process cross-origin iframe now prints it.
+- Tests resynced from the proposal; edge-cases extended for old names, the no-target path, and copied ordering.
+
+**Previously**
+
+- First patch.
 
 ## Feedback
 

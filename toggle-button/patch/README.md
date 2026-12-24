@@ -30,7 +30,39 @@ them cover yet.
 
 ## What the patch implements
 
-Implements toggle buttons on <button>: the toggle, pressed and togglegroup content attributes and the isToggle, pressed (custom getter and setter) and toggleGroupName IDL attributes. A button with toggle and no submit or reset type is a toggle button: its type is recomputed so it isn't a submit or default button and is barred from validation. Activation toggles pressed after the click event and before the command runs, fires trusted input (bubbles, composed) and change (bubbles) only when connected, skips the form owner steps so commands and popovers work without a type in a form, and leaves buttons that control a built-in target alone. Toggle groups (one tree, one form owner, an exact non-empty name, also in disconnected trees) release every other button, mixed ones too, whenever pressed is set to a Pressed value, and a pressed button that joins a group by insertion, attribute change or form owner change gives way, in tree order. Pressed toggle buttons with a name are submitted (value or "on"); each activation remembers a reset state for the whole group, and a form reset restores the buttons whose reset state is Pressed first. UA styles for the pressed and mixed states (appearance off, inset or dashed border) are behind @supports blink-feature(ToggleButton) or blink-feature(HTMLAdditions). Accessibility exposes a toggle button as a toggle button with its pressed state, ignoring aria-pressed, and with toggle-muted, play-pause or toggle-fullscreen commands exposes the target's real state. Gated on ToggleButton, implied by HTMLAdditions.
+Adds toggle buttons to `<button>`, gated on `ToggleButton`, implied by HTMLAdditions.
+
+**API**
+
+- The content attributes are `toggle`, `pressed` and `togglegroup`. The IDL attributes are `isToggle`, `pressed` (custom getter and setter) and `toggleGroupName`.
+- A button with `toggle` and no submit or reset type is a toggle button. Its type is recomputed so it isn't a submit or default button and is barred from validation.
+
+**Activation**
+
+- Activation toggles `pressed` after the `click` event and before the command runs.
+- It fires trusted `input` (bubbles, composed) and `change` (bubbles) only when connected.
+- It skips the form owner steps, so commands and popovers work without a type in a form.
+- It leaves buttons that control a built-in target alone.
+
+**Toggle groups**
+
+- A group has one tree, one form owner and an exact non-empty name, also in disconnected trees.
+- Every other button is released, mixed ones too, whenever `pressed` is set to a Pressed value.
+- A pressed button that joins a group by insertion, attribute change or form owner change gives way, in tree order.
+
+**Forms**
+
+- Pressed toggle buttons with a name are submitted (value or `"on"`).
+- Each activation remembers a reset state for the whole group. A form reset restores the buttons whose reset state is Pressed first.
+
+**Default styles**
+
+- UA styles for the pressed and mixed states (`appearance` off, inset or dashed border) are behind `@supports blink-feature(ToggleButton) or blink-feature(HTMLAdditions)`.
+
+**Accessibility**
+
+- A toggle button is exposed as a toggle button with its pressed state, ignoring `aria-pressed`.
+- With `toggle-muted`, `play-pause` or `toggle-fullscreen` commands, it exposes the target's real state.
 
 ### Not implemented yet
 
@@ -172,7 +204,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ## Changes since the last patch
 
 First patch.
-- **Accessibility notification for command state.** When a media element's muted or paused state changes, or the fullscreen element changes, toggle buttons in the target's tree scope whose `commandfor` target it is get a checked-state-changed notification, so a screen reader doesn't announce a stale state. Toggle buttons in a shadow tree that point out of it aren't found yet.
+
+- **Accessibility notification for command state.** When a media element's muted or paused state changes, or the fullscreen element changes, toggle buttons in the target's tree scope whose `commandfor` target it is get a checked-state-changed notification, so a screen reader doesn't announce a stale state.
+- Toggle buttons in a shadow tree that point out of it aren't found yet.
 
 ## Feedback
 

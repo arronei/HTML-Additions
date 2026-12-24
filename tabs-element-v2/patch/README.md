@@ -30,7 +30,29 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the tabs, tabstrip, tab, tabpanels and tabpanel elements (HTMLTabsElement, HTMLTabStripElement, HTMLTabElement, HTMLTabPanelElement; tabpanels uses HTMLElement): one explicitly selected tab per tabs element with a per-tab default flag (copied on clone), reflected as selected and active attributes; coalesced toggle events on the DOM manipulation task source; cancelable beforetoggle and a bubbling change event for the user's choice; arrow, Home and End keys, Enter and Space, a single Tab stop for the strip, leaving the strip from any tab, and panel stops; fragment links and find-in-page select an inactive panel's tab; parser rules that make, reopen and sort the wrappers; UA styles under @supports; tablist, tab and tabpanel roles. Gated on TabsElementV2, implied by HTMLAdditions.
+Adds the `tabs`, `tabstrip`, `tab`, `tabpanels` and `tabpanel` elements, gated on `TabsElementV2`, implied by HTMLAdditions.
+
+**Elements and state**
+
+- The interfaces are `HTMLTabsElement`, `HTMLTabStripElement`, `HTMLTabElement` and `HTMLTabPanelElement`. `tabpanels` uses `HTMLElement`.
+- There is one explicitly selected tab per `tabs` element, with a per-tab default flag (copied on clone), reflected as `selected` and `active` attributes.
+
+**Events**
+
+- `toggle` events are coalesced on the DOM manipulation task source.
+- The user's choice fires a cancelable `beforetoggle` and a bubbling `change` event.
+
+**Keyboard and focus**
+
+- Arrow, Home and End keys, Enter and Space work.
+- The strip is a single Tab stop and can be left from any tab, and panels have stops.
+- Fragment links and find-in-page select an inactive panel's tab.
+
+**Parser, styles and accessibility**
+
+- Parser rules make, reopen and sort the wrappers.
+- UA styles are under `@supports`.
+- The roles are `tablist`, `tab` and `tabpanel`.
 
 ### Not implemented yet
 

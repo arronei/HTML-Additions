@@ -12,7 +12,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 9 tests: 9 passed.
 
-<details><summary>9 passed</summary>
+<details markdown="1"><summary>9 passed</summary>
 
 - `autocurrent-attribute/tests/author.html` (6/6 subtests)
 - `autocurrent-attribute/tests/idl.html` (12/12 subtests)
@@ -41,24 +41,22 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] headers
     assert_true: Condition never became true expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`: **flaky** (FAIL PASS). Passed on a retry: FAIL PASS.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] <a> that is not connected should be followed
+  [FAIL] &lt;a&gt; that is not connected should be followed
     assert_unreached: Reached unreachable code
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/browsers/history/the-history-interface/001.html`: **unexpected pass** (PASS). Passes with the patch; Chromium's test expectations say it fails (FAIL).
@@ -67,7 +65,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>156 passed</summary>
+<details markdown="1"><summary>156 passed</summary>
 
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-whitespace.html`
@@ -243,13 +241,12 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] headers
     assert_true: Condition never became true expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/browsers/history/the-history-interface/001.html`: **unexpected pass** (PASS). Passes with the patch; Chromium's test expectations say it fails (FAIL).
@@ -258,7 +255,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html`: **skipped**. Chromium's NeverFixTests skips it (`crbug.com/1488371 external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html [ Skip ]`)
 
-<details><summary>152 passed</summary>
+<details markdown="1"><summary>152 passed</summary>
 
 - `external/wpt/html/browsers/history/the-history-interface/combination_history_002.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate.html`
@@ -425,7 +422,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 54 stories: 54 passed.
 
-<details><summary>54 passed</summary>
+<details markdown="1"><summary>54 passed</summary>
 
 - `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (0.2%)
 - `blink_perf.dom/select_multiple_add_html_1 (select-multiple-add)` (-1.1%)
@@ -486,8 +483,14 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: No new parser: URLs are resolved with the existing Document::CompleteURL and compared as KURL serializations and path strings using WTF String methods, with no raw indexing. The only new state is a GarbageCollected Supplement<Document> holding a traced HeapHashSet<Member<HTMLAnchorElementBase>>, and the microtask is bound with WrapWeakPersistent, so no dangling pointers. The update runs in a microtask, never during style or layout; it collects links into a HeapVector before setting or removing aria-current, so attribute changes can't disturb the traversal, and a re-entrancy flag keeps its own changes from counting as author changes. It only reads the document's own URL and writes aria-current on its own elements: no IPC, no fetching, nothing cross-origin, and iframes are compared with their own document's URL. All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled().
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parser: URLs are resolved with the existing Document::CompleteURL and compared as KURL serializations and path strings using WTF String methods, with no raw indexing.
+- The only new state is a GarbageCollected `Supplement<Document>` holding a traced `HeapHashSet<Member<HTMLAnchorElementBase>>`, and the microtask is bound with WrapWeakPersistent, so no dangling pointers.
+- The update runs in a microtask, never during style or layout; it collects links into a HeapVector before setting or removing aria-current, so attribute changes can't disturb the traversal, and a re-entrancy flag keeps its own changes from counting as author changes.
+- It only reads the document's own URL and writes aria-current on its own elements: no IPC, no fetching, nothing cross-origin, and iframes are compared with their own document's URL.
+- All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled().
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

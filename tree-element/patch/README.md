@@ -30,7 +30,49 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the <tree>, <branch>, and <leaf> elements (HTMLTreeElement with items, activeItem, expandAll() and collapseAll(); HTMLTreeItemElement with disabled, parentItem and level; HTMLBranchElement with open and items; HTMLLeafElement). An item's first <label> child is its row; each item has a UA shadow root that slots the row (or a UA-provided "Item" row when there is none) and, for a branch, the rest into a ::tree-group slot that a closed branch hides with content-visibility: hidden (find-in-page can search it, like <details> content). The row label gets a UA shadow root whose first element is ::tree-toggle; a ::before there draws the toggle's content through content: inherit. ::tree-toggle and ::tree-group parse as UA-shadow pseudo-elements, :open matches an open branch, getComputedStyle() reads ::tree-group, and the tree-level() math function gives the nearest item's level. Toggling fires a cancelable, non-composed beforetoggle and a coalesced toggle ToggleEvent; activation fires a cancelable, bubbling activate event, then follows the first link in the row or toggles a branch. Items are focusable with a roving stop item (first visible non-disabled item when the active item is disabled), row controls are skipped in Tab order unless their item is the stop item, and focus moves to the active item when a closing branch hides the focused item. Keys: arrows (swapped in RTL), Home, End, Enter, Space, * (opens sibling branches through beforetoggle), and type-ahead that steps through matches on a repeated letter. Clicks focus the item, toggle on ::tree-toggle, or activate. Fragment links and find-in-page open the closed in-tree branches around a target but not the target itself or a branch whose row holds it. A row label has no labeled control. Accessibility: tree, treeitem and group roles, expanded state on branches, disabled restriction, and names from the row.
+Adds the `<tree>`, `<branch>` and `<leaf>` elements, for tree views.
+
+**API**
+
+- `HTMLTreeElement` has `items`, `activeItem`, `expandAll()` and `collapseAll()`.
+- `HTMLTreeItemElement` has `disabled`, `parentItem` and `level`.
+- `HTMLBranchElement` has `open` and `items`, and there is an `HTMLLeafElement`.
+
+**Rows and groups**
+
+- An item's first `<label>` child is its row. It has no labeled control.
+- Each item has a UA shadow root that slots the row, or a UA-provided "Item" row when there is none.
+- For a branch, the rest goes into a `::tree-group` slot. A closed branch hides it with `content-visibility: hidden`, so find-in-page can search it, like `<details>` content.
+- The row label gets a UA shadow root whose first element is `::tree-toggle`. A `::before` there draws the toggle's content through `content: inherit`.
+
+**Styling**
+
+- `::tree-toggle` and `::tree-group` parse as UA-shadow pseudo-elements, `:open` matches an open branch, and `getComputedStyle()` reads `::tree-group`.
+- The `tree-level()` math function gives the nearest item's level.
+
+**Events**
+
+- Toggling fires a cancelable, non-composed `beforetoggle` and a coalesced `toggle` `ToggleEvent`.
+- Activation fires a cancelable, bubbling `activate` event, then follows the first link in the row or toggles a branch.
+
+**Focus**
+
+- Items are focusable with a roving stop item: the first visible non-disabled item when the active item is disabled.
+- Row controls are skipped in Tab order unless their item is the stop item.
+- Focus moves to the active item when a closing branch hides the focused item.
+
+**Keys and clicks**
+
+- The keys are arrows (swapped in RTL), Home, End, Enter, Space and `*`, which opens sibling branches through `beforetoggle`. Type-ahead steps through matches on a repeated letter.
+- Clicks focus the item, toggle on `::tree-toggle`, or activate.
+
+**Links and find-in-page**
+
+- Fragment links and find-in-page open the closed in-tree branches around a target, but not the target itself or a branch whose row holds it.
+
+**Accessibility**
+
+- The roles are `tree`, `treeitem` and `group`, with expanded state on branches, disabled restriction, and names from the row.
 
 ### Not implemented yet
 
@@ -38,7 +80,7 @@ Adds the <tree>, <branch>, and <leaf> elements (HTMLTreeElement with items, acti
 - The spec's "For later" (level 2) parts, selection, the current item and lazy loading, have no code. No copied test exercises them, so no test was skipped.
 - ::tree-toggle is an element in the row label's UA shadow tree, not a real tree-abiding pseudo-element: getComputedStyle(item, '::tree-toggle') returns the item's own style, and DevTools doesn't list it. Its content is drawn by a ::before with content: inherit; Content::ApplyInherit is implemented only for that element.
 - ::tree-group has a new internal PseudoId only so getComputedStyle() can find the slot; DevTools has no pseudo type for it and skips it in matched-rule listings.
-- The UA-provided row (an item with no <label>) has no ::tree-toggle, its "Item" text isn't localized, and its indentation is set with an inline style.
+- The UA-provided row (an item with no `<label>`) has no ::tree-toggle, its "Item" text isn't localized, and its indentation is set with an inline style.
 - The UA stylesheet approximates "items whose tree is not null" with descendant selectors under tree (tree branch > label), so an item nested in another element inside a tree still gets row styles, though it is stray.
 - The type-ahead buffer empties after a second, not 500 ms, and matches with locale-independent case folding, not a comparison suited to the row's language.
 - Focus moves to the active item in a task after a branch closes over the focused item, not synchronously.

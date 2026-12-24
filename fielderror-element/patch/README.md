@@ -30,7 +30,42 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the fielderror element behind FieldErrorElement (implied by HTMLAdditions): HTMLFieldErrorElement with reflected htmlFor and match and a read-only control (the first element with the ID in the element's own tree, also in shadow trees and trees outside the document, if it is a button, input, select, textarea or form-associated custom element), the :reported pseudo-class, computed when it is matched so that matches(), getComputedStyle(), sibling and :has() selectors are right at once, and the UA rules fielderror { display: block; color: light-dark(#b3261e, #ffb4ab) } and fielderror:not(:reported) { display: none }. A per-document registry keeps report requested for every submittable element (set in one step after the last invalid event by reportValidity(), form.reportValidity() and interactive validation; never by checkValidity()), the user validity of buttons and form-associated custom elements (set by a submission, before the checks), and clears both on a form reset. Validity changes, user validity, ID changes (through an IdTargetObserver on for), for, match, insertion and removal invalidate every fielderror element of the document. A message whose user validity came from a press or tap that moved the focus (MouseEventManager::HandleMouseFocus) waits until a task after the pointerup, pointercancel, mouseup or click that follows, so the click and its activation behavior happen first; report requested skips the wait. The browser message is the fallback of a slot in a user agent shadow tree, in a span with dir=auto and lang set to the browser's or the page's language, and the children are assigned to the slot only when the element has its own message; the text is brought up to date at the start of each style update. The bubble is suppressed, after a style and layout update, for a control (or any button of its radio group) whose reporting fielderror element is visibly rendered; the message is then scrolled into view with the control. Accessibility: the message is appended to the control's description unless aria-describedby already names the element, and the control (every button of a radio group) is exposed as invalid unless the author's aria-invalid says otherwise. The element has no role of its own.
+Adds the `fielderror` element, which shows a form control's validation message in the page, behind `FieldErrorElement` (implied by HTMLAdditions).
+
+**API**
+
+- `HTMLFieldErrorElement` has reflected `htmlFor` and `match`, and a read-only `control`.
+- `control` is the first element with the ID in the element's own tree, also in shadow trees and trees outside the document. It must be a button, input, select, textarea or form-associated custom element.
+
+**Styling**
+
+- `:reported` is computed when it is matched, so `matches()`, `getComputedStyle()`, sibling and `:has()` selectors are right at once.
+- The UA rules are `fielderror { display: block; color: light-dark(#b3261e, #ffb4ab) }` and `fielderror:not(:reported) { display: none }`.
+
+**When a message is reported**
+
+- A per-document registry keeps "report requested" for every submittable element, and the user validity of buttons and form-associated custom elements. A form reset clears both.
+- Report requested is set in one step after the last `invalid` event, by `reportValidity()`, `form.reportValidity()` and interactive validation, and never by `checkValidity()`.
+- That user validity is set by a submission, before the checks.
+- Changes to validity, user validity, IDs (through an `IdTargetObserver` on `for`), `for`, `match`, insertion and removal invalidate every `fielderror` element of the document.
+- A message whose user validity came from a press or tap that moved the focus (`MouseEventManager::HandleMouseFocus`) waits until a task after the `pointerup`, `pointercancel`, `mouseup` or `click` that follows. So the click and its activation behavior happen first. Report requested skips the wait.
+
+**The message**
+
+- The browser message is the fallback of a slot in a user agent shadow tree, in a span with `dir=auto` and `lang` set to the browser's or the page's language.
+- The children are assigned to the slot only when the element has its own message.
+- The text is brought up to date at the start of each style update.
+
+**The browser's bubble**
+
+- The bubble is suppressed, after a style and layout update, for a control (or any button of its radio group) whose reporting `fielderror` element is visibly rendered.
+- The message is then scrolled into view with the control.
+
+**Accessibility**
+
+- The message is appended to the control's description, unless `aria-describedby` already names the element.
+- The control (every button of a radio group) is exposed as invalid, unless the author's `aria-invalid` says otherwise.
+- The element has no role of its own.
 
 ### Not implemented yet
 

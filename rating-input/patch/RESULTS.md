@@ -17,17 +17,16 @@ Ran 2026-12-18 05:33 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `rating-input/tests/clearable.html`: **failed** (8/11 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  the clear button fires a cancelable beforeinput first
-  assert_array_equals: the order lengths differ, expected array ["beforeinput", "input", "change"] length 3, got ["input", "change"] length 2
+  <pre>FAIL  the clear button fires a cancelable beforeinput first
+  assert_array_equals: the order lengths differ, expected array [&quot;beforeinput&quot;, &quot;input&quot;, &quot;change&quot;] length 3, got [&quot;input&quot;, &quot;change&quot;] length 2
   FAIL  canceling beforeinput stops the clear button, and nothing else
-  assert_equals: the rating is kept expected "4" but got ""
+  assert_equals: the rating is kept expected &quot;4&quot; but got &quot;&quot;
   FAIL  a required rating keeps its clear button
-  assert_equals: cleared expected "" but got "4"
-  ```
+  assert_equals: cleared expected &quot;&quot; but got &quot;4&quot;</pre>
+
   </details>
 
-<details><summary>12 passed</summary>
+<details markdown="1"><summary>12 passed</summary>
 
 - `rating-input/tests/accessibility.html` (3/3 subtests)
 - `rating-input/tests/keyboard.html` (10/10 subtests)
@@ -70,8 +69,16 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new IPC beyond a new value in the existing FormControlType mojom enum (handled in every switch found; autofill treats it as non-fillable). Values are parsed with the existing ParseToDecimalForNumberType and Decimal arithmetic. The shadow tree size is capped at 100 symbols so a huge max can't build a huge DOM; the double-to-size conversion is clamped before the cast. Shadow DOM is only mutated from value/attribute change paths (UpdateView), not during style or layout; no script runs during style or layout. Events (input, change) fire from user input only, inside an EventQueueScope, as for type=range. GC members (row and fill elements) are Member<> / HeapVector and traced. Nothing cross-origin.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new IPC beyond a new value in the existing FormControlType mojom enum (handled in every switch found; autofill treats it as non-fillable).
+- Values are parsed with the existing ParseToDecimalForNumberType and Decimal arithmetic.
+- The shadow tree size is capped at 100 symbols so a huge max can't build a huge DOM; the double-to-size conversion is clamped before the cast.
+- Shadow DOM is only mutated from value/attribute change paths (UpdateView), not during style or layout; no script runs during style or layout.
+- Events (input, change) fire from user input only, inside an EventQueueScope, as for type=range.
+- GC members (row and fill elements) are `Member<>` / HeapVector and traced.
+- Nothing cross-origin.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

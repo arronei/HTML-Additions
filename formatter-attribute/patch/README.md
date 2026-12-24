@@ -26,11 +26,42 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Not passed: 289 tests ran as expected (286 passed, 3 didn't), 23 didn't: New failures: fast/forms/select/option-strip-whitespace.html, fast/forms/select/menulist-deselect-update.html, fast/forms/select/select-item-background-clip.html, fast/forms/select/select-writing-direction-natural.html, fast/forms/select/basic-selects.html, fast/forms/select/select-style.html, fast/forms/select/select-change-listbox-size.html, fast/forms/select/select-visual-hebrew.html, fast/forms/select/menulist-popup-type-ahead-style-change.html, fast/forms/select/select-autofilled.html, fast/forms/select/menulist-clip.html, fast/forms/select/select-display-none-style-resolve.html, fast/forms/select/option-index.html, fast/forms/select/option-text-clip.html, fast/forms/select/disabled-select-change-index.html, fast/forms/select/select-multiple-rtl.html, fast/forms/select/listbox-scrollbar-incremental-load.html, fast/forms/select/select-text-autospace.html, fast/forms/select/listbox-bidi-align.html, fast/forms/select/select-block-background.html, fast/forms/select/select-disabled-appearance.html, fast/forms/select/menulist-appearance-none.html, fast/forms/select/menulist-option-wrap.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 285 tests ran as expected (282 passed, 3 didn't), 23 didn't: 23 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 6.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: The template is parsed in C++ from an author-controlled attribute. The parser is a bounded index loop over WTF::String code units (every read is checked against length; String::operator[] is bounds-checked), builds the output with StringBuilder, and never evaluates anything. The output length is about the template length plus the value length times the number of placeholders, so it is limited by attribute size: no integer overflow in practice, and StringBuilder checks its own capacity. No script runs while the entry list is built (the formdata event fires afterwards, as before), no new IPC, nothing cross-origin. Only the submitted string changes, and the page could already set that string with script. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `formatter` attribute behind the FormatterAttribute runtime feature (implied by the Enable HTML Additions switch). When the form's entry list is built (form submission, `new FormData(form)` and the `formdata` event), the value of every formattable element is passed through the template: an `<input>` whose type's value mode is "value", a hidden `<input>` (a hidden `_charset_` input still submits the plain encoding name), each selected, enabled option of a `<select>`, the whole value of a `<textarea>` (with the line breaks `wrap=hard` adds), and the string submission value of a form-associated custom element whose class has a truthy static `formattable` property. `customElements.define()` reads `formattable` once, right after `formAssociated` and only for a form-associated class, and keeps it on the definition. `{value}` stands for the value, and a placeholder can carry the transformations `upper`, `lower` (Unicode default case conversion with no language tailoring), `trim` (ASCII whitespace) and `pad(n[,fill])` (code points, at the start, fill `0` by default), applied in order: `{value:trim:pad(6)}`. `{{` and `}}` are literal braces, an unmatched brace is literal text, and any other placeholder, including a malformed transformation, is an unknown placeholder replaced with nothing; each one is reported once per attribute value as a console warning that names the element and the placeholder. An empty value, or an empty or missing attribute, leaves the value unchanged. `formatter` reflects the content attribute, and the read-only `formattedValue` returns the formatted value (empty for input types the attribute doesn't apply to), on HTMLInputElement, HTMLSelectElement and HTMLTextAreaElement. The displayed value, `.value`, constraint validation, form state restore and the `dirname` entry are unchanged. The parser and transformations live in the new `core/html/forms/formatter_template.{h,cc}`.
+Adds the `formatter` attribute, a template that a control's value goes through when its form is submitted, behind the `FormatterAttribute` runtime feature (implied by the Enable HTML Additions switch).
+
+**What it applies to**
+
+- It applies when the form's entry list is built: form submission, `new FormData(form)` and the `formdata` event.
+- An `<input>` whose type's value mode is "value", and a hidden `<input>`. A hidden `_charset_` input still submits the plain encoding name.
+- Each selected, enabled option of a `<select>`.
+- The whole value of a `<textarea>`, with the line breaks `wrap=hard` adds.
+- The string submission value of a form-associated custom element whose class has a truthy static `formattable` property. `customElements.define()` reads it once, right after `formAssociated` and only for a form-associated class, and keeps it on the definition.
+
+**Template syntax**
+
+- `{value}` stands for the value, and transformations are applied in order, as in `{value:trim:pad(6)}`.
+- `upper` and `lower` use Unicode default case conversion with no language tailoring.
+- `trim` removes ASCII whitespace.
+- `pad(n[,fill])` counts code points and pads at the start. The default fill is `0`.
+- <code>&#123;{</code> and `}}` are literal braces, and an unmatched brace is literal text.
+- Any other placeholder, including a malformed transformation, is unknown and replaced with nothing. Each one is reported once per attribute value as a console warning that names the element and the placeholder.
+- An empty value, or an empty or missing attribute, leaves the value unchanged.
+
+**API**
+
+- On `HTMLInputElement`, `HTMLSelectElement` and `HTMLTextAreaElement`, `formatter` reflects the content attribute.
+- The read-only `formattedValue` there returns the formatted value, which is empty for input types the attribute doesn't apply to.
+
+**What doesn't change**
+
+- The displayed value, `.value`, constraint validation, form state restore and the `dirname` entry are unchanged.
+
+**Where the code is**
+
+- The parser and transformations live in the new `core/html/forms/formatter_template.{h,cc}`.
 
 ### Not implemented yet
 
@@ -169,7 +200,21 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Tests resynced from the proposal: the multipart submission subtest moved to form-submission.https.html, so its service worker runs in a secure context (the known test problem is gone). Brought up to the reviewed spec and tests (240 subtests): hidden inputs, `<textarea>` and form-associated custom elements that opt in with static `formattable` are now formattable; the `upper`, `lower`, `trim` and `pad(n[,fill])` transformations; `formattedValue` on input, select and textarea; `formatter` on HTMLTextAreaElement; a console warning for each unknown placeholder, once per attribute value. The template code moved from HTMLFormControlElement into the new formatter_template.{h,cc} so custom elements share it. The wpt_internal copies were resynced from the proposal's tests (now with other-features.html, resources/, manual/ and the README, REQUIREMENTS and baseline files), and edge-cases.html was updated (hidden is now formatted, the textarea test removed) and extended for pad limits, repeated unknown placeholders, define() exceptions, upgrades, non-form-associated classes and textarea.formattedValue.
+Tests resynced from the proposal: the multipart submission subtest moved to `form-submission.https.html`, so its service worker runs in a secure context (the known test problem is gone).
+
+**What changed**
+
+- Brought up to the reviewed spec and tests (240 subtests):
+  - Hidden inputs, `<textarea>` and form-associated custom elements that opt in with static `formattable` are now formattable.
+  - The `upper`, `lower`, `trim` and `pad(n[,fill])` transformations.
+  - `formattedValue` on input, select and textarea.
+  - `formatter` on `HTMLTextAreaElement`.
+  - A console warning for each unknown placeholder, once per attribute value.
+- The template code moved from `HTMLFormControlElement` into the new `formatter_template.{h,cc}` so custom elements share it.
+
+**Tests**
+
+- The `wpt_internal` copies were resynced from the proposal's tests (now with `other-features.html`, resources/, manual/ and the README, REQUIREMENTS and baseline files), and `edge-cases.html` was updated (hidden is now formatted, the textarea test removed) and extended for pad limits, repeated unknown placeholders, `define()` exceptions, upgrades, non-form-associated classes and `textarea.formattedValue`.
 
 ## Feedback
 

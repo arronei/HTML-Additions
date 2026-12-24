@@ -26,15 +26,43 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No untrusted input is parsed in C++ beyond keyword comparison and space-separated token splitting with existing SpaceSplitString. The lazily created DOMTokenList is a traced Member. No script runs during style or layout, no new IPC, nothing cross-origin. Option range checks compare uint32_t values with no arithmetic. Nothing changes when the feature is off: the IDL members are RuntimeEnabled and the only ParseAttribute branch added forwards to the base class as before. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Editing isn't finished yet: the field shows its content as plain visible text, and formatting, format(), keyboard editing, undo and the clipboard are still to come. That work is planned as the last task, after the full build. The richtext attribute on <textarea>, behind the RichTextAttribute runtime feature (implied by HTMLAdditions). A rich text field now has real content: every value, default value, value parsed when richtext is added, and Markdown source is parsed in the document's inert template document (no browsing context, so nothing in it loads or runs) and rebuilt element by element from the spec's content model by a new RichTextContent sanitizer, keeping only the kept attributes and allowed addresses, so no markup reaches the page before it is clean. Markdown is read by a new CommonMark/GFM parser (RichTextMarkdownToHtml) whose HTML output goes through the same sanitizer. value returns the canonical HTML or Markdown serialization; valueText, textLength, maxlength, minlength, required, the placeholder and the selection offsets count the visible text, which is what the inner editor shows. lossy and the contentloss event (ContentLossEvent, queued on the DOM manipulation task source) report lost content for value and allow. Changing richtext converts between states, keeps the last value when removed, and parses the value when added; changing richtext-allow sanitizes again. setRangeText() and typing replace ranges of the content as plain text. richText, richTextAllow, format()'s argument checks, formats and formatOptions() are as before.
+Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` runtime feature (implied by HTMLAdditions). Its content model works, but editing isn't finished yet.
+
+**What is still to come**
+
+- The field shows its content as plain visible text. Formatting, `format()`, keyboard editing, undo and the clipboard are still to come.
+- That work is planned as the last task, after the full build.
+
+**Content and sanitizing**
+
+- A rich text field has real content. This covers every value, default value, value parsed when `richtext` is added, and Markdown source.
+- It is parsed in the document's inert template document (no browsing context, so nothing in it loads or runs).
+- A new `RichTextContent` sanitizer then rebuilds it element by element from the spec's content model, keeping only the kept attributes and allowed addresses. So no markup reaches the page before it is clean.
+- Markdown is read by a new CommonMark/GFM parser (`RichTextMarkdownToHtml`) whose HTML output goes through the same sanitizer.
+
+**Values and lengths**
+
+- `value` returns the canonical HTML or Markdown serialization.
+- `valueText`, `textLength`, `maxlength`, `minlength`, `required`, the placeholder and the selection offsets count the visible text, which is what the inner editor shows.
+- `lossy` and the `contentloss` event (`ContentLossEvent`, queued on the DOM manipulation task source) report lost content for `value` and `allow`.
+
+**Changes**
+
+- Changing `richtext` converts between states, keeps the last value when removed, and parses the value when added.
+- Changing `richtext-allow` sanitizes again.
+- `setRangeText()` and typing replace ranges of the content as plain text.
+
+**Unchanged from before**
+
+- `richText`, `richTextAllow`, `format()`'s argument checks, `formats` and `formatOptions()` are as before.
 
 ### Not implemented yet
 
-- Rendering: the inner editor shows the plain visible text, not the formatting (bold, headings, lists, tables, locked pieces). Rendering the content model in the inner editor needs TextControlElement's selection and position mapping (PositionForIndex, Selection) to walk elements, not just text and <br>.
+- Rendering: the inner editor shows the plain visible text, not the formatting (bold, headings, lists, tables, locked pieces). Rendering the content model in the inner editor needs TextControlElement's selection and position mapping (PositionForIndex, Selection) to walk elements, not just text and `<br>`.
 - Editing: typing and deleting edit the content through a diff of the inner editor's text, so formatting is kept around an edit but can't be typed. Typed Markdown, the keyboard shortcuts, Tab and list nesting, locked-piece caret and deletion rules, paste, drop, copy and cut (including removing pasted images and media and contentloss with source paste or drop) are not implemented.
 - Spaces typed at the end of a paragraph are dropped from the content by sanitizing until more text follows, and a typed newline at the end of a block makes no empty block, so the inner editor can briefly hold text the value doesn't.
 - format() still makes no change and fires no beforeinput or input after its argument checks; formats is always empty and formatOptions() always null. Undo steps for format() and history clearing on value changes are not done.
@@ -196,7 +224,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Third patch (2026-12-23), steps 1 and 2 of the reviewed spec. Security: all content is parsed in the inert template document and rebuilt from the content model by a new sanitizer (rich_text_content.{h,cc}) before any of it is used, closing the polyfill's hole where an img or video with onerror inside a figure, details or dl ran script; edge-cases.html now checks that hole for value, defaultValue with reset, the default value from markup, adding richtext, and Markdown blocks and inline HTML. Serialization: value is the canonical HTML or Markdown serialization (#serialization), with a new Markdown reader (rich_text_markdown.{h,cc}). Also: visible text and its length, lossy and ContentLossEvent, state changes, re-sanitizing on richtext-allow, setRangeText() through a new TextControlElement::ReplaceRangeText() hook, and wrap=hard ignored. wpt_internal resynced byte for byte from tests/, which moved paste-manual.html to manual/paste-manual.html; the old root copy is gone.
+Third patch (2026-12-23), steps 1 and 2 of the reviewed spec.
+
+**What changed**
+
+- Security: all content is parsed in the inert template document and rebuilt from the content model by a new sanitizer (`rich_text_content.{h,cc}`) before any of it is used, closing the polyfill's hole where an img or video with onerror inside a figure, details or dl ran script; `edge-cases.html` now checks that hole for value, `defaultValue` with reset, the default value from markup, adding richtext, and Markdown blocks and inline HTML.
+- Serialization: value is the canonical HTML or Markdown serialization (#serialization), with a new Markdown reader (`rich_text_markdown.{h,cc}`).
+- Also: visible text and its length, lossy and `ContentLossEvent`, state changes, re-sanitizing on richtext-allow, `setRangeText()` through a new `TextControlElement::ReplaceRangeText()` hook, and wrap=hard ignored.
+
+**Tests**
+
+- `wpt_internal` resynced byte for byte from tests/, which moved `paste-manual.html` to `manual/paste-manual.html`; the old root copy is gone.
 
 ## Feedback
 

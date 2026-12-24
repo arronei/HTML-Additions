@@ -26,11 +26,53 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: Renderer-only DOM, style and accessibility code with no new IPC, parsing of untrusted bytes or cross-origin access. GC objects are held with Member<> and traced (the last selected tab, the pending ToggleEvent); the toggle task binds WrapPersistent(this) and is cancelled by replacing its TaskHandle, as details does. Script runs only from events dispatched outside style and layout: toggle in a posted task, change synchronously from a user click or key in a default event handler, as select does. Attribute changes made during insertion (removing a duplicate open attribute) follow details' exclusivity code. Index arithmetic in the keyboard code works on a bounds-checked HeapVector with a non-zero count. With the feature off the tags create HTMLUnknownElement and the UA styles are inside @supports blink-feature(TabsElement), so behaviour is unchanged. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the tabs and tab elements behind the TabsElement runtime feature (implied by HTMLAdditions). HTMLTabsElement has orientation and activation (reflected, limited to known values), a live tabs collection of its tab children, selectedTab and selectedIndex; HTMLTabElement has open (the open state, with a setter that selects the tab or removes the attribute) and a reflected disabled. The selected tab is worked out from the markup (first marked open, else first not disabled, else first), with the exclusivity steps on attribute changes and insertions, and a coalesced async toggle event at each tab whose open state changes. Clicking a tab label, or Enter/Space on it (the default action of keydown: nothing if keydown is canceled or Ctrl, Alt or Meta is held), selects the tab after a cancelable beforetoggle at the open tab and the chosen tab, then fires change; arrow keys (by orientation, swapped in RTL), Home and End move focus to another label, stopping on disabled tabs, and select its tab unless activation is manual. The ::tab-list and ::tab-panel pseudo-elements are element-backed, like ::details-content: the tabs element has a UA shadow root with a ::tab-list div and a slot for its children, and each tab has one with a slot for its tab label and a ::tab-panel slot for its panel content. The label slot's content is laid out in ::tab-list: LayoutTreeBuilderTraversal gives it ::tab-list as its layout parent and the next tab's label as its next sibling, Element::AttachLayoutTree attaches it there, and the tabs element reattaches whenever its ::tab-list does. A tab outside a tabs element puts all its children in the panel slot, which is display: contents there. UA styles follow the spec's style sheet (a flex ::tab-list, a block ::tab-panel hidden with display: none and content-visibility: hidden when closed, :where() on the display rules so the hidden attribute wins, logical label padding, and a border on the panel's side, not a box shadow, as the open label's mark). The parser handles the tabs start tag as it does <details> (it closes an open p) and the tab and tabs end tags as it does </details>, closing what is open inside them. Focus: tab labels are focusable and the selected tab's label holds the strip's place in the sequential order; FocusController replaces it with the strip stop (the first tab that isn't disabled when the open one is, or none), starts from it when any label of the same tabs element has focus (leaving the strip, with no focus events at that label), and puts the panel stop (the open tab when nothing in its panel is in the Tab order) directly after the strip. A panel stop is focusable by script and the keyboard but not by a click, keeps focus until focus moves, matches :focus-visible, and draws its ring on ::tab-panel. A tab label has no labeled control; :open matches the open tab; fragment links open the closed tabs around their target (collected first, and each opened only if it is still a closed tab of a tabs element); the accessibility tree gives tab labels the tab role and the open tab the tabpanel role. As the spec says (f32ed27), tab and tabs aren't special elements for the parser, like dialog: another end tag such as </span> can close past them.
+Adds the `tabs` and `tab` elements behind the `TabsElement` runtime feature (implied by HTMLAdditions).
+
+**API**
+
+- `HTMLTabsElement` has `orientation` and `activation` (reflected, limited to known values), a live `tabs` collection of its tab children, `selectedTab` and `selectedIndex`.
+- `HTMLTabElement` has `open` (the open state, with a setter that selects the tab or removes the attribute) and a reflected `disabled`.
+- `:open` matches the open tab.
+
+**Selecting a tab**
+
+- The selected tab is worked out from the markup: the first marked `open`, else the first not disabled, else the first. Exclusivity steps run on attribute changes and insertions.
+- A coalesced async `toggle` event fires at each tab whose open state changes.
+- Clicking a tab label, or Enter or Space on it, selects the tab after a cancelable `beforetoggle` at the open tab and the chosen tab, then fires `change`. The keys act as the default action of `keydown`: nothing happens if it is canceled or Ctrl, Alt or Meta is held.
+- Arrow keys (by orientation, swapped in RTL), Home and End move focus to another label, stopping on disabled tabs, and select its tab unless `activation` is `manual`.
+- Fragment links open the closed tabs around their target. The tabs are collected first, and each is opened only if it is still a closed tab of a `tabs` element.
+
+**`::tab-list` and `::tab-panel`**
+
+- Both are element-backed, like `::details-content`. The `tabs` element has a UA shadow root with a `::tab-list` div and a slot for its children. Each tab has one with a slot for its label and a `::tab-panel` slot for its panel content.
+- The label slot's content is laid out in `::tab-list`. `LayoutTreeBuilderTraversal` gives it `::tab-list` as its layout parent and the next tab's label as its next sibling, and `Element::AttachLayoutTree` attaches it there. The `tabs` element reattaches whenever its `::tab-list` does.
+- A tab outside a `tabs` element puts all its children in the panel slot, which is `display: contents` there.
+
+**Default styles**
+
+- UA styles follow the spec's style sheet, with a flex `::tab-list` and a block `::tab-panel`. A closed panel is hidden with `display: none` and `content-visibility: hidden`.
+- `:where()` on the display rules lets the `hidden` attribute win, and label padding is logical.
+- The open label's mark is a border on the panel's side, not a box shadow.
+
+**Parser**
+
+- The `tabs` start tag is handled as `<details>` is (it closes an open `p`), and the `tab` and `tabs` end tags as `</details>` is, closing what is open inside them.
+- As the spec says (f32ed27), `tab` and `tabs` aren't special elements for the parser, like `dialog`: another end tag such as `</span>` can close past them.
+
+**Focus**
+
+- Tab labels are focusable, and the selected tab's label holds the strip's place in the sequential order. `FocusController` replaces it with the strip stop: the first tab that isn't disabled when the open one is, or none.
+- It starts from the strip stop when any label of the same `tabs` element has focus, to leave the strip, with no focus events at that label.
+- When nothing in the open tab's panel is in the Tab order, the open tab is a panel stop, directly after the strip.
+- A panel stop is focusable by script and the keyboard but not by a click, keeps focus until focus moves, matches `:focus-visible`, and draws its ring on `::tab-panel`.
+
+**Accessibility**
+
+- Tab labels have the `tab` role and the open tab the `tabpanel` role. A tab label has no labeled control.
 
 ### Not implemented yet
 
@@ -211,7 +253,36 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Fifth patch (2026-12-23), synced to the proposal at 60390e7: a tabs start tag is handled like a details start tag (case HTMLTag::kTabs in ProcessStartTagForInBody's group with kDetails), so it closes an open p element; a tab start tag still parses like an unknown element. Resynced parsing.html, README.md and REQUIREMENTS.md, and added an edge case for a p outside button scope and a tab start tag in a paragraph. Fourth patch (2026-12-23), synced to the proposal at 3dda271 (210 subtests): the UA sheet takes the spec's new rules (tabs:where([orientation=vertical i]) and label:where(:first-of-type), so the hidden attribute hides a tabs element and a tab label; padding-block/padding-inline on labels; and the open label's mark is a 2px border-block-end, or border-inline-end in vertical tabs, with the padding reduced to match, instead of an inset box shadow, so it shows in forced colors and sits on the panel's side in every writing mode). HTMLTreeBuilder::ProcessEndTagForInBody handles </tab> and </tabs> in the details group (the tag lookup gives kTab and kTabs only with TabsElement on), so </tab> closes an open paragraph. The ancestor revealing step for tabs now re-checks, after earlier beforematch listeners have run, that the collected tab is still in a tabs element and still closed before selecting it, and goes on to the next ancestor otherwise. HandleKeydown returns early for a canceled keydown (the dispatcher already skips default handlers then; the check states the spec's rule). Resynced wpt_internal from the proposal's tests/ (focus, keyboard, parsing, rendering, revealing, manual/drawing-manual, README, REQUIREMENTS) and extended edge-cases.html: a beforematch listener that moves a collected tab out of its tabs element or opens it, a keydown canceled at the label for Enter and Space, and stray and out-of-tabs end tags. Third patch (2026-12-23): synced to the proposal's requirement-by-requirement tests (198 subtests) and the spec change that Tab never lands on a disabled tab's label: when the open tab is disabled, the strip's one stop is the first tab that isn't (or none if all are), in the open tab's place, so the open panel comes next both ways, and focusing it opens nothing. Implemented the ::tab-list and ::tab-panel pseudo-elements as the spec defines them (element-backed UA shadow parts, with the labels' boxes generated in ::tab-list) and replaced the display: contents flex/grid stand-in in tabs.css with the spec's style sheet, which has no universal-bucket rules any more. Implemented the spec's new focus rules: leaving the strip from any label starts from the open tab's label, and the open tab is a panel stop, focusable after the strip, when nothing in its panel is in the Tab order. Resynced wpt_internal byte for byte from the proposal's tests/ (new: examples, focus, label, parsing, pseudo-elements, reftests, manual, REQUIREMENTS.md, resources/input.js and pages; this includes the approved changes to the default label's name and to nextTask()) and extended edge-cases.html: ::tab-list hidden and restyled, labels added, restyled and removed, a tab moved into and out of a tabs element, the strip stop as disabled changes, the focused panel stop removed, and a tab with a tabindex attribute. Second patch (2026-12-17): fixed the renderer crash in every wpt_internal test (tab labels exempted from the accessibility DCHECK that a tab has no children), moved the UA rules into tabs.css, and implemented activation, cancelable beforetoggle on user choices, and arrow keys that stop on disabled tabs. Fixed the crash its one-off build found: removing a tabs element destroyed the tab labels' boxes (built inside ::tab-list) before their own nodes detached, so accessibility objects were left behind (DCHECK !has_ax_object_). The tabs element now detaches the labels first.
+Synced to the proposal's current spec and tests over several patches.
+
+**Fifth patch (2026-12-23)**
+
+- Synced to the proposal at 60390e7: a tabs start tag is handled like a details start tag (case `HTMLTag::kTabs` in `ProcessStartTagForInBody`'s group with `kDetails`), so it closes an open p element; a tab start tag still parses like an unknown element.
+- Resynced `parsing.html`, `README.md` and `REQUIREMENTS.md`, and added an edge case for a p outside button scope and a tab start tag in a paragraph.
+
+**Fourth patch (2026-12-23)**
+
+- Synced to the proposal at 3dda271 (210 subtests): the UA sheet takes the spec's new rules (`tabs:where([orientation=vertical i])` and `label:where(:first-of-type)`, so the hidden attribute hides a tabs element and a tab label; padding-block/padding-inline on labels; and the open label's mark is a 2px border-block-end, or border-inline-end in vertical tabs, with the padding reduced to match, instead of an inset box shadow, so it shows in forced colors and sits on the panel's side in every writing mode).
+- `HTMLTreeBuilder::ProcessEndTagForInBody` handles `</tab>` and `</tabs>` in the details group (the tag lookup gives `kTab` and `kTabs` only with `TabsElement` on), so `</tab>` closes an open paragraph.
+- The ancestor revealing step for tabs now re-checks, after earlier beforematch listeners have run, that the collected tab is still in a tabs element and still closed before selecting it, and goes on to the next ancestor otherwise.
+- `HandleKeydown` returns early for a canceled keydown (the dispatcher already skips default handlers then; the check states the spec's rule).
+- Resynced `wpt_internal` from the proposal's tests/ (focus, keyboard, parsing, rendering, revealing, manual/drawing-manual, README, REQUIREMENTS) and extended `edge-cases.html`: a beforematch listener that moves a collected tab out of its tabs element or opens it, a keydown canceled at the label for Enter and Space, and stray and out-of-tabs end tags.
+
+**Third patch (2026-12-23)**
+
+- Synced to the proposal's requirement-by-requirement tests (198 subtests) and the spec change that Tab never lands on a disabled tab's label: when the open tab is disabled, the strip's one stop is the first tab that isn't (or none if all are), in the open tab's place, so the open panel comes next both ways, and focusing it opens nothing.
+- Implemented the `::tab-list` and `::tab-panel` pseudo-elements as the spec defines them (element-backed UA shadow parts, with the labels' boxes generated in `::tab-list`) and replaced the display: contents flex/grid stand-in in `tabs.css` with the spec's style sheet, which has no universal-bucket rules any more.
+- Implemented the spec's new focus rules: leaving the strip from any label starts from the open tab's label, and the open tab is a panel stop, focusable after the strip, when nothing in its panel is in the Tab order.
+- Resynced `wpt_internal` byte for byte from the proposal's tests/ (new: examples, focus, label, parsing, pseudo-elements, reftests, manual, `REQUIREMENTS.md`, `resources/input.js` and pages; this includes the approved changes to the default label's name and to `nextTask()`) and extended `edge-cases.html`: `::tab-list` hidden and restyled, labels added, restyled and removed, a tab moved into and out of a tabs element, the strip stop as disabled changes, the focused panel stop removed, and a tab with a tabindex attribute.
+
+**Second patch (2026-12-17)**
+
+- Fixed the renderer crash in every `wpt_internal` test (tab labels exempted from the accessibility DCHECK that a tab has no children), moved the UA rules into `tabs.css`, and implemented activation, cancelable beforetoggle on user choices, and arrow keys that stop on disabled tabs.
+
+**One-off build fix**
+
+- Fixed the crash its one-off build found: removing a tabs element destroyed the tab labels' boxes (built inside `::tab-list`) before their own nodes detached, so accessibility objects were left behind (DCHECK !`has_ax_object_`).
+- The tabs element now detaches the labels first.
 
 ## Feedback
 

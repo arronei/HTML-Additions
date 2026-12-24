@@ -26,11 +26,52 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing of untrusted input in C++ beyond case-insensitive keyword compares and one fixed pseudo-element name. The held-back request is a copied ResourceRequestHead in a unique_ptr owned by the element, cleared when the frame is cleared or disconnected and when the element is removed; GC objects are reached only through existing Members. No new IPC: the activation hand-off reuses LocalFrame::NotifyUserActivation, which is only called for the first regular commit in a same-process child, within kActivationLifespan of a trusted click while the parent had transient activation, matching the spec's limits and what the parent could already do with capability delegation. No script runs during style or layout: loading happens from the click default handler or an attribute change, and the frame view is detached or reattached outside layout. While waiting the frame stays about:blank and same-origin with nothing loaded, so no cross-origin data is exposed; the accessible name only uses the src the page set. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `interaction` keyword to the `loading` attribute of `iframe`, and a `loading` attribute (`eager` or `interaction`) and a `poster` attribute to `embed` and `object`. While an element waits for interaction it loads nothing: an iframe's navigation is held back in `HTMLFrameOwnerElement` (the frame keeps its initial about:blank document and its view stays detached), and an embed or object stops in `HTMLPlugInElement::UpdatePlugin()` before any fetch, plugin or content frame, with an object's fallback content not rendered. The element is drawn as a facade by a new `LayoutInteractionFacade` (a `LayoutImage` with children, like `LayoutImageReplacement`): it keeps the iframe's size (300 by 150 by default), draws the poster in the content box with `object-fit` and `object-position` (nothing if the poster isn't available), and lays out a container from a user agent shadow tree with the caption (the `title`, in the element's font and color) and the play button, an element-backed `::poster-button` pseudo-element (new `kPseudoIdPosterButton`, so author rules and `getComputedStyle(el, '::poster-button')` work). The poster is fetched like a lazy image, only near the viewport and without delaying the load event, and only while the element waits. A click, Enter or Space, or `click()` loads the element unless a listener cancels the click; a trusted click with transient activation records a pending activation for the iframe's named features (features `allow` names with a non-empty allowlist), which the first document the frame commits gets within the transient activation duration through Capability Delegation tokens for fullscreen, payment and display-capture, so it can't open a popup and `navigator.userActivation` stays false. Autoplay needs no token: with `allow="autoplay"` the frame may play because the page has sticky activation. The element remembers the origin the user agreed to (the activated origin); a later `src`/`data` of that origin loads at once, another origin waits again, a `data:` URL always waits again, and removal forgets everything. A navigation by name, `window.open()` or `location` that targets a waiting iframe ends the wait, sets the activated origin to the navigation's origin, and passes the activation only for a trusted click on a link or form. Changing `loading` away from `interaction` loads at once (lazily for `lazy`) without passing activation. `embed.loading` and `object.loading` reflect `eager`/`interaction`, `poster` reflects as a URL on all three, `:waiting-for-interaction` matches waiting iframes, embeds and objects, and the UA style sheet (behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)`) sets `object-fit: cover`, `cursor: pointer`, a focus ring and the button's default look. A waiting element is focused itself and is exposed as a button named by its title, or by the host it will load from. Gated on the IframePoster runtime feature, implied by HTMLAdditions.
+Adds click-to-load embeds: an `iframe`, `embed` or `object` can show a poster and load nothing until the user interacts with it. It is gated on the `IframePoster` runtime feature, implied by HTMLAdditions.
+
+**Attributes and API**
+
+- `iframe` gets the `interaction` keyword on its `loading` attribute. `embed` and `object` get a `loading` attribute (`eager` or `interaction`) and a `poster` attribute.
+- `embed.loading` and `object.loading` reflect `eager` and `interaction`, and `poster` reflects as a URL on all three.
+- `:waiting-for-interaction` matches waiting iframes, embeds and objects.
+
+**While it waits**
+
+- The element loads nothing.
+- An iframe's navigation is held back in `HTMLFrameOwnerElement`. The frame keeps its initial `about:blank` document and its view stays detached.
+- An embed or object stops in `HTMLPlugInElement::UpdatePlugin()` before any fetch, plugin or content frame, with an object's fallback content not rendered.
+
+**What is drawn**
+
+- A new `LayoutInteractionFacade` (a `LayoutImage` with children, like `LayoutImageReplacement`) draws the element. It keeps the iframe's size, 300 by 150 by default.
+- The poster is drawn in the content box with `object-fit` and `object-position`, or nothing if it isn't available. It is fetched like a lazy image, only near the viewport, without delaying the load event, and only while the element waits.
+- A user agent shadow tree holds the caption (the `title`, in the element's font and color) and the play button.
+- The button is an element-backed `::poster-button` pseudo-element (new `kPseudoIdPosterButton`), so author rules and `getComputedStyle(el, '::poster-button')` work.
+- The UA style sheet, behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)`, sets `object-fit: cover`, `cursor: pointer`, a focus ring and the button's default look.
+
+**Loading it**
+
+- A click, Enter or Space, or `click()` loads the element, unless a listener cancels the click.
+- Changing `loading` away from `interaction` loads at once (lazily for `lazy`) without passing activation.
+- A navigation by name, `window.open()` or `location` that targets a waiting iframe ends the wait and sets the activated origin to the navigation's origin. It passes the activation only for a trusted click on a link or form.
+
+**Passing on the user's activation**
+
+- A trusted click with transient activation records a pending activation for the iframe's named features: those `allow` names with a non-empty allowlist.
+- The first document the frame commits gets it within the transient activation duration, through Capability Delegation tokens for fullscreen, payment and display-capture. So it can't open a popup, and `navigator.userActivation` stays false.
+- Autoplay needs no token: with `allow="autoplay"` the frame may play because the page has sticky activation.
+
+**Waiting again**
+
+- The element remembers the origin the user agreed to (the activated origin). A later `src` or `data` of that origin loads at once, and another origin waits again.
+- A `data:` URL always waits again, and removal forgets everything.
+
+**Accessibility**
+
+- A waiting element is focused itself, and is exposed as a button named by its title, or by the host it will load from.
 
 ### Not implemented yet
 
@@ -229,7 +270,21 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Third patch (2026-12-22): the proposal's tests grew from 66 to 213 subtests (a6adf95) and cover embed and object, waiting again by origin, navigation by name, the drawn facade and the activation rules. Added `loading`/`poster` on embed and object (waiting before any fetch, plugin or content frame, fallback content hidden); the activated origin, so a later src of another origin (or any data: URL) waits again; removal forgetting the pending activation; navigation by name, window.open() and location ending an iframe's wait, with activation passed only for a trusted link click or form submission; the facade drawing (new LayoutInteractionFacade with poster, caption and an element-backed, author-stylable ::poster-button), with a lazy, non-blocking poster fetch; pending activation for every named feature with a non-empty allowlist parsed from the allow attribute alone (fullscreen, payment and display-capture through Capability Delegation tokens), consumable and only for the first document within the transient activation duration. UA rules now sit behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)` and cover embed and object. Resynced wpt_internal/iframe-poster with the proposal's tests (now with reftests, manual tests and the service worker resources) and extended edge-cases.html with embed/object waiting, fallback content, ::poster-button styling, poster and title changes, and an empty allowlist. Follow-up (2026-12-22, spec d12ba6d): FrameTree::FindFrameForNavigationInternal now also considers a waiting `object` with the target name, creates its content frame (about:blank only, its data isn't loaded) through HTMLObjectElement::CreateContentFrameForNavigationByName(), and returns it; the navigation then ends the wait in LocalFrame::Navigate. REQUIREMENTS.md resynced.
+Third patch (2026-12-22): the proposal's tests grew from 66 to 213 subtests (a6adf95) and cover embed and object, waiting again by origin, navigation by name, the drawn facade and the activation rules.
+
+- Added `loading`/`poster` on embed and object (waiting before any fetch, plugin or content frame, fallback content hidden).
+- The activated origin, so a later src of another origin (or any data: URL) waits again.
+- Removal forgetting the pending activation.
+- Navigation by name, `window.open()` and location ending an iframe's wait, with activation passed only for a trusted link click or form submission.
+- The facade drawing (new `LayoutInteractionFacade` with poster, caption and an element-backed, author-stylable `::poster-button`), with a lazy, non-blocking poster fetch.
+- Pending activation for every named feature with a non-empty allowlist parsed from the allow attribute alone (fullscreen, payment and display-capture through Capability Delegation tokens), consumable and only for the first document within the transient activation duration.
+- UA rules now sit behind `@supports blink-feature(IframePoster) or blink-feature(HTMLAdditions)` and cover embed and object.
+- Resynced `wpt_internal/iframe-poster` with the proposal's tests (now with reftests, manual tests and the service worker resources) and extended `edge-cases.html` with embed/object waiting, fallback content, `::poster-button` styling, poster and title changes, and an empty allowlist.
+
+**Follow-up (2026-12-22, spec d12ba6d)**
+
+- `FrameTree::FindFrameForNavigationInternal` now also considers a waiting `object` with the target name, creates its content frame (about:blank only, its data isn't loaded) through `HTMLObjectElement::CreateContentFrameForNavigationByName()`, and returns it; the navigation then ends the wait in `LocalFrame::Navigate`.
+- `REQUIREMENTS.md` resynced.
 
 ## Feedback
 

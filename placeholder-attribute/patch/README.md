@@ -26,11 +26,46 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: The attribute value is parsed with the existing CSS color parser (strict context) and KURL in the renderer; no new parsing code, buffers or arithmetic. Placeholder URLs are only resolved and stored, never fetched. No new IPC, nothing cross-origin: :placeholder-shown exposes an image's load state, which complete and load events already expose. New Oilpan class StyleImagePlaceholder traces both members. Pseudo-state invalidation is skipped during style recalc by Element::PseudoStateChanged, so no script or DOM mutation runs during style or layout. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the placeholder content and IDL attribute to img and video (a reflected DOMString), mapped as a presentational hint to a new image-placeholder CSS property: keywords none, spinner and shimmer (ASCII case-insensitive), then a CSS color, then a URL resolved against the document. The image-placeholder property parses none | spinner | shimmer | <color> | <image>, is not inherited, computes colors to rgb(), url() to an absolute URL and gradients with computed colors, and a url() is fetched as a CSS image when the element is rendered (the same request, CSP and lazy-loading rules as background-image). New :loading and :failed pseudo-classes for img and video, and :stalled extended to an img that is fetching and has received no data for 3 seconds. An img that had loaded keeps its image while a new src loads, so it doesn't wait again. ::image-placeholder is now a real pseudo-element with no box, generated for every element whose image-placeholder isn't none; only color, opacity, filter, mix-blend-mode, border-radius and the transition and animation properties apply to it. Its user agent styles (color: GrayText, an opacity 0.2s transition, none under prefers-reduced-motion, and opacity 0 for every element that is not showing its placeholder, through an internal UA-only pseudo-class) load only when the pseudo-element is styled. The placeholder is painted while the element is showing it and while it fades out: over the content box of an img or video, above the content and below the outline, or over the padding box directly above the backgrounds of any other element with a loading background image. A color fills the box, an image is placed by object-fit and object-position (or covers the padding box, centered) once it has loaded, a spinner is a ring with a gap about 2em across, centered and never larger than the box, and a shimmer is the color at low opacity with a lighter band moving in the inline direction; both are drawn still under prefers-reduced-motion. The pseudo-element's opacity, filter, mix-blend-mode and border-radius apply. A video with spinner or shimmer, no poster and no fetch in progress doesn't show its placeholder. Everything is gated on the PlaceholderAttribute runtime feature, implied by HTMLAdditions.
+Adds the `placeholder` attribute to `img` and `video`, which shows something while the image or video loads. It is gated on the `PlaceholderAttribute` runtime feature, implied by HTMLAdditions.
+
+**Attribute and property**
+
+- `placeholder` is a content and IDL attribute (a reflected `DOMString`), mapped as a presentational hint to a new `image-placeholder` CSS property.
+- Its value is tried as the keywords `none`, `spinner` and `shimmer` (ASCII case-insensitive), then a CSS color, then a URL resolved against the document.
+- `image-placeholder` parses `none | spinner | shimmer | <color> | <image>` and is not inherited.
+- It computes colors to `rgb()`, `url()` to an absolute URL, and gradients with computed colors.
+- A `url()` is fetched as a CSS image when the element is rendered, with the same request, CSP and lazy-loading rules as `background-image`.
+
+**Loading states**
+
+- `:loading` and `:failed` are new pseudo-classes for `img` and `video`.
+- `:stalled` is extended to an `img` that is fetching and has received no data for 3 seconds.
+- An `img` that had loaded keeps its image while a new `src` loads, so it doesn't wait again.
+
+**`::image-placeholder`**
+
+- It is a real pseudo-element with no box, generated for every element whose `image-placeholder` isn't `none`.
+- Only `color`, `opacity`, `filter`, `mix-blend-mode`, `border-radius` and the transition and animation properties apply to it.
+- Its user agent styles load only when the pseudo-element is styled. They are `color: GrayText`, an `opacity 0.2s` transition (none under `prefers-reduced-motion`), and `opacity: 0` for every element that is not showing its placeholder, through an internal UA-only pseudo-class.
+
+**Where it is painted**
+
+- The placeholder is painted while the element is showing it and while it fades out.
+- For an `img` or `video` it goes over the content box, above the content and below the outline.
+- For any other element with a loading background image it goes over the padding box, directly above the backgrounds.
+- A video with `spinner` or `shimmer`, no poster and no fetch in progress doesn't show its placeholder.
+
+**What each kind looks like**
+
+- A color fills the box.
+- An image is placed by `object-fit` and `object-position` (or covers the padding box, centered) once it has loaded.
+- A spinner is a ring with a gap about 2em across, centered and never larger than the box.
+- A shimmer is the color at low opacity with a lighter band moving in the inline direction.
+- The spinner and shimmer are drawn still under `prefers-reduced-motion`.
 
 ### Not implemented yet
 
@@ -240,7 +275,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brings the patch up to the reviewed spec and tests (45 to 166 subtests). ::image-placeholder is now a real PseudoElement (ImagePlaceholderPseudoElement, no box) instead of a style-only selector, with a cascade filter for the properties that apply. The user agent rules moved out of html.css (they were keyed on :loading) into a pseudo-element UA sheet keyed on 'showing its placeholder' through a new UA-only :-internal-image-placeholder-hidden pseudo-class, so they cover every element, video's no-fetch rule and backgrounds. New ImagePlaceholderPainter paints color, image, spinner and shimmer placeholders over the content box of img and video and over the padding box of elements whose background images are loading. image-placeholder url() and gradients are now StyleImages: url() is fetched when the element is rendered, and gradients compute their colors. ImageLoader gains :stalled for img and keeps a loaded img from waiting again while a new src loads. The wpt_internal copy is resynced from the proposal's tests (reftests, manual tests, held-worker.js and resources added), and edge-cases.html now expects opacity 0 on a div's placeholder (the spec's second UA rule) and covers the internal pseudo-class, the cascade filter, removing and re-adding image-placeholder, a failed new src on a loaded img, and backgrounds.
+Brings the patch up to the reviewed spec and tests (45 to 166 subtests).
+
+**What changed**
+
+- `::image-placeholder` is now a real `PseudoElement` (`ImagePlaceholderPseudoElement`, no box) instead of a style-only selector, with a cascade filter for the properties that apply.
+- The user agent rules moved out of `html.css` (they were keyed on `:loading`) into a pseudo-element UA sheet keyed on 'showing its placeholder' through a new UA-only `:-internal-image-placeholder-hidden` pseudo-class, so they cover every element, video's no-fetch rule and backgrounds.
+- New `ImagePlaceholderPainter` paints color, image, spinner and shimmer placeholders over the content box of img and video and over the padding box of elements whose background images are loading.
+- image-placeholder `url()` and gradients are now `StyleImages`: `url()` is fetched when the element is rendered, and gradients compute their colors.
+- `ImageLoader` gains `:stalled` for img and keeps a loaded img from waiting again while a new src loads.
+
+**Tests**
+
+- The `wpt_internal` copy is resynced from the proposal's tests (reftests, manual tests, `held-worker.js` and resources added), and `edge-cases.html` now expects opacity 0 on a div's placeholder (the spec's second UA rule) and covers the internal pseudo-class, the cascade filter, removing and re-adding image-placeholder, a failed new src on a loaded img, and backgrounds.
 
 ## Feedback
 

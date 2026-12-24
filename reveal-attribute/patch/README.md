@@ -26,15 +26,61 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Not passed: 406 tests ran as expected (404 passed, 2 didn't), 9 didn't: 3 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/idl.html, wpt_internal/reveal-attribute/events.html, wpt_internal/reveal-attribute/type.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 406 tests ran as expected (405 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.4% overall (slowest story NamedContainerLookup_html_1 12.7%); blink_perf.dom 0.1% overall (slowest story custom_element_default_style_with_shadow_html_1 0.7%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Not passed: No parsing of untrusted input and no new IPC: the attribute is a boolean, the state is a lazily created garbage-collected RevealState (bool, TaskHandle, String) traced from HTMLInputElement, and the toggle task holds the input and event with WrapPersistent, as popovers do. Script (beforetoggle) runs only where events already fire: the blur dispatch, the reveal button's click and the field's keydown default handlers, the revealed setter, form.submit() and the visibility change before visibilitychange; never during style or layout, and paths in the middle of DOM or value changes (RemovedFrom, ParseAttribute, UpdateType, SetValue, PrepareForSubmission before frame->Client()) hide without firing beforetoggle. After script, callers only mark the event handled and return. Nothing is cross-origin. Marked not ok because the privacy rule the spec relies on, that an autofilled password can't be shown until the user edits it, depends on HTMLFormControlElement::IsAutofilled() staying set for every autofill and password manager fill path, which I couldn't verify by reading Blink alone; if some path leaves it clear, someone with brief access to the computer could reveal a saved password. | [Details](RESULTS.md#security-review) |
+| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `reveal` attribute to `<input>`. On a password field it gives the field a reveal button (the PasswordReveal feature's eye icon, as a UA shadow element) that shows and hides the password. On a text, search, tel, url or email field (whatever the case of `type`, also with no or an unknown `type`) it makes a masked text field: the inner editor is drawn with `-webkit-text-security: disc` while the field is obscured and not revealed, set in `CreateInnerEditorStyle()` after the cascade, so no author style, `!important` or not, unmasks it; it gets the same reveal button. A masked text field keeps its type, validation, selection API and submission; copying, cutting and dragging its text are blocked as for a password field, spell checking and autocorrection are off (also in the IME flags), autocapitalization is none, its value isn't restored in session history, and accessibility exposes it as protected like a password field. The reveal button is a tab stop of its own: Tab in the field (a real key press) moves to the button when it is rendered and the field can be revealed or is revealed, while `activeElement` stays the input and no `blur` fires; Space or Enter then reveals or hides, Shift+Tab goes back to the field, Tab moves on, and a focus ring is drawn with a UA class. Alt+F8 still toggles. Revealing changes only the rendering: the type stays as it is, and copy and cut stay blocked. `reveal` reflects the attribute; `revealed` reads the state, can be set to `true` only with transient activation on a field that can be revealed (otherwise a console warning says why, and nothing throws) and always to `false`. Revealing fires a cancelable `beforereveal` (`hidden` to `revealed`, a `ToggleEvent`) and stops if a listener changed the type's state; hiding a non-cancelable one; a `reveal` event follows in a task, coalesced like popovers' toggle events. `onbeforereveal` and `onreveal` are GlobalEventHandlers attributes and HTML content attributes. The `masked-character` property (`auto | disc | circle | square | star | heart | <string>`, inherited, discrete) chooses the character drawn for each grapheme cluster of an obscured field's value; a string that isn't one grapheme cluster that draws something behaves as `auto`. `::reveal` matches the reveal button and `:revealed` matches while the value shows. The value hides again on blur, before the `submit` event (even if canceled) and on `form.submit()`, on form reset, when script sets a different value, when the page becomes hidden, on any change of the type's state, and when the field can no longer be revealed; `beforereveal` fires at once for blur, submission, reset, the value setter and page hide, and in the reveal event's task, just before `reveal`, when the value hides in the middle of a DOM or value change (attribute, type, disabled, removal, the value attribute, `setRangeText()`, autofill). Autofilled values can't be revealed until the user edits them.
+Adds the `reveal` attribute to `<input>`, which gives a field a button that shows and hides its value.
+
+**Password fields**
+
+- The field gets a reveal button (the PasswordReveal feature's eye icon, as a UA shadow element) that shows and hides the password.
+
+**Masked text fields**
+
+- A text, search, tel, url or email field becomes a masked text field with the same button, whatever the case of `type`, also with no or an unknown `type`.
+- While the field is obscured and not revealed, the inner editor is drawn with `-webkit-text-security: disc`. It is set in `CreateInnerEditorStyle()` after the cascade, so no author style, `!important` or not, unmasks it.
+- It keeps its type, validation, selection API and submission.
+- Copying, cutting and dragging its text are blocked as for a password field.
+- Spell checking and autocorrection are off (also in the IME flags), and autocapitalization is none.
+- Its value isn't restored in session history, and accessibility exposes it as protected like a password field.
+
+**The reveal button**
+
+- It is a tab stop of its own. Tab in the field (a real key press) moves to it when it is rendered and the field can be revealed or is revealed, while `activeElement` stays the input and no `blur` fires.
+- Space or Enter then reveals or hides, Shift+Tab goes back to the field, Tab moves on, and a focus ring is drawn with a UA class.
+- Alt+F8 still toggles.
+
+**API**
+
+- `reveal` reflects the attribute.
+- `revealed` reads the state. It can always be set to `false`, and to `true` only with transient activation on a field that can be revealed. Otherwise a console warning says why, and nothing throws.
+- `onbeforereveal` and `onreveal` are `GlobalEventHandlers` attributes and HTML content attributes.
+
+**Revealing and events**
+
+- Revealing changes only the rendering: the type stays as it is, and copy and cut stay blocked.
+- Revealing fires a cancelable `beforereveal` (`hidden` to `revealed`, a `ToggleEvent`) and stops if a listener changed the type's state. Hiding fires a non-cancelable one.
+- A `reveal` event follows in a task, coalesced like popovers' toggle events.
+
+**When the value hides again**
+
+- On blur, on form reset, when script sets a different value, when the page becomes hidden, on any change of the type's state, and when the field can no longer be revealed.
+- Before the `submit` event (even if canceled) and on `form.submit()`.
+- `beforereveal` fires at once for blur, submission, reset, the value setter and page hide.
+- It fires in the reveal event's task, just before `reveal`, when the value hides in the middle of a DOM or value change: attribute, type, disabled, removal, the `value` attribute, `setRangeText()` or autofill.
+- Autofilled values can't be revealed until the user edits them.
+
+**Styling**
+
+- The `masked-character` property (`auto | disc | circle | square | star | heart | <string>`, inherited, discrete) chooses the character drawn for each grapheme cluster of an obscured field's value. A string that isn't one grapheme cluster that draws something behaves as `auto`.
+- `::reveal` matches the reveal button, and `:revealed` matches while the value shows.
 
 ### Not implemented yet
 
-- `beforereveal` fires late, in the reveal event's task just before `reveal` and after the state changed, when the value hides in the middle of a DOM or value change: the `reveal` or `type` attribute, disabling (also by a fieldset), removal, the `value` attribute, `setRangeText()` and autofill. The spec fires it synchronously there (REQUIREMENTS.md Ambiguity 1); Blink doesn't run script inside those changes. The proposal's tests for these wait two tasks and pass either way.
+- `beforereveal` fires late, in the reveal event's task just before `reveal` and after the state changed, when the value hides in the middle of a DOM or value change: the `reveal` or `type` attribute, disabling (also by a fieldset), removal, the `value` attribute, `setRangeText()` and autofill.
+  - The spec fires it synchronously there (REQUIREMENTS.md Ambiguity 1); Blink doesn't run script inside those changes.
+  - The proposal's tests for these wait two tasks and pass either way.
 - The reveal button's tab stop is handled in the field's keydown: Shift+Tab from the next element lands on the field, not on its button; any key other than Tab, Shift+Tab, Space and Enter moves focus back from the button to the field and goes to the field; the button isn't exposed to accessibility as a focused toggle button, and `:focus`/`:focus-visible` match the field while the button has focus. No accessible name, role or pressed state for the button beyond what PasswordReveal already had, and no aria-notify announcement when revealing or hiding.
 - The reveal attribute's button is drawn whenever the attribute is present, also while the value is empty or autofilled (clicks and the tab stop check whether the field can be revealed).
 - Form reset hides every revealed field of the form, also when the reset doesn't change its value.
@@ -203,7 +249,28 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Tests resynced from the proposal: masked.html now gives the password field reveal too, so its scrollWidth comparison is like for like (the known test problem is gone). Made `:revealed` the one pseudo-class shared with hidden-visually. `:revealed` is one pseudo-class shared with hidden-visually, as both specs say: it matches an input whose value is revealed or an element with hidden="until-focus" while it shows (either is enough). Both patches carry the same shared code (a `CSSRevealedPseudoClass` runtime feature implied by HTML Additions, and `Element::MatchesRevealedPseudoClass()`), so they stack cleanly; with one patch alone it covers that patch's case. The flag now lists `CSSRevealedPseudoClass` too, so turning on this proposal alone also turns on `:revealed`. ::reveal is now looked up before the pseudo-class table. Third patch (2026-12-22), for the spec change "masked text fields, masked-character, tab stop, console warning" and the rewritten tests (proposal 541559a): `reveal` now also applies to text, search, tel, url and email fields, which it masks by element state (the inner editor's text security, set after the cascade) and gives the reveal button (moved from PasswordInputType to BaseTextInputType, with SearchInputType creating it too); masked text fields block copy, cut and drag, turn spell checking, autocorrection and autocapitalization off, aren't restored in session history and are protected for accessibility; new `masked-character` property (CSSSampleId 1020, keywords `star` and `heart`), drawn by LayoutText's secure text, which now takes a mask string; the reveal button is a tab stop while `activeElement` stays the input (keydown handling in HTMLInputElement, with a UA focus ring), and Alt+F8 moved there too; a refused `revealed = true` warns in the console; revealing stops if a `beforereveal` listener changed the type's state; hiding now always fires `beforereveal`: at once for submission (now after the password manager is told, just before the `submit` event), form reset (new), the value setter (only when the value changes) and blur, and late, with the reveal event, where script can't run; the `value` attribute and `setRangeText()` now hide the value, moved from PasswordInputType::DidSetValue to HTMLInputElement::SetValue; `onbeforereveal` and `onreveal` content attributes are now event handlers; UA styles for the button on any field with `reveal`, behind `@supports blink-feature(RevealAttribute) or blink-feature(HTMLAdditions)`. Resynced wpt_internal with the proposal's tests (new: examples.html, listener-exceptions.html, masked.html, rendering.html, type-clipboard.https.html, manual/, resources/blank.html and manual.js, REQUIREMENTS.md, baseline-passes.json). edge-cases.html: the first test now uses types that are neither password nor text-like, with a control field revealed by the same click; new tests for Shift+Tab, Space and Enter on the focused button, typing while it is focused, a synthetic Tab, removing reveal while the button is focused, Alt+F8 in a masked text field, attribute changes on a masked text field, setting the same value, the late beforereveal, changing masked-character, masked-character outside obscured fields, and copying a masked text field.
+Tests resynced from the proposal: `masked.html` now gives the password field reveal too, so its `scrollWidth` comparison is like for like (the known test problem is gone).
+
+- Made `:revealed` the one pseudo-class shared with hidden-visually.
+- `:revealed` is one pseudo-class shared with hidden-visually, as both specs say: it matches an input whose value is revealed or an element with hidden="until-focus" while it shows (either is enough).
+- Both patches carry the same shared code (a `CSSRevealedPseudoClass` runtime feature implied by HTML Additions, and `Element::MatchesRevealedPseudoClass()`), so they stack cleanly; with one patch alone it covers that patch's case.
+- The flag now lists `CSSRevealedPseudoClass` too, so turning on this proposal alone also turns on `:revealed`.
+- `::reveal` is now looked up before the pseudo-class table.
+
+**Third patch (2026-12-22)**
+
+- For the spec change "masked text fields, masked-character, tab stop, console warning" and the rewritten tests (proposal 541559a): `reveal` now also applies to text, search, tel, url and email fields, which it masks by element state (the inner editor's text security, set after the cascade) and gives the reveal button (moved from `PasswordInputType` to `BaseTextInputType`, with `SearchInputType` creating it too).
+- Masked text fields block copy, cut and drag, turn spell checking, autocorrection and autocapitalization off, aren't restored in session history and are protected for accessibility.
+- New `masked-character` property (`CSSSampleId` 1020, keywords `star` and `heart`), drawn by `LayoutText`'s secure text, which now takes a mask string.
+- The reveal button is a tab stop while `activeElement` stays the input (keydown handling in `HTMLInputElement`, with a UA focus ring), and Alt+F8 moved there too.
+- A refused `revealed = true` warns in the console.
+- Revealing stops if a `beforereveal` listener changed the type's state.
+- Hiding now always fires `beforereveal`: at once for submission (now after the password manager is told, just before the `submit` event), form reset (new), the value setter (only when the value changes) and blur, and late, with the reveal event, where script can't run.
+- The `value` attribute and `setRangeText()` now hide the value, moved from `PasswordInputType::DidSetValue` to `HTMLInputElement::SetValue`.
+- `onbeforereveal` and `onreveal` content attributes are now event handlers.
+- UA styles for the button on any field with `reveal`, behind `@supports blink-feature(RevealAttribute) or blink-feature(HTMLAdditions)`.
+- Resynced `wpt_internal` with the proposal's tests (new: `examples.html`, `listener-exceptions.html`, `masked.html`, `rendering.html`, `type-clipboard.https.html`, manual/, `resources/blank.html` and `manual.js`, `REQUIREMENTS.md`, `baseline-passes.json`).
+- `edge-cases.html`: the first test now uses types that are neither password nor text-like, with a control field revealed by the same click; new tests for Shift+Tab, Space and Enter on the focused button, typing while it is focused, a synthetic Tab, removing reveal while the button is focused, Alt+F8 in a masked text field, attribute changes on a masked text field, setting the same value, the late beforereveal, changing masked-character, masked-character outside obscured fields, and copying a masked text field.
 
 ## Feedback
 

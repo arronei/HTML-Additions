@@ -17,54 +17,51 @@ Ran 2026-12-18 05:31 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `linked-form-controls/tests/keyboard-navigation.html`: **failed** (7/9 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  Delete at the end of a control deletes from the next one
-  assert_array_equals: Delete at the end expected property 1 to be "23" but got "123" (expected array ["555", "23", "office", 0, 0] got ["555", "123", "area", 3, 3])
+  <pre>FAIL  Delete at the end of a control deletes from the next one
+  assert_array_equals: Delete at the end expected property 1 to be &quot;23&quot; but got &quot;123&quot; (expected array [&quot;555&quot;, &quot;23&quot;, &quot;office&quot;, 0, 0] got [&quot;555&quot;, &quot;123&quot;, &quot;area&quot;, 3, 3])
   FAIL  word deletion crosses from one control to the next
-  assert_array_equals: word Backspace at the start expected property 0 to be "" but got "555" (expected array ["", "123", "area", 0, 0] got ["555", "123", "office", 0, 0])
-  ```
+  assert_array_equals: word Backspace at the start expected property 0 to be &quot;&quot; but got &quot;555&quot; (expected array [&quot;&quot;, &quot;123&quot;, &quot;area&quot;, 0, 0] got [&quot;555&quot;, &quot;123&quot;, &quot;office&quot;, 0, 0])</pre>
+
   </details>
 - `wpt_internal/linked-form-controls/typing.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] the typing rows of the spec's distribution example
-    assert_array_equals: type 555: focus expected property 0 to be "office" but got "area" (expected array ["office", 0, 0] got ["area", 3, 3])
-  [FAIL] advancing focus selects the next control's contents
-    assert_array_equals: expected property 0 to be "office" but got "area" (expected array ["office", 0, 2] got ["area", 3, 3])
+  [FAIL] the typing rows of the spec&#39;s distribution example
+    assert_array_equals: type 555: focus expected property 0 to be &quot;office&quot; but got &quot;area&quot; (expected array [&quot;office&quot;, 0, 0] got [&quot;area&quot;, 3, 3])
+  [FAIL] advancing focus selects the next control&#39;s contents
+    assert_array_equals: expected property 0 to be &quot;office&quot; but got &quot;area&quot; (expected array [&quot;office&quot;, 0, 2] got [&quot;area&quot;, 3, 3])
   [FAIL] typing a whole value fills each control in turn
-    assert_array_equals: values expected property 1 to be "123" but got "" (expected array ["555", "123", "4567"] got ["555", "", ""])
+    assert_array_equals: values expected property 1 to be &quot;123&quot; but got &quot;&quot; (expected array [&quot;555&quot;, &quot;123&quot;, &quot;4567&quot;] got [&quot;555&quot;, &quot;&quot;, &quot;&quot;])
   [FAIL] disabled, read-only, and hidden controls are skipped
-    assert_array_equals: values expected property 5 to be "2" but got "" (expected array ["1", "", "", "", "", "2"] got ["1", "", "", "", "", ""])
-  Harness: the test ran to completion.
-  ```
+    assert_array_equals: values expected property 5 to be &quot;2&quot; but got &quot;&quot; (expected array [&quot;1&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;2&quot;] got [&quot;1&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;])
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/linked-form-controls/paste.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] the pasting rows of the spec's distribution example
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+  [FAIL] the pasting rows of the spec&#39;s distribution example
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
   [FAIL] a paste into a numeric group keeps only the digits
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
   [FAIL] a paste into a numeric group is filtered even when it fits, and can leave nothing
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
   [FAIL] beforeinput carries the text as it was pasted
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
   [FAIL] digits of other scripts are kept
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
-  [FAIL] a group is numeric only when every text control in it has inputmode="numeric"
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
+  [FAIL] a group is numeric only when every text control in it has inputmode=&quot;numeric&quot;
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
   [FAIL] a paste into a group that is not numeric keeps every character
-    promise_test: Unhandled rejection with value: object "NotAllowedError: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
-  ```
+    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;</pre>
+
   </details>
 
-<details><summary>8 passed</summary>
+<details markdown="1"><summary>8 passed</summary>
 
 - `linked-form-controls/tests/form-submission.html` (12/12 subtests)
 - `linked-form-controls/tests/idl.html` (5/5 subtests)
@@ -103,8 +100,15 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new parsing of untrusted input beyond comparing the link attribute string. Distribution uses WTF String substr with lengths clamped to the string sizes and maxlength checked for negative values; no raw buffers or integer overflow (lengths are bounded by maxlength and string lengths). Posted tasks hold controls with WrapPersistent and re-check isConnected and linkage before changing anything, so removal mid-operation can't leave dangling pointers. Focus only moves within one tree and form owner, in response to the user's own editing, and never across documents or shadow roots. No IPC, no cross-origin access. Script can run during the posted tasks (focus, input and change events), not during style or layout.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing of untrusted input beyond comparing the link attribute string.
+- Distribution uses WTF String substr with lengths clamped to the string sizes and maxlength checked for negative values; no raw buffers or integer overflow (lengths are bounded by maxlength and string lengths).
+- Posted tasks hold controls with WrapPersistent and re-check isConnected and linkage before changing anything, so removal mid-operation can't leave dangling pointers.
+- Focus only moves within one tree and form owner, in response to the user's own editing, and never across documents or shadow roots.
+- No IPC, no cross-origin access.
+- Script can run during the posted tasks (focus, input and change events), not during style or layout.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

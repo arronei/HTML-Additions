@@ -12,7 +12,7 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 11 tests: 11 passed.
 
-<details><summary>11 passed</summary>
+<details markdown="1"><summary>11 passed</summary>
 
 - `reveal-attribute/tests/css.html` (2/2 subtests)
 - `reveal-attribute/tests/events.html` (6/6 subtests)
@@ -43,161 +43,153 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `wpt_internal/reveal-attribute/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [40584:17028:1216/233152.539:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be "closed" or "open". Was: "hidden"
+  STDERR: [40584:17028:1216/233152.539:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be &quot;closed&quot; or &quot;open&quot;. Was: &quot;hidden&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff7c4a118ba+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff7c4a3691b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff7c4c45673+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff7c4c45166+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff7c4ca54f8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::ToggleEvent::ToggleEvent [0x7ff7cf80b3e3+583]
   STDERR: 	content_shell!blink::ToggleEvent::Create [0x7ff7c87734fa+16a]
-  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]
-  ```
+  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]</pre>
+
   </details>
 - `wpt_internal/reveal-attribute/css.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [32092:43536:1216/233201.011:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be "closed" or "open". Was: "hidden"
+  STDERR: [32092:43536:1216/233201.011:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be &quot;closed&quot; or &quot;open&quot;. Was: &quot;hidden&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff7c4a118ba+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff7c4a3691b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff7c4c45673+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff7c4c45166+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff7c4ca54f8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::ToggleEvent::ToggleEvent [0x7ff7cf80b3e3+583]
   STDERR: 	content_shell!blink::ToggleEvent::Create [0x7ff7c87734fa+16a]
-  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]
-  ```
+  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]</pre>
+
   </details>
 - `wpt_internal/reveal-attribute/hiding.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [42376:40592:1216/233208.560:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be "closed" or "open". Was: "hidden"
+  STDERR: [42376:40592:1216/233208.560:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be &quot;closed&quot; or &quot;open&quot;. Was: &quot;hidden&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff7c4a118ba+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff7c4a3691b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff7c4c45673+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff7c4c45166+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff7c4ca54f8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::ToggleEvent::ToggleEvent [0x7ff7cf80b3e3+583]
   STDERR: 	content_shell!blink::ToggleEvent::Create [0x7ff7c87734fa+16a]
-  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]
-  ```
+  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]</pre>
+
   </details>
 - `wpt_internal/reveal-attribute/idl.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [37100:35672:1216/233215.134:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be "closed" or "open". Was: "hidden"
+  STDERR: [37100:35672:1216/233215.134:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be &quot;closed&quot; or &quot;open&quot;. Was: &quot;hidden&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff7c4a118ba+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff7c4a3691b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff7c4c45673+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff7c4c45166+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff7c4ca54f8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::ToggleEvent::ToggleEvent [0x7ff7cf80b3e3+583]
   STDERR: 	content_shell!blink::ToggleEvent::Create [0x7ff7c87734fa+16a]
-  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]
-  ```
+  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]</pre>
+
   </details>
 - `wpt_internal/reveal-attribute/events.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [39212:12472:1216/233221.313:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be "closed" or "open". Was: "hidden"
+  STDERR: [39212:12472:1216/233221.313:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be &quot;closed&quot; or &quot;open&quot;. Was: &quot;hidden&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff7c4a118ba+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff7c4a3691b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff7c4c45673+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff7c4c45166+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff7c4ca54f8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::ToggleEvent::ToggleEvent [0x7ff7cf80b3e3+583]
   STDERR: 	content_shell!blink::ToggleEvent::Create [0x7ff7c87734fa+16a]
-  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]
-  ```
+  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]</pre>
+
   </details>
 - `wpt_internal/reveal-attribute/type.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [4996:25724:1216/233228.437:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be "closed" or "open". Was: "hidden"
+  STDERR: [4996:25724:1216/233228.437:FATAL:third_party\blink\renderer\core\events\toggle_event.cc:32] DCHECK failed: old_state == keywords::kClosed || old_state == keywords::kOpen.  old_state should be &quot;closed&quot; or &quot;open&quot;. Was: &quot;hidden&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff7c4a118ba+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff7c4a3691b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff7c4c45673+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff7c4c45166+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff7c4ca666c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff7c4ca54f8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::ToggleEvent::ToggleEvent [0x7ff7cf80b3e3+583]
   STDERR: 	content_shell!blink::ToggleEvent::Create [0x7ff7c87734fa+16a]
-  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]
-  ```
+  STDERR: 	content_shell!blink::HTMLInputElement::RevealPassword [0x7ff7c8772e60+2e0]</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
-  Harness: the test ran to completion.
-  ```
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Dragging the thumb to the other end and releasing outside the switch toggles it
     assert_true: expected true got false
@@ -211,18 +203,17 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_true: expected true got false
   [FAIL] Dragging the thumb of a vertical switch from top to bottom toggles it
     assert_true: expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
 - `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-02.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007EDC02107640 URL: about:blank?reset-web-test
-  ```
+  - Document 00007EDC02107640 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `external/wpt/css/selectors/invalidation/has-complexity.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: FAIL PASS CRASH TIMEOUT.
 - `external/wpt/html/semantics/forms/the-input-element/selection-pointer.html`: **skipped**. Chromium's TestExpectations skips it: Disable top flakes trigger step failure on builders (`crbug.com/1386214 [ Win ] external/wpt/html/semantics/forms/the-input-element/selection-pointer.html [ Skip Timeout ]`)
@@ -230,7 +221,7 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-input-element/file-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-input-element/event-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>404 passed</summary>
+<details markdown="1"><summary>404 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-input-element/checkbox.html`
 - `external/wpt/html/semantics/forms/the-input-element/radio-disconnected-group-owner.html`
@@ -654,30 +645,28 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
-  Harness: the test ran to completion.
-  ```
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
 - `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Dragging the thumb to the other end and releasing outside the switch toggles it
     assert_true: expected true got false
@@ -691,24 +680,23 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_true: expected true got false
   [FAIL] Dragging the thumb of a vertical switch from top to bottom toggles it
     assert_true: expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-02.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 000023540210D898 URL: about:blank?reset-web-test
-  ```
+  - Document 000023540210D898 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/event-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-input-element/disabled-click-picker-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-input-element/selection-pointer.html`: **skipped**. Chromium's TestExpectations skips it: Disable top flakes trigger step failure on builders (`crbug.com/1386214 [ Win ] external/wpt/html/semantics/forms/the-input-element/selection-pointer.html [ Skip Timeout ]`)
 - `external/wpt/html/semantics/forms/the-input-element/file-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>405 passed</summary>
+<details markdown="1"><summary>405 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder.html`
 - `external/wpt/html/semantics/forms/the-input-element/default-type.html`
@@ -1132,7 +1120,7 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 - `blink_perf.css/NamedContainerLookup_html_1 (NamedContainerLookup)`: **slower** (12.7%). More than 10% slower with the feature on.
 
-<details><summary>165 passed</summary>
+<details markdown="1"><summary>165 passed</summary>
 
 - `blink_perf.css/HighlightInheritanceSelected_html_1 (HighlightInheritanceSelected)` (-0.7%)
 - `blink_perf.css/LoadSemanticPageExample_html_1 (LoadSemanticPageExample)` (0.9%)
@@ -1304,8 +1292,14 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Not passed**: No parsing of untrusted input and no new IPC: the attribute is a boolean, the state is a lazily created garbage-collected RevealState (bool, TaskHandle, String) traced from HTMLInputElement, and the toggle task holds the input and event with WrapPersistent, as popovers do. Script (beforetoggle) runs only where events already fire: the blur dispatch, the reveal button's click and the field's keydown default handlers, the revealed setter, form.submit() and the visibility change before visibilitychange; never during style or layout, and paths in the middle of DOM or value changes (RemovedFrom, ParseAttribute, UpdateType, SetValue, PrepareForSubmission before frame->Client()) hide without firing beforetoggle. After script, callers only mark the event handled and return. Nothing is cross-origin. Marked not ok because the privacy rule the spec relies on, that an autofilled password can't be shown until the user edits it, depends on HTMLFormControlElement::IsAutofilled() staying set for every autofill and password manager fill path, which I couldn't verify by reading Blink alone; if some path leaves it clear, someone with brief access to the computer could reveal a saved password.
+**Not passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No parsing of untrusted input and no new IPC: the attribute is a boolean, the state is a lazily created garbage-collected RevealState (bool, TaskHandle, String) traced from HTMLInputElement, and the toggle task holds the input and event with WrapPersistent, as popovers do.
+- Script (beforetoggle) runs only where events already fire: the blur dispatch, the reveal button's click and the field's keydown default handlers, the revealed setter, form.submit() and the visibility change before visibilitychange; never during style or layout, and paths in the middle of DOM or value changes (RemovedFrom, ParseAttribute, UpdateType, SetValue, PrepareForSubmission before frame->Client()) hide without firing beforetoggle.
+- After script, callers only mark the event handled and return.
+- Nothing is cross-origin.
+- Marked not ok because the privacy rule the spec relies on, that an autofilled password can't be shown until the user edits it, depends on HTMLFormControlElement::IsAutofilled() staying set for every autofill and password manager fill path, which I couldn't verify by reading Blink alone; if some path leaves it clear, someone with brief access to the computer could reveal a saved password.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

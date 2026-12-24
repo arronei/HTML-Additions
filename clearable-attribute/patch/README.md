@@ -30,7 +30,42 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the clearable boolean attribute (reflected as clearable on HTMLInputElement, HTMLTextAreaElement and HTMLSelectElement) and its clear button, a user agent shadow element matched by ::clear-icon whose cross is its content ("✕" by default, drawn by its ::before, so `content` replaces it), in GrayText, FieldText on hover, ButtonText in forced colors. Text, search, tel, url, email, password and number inputs get the button last in the text field's inner row, after the spin button; date and time inputs after the calendar button; a textarea and a list box select float it at the top of a strip along the inline-end edge, which the textarea's inner editor keeps free with padding as wide as ::clear-icon; a drop-down select puts it between the selected option and the arrow (for appearance: auto, in front of the arrow's space; for base-select, before ::picker-icon), there only while the button is shown. A file control lays out its button and status beside a slot as tall as the control. With multiple, it has a file list: ::file-list holds one ::file-item per file, each with the file's name and a remove button, ::file-item::clear-icon, in a shadow tree of the row's own. A click on a remove button, or Delete or Backspace on the active file (moved with the arrow keys along the block axis, reset on focus, blur and any change to the files, drawn with a focus ring), removes that one file; a pick adds the new files to the list, skipping ones it already has, and fires nothing if it adds none. Elsewhere the slot stays, hidden, while the control is empty, disabled or read-only, so nothing moves. A trusted left click on the button, or Delete or Backspace on a focused file control (with no active file) or select, runs the spec's clear: a cancelable beforeinput with inputType deleteContent (with the files in its dataTransfer for a file control), a second check, then the value is emptied (partial entries discarded, dirty flag set; a select goes back to its empty option, or a list box to nothing, marking changed options dirty), the control is focused, and input (deleteContent) and change fire; removing a file fires the same events with only that file in the dataTransfer. A press on the button doesn't move the caret, select an option or open a picker. A search field's own cancel button is hidden while it has the attribute, and required doesn't hide the button. Gated on ClearableAttribute, implied by HTMLAdditions. The IDL member on HTMLInputElement, the ::clear-icon plumbing and deleteContent are byte-identical hunks shared with the rating-input patch, which leaves type=rating to that patch; ::file-list and ::file-item are in hunks of their own.
+Adds the `clearable` boolean attribute, which gives inputs, textareas and selects a clear button, gated on `ClearableAttribute`, implied by HTMLAdditions. It is reflected as `clearable` on `HTMLInputElement`, `HTMLTextAreaElement` and `HTMLSelectElement`.
+
+**The clear button**
+
+- It is a user agent shadow element matched by `::clear-icon`. Its cross is its content ("✕" by default, drawn by its `::before`), so `content` replaces it.
+- It is drawn in `GrayText`, `FieldText` on hover, and `ButtonText` in forced colors.
+- Its slot stays, hidden, while the control is empty, disabled or read-only, so nothing moves.
+- `required` doesn't hide the button. A search field's own cancel button is hidden while it has the attribute.
+
+**Where it goes**
+
+- Text, search, tel, url, email, password and number inputs: last in the text field's inner row, after the spin button.
+- Date and time inputs: after the calendar button.
+- A textarea and a list box select: floated at the top of a strip along the inline-end edge. The textarea's inner editor keeps that strip free with padding as wide as `::clear-icon`.
+- A drop-down select: between the selected option and the arrow, only while the button is shown. With `appearance: auto` that is in front of the arrow's space, and with `base-select` before `::picker-icon`.
+- A file control: its button and status are laid out beside a slot as tall as the control.
+
+**Clearing**
+
+- A trusted left click on the button runs the spec's clear. So does Delete or Backspace on a focused select, or on a focused file control with no active file.
+- It fires a cancelable `beforeinput` with `inputType` `deleteContent` (with the files in its `dataTransfer` for a file control), then checks a second time.
+- The value is then emptied, with partial entries discarded and the dirty flag set. A select goes back to its empty option, or a list box to nothing, marking changed options dirty.
+- The control is focused, and `input` (`deleteContent`) and `change` fire.
+- A press on the button doesn't move the caret, select an option or open a picker.
+
+**File list**
+
+- A file control with `multiple` has a file list. `::file-list` holds one `::file-item` per file, each with the file's name and a remove button, `::file-item::clear-icon`, in a shadow tree of the row's own.
+- A click on a remove button, or Delete or Backspace on the active file, removes that one file. It fires the same events, with only that file in the `dataTransfer`.
+- The active file is moved with the arrow keys along the block axis and drawn with a focus ring. It is reset on focus, blur and any change to the files.
+- A pick adds the new files to the list, skipping ones it already has, and fires nothing if it adds none.
+
+**Stacking with other patches**
+
+- The IDL member on `HTMLInputElement`, the `::clear-icon` plumbing and `deleteContent` are byte-identical hunks shared with the rating-input patch. This patch leaves `type=rating` to that one.
+- `::file-list` and `::file-item` are in hunks of their own.
 
 ### Not implemented yet
 
@@ -202,7 +237,30 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Closed the gaps of the first patch, still without a build. A select now has a visible clear button: last in a drop-down's shadow tree, before the arrow (a margin pair for appearance: auto) or ::picker-icon (base-select), only while shown; first in a list box's, floated at the top of the inline-end strip; a press on it opens no picker and selects no option. A file control with multiple and clearable has a file list (::file-list, ::file-item, and a remove button per file, ::file-item::clear-icon, in each row's own shadow tree), an active file with the arrow keys, Delete and Backspace on it, and picks that add; the spec's remove-a-file algorithm fires beforeinput, input and change. The button, status and list are in a column beside the clear button's slot, which is as tall as the control. Also fixed: the first patch appended the clear button after the status span, which FileStatusElement() found as the last child, so the status text went into the button; it now finds the span. The cross is now the content of ::clear-icon, drawn by its ::before, not a text node, so `content` replaces it. A textarea's slot is ::clear-icon's inline size, in any writing mode, not a fixed 1em. Blink ignored `content: inherit` (Content::ApplyInherit was empty), so the ::before would have drawn nothing; with the flag on it now inherits the parent's content. New: ::file-list and ::file-item in css_selector, the parser, rule_set (bucketed by shadow pseudo ID, with no PseudoId), invalidation and selector_checker, in hunks apart from the shared ::clear-icon ones; four names in shadow_element_names; and one gated branch in StyleResolver's outer-scope loop. edge-cases.html covers replaced content, a select that becomes a list box, the file list following multiple and clearable, an arrow with a modifier, and a control removed during a file's beforeinput. wpt_internal was already in sync with tests/ at 00a40bf. `content: inherit` now works when the feature is on (Blink ignored it), in a hunk shared byte for byte with rating-input, whose symbols need it too.
+Closed the gaps of the first patch, still without a build.
+
+**What changed**
+
+- A select now has a visible clear button:
+  - Last in a drop-down's shadow tree, before the arrow (a margin pair for appearance: auto) or `::picker-icon` (base-select), only while shown.
+  - First in a list box's, floated at the top of the inline-end strip.
+  - A press on it opens no picker and selects no option.
+- A file control with multiple and clearable has a file list (`::file-list`, `::file-item`, and a remove button per file, `::file-item::clear-icon`, in each row's own shadow tree), an active file with the arrow keys, Delete and Backspace on it, and picks that add; the spec's remove-a-file algorithm fires beforeinput, input and change.
+- The button, status and list are in a column beside the clear button's slot, which is as tall as the control.
+- Also fixed: the first patch appended the clear button after the status span, which `FileStatusElement()` found as the last child, so the status text went into the button; it now finds the span.
+- The cross is now the content of `::clear-icon`, drawn by its `::before`, not a text node, so `content` replaces it.
+- A textarea's slot is `::clear-icon`'s inline size, in any writing mode, not a fixed 1em.
+- Blink ignored `content: inherit` (`Content::ApplyInherit` was empty), so the `::before` would have drawn nothing; with the flag on it now inherits the parent's content.
+- New:
+  - `::file-list` and `::file-item` in `css_selector`, the parser, `rule_set` (bucketed by shadow pseudo ID, with no `PseudoId`), invalidation and `selector_checker`, in hunks apart from the shared `::clear-icon` ones.
+  - Four names in `shadow_element_names`.
+  - One gated branch in `StyleResolver`'s outer-scope loop.
+- `content: inherit` now works when the feature is on (Blink ignored it), in a hunk shared byte for byte with rating-input, whose symbols need it too.
+
+**Tests**
+
+- `edge-cases.html` covers replaced content, a select that becomes a list box, the file list following multiple and clearable, an arrow with a modifier, and a control removed during a file's beforeinput.
+- `wpt_internal` was already in sync with tests/ at 00a40bf.
 
 ## Feedback
 

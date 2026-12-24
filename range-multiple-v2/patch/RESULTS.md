@@ -19,85 +19,79 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `range-multiple-v2/tests/idl.html`: **failed** (12/13 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  the interface has a constructor
-  Failed to construct 'HTMLRangeGroupElement': Illegal constructor
-  ```
+  <pre>FAIL  the interface has a constructor
+  Failed to construct &#39;HTMLRangeGroupElement&#39;: Illegal constructor</pre>
+
   </details>
 - `range-multiple-v2/tests/styling.html`: **failed** (4/9 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  the pseudo-elements take * or a positive integer
+  <pre>FAIL  the pseudo-elements take * or a positive integer
   assert_true: ::slider-track is valid (#pseudo-elements) expected true got false
   FAIL  the states of a thumb can follow ::slider-thumb
   assert_true: ::slider-thumb:focus is valid (#thumb-states) expected true got false
   FAIL  rules for the pseudo-elements apply to the right part
-  assert_equals: (*) styles every thumb (#pseudo-elements) expected "20px" but got ""
+  assert_equals: (*) styles every thumb (#pseudo-elements) expected &quot;20px&quot; but got &quot;&quot;
   FAIL  ::slider-fill needs one thumb, and an input in a group has no parts of its own
-  assert_equals: ::slider-fill matches with one thumb (#pseudo-elements) expected "33px" but got ""
-  FAIL  the spec's styling examples parse
-  assert_equals: every rule of the examples is kept (#example-segments, #example-thumb-states) expected 5 but got 0
-  ```
+  assert_equals: ::slider-fill matches with one thumb (#pseudo-elements) expected &quot;33px&quot; but got &quot;&quot;
+  FAIL  the spec&#39;s styling examples parse
+  assert_equals: every rule of the examples is kept (#example-segments, #example-thumb-states) expected 5 but got 0</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/idl.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the interface has a constructor
-    Failed to construct 'HTMLRangeGroupElement': Illegal constructor
-  Harness: the test ran to completion.
-  ```
+    Failed to construct &#39;HTMLRangeGroupElement&#39;: Illegal constructor
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/pointer.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] moving the group with insertBefore() ends a drag
-    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array ["change true"] length 1, got [] length 0
+    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array [&quot;change true&quot;] length 1, got [] length 0
   [FAIL] removing the picked thumb ends a drag
-    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array ["change true"] length 1, got [] length 0
-  Harness: the test ran to completion.
-  ```
+    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array [&quot;change true&quot;] length 1, got [] length 0
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/styling.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the pseudo-elements take * or a positive integer
     assert_true: ::slider-track is valid (#pseudo-elements) expected true got false
   [FAIL] the states of a thumb can follow ::slider-thumb
     assert_true: ::slider-thumb:focus is valid (#thumb-states) expected true got false
   [FAIL] rules for the pseudo-elements apply to the right part
-    assert_equals: (*) styles every thumb (#pseudo-elements) expected "20px" but got ""
+    assert_equals: (*) styles every thumb (#pseudo-elements) expected &quot;20px&quot; but got &quot;&quot;
   [FAIL] ::slider-fill needs one thumb, and an input in a group has no parts of its own
-    assert_equals: ::slider-fill matches with one thumb (#pseudo-elements) expected "33px" but got ""
-  [FAIL] the spec's styling examples parse
+    assert_equals: ::slider-fill matches with one thumb (#pseudo-elements) expected &quot;33px&quot; but got &quot;&quot;
+  [FAIL] the spec&#39;s styling examples parse
     assert_equals: every rule of the examples is kept (#example-segments, #example-thumb-states) expected 5 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] moving the picked input inside its group with insertBefore() ends a drag
-    assert_array_equals: change fires once, and input no more (#pointer, #events) lengths differ, expected array ["change true"] length 1, got [] length 0
-  Harness: the test ran to completion.
-  ```
+    assert_array_equals: change fires once, and input no more (#pointer, #events) lengths differ, expected array [&quot;change true&quot;] length 1, got [] length 0
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/range-multiple-v2/manual/rendering-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>13 passed</summary>
+<details markdown="1"><summary>13 passed</summary>
 
 - `range-multiple-v2/tests/accessibility.html` (3/3 subtests)
 - `range-multiple-v2/tests/collision.html` (23/23 subtests)
@@ -128,87 +122,80 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `wpt_internal/range-multiple-v2/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] moving the picked input inside its group with insertBefore() ends a drag
-    assert_array_equals: change fires once, and input no more (#pointer, #events) lengths differ, expected array ["change true"] length 1, got [] length 0
-  Harness: the test ran to completion.
-  ```
+    assert_array_equals: change fires once, and input no more (#pointer, #events) lengths differ, expected array [&quot;change true&quot;] length 1, got [] length 0
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/styling.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the pseudo-elements take * or a positive integer
     assert_true: ::slider-track is valid (#pseudo-elements) expected true got false
   [FAIL] the states of a thumb can follow ::slider-thumb
     assert_true: ::slider-thumb:focus is valid (#thumb-states) expected true got false
   [FAIL] rules for the pseudo-elements apply to the right part
-    assert_equals: (*) styles every thumb (#pseudo-elements) expected "20px" but got ""
+    assert_equals: (*) styles every thumb (#pseudo-elements) expected &quot;20px&quot; but got &quot;&quot;
   [FAIL] ::slider-fill needs one thumb, and an input in a group has no parts of its own
-    assert_equals: ::slider-fill matches with one thumb (#pseudo-elements) expected "33px" but got ""
-  [FAIL] the spec's styling examples parse
+    assert_equals: ::slider-fill matches with one thumb (#pseudo-elements) expected &quot;33px&quot; but got &quot;&quot;
+  [FAIL] the spec&#39;s styling examples parse
     assert_equals: every rule of the examples is kept (#example-segments, #example-thumb-states) expected 5 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/pointer.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] moving the group with insertBefore() ends a drag
-    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array ["change true"] length 1, got [] length 0
+    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array [&quot;change true&quot;] length 1, got [] length 0
   [FAIL] removing the picked thumb ends a drag
-    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array ["change true"] length 1, got [] length 0
-  Harness: the test ran to completion.
-  ```
+    assert_array_equals: change fires once, as when the user lets go, and input no more (#pointer, #events) lengths differ, expected array [&quot;change true&quot;] length 1, got [] length 0
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/idl.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the interface has a constructor
-    Failed to construct 'HTMLRangeGroupElement': Illegal constructor
-  Harness: the test ran to completion.
-  ```
+    Failed to construct &#39;HTMLRangeGroupElement&#39;: Illegal constructor
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/collision.html`: **flaky** (FAIL PASS). Passed on a retry: FAIL PASS.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] after a push and back, change fires only at thumbs that ended somewhere else
     assert_greater_than: the pushed thumb stays where it was pushed to (#neighbor-limits) expected a number greater than 45 but got 40
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Disabling a dragged range updates aggregate disabledness before dispatching change
     assert_greater_than: expected a number greater than 0 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `fast/forms/range/slider-thumb-shared-style.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9C0210FA00 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9C0210FA00 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `wpt_internal/range-multiple-v2/manual/rendering-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-role-group-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -238,7 +225,7 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/shadow-dom-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>92 passed</summary>
+<details markdown="1"><summary>92 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-fieldset-element/disabled-nested-legend.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/remove-child-with-focused-disabled-legend-control-crash.html`
@@ -348,22 +335,20 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `fast/forms/range/slider-thumb-shared-style.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00004684023E7540 URL: about:blank?reset-web-test
-  ```
+  - Document 00004684023E7540 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Disabling a dragged range updates aggregate disabledness before dispatching change
     assert_greater_than: expected a number greater than 0 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/baseline-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -391,7 +376,7 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>87 passed</summary>
+<details markdown="1"><summary>87 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-checkvalidity.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validity.html`
@@ -491,7 +476,7 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 27 stories: 27 passed.
 
-<details><summary>27 passed</summary>
+<details markdown="1"><summary>27 passed</summary>
 
 - `blink_perf.dom/modify_element_classname_html_1 (modify-element-classname)` (4.9%)
 - `blink_perf.dom/select_open_picker_html_1 (select-open-picker)` (-2.6%)
@@ -525,7 +510,16 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ### Security review: Passed
 
-No new IPC, no cross-origin data, no new parsing of untrusted input in C++ beyond attribute numbers read with the existing ParseHTMLFloatingPointNumber and ParseToDecimalForNumberType; all arithmetic is on Decimal and double, with no integer indexes computed from page data. Thumb lists are copied into on-stack HeapVectors and indexed only within their size; the neighbor limits are computed iteratively, not recursively, so a group with many thumbs can't exhaust the stack. Events are queued in an EventQueueScope and fire after every value is set, so page script runs only after the loops; after focus() (which runs script) the code re-reads the thumb list and checks that the dragged input is still a thumb of this group and that the drag wasn't ended by RemovedFrom. The shadow tree is changed only in a posted task held by a WeakPersistent, never during insertion, removal, style or layout; that task forces a style and layout tree update, which is guarded by Document::IsActive() and isConnected(). New Member fields are all traced. Pointer capture is released at mouseup, at lostpointercapture, or at once when the group or the picked input is removed or moved, and RemovedFrom ends the drag without firing anything during removal. Independent review: ok. No memory-safety or lifecycle problems: every element kept across a drag is garbage-collected and traced, the shared track's shadow tree changes only in a posted task, never while nodes are inserted or removed, and values are re-sanitized during insertion, removal and moves without firing events. Two issues were fixed before publishing: script run by focus() could disable a thumb and the drag would still move it, and a redraw task dropped with an old document could stop the track from redrawing. When a drag is interrupted by removal or a move, change is fired from a posted kDOMManipulation task (holding the group with a Persistent until it runs), never inside the removal.
+- No new IPC, no cross-origin data, no new parsing of untrusted input in C++ beyond attribute numbers read with the existing ParseHTMLFloatingPointNumber and ParseToDecimalForNumberType; all arithmetic is on Decimal and double, with no integer indexes computed from page data.
+- Thumb lists are copied into on-stack HeapVectors and indexed only within their size; the neighbor limits are computed iteratively, not recursively, so a group with many thumbs can't exhaust the stack.
+- Events are queued in an EventQueueScope and fire after every value is set, so page script runs only after the loops; after focus() (which runs script) the code re-reads the thumb list and checks that the dragged input is still a thumb of this group and that the drag wasn't ended by RemovedFrom.
+- The shadow tree is changed only in a posted task held by a WeakPersistent, never during insertion, removal, style or layout; that task forces a style and layout tree update, which is guarded by Document::IsActive() and isConnected().
+- New Member fields are all traced.
+- Pointer capture is released at mouseup, at lostpointercapture, or at once when the group or the picked input is removed or moved, and RemovedFrom ends the drag without firing anything during removal.
+- Independent review: ok.
+- No memory-safety or lifecycle problems: every element kept across a drag is garbage-collected and traced, the shared track's shadow tree changes only in a posted task, never while nodes are inserted or removed, and values are re-sanitized during insertion, removal and moves without firing events.
+- Two issues were fixed before publishing: script run by focus() could disable a thumb and the drag would still move it, and a redraw task dropped with an old document could stop the track from redrawing.
+- When a drag is interrupted by removal or a move, change is fired from a posted kDOMManipulation task (holding the group with a Persistent until it runs), never inside the removal.
 
 Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044).
 No per-test record: this check ran before the results page existed, or has no tests.

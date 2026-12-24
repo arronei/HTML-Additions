@@ -12,7 +12,7 @@ Ran 2026-12-18 05:37 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 11 tests: 11 passed.
 
-<details><summary>11 passed</summary>
+<details markdown="1"><summary>11 passed</summary>
 
 - `scrollsync-attribute/tests/axis.html` (6/6 subtests)
 - `scrollsync-attribute/tests/idl.html` (20/20 subtests)
@@ -54,8 +54,16 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new parsing of untrusted input beyond ASCII case-insensitive keyword compares on attribute values. No IPC, nothing cross-origin: a group is limited to one tree in one document. Targets are collected into a HeapVector<Member<Element>> before any scroll, so DOM changes can't invalidate the walk, and each target's PaintLayerScrollableArea is re-fetched and null-checked just before use. Scrolling a target enqueues scroll events but runs no script synchronously. A static guard flag (base::AutoReset) prevents recursion. Float math only (clamped), no integer overflow. The hook skips disposed scrollable areas and scrolls during layout.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing of untrusted input beyond ASCII case-insensitive keyword compares on attribute values.
+- No IPC, nothing cross-origin: a group is limited to one tree in one document.
+- Targets are collected into a `HeapVector<Member<Element>>` before any scroll, so DOM changes can't invalidate the walk, and each target's PaintLayerScrollableArea is re-fetched and null-checked just before use.
+- Scrolling a target enqueues scroll events but runs no script synchronously.
+- A static guard flag (base::AutoReset) prevents recursion.
+- Float math only (clamped), no integer overflow.
+- The hook skips disposed scrollable areas and scrolls during layout.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

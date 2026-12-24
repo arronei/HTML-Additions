@@ -30,7 +30,35 @@ them cover yet.
 
 ## What the patch implements
 
-Adds the switch element and its on, off and thumb parts (HTMLSwitchElement, HTMLSwitchSideElement, HTMLSwitchThumbElement) behind SwitchElement, implied by HTMLAdditions. A switch is a listed, labelable, submittable and resettable form control with checkedness and a dirty flag (both cloned), type "switch", a value that defaults to "on", the validity API, and entries in tree order (not inside a datalist). :checked, :default, :enabled and :disabled match. A click toggles the state before the click event and a canceled click restores state and dirty flag; input and change fire only while connected. Space acts on release and Enter submits implicitly through the form's default button. A press with the main button becomes a drag once the pointer moves 3px along the inline axis: the travel is measured as drawn (the thumb's place at 0 and at 1, with transforms and zoom), a thumb that doesn't travel can't be dragged, the start is the thumb position at the press, the pointer is captured only once the drag starts, and the position is a UA !important declaration above all others with transitions suppressed. A release on the other side is the press's own click (a dispatched one for touch); any other release, and any drag ended early by a change of state (script, click(), Space, reset), disabling or removal, fires no click anywhere. A press on a switch never starts drag-and-drop. The inherited, animatable switch-position property (clamped to 0..1) and the switch-position() math function (invalid at computed-value time inside switch-position itself) drive the default style sheet, including the track color through color-mix(). Only the first on, off and thumb children render, through manual slotting and StyleAdjuster; ::slider-thumb is the fallback thumb in a slot. Vertical switches get touch-action pan-x. Accessibility maps it to the switch role, with state from checkedness (aria-checked ignored), no name from content, and no children.
+Adds the `switch` element and its `on`, `off` and `thumb` parts, behind `SwitchElement`, implied by HTMLAdditions. The interfaces are `HTMLSwitchElement`, `HTMLSwitchSideElement` and `HTMLSwitchThumbElement`.
+
+**As a form control**
+
+- A switch is a listed, labelable, submittable and resettable form control with checkedness and a dirty flag (both cloned).
+- It has type `"switch"`, a value that defaults to `"on"`, the validity API, and entries in tree order (not inside a `datalist`).
+- `:checked`, `:default`, `:enabled` and `:disabled` match.
+
+**Click and keyboard**
+
+- A click toggles the state before the `click` event, and a canceled click restores state and dirty flag. `input` and `change` fire only while connected.
+- Space acts on release, and Enter submits implicitly through the form's default button.
+
+**Dragging**
+
+- A press with the main button becomes a drag once the pointer moves 3px along the inline axis. The pointer is captured only then.
+- The travel is measured as drawn: the thumb's place at 0 and at 1, with transforms and zoom. A thumb that doesn't travel can't be dragged. The start is the thumb position at the press.
+- The position is a UA `!important` declaration above all others, with transitions suppressed.
+- A release on the other side is the press's own click (a dispatched one for touch). Any other release fires no click anywhere, and neither does any drag ended early by a change of state (script, `click()`, Space, reset), disabling or removal.
+- A press on a switch never starts drag-and-drop. Vertical switches get `touch-action: pan-x`.
+
+**Styling**
+
+- The inherited, animatable `switch-position` property (clamped to 0..1) and the `switch-position()` math function drive the default style sheet, including the track color through `color-mix()`. The function is invalid at computed-value time inside `switch-position` itself.
+- Only the first `on`, `off` and `thumb` children render, through manual slotting and `StyleAdjuster`. `::slider-thumb` is the fallback thumb in a slot.
+
+**Accessibility**
+
+- It maps to the `switch` role, with state from checkedness (`aria-checked` ignored), no name from content, and no children.
 
 ### Not implemented yet
 
@@ -211,7 +239,22 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Updated to the merged spec and tests (8a1d68b). Any change of state ends a drag, also one changed and changed back, Space and click(); setting the same value or a reset that changes nothing doesn't. A thumb that doesn't travel can't be dragged: the press stays an ordinary click (the old code started a drag and held the position when the travel was 0). The travel is measured as drawn, by laying out the thumb at 0 and at 1 when the drag starts, and the pointer movement is projected on it, so scale, zoom, translate, writing mode and direction all count; the start position is read at the press, also mid-transition. Pointer capture now starts with the drag, so a press that moves across the switch and is let go outside it isn't a click on it, and a stale pending press is replaced. The click after a mouse drag is now the native click (same event as a press's), and a drag that changes nothing or ended early invalidates the click, so none fires anywhere. DragController::DraggableNode returns nothing for a press inside a switch, so drag-and-drop never starts and focus-on-click is kept. The default style sheet follows the spec: the track mixes AccentColor by switch-position(), sides are centered with align-content, the thumb has no position: relative, and background-color isn't transitioned. switch-position() where a number isn't valid was already rejected at parse time by calc() type checking (length, angle, time, color slots check the category); no change. Re-synced wpt_internal/switch-element from the proposal, adding drag-position.html, switch-position.html, reftests/, manual/ and REQUIREMENTS.md; no test was changed.
+Updated to the merged spec and tests (8a1d68b).
+
+**What changed**
+
+- Any change of state ends a drag, also one changed and changed back, Space and `click()`; setting the same value or a reset that changes nothing doesn't.
+- A thumb that doesn't travel can't be dragged: the press stays an ordinary click (the old code started a drag and held the position when the travel was 0).
+- The travel is measured as drawn, by laying out the thumb at 0 and at 1 when the drag starts, and the pointer movement is projected on it, so scale, zoom, translate, writing mode and direction all count; the start position is read at the press, also mid-transition.
+- Pointer capture now starts with the drag, so a press that moves across the switch and is let go outside it isn't a click on it, and a stale pending press is replaced.
+- The click after a mouse drag is now the native click (same event as a press's), and a drag that changes nothing or ended early invalidates the click, so none fires anywhere.
+- `DragController::DraggableNode` returns nothing for a press inside a switch, so drag-and-drop never starts and focus-on-click is kept.
+- The default style sheet follows the spec: the track mixes `AccentColor` by `switch-position()`, sides are centered with align-content, the thumb has no position: relative, and background-color isn't transitioned.
+- `switch-position()` where a number isn't valid was already rejected at parse time by `calc()` type checking (length, angle, time, color slots check the category); no change.
+
+**Tests**
+
+- Re-synced `wpt_internal/switch-element` from the proposal, adding `drag-position.html`, `switch-position.html`, reftests/, manual/ and `REQUIREMENTS.md`; no test was changed.
 
 ## Feedback
 

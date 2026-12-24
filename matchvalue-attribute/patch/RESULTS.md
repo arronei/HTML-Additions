@@ -12,7 +12,7 @@ Ran 2026-12-16 19:25 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 9 tests: 9 passed.
 
-<details><summary>9 passed</summary>
+<details markdown="1"><summary>9 passed</summary>
 
 - `matchvalue-attribute/tests/form-submission.html`
 - `matchvalue-attribute/tests/idl.html`
@@ -42,8 +42,7 @@ Ran 2026-12-16 21:14 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Dragging the thumb to the other end and releasing outside the switch toggles it
     assert_true: expected true got false
@@ -57,38 +56,36 @@ Ran 2026-12-16 21:14 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_true: expected true got false
   [FAIL] Dragging the thumb of a vertical switch from top to bottom toggles it
     assert_true: expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
-  Harness: the test ran to completion.
-  ```
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-02.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402367ED8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402367ED8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-email-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-textarea-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -102,7 +99,7 @@ Ran 2026-12-16 21:14 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-input-element/file-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-input-element/selection-pointer.html`: **skipped**. Chromium's TestExpectations skips it: Disable top flakes trigger step failure on builders (`crbug.com/1386214 [ Win ] external/wpt/html/semantics/forms/the-input-element/selection-pointer.html [ Skip Timeout ]`)
 
-<details><summary>264 passed</summary>
+<details markdown="1"><summary>264 passed</summary>
 
 - `external/wpt/html/semantics/forms/constraints/radio-group-valueMissing.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-reportValidity.html`
@@ -386,30 +383,28 @@ Ran 2026-12-16 19:43 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing it with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the parent label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Checkboxes should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
+    assert_equals: Checkboxes should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
   [FAIL] Radios should clear :active when the user tabs away from them while pressing the following label with a pointing device
-    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node <html><head>\n<meta charset="utf-8">\n<script src="/resourc...
-  Harness: the test ran to completion.
-  ```
+    assert_equals: Radios should not be :active after tab is used to change focus. expected null but got Element node &lt;html&gt;&lt;head&gt;\n&lt;meta charset=&quot;utf-8&quot;&gt;\n&lt;script src=&quot;/resourc...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
 - `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Dragging the thumb to the other end and releasing outside the switch toggles it
     assert_true: expected true got false
@@ -423,17 +418,16 @@ Ran 2026-12-16 19:43 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_true: expected true got false
   [FAIL] Dragging the thumb of a vertical switch from top to bottom toggles it
     assert_true: expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-02.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 000040EC023A3A08 URL: about:blank?reset-web-test
-  ```
+  - Document 000040EC023A3A08 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-url-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-tel-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -447,7 +441,7 @@ Ran 2026-12-16 19:43 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-input-element/disabled-click-picker-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-input-element/event-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>259 passed</summary>
+<details markdown="1"><summary>259 passed</summary>
 
 - `external/wpt/html/semantics/forms/constraints/radio-valueMissing.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow-weekmonth.html`
@@ -721,7 +715,7 @@ Ran 2026-12-16 22:36 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 54 stories: 54 passed.
 
-<details><summary>54 passed</summary>
+<details markdown="1"><summary>54 passed</summary>
 
 - `blink_perf.dom/child_list_mutation_with_unrelated_observer_connected_html_1 (child-list-mutation-with-unrelated-observer-connected)` (-0.3%)
 - `blink_perf.dom/child_list_mutation_with_unrelated_observer_html_1 (child-list-mutation-with-unrelated-observer)` (0.4%)
@@ -782,8 +776,15 @@ Ran 2026-12-16 22:36 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: No new parsing: the attribute value is an ID looked up through the existing element-reference machinery (GetElementAttribute, IdTargetObserver), and values are compared with String equality. The only new state is a lazily created, garbage-collected set of weak references from a matched control to its matching controls; entries can go stale, which only costs an extra validity check. Notifications are not reentrant across controls: a value change asks each matching control to recheck validity, and a validity check never changes a value, so cycles terminate. matchvalue is registered as an element-reflection attribute, which a DCHECK enforced. No IPC, cross-origin access or script during style or layout. The validation message is a fixed string.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing: the attribute value is an ID looked up through the existing element-reference machinery (GetElementAttribute, IdTargetObserver), and values are compared with String equality.
+- The only new state is a lazily created, garbage-collected set of weak references from a matched control to its matching controls; entries can go stale, which only costs an extra validity check.
+- Notifications are not reentrant across controls: a value change asks each matching control to recheck validity, and a validity check never changes a value, so cycles terminate.
+- matchvalue is registered as an element-reflection attribute, which a DCHECK enforced.
+- No IPC, cross-origin access or script during style or layout.
+- The validation message is a fixed string.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

@@ -26,11 +26,46 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing of untrusted input in C++: the type attributes are matched by generated [ReflectOnly] bindings against fixed keywords. The three element classes hold no members and no raw pointers, run no script, add no IPC, and touch nothing cross-origin. Element creation goes through the generated factory, which falls back to HTMLUnknownElement when the feature is off. The style sheet rules are gated by @supports blink-feature(ChartElement). | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-The chart element, level 1. Adds the <chart>, <series>, and <axis> elements behind the ChartElement runtime feature (implied by HTMLAdditions), with their interfaces and reflected attributes, and implements the spec's rendering, interaction, and accessibility. HTMLChartElement computes the chart's data from the DOM and computed styles: its caption, legend, and axis titles, the series list (with the implied series and a pie's first series only), the categories, and the drawn points, leaving out series and points that are display: none. A new LayoutChart box and ChartLayoutAlgorithm lay out the caption, the legend at the side its caption-side names (with the new logical values block-start, block-end, inline-start, and inline-end), the axis titles, and a mark for each drawn point: bars with row-gap and column-gap, positive and negative stacks, and horizontal bars; line markers sized by the point's own inline-size and block-size; area bands, stacked with one running stack or sharing the plot area by nearest value; and pie wedges, clockwise from the top and clipped by ClipPathClipper. Other children get no box. ChartPainter paints the gridlines, the axes, and each series' region and line (SVG stroke and fill properties) below the marks, and the tick labels, category labels, and legend entries above them. Hit testing gives a series' line or region to the series. Visible point text is placed at its label anchor. The chart is one tab stop: drawn points are focusable, click and focus() set the active point, the arrow keys, Home, and End move by category and series (swapped for horizontal bars and right-to-left text, ignored with a modifier), and focus follows the active point when it stops being drawn. Charts, series, and drawn points are graphics-document, graphics-object, and graphics-symbol, named by the caption, the name attribute, and "series, name, value". The user agent style sheet now matches the spec, with the dark palette, caption-side: bottom on the legend, and the right-to-left transform origin for horizontal bars.
+Adds the `<chart>`, `<series>` and `<axis>` elements, level 1 of the proposal, behind the `ChartElement` runtime feature (implied by HTMLAdditions). It covers their interfaces and reflected attributes, and the spec's rendering, interaction and accessibility.
+
+**Data**
+
+- `HTMLChartElement` computes the chart's data from the DOM and computed styles: its caption, legend, axis titles, series list, categories and drawn points.
+- The series list has the implied series, and a pie's first series only.
+- Series and points that are `display: none` are left out.
+
+**Layout**
+
+- A new `LayoutChart` box and `ChartLayoutAlgorithm` lay out the caption, the legend, the axis titles and a mark for each drawn point. Other children get no box.
+- The legend goes at the side its `caption-side` names, with the new logical values `block-start`, `block-end`, `inline-start` and `inline-end`.
+- Bars use `row-gap` and `column-gap`, with positive and negative stacks and horizontal bars.
+- Line markers are sized by the point's own `inline-size` and `block-size`.
+- Area bands are stacked with one running stack, or share the plot area by nearest value.
+- Pie wedges go clockwise from the top and are clipped by `ClipPathClipper`.
+
+**Painting and hit testing**
+
+- `ChartPainter` paints the gridlines, the axes, and each series' region and line (SVG stroke and fill properties) below the marks. Tick labels, category labels and legend entries go above them.
+- Hit testing gives a series' line or region to the series.
+- Visible point text is placed at its label anchor.
+
+**Keyboard and focus**
+
+- The chart is one tab stop. Drawn points are focusable, and a click or `focus()` sets the active point.
+- The arrow keys, Home and End move by category and series. They are swapped for horizontal bars and right-to-left text, and ignored with a modifier.
+- Focus follows the active point when it stops being drawn.
+
+**Accessibility**
+
+- Charts, series and drawn points are `graphics-document`, `graphics-object` and `graphics-symbol`, named by the caption, the `name` attribute, and "series, name, value".
+
+**Default styles**
+
+- The user agent style sheet matches the spec, with the dark palette, `caption-side: bottom` on the legend, and the right-to-left transform origin for horizontal bars.
 
 ### Not implemented yet
 
@@ -241,7 +276,18 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought the patch up to the reviewed level 1 spec: the data model, the chart layout of every chart type, series painting, pie wedge clipping, hit testing, point text anchors, the legend, keyboard navigation and the active point, focus moves on dynamic changes, and the accessibility roles and names. Hidden series and points are left out of layout, painting, scales, accessibility, and keys. Added the logical caption-side values (table captions map them to top or bottom). The user agent style sheet gets the dark palette, caption-side: bottom, and the right-to-left horizontal bar rule, and its spec links now include /spec/. Resynced wpt_internal/chart-element from the proposal's tests, including reftests, manual tests, and resources, and added edge cases for table captions, empty pies, negative bars, vertical writing modes, out-of-flow and display: contents parts, value changes, and removing a chart that has focus.
+Brought the patch up to the reviewed level 1 spec.
+
+**What changed**
+
+- Brought the patch up to the reviewed level 1 spec: the data model, the chart layout of every chart type, series painting, pie wedge clipping, hit testing, point text anchors, the legend, keyboard navigation and the active point, focus moves on dynamic changes, and the accessibility roles and names.
+- Hidden series and points are left out of layout, painting, scales, accessibility, and keys.
+- Added the logical caption-side values (table captions map them to top or bottom).
+- The user agent style sheet gets the dark palette, `caption-side: bottom`, and the right-to-left horizontal bar rule, and its spec links now include /spec/.
+
+**Tests**
+
+- Resynced `wpt_internal/chart-element` from the proposal's tests, including reftests, manual tests, and resources, and added edge cases for table captions, empty pies, negative bars, vertical writing modes, out-of-flow and display: contents parts, value changes, and removing a chart that has focus.
 
 ## Feedback
 

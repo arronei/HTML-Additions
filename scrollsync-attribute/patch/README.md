@@ -26,11 +26,37 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing of untrusted input beyond ASCII case-insensitive keyword compares on attribute values. No IPC, nothing cross-origin: a group is limited to one tree in one document. Targets are collected into a HeapVector<Member<Element>> before any scroll, so DOM changes can't invalidate the walk, and each target's PaintLayerScrollableArea is re-fetched and null-checked just before use. Scrolling a target enqueues scroll events but runs no script synchronously. A static guard flag (base::AutoReset) prevents recursion. Float math only (clamped), no integer overflow. The hook skips disposed scrollable areas and scrolls during layout. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the scrollsync, scrollsyncmode and scrollsyncaxis global attributes, reflected by HTMLElement.scrollSync, scrollSyncMode and scrollSyncAxis (the last two limited to known values, defaulting to offset and both). An HTML element with a non-empty scrollsync is a scroll sync wrapper; an HTML element's wrapper is its nearest inclusive ancestor in the same tree whose scrollsync equals its own name attribute, and the wrapper's group is those elements in tree order (a nested wrapper with the same value owns its subtree). A pane's synced box is the viewport for the document element, the content document's viewport for an iframe whose content document is same origin, or its own scroll container. When a scroll container or viewport changes its scroll offset for any reason that reaches PaintLayerScrollableArea::UpdateScrollOffset (script, user, smooth-scroll steps, fragment navigation, focus, anchoring), before its scroll event is queued, the group of the element whose synced box it is (the document element for a viewport, plus the frame's iframe for a same-origin framed page) is synchronized: the wrapper's last scrolled pane is recorded and every other pane, in tree order, is moved with an instant, unsnapped programmatic scroll on the moved logical axes that the wrapper syncs, by offset or proportion as the wrapper says, matched by name across writing modes and measured from the start edge in CSS pixels. A per-document synchronizing flag stops a group from scrolling itself back, while a framed page's own group in its document still moves. A per-document state, created when an element first gets a scrollsync attribute, also runs a step in update the rendering before the scroll steps: after style and layout, it synchronizes groups for scrolls that happened during layout (clamping), then lines each pane that joined a group or got a synced box (including an iframe pane whose page changed) since the last rendering update up with the wrapper's last scrolled pane if that is settled, or else the first settled pane in tree order; panes that join together don't line up with each other, and lining up doesn't change the last scrolled pane. Everything is gated on the ScrollsyncAttribute runtime feature.
+Adds the `scrollsync`, `scrollsyncmode` and `scrollsyncaxis` global attributes, which make panes scroll together, gated on the `ScrollsyncAttribute` runtime feature.
+
+**API**
+
+- `HTMLElement.scrollSync`, `scrollSyncMode` and `scrollSyncAxis` reflect them. The last two are limited to known values, defaulting to `offset` and `both`.
+
+**Wrappers and panes**
+
+- An HTML element with a non-empty `scrollsync` is a scroll sync wrapper.
+- An element's wrapper is its nearest inclusive ancestor in the same tree whose `scrollsync` equals its own `name` attribute. The wrapper's group is those elements in tree order, and a nested wrapper with the same value owns its subtree.
+- A pane's synced box is the viewport for the document element, the content document's viewport for an iframe whose content document is same origin, or its own scroll container.
+
+**Scrolling a group**
+
+- A group is synchronized when a scroll container or viewport changes its scroll offset for any reason that reaches `PaintLayerScrollableArea::UpdateScrollOffset`: script, user, smooth-scroll steps, fragment navigation, focus or anchoring.
+- The group is that of the element whose synced box it is: the document element for a viewport, plus the frame's iframe for a same-origin framed page.
+- Before the scroll event is queued, the wrapper's last scrolled pane is recorded, and every other pane is moved in tree order.
+- That is an instant, unsnapped programmatic scroll on the moved logical axes that the wrapper syncs, by offset or proportion as the wrapper says. Axes are matched by name across writing modes and measured from the start edge in CSS pixels.
+- A per-document synchronizing flag stops a group from scrolling itself back, while a framed page's own group in its document still moves.
+
+**Joining a group**
+
+- A per-document state, created when an element first gets a `scrollsync` attribute, also runs a step in update the rendering before the scroll steps, after style and layout.
+- It first synchronizes groups for scrolls that happened during layout (clamping).
+- It then lines up each pane that joined a group or got a synced box since the last rendering update, including an iframe pane whose page changed.
+- Such a pane lines up with the wrapper's last scrolled pane if that is settled, or else the first settled pane in tree order.
+- Panes that join together don't line up with each other, and lining up doesn't change the last scrolled pane.
 
 ### Not implemented yet
 
@@ -39,7 +65,7 @@ Adds the scrollsync, scrollsyncmode and scrollsyncaxis global attributes, reflec
 - Joining is found by sampling once per rendering update: a pane that loses its box and gets it back, or leaves and rejoins, within one frame isn't seen as joining. A name or scrollsync change alone doesn't schedule a frame, so the line-up waits for the next frame that something else causes. Joining runs only for documents whose rendering isn't throttled or paused.
 - The joining step forces style and layout for documents with a wrapper before the scroll steps, which can mean a second layout in frames where animation frame callbacks change layout.
 - The pane lists used by the joining step are cached per document and rebuilt when the DOM tree version or a scrollsync/name attribute changes; a scroll walks the wrapper's subtree to find its panes (no group index).
-- Elements whose scroll container is an inner box (for example an <input>'s inner editor) aren't panes; <textarea> is expected to work.
+- Elements whose scroll container is an inner box (for example an `<input>`'s inner editor) aren't panes; `<textarea>` is expected to work.
 - A wrapper adopted into another document isn't registered there until its scrollsync attribute changes.
 - webexposed/global-interface-listing expectations are not updated for the three new HTMLElement attributes.
 - Not verified by building: checked by reading headers only.
@@ -163,7 +189,18 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Rewritten for the proposal's current spec and tests (4c7ad14): groups are now a wrapper (scrollsync) and its panes (name), with mode and axis read from the wrapper, replacing the per-element model and its pairwise mixed-settings rule. Added same-origin iframe panes (the framed page's viewport), the per-document synchronizing flag (a global flag would have stopped a framed page's own group), the wrapper's last scrolled pane, and the joining step in update the rendering before the scroll steps, which lines up panes that join or get a synced box. The group now moves before the source's scroll event is queued, so followers fire their scroll events first, in tree order. Scrolls during layout (clamping) are no longer dropped: they synchronize from the next rendering update. Resynced the proposal's tests (new: accessibility, example-minimap, examples, groups, idl, iframe, joining, triggers, the viewport-* files, resources/tall.html, manual/) and rewrote edge-cases.html for the wrapper model (invalid settings on the wrapper, nested wrappers with the same value, removing and renaming wrappers and panes, a wrapper changing value before the rendering update, proportional panes that can't scroll, and a pane that loses and regains its box).
+Rewritten for the proposal's current spec and tests.
+
+**What changed**
+
+- Rewritten for the proposal's current spec and tests (4c7ad14): groups are now a wrapper (scrollsync) and its panes (name), with mode and axis read from the wrapper, replacing the per-element model and its pairwise mixed-settings rule.
+- Added same-origin iframe panes (the framed page's viewport), the per-document synchronizing flag (a global flag would have stopped a framed page's own group), the wrapper's last scrolled pane, and the joining step in update the rendering before the scroll steps, which lines up panes that join or get a synced box.
+- The group now moves before the source's scroll event is queued, so followers fire their scroll events first, in tree order.
+- Scrolls during layout (clamping) are no longer dropped: they synchronize from the next rendering update.
+
+**Tests**
+
+- Resynced the proposal's tests (new: accessibility, example-minimap, examples, groups, idl, iframe, joining, triggers, the viewport-* files, `resources/tall.html`, manual/) and rewrote `edge-cases.html` for the wrapper model (invalid settings on the wrapper, nested wrappers with the same value, removing and renaming wrappers and panes, a wrapper changing value before the rendering update, proportional panes that can't scroll, and a pane that loses and regains its box).
 
 ## Feedback
 

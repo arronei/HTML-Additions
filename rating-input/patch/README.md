@@ -26,11 +26,54 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new IPC beyond a new value in the existing FormControlType mojom enum (handled in every switch found; autofill treats it as non-fillable). Values are parsed with the existing ParseToDecimalForNumberType and Decimal arithmetic. The shadow tree size is capped at 100 symbols so a huge max can't build a huge DOM; the double-to-size conversion is clamped before the cast. Shadow DOM is only mutated from value/attribute change paths (UpdateView), not during style or layout; no script runs during style or layout. Events (input, change) fire from user input only, inside an EventQueueScope, as for type=range. GC members (row and fill elements) are Member<> / HeapVector and traced. Nothing cross-origin. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds <input type=rating> behind the RatingInput runtime feature (implied by HTMLAdditions). A new RatingInputType (and a kInputRating FormControlType) gives the Rating state: the value is a number or the empty string for no rating, sanitized by snapping to min/max/step with defaults 1, 5 and 1 (step base is the minimum, halves round up, step=any only clamps); changing min, max or step re-snaps the value. valueAsNumber, stepUp() and stepDown() apply, and stepDown() from no rating leaves no rating (HTML's step 10, which InputType::ApplyStep now runs for a rating). The user's own click or tap in the content box picks the least rating value at or past the point along the inline axis (right to left and vertical writing modes included), and clicking the current rating clears it; clicks in the padding or border, label clicks, click() and dispatched clicks don't rate, and the click focuses the rating as for any input. A mouse or pen hovering over the symbols gives a preview rating, drawn in place of the value and matched by the new :preview pseudo-class; there is none over the clear slot or the padding, while disabled or read-only, for touch, after a click until the pointer picks another rating or leaves the row, or with the new rating-preview: none property (auto | none, not inherited). ArrowRight/ArrowUp and ArrowLeft/ArrowDown (mirrored only by direction: rtl), Home, End, Delete and Backspace set the rating without wrapping, firing input then change; a read-only rating is focusable but unchangeable. required fails while there is no rating, read-only bars validation, and a rating with no rating adds no form entry. It renders in a user-agent shadow tree as a row of symbols that share the content box equally at about 1.25em each, with no limit on the symbol count. Each symbol is drawn twice, side by side: the empty part in color and the filled part (value or preview minus i, clamped to 0..1, never rounded) in accent-color, or a UA gold for auto, Highlight and GrayText in forced colors. The new ::rating-symbol pseudo-element styles every symbol: content takes a string or an image (anything else is the star), and color, accent-color, the font and opacity apply; html.css lightens it to 0.6 opacity during a preview. The clearable attribute adds a clear button in a slot after the last symbol, drawn as the new ::clear-icon pseudo-element (U+2715 at 0.6em), shown while the rating is mutable and has a value (required no longer hides it). Clicking it fires a trusted, cancelable beforeinput with inputType deleteContent (a new InputEvent type) and, if not canceled and still shown, clears the rating. The control is a radiogroup named by its labels, with one radio per rating value (named by the list attribute's datalist option labels, or "3 of 5"), aria-checked from the value, and a "Clear rating" button while the button is shown.
+Adds `<input type=rating>`, a row of stars or other symbols the user picks a rating from, behind the `RatingInput` runtime feature (implied by HTMLAdditions).
+
+**Value**
+
+- A new `RatingInputType` (and a `kInputRating` FormControlType) gives the Rating state. The value is a number, or the empty string for no rating.
+- It is sanitized by snapping to `min`, `max` and `step`, with defaults 1, 5 and 1. The step base is the minimum, halves round up, and `step=any` only clamps. Changing any of them re-snaps the value.
+- `valueAsNumber`, `stepUp()` and `stepDown()` apply. `stepDown()` from no rating leaves no rating (HTML's step 10, which `InputType::ApplyStep` now runs for a rating).
+- `required` fails while there is no rating, read-only bars validation, and a rating with no rating adds no form entry.
+
+**Clicking**
+
+- The user's own click or tap in the content box picks the least rating value at or past the point along the inline axis, right to left and vertical writing modes included.
+- Clicking the current rating clears it.
+- Clicks in the padding or border, label clicks, `click()` and dispatched clicks don't rate. The click focuses the rating as for any input.
+
+**Preview**
+
+- A mouse or pen hovering over the symbols gives a preview rating, drawn in place of the value and matched by the new `:preview` pseudo-class.
+- There is none over the clear slot or the padding, while disabled or read-only, for touch, or after a click until the pointer picks another rating or leaves the row.
+- The new `rating-preview: none` property (`auto | none`, not inherited) turns it off.
+
+**Keyboard**
+
+- ArrowRight/ArrowUp and ArrowLeft/ArrowDown (mirrored only by `direction: rtl`), Home, End, Delete and Backspace set the rating without wrapping, firing `input` then `change`.
+- A read-only rating is focusable but unchangeable.
+
+**Rendering and styling**
+
+- It renders in a user-agent shadow tree as a row of symbols that share the content box equally at about 1.25em each, with no limit on the symbol count.
+- Each symbol is drawn twice, side by side: the empty part in `color`, and the filled part (value or preview minus i, clamped to 0..1, never rounded) in `accent-color`. That is a UA gold for `auto`, and `Highlight` and `GrayText` in forced colors.
+- The new `::rating-symbol` pseudo-element styles every symbol. `content` takes a string or an image (anything else is the star), and `color`, `accent-color`, the font and `opacity` apply.
+- `html.css` lightens it to 0.6 opacity during a preview.
+
+**The clear button**
+
+- The `clearable` attribute adds a clear button in a slot after the last symbol, drawn as the new `::clear-icon` pseudo-element (U+2715 at 0.6em).
+- It is shown while the rating is mutable and has a value. `required` no longer hides it.
+- Clicking it fires a trusted, cancelable `beforeinput` with `inputType` `deleteContent` (a new InputEvent type) and, if not canceled and still shown, clears the rating.
+
+**Accessibility**
+
+- The control is a `radiogroup` named by its labels, with one radio per rating value and `aria-checked` from the value.
+- Radios are named by the `list` attribute's datalist option labels, or "3 of 5".
+- A "Clear rating" button is there while the button is shown.
 
 ### Not implemented yet
 
@@ -230,7 +273,27 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Third patch (2026-12-23), for the proposal's new tests (71 to 234 subtests) after review merge a2d05d3 and the focus rule (d3d7438): picking moved from mousedown to the click (the user's own, in the content box; the slot fires the clear button's beforeinput deleteContent, a new InputEvent type); a hover preview with :preview and the rating-preview property, which ends on readonly, disabled and rating-preview: none; ::rating-symbol and ::clear-icon (new pseudo-element and PseudoId plumbing, element-backed in the shadow tree, drawn by a ::before from a shadow-tree style sheet, content normalized in AdjustStyle); the fill color from accent-color; no 100-symbol cap; required no longer hides the clear button; arrow keys depend only on direction, not the writing mode; radios and a clear button for assistive technologies (list attribute now respected); stepDown() from no rating leaves no rating. The spec's focus rule (a click on the symbols or the label focuses the rating unless it is disabled, on every platform) needs no code: Blink focuses a mouse-focusable input on mousedown on every platform, read-only included, never a disabled one, and a label click focuses its control. Resynced wpt_internal byte for byte with the proposal's tests (now with reftests/, resources/, manual/) and extended edge-cases.html (no cap, the beforeinput, required with the clear button, content fallback). Stacking fix (2026-12-23): the clearable IDL attribute, the ::clear-icon plumbing (kPseudoClearIcon, kPseudoIdClearIcon, -internal-clear-icon, DOM.pdl, the selector parser and its gate), deleteContent and its AX intent are now byte-identical hunks shared with the clearable-attribute patch, gated on the shared ClearableAttribute feature, which the flag lists too; rating-only behavior stays on RatingInput. Blink ignored `content: inherit`, so the symbols and ::clear-icon drew nothing; a hunk shared byte for byte with clearable-attribute (gated on ClearableAttribute) now lets content inherit.
+Brought up to the proposal's new tests, with fixes for stacking with other patches.
+
+**Third patch (2026-12-23)**
+
+- For the proposal's new tests (71 to 234 subtests) after review merge a2d05d3 and the focus rule (d3d7438):
+  - Picking moved from mousedown to the click (the user's own, in the content box; the slot fires the clear button's beforeinput `deleteContent`, a new `InputEvent` type).
+  - A hover preview with `:preview` and the rating-preview property, which ends on readonly, disabled and `rating-preview: none`.
+  - `::rating-symbol` and `::clear-icon` (new pseudo-element and `PseudoId` plumbing, element-backed in the shadow tree, drawn by a `::before` from a shadow-tree style sheet, content normalized in `AdjustStyle`).
+  - The fill color from accent-color.
+  - No 100-symbol cap.
+  - required no longer hides the clear button.
+  - Arrow keys depend only on direction, not the writing mode.
+  - Radios and a clear button for assistive technologies (list attribute now respected).
+  - `stepDown()` from no rating leaves no rating.
+- The spec's focus rule (a click on the symbols or the label focuses the rating unless it is disabled, on every platform) needs no code: Blink focuses a mouse-focusable input on mousedown on every platform, read-only included, never a disabled one, and a label click focuses its control.
+- Resynced `wpt_internal` byte for byte with the proposal's tests (now with reftests/, resources/, manual/) and extended `edge-cases.html` (no cap, the beforeinput, required with the clear button, content fallback).
+
+**Stacking fix (2026-12-23)**
+
+- The clearable IDL attribute, the `::clear-icon` plumbing (`kPseudoClearIcon`, `kPseudoIdClearIcon`, -internal-clear-icon, `DOM.pdl`, the selector parser and its gate), `deleteContent` and its AX intent are now byte-identical hunks shared with the clearable-attribute patch, gated on the shared `ClearableAttribute` feature, which the flag lists too; rating-only behavior stays on `RatingInput`.
+- Blink ignored `content: inherit`, so the symbols and `::clear-icon` drew nothing; a hunk shared byte for byte with clearable-attribute (gated on `ClearableAttribute`) now lets content inherit.
 
 ## Feedback
 

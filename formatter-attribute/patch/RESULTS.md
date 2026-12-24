@@ -12,7 +12,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 7 tests: 7 passed.
 
-<details><summary>7 passed</summary>
+<details markdown="1"><summary>7 passed</summary>
 
 - `formatter-attribute/tests/form-submission.html` (23/23 subtests)
 - `formatter-attribute/tests/idl.html` (5/5 subtests)
@@ -39,221 +39,197 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `fast/forms/select/option-strip-whitespace.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402104080 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402104080 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-disabled-appearance.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E940210ACE8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E940210ACE8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-block-background.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4025F0568 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4025F0568 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/listbox-bidi-align.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4025F3FF8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4025F3FF8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-text-autospace.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4023D2F98 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4023D2F98 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/listbox-scrollbar-incremental-load.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4023C7D40 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4023C7D40 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-multiple-rtl.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4023C8A58 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4023C8A58 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/disabled-select-change-index.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4023D3420 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4023D3420 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/option-text-clip.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4023CACB8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4023CACB8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-appearance-none.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402112C20 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402112C20 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-display-none-style-resolve.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E94021134B8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E94021134B8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/option-index.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402110B70 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402110B70 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-autofilled.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E940210B6F0 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E940210B6F0 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-popup-type-ahead-style-change.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E94021127F0 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E94021127F0 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-visual-hebrew.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E940210B218 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E940210B218 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-change-listbox-size.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402112F20 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402112F20 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-style.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402104A08 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402104A08 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/basic-selects.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402114BB0 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402114BB0 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-writing-direction-natural.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E94021061E8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E94021061E8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-item-background-clip.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E94021149E8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E94021149E8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-deselect-update.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402110680 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402110680 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-clip.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E9402103710 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E9402103710 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-option-wrap.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E940210C3D8 URL: about:blank?reset-web-test
-  ```
+  - Document 00007E940210C3D8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/listbox-tap.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   Tapping on listbox items should toggle selection.
-  On success, you will see a series of "PASS" messages, followed by "TEST COMPLETE".
-  PASS getSelectedValues(select) is ""
-  PASS getSelectedValues(select) is "1"
-  PASS getSelectedValues(select) is "1,2"
-  PASS getSelectedValues(select) is "1,2,3"
+  On success, you will see a series of &quot;PASS&quot; messages, followed by &quot;TEST COMPLETE&quot;.
+  PASS getSelectedValues(select) is &quot;&quot;
+  PASS getSelectedValues(select) is &quot;1&quot;
+  PASS getSelectedValues(select) is &quot;1,2&quot;
+  PASS getSelectedValues(select) is &quot;1,2,3&quot;
   FAIL getSelectedValues(select) should be 1,2,3. Was 1,2.
   FAIL getSelectedValues(select) should be 1,3. Was 1.
   FAIL getSelectedValues(select) should be 3. Was .
@@ -262,29 +238,27 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   TEST COMPLETE
   1
   2
-  3
-  ```
+  3</pre>
+
   </details>
 - `fast/forms/select/input-select-after-resize.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL TIMEOUT PASS CRASH.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4023CE838 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4023CE838 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-appearance-rtl.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007ED4025E8570 URL: about:blank?reset-web-test
-  ```
+  - Document 00007ED4025E8570 URL: about:blank?reset-web-test</pre>
+
   </details>
 
-<details><summary>286 passed</summary>
+<details markdown="1"><summary>286 passed</summary>
 
 - `fast/forms/select/menulist-no-renderer-for-unexpected-children.html`
 - `fast/forms/select/optgroup-disabled.html`
@@ -590,221 +564,197 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `fast/forms/select/select-visual-hebrew.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C02105478 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C02105478 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-clip.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 000027440210A490 URL: about:blank?reset-web-test
-  ```
+  - Document 000027440210A490 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-style.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00002744021049C0 URL: about:blank?reset-web-test
-  ```
+  - Document 00002744021049C0 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-display-none-style-resolve.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000274402111408 URL: about:blank?reset-web-test
-  ```
+  - Document 0000274402111408 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/listbox-scrollbar-incremental-load.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 000027440210C698 URL: about:blank?reset-web-test
-  ```
+  - Document 000027440210C698 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-change-listbox-size.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000274402104140 URL: about:blank?reset-web-test
-  ```
+  - Document 0000274402104140 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/listbox-bidi-align.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C0248F2B0 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C0248F2B0 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-option-wrap.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C02494830 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C02494830 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/option-text-clip.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C0248CE90 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C0248CE90 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-popup-type-ahead-style-change.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C02106260 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C02106260 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-item-background-clip.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C02107B90 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C02107B90 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/disabled-select-change-index.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000274402110420 URL: about:blank?reset-web-test
-  ```
+  - Document 0000274402110420 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/basic-selects.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C02110818 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C02110818 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-appearance-none.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C02107100 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C02107100 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/option-strip-whitespace.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C02105C38 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C02105C38 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-block-background.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C023D4228 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C023D4228 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-disabled-appearance.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C02107788 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C02107788 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/menulist-deselect-update.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C02113A20 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C02113A20 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-writing-direction-natural.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C0210C250 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C0210C250 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-multiple-rtl.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C021137A8 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C021137A8 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-autofilled.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C0210D430 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C0210D430 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/option-index.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000783C021131D0 URL: about:blank?reset-web-test
-  ```
+  - Document 0000783C021131D0 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/select-text-autospace.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000274402103600 URL: about:blank?reset-web-test
-  ```
+  - Document 0000274402103600 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/listbox-tap.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   Tapping on listbox items should toggle selection.
-  On success, you will see a series of "PASS" messages, followed by "TEST COMPLETE".
-  PASS getSelectedValues(select) is ""
-  PASS getSelectedValues(select) is "1"
-  PASS getSelectedValues(select) is "1,2"
-  PASS getSelectedValues(select) is "1,2,3"
+  On success, you will see a series of &quot;PASS&quot; messages, followed by &quot;TEST COMPLETE&quot;.
+  PASS getSelectedValues(select) is &quot;&quot;
+  PASS getSelectedValues(select) is &quot;1&quot;
+  PASS getSelectedValues(select) is &quot;1,2&quot;
+  PASS getSelectedValues(select) is &quot;1,2,3&quot;
   FAIL getSelectedValues(select) should be 1,2,3. Was 1,2.
   FAIL getSelectedValues(select) should be 1,3. Was 1.
   FAIL getSelectedValues(select) should be 3. Was .
@@ -813,29 +763,27 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   TEST COMPLETE
   1
   2
-  3
-  ```
+  3</pre>
+
   </details>
 - `fast/forms/select/menulist-appearance-rtl.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C02108528 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C02108528 URL: about:blank?reset-web-test</pre>
+
   </details>
 - `fast/forms/select/input-select-after-resize.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: CRASH FAIL TIMEOUT PASS.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Error output:
+  <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000411C021092F8 URL: about:blank?reset-web-test
-  ```
+  - Document 0000411C021092F8 URL: about:blank?reset-web-test</pre>
+
   </details>
 
-<details><summary>282 passed</summary>
+<details markdown="1"><summary>282 passed</summary>
 
 - `fast/forms/select/customizable-select/appearance-base-select-usecounter.html`
 - `fast/forms/select/customizable-select/new-structure-in-appearance-auto.html`
@@ -1132,7 +1080,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 21 stories: 21 passed.
 
-<details><summary>21 passed</summary>
+<details markdown="1"><summary>21 passed</summary>
 
 - `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (-0.4%)
 - `blink_perf.dom/select_multiple_add_html_1 (select-multiple-add)` (0%)
@@ -1160,8 +1108,14 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: The template is parsed in C++ from an author-controlled attribute. The parser is a bounded index loop over WTF::String code units (every read is checked against length; String::operator[] is bounds-checked), builds the output with StringBuilder, and never evaluates anything. The output length is about the template length plus the value length times the number of placeholders, so it is limited by attribute size: no integer overflow in practice, and StringBuilder checks its own capacity. No script runs while the entry list is built (the formdata event fires afterwards, as before), no new IPC, nothing cross-origin. Only the submitted string changes, and the page could already set that string with script.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- The template is parsed in C++ from an author-controlled attribute.
+- The parser is a bounded index loop over WTF::String code units (every read is checked against length; String::operator[] is bounds-checked), builds the output with StringBuilder, and never evaluates anything.
+- The output length is about the template length plus the value length times the number of placeholders, so it is limited by attribute size: no integer overflow in practice, and StringBuilder checks its own capacity.
+- No script runs while the entry list is built (the formdata event fires afterwards, as before), no new IPC, nothing cross-origin.
+- Only the submitted string changes, and the page could already set that string with script.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

@@ -26,11 +26,46 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: No new parsing of untrusted input beyond comparing the link attribute string. Distribution uses WTF String substr with lengths clamped to the string sizes and maxlength checked for negative values; no raw buffers or integer overflow (lengths are bounded by maxlength and string lengths). Posted tasks hold controls with WrapPersistent and re-check isConnected and linkage before changing anything, so removal mid-operation can't leave dangling pointers. Focus only moves within one tree and form owner, in response to the user's own editing, and never across documents or shadow roots. No IPC, no cross-origin access. Script can run during the posted tasks (focus, input and change events), not during style or layout. | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `link` content attribute and its reflecting `link` IDL attribute on `<input>` and `<select>`, behind the LinkedFormControls runtime feature (implied by the Enable HTML Additions switch). Link groups are computed as the spec defines them: the linkable controls (text, search, tel and password inputs, and selects without `multiple`) in the same tree with the same `link` value and form owner, in tree order. Linked controls that share a name submit one joined entry at the first member (with at most one `dirname` entry), which `FormData` and the `formdata` event also see. A linked text control that the user fills, with the caret at the end, moves focus to the next available control and selects its contents, and so does picking an option of a linked select from its drop-down box (in a task after its input and change events). Text the user inserts (typing, pasting, dropping, a replacement suggestion, but not `execCommand()`) that doesn't fit is spread across the following controls at once, stopping at a select and at a password/non-password boundary: the editing command then inserts and deletes nothing and fires no input event of its own; the changed values count as user edits (dirty flag, minlength), each changed control gets a queued `input` event followed by the check for automatic advance, the controls in between get `change` with their user validity set, and the starting control and the last target get `change` when they lose focus. Pasted or dropped text into a numeric link group (every linked text control has inputmode=numeric) keeps only its decimal digits (Unicode Nd) first. Backspace or word Backspace at the start of a control deletes from the end of the previous available control; Delete or word Delete at the end removes the start of the next one as an undoable edit there, firing `beforeinput` and `input` at it, without moving focus; ArrowLeft/ArrowRight cross between text controls (reversed in right-to-left controls). The keys are read with the editor's own key bindings, and keydown events that script dispatches do nothing. The core lives in `core/html/forms/linked_form_controls.{h,cc}`, hooked from `HTMLFormElement::ConstructEntryList`, `HTMLInputElement::DefaultEventHandler`, `TextFieldInputType::FilterBeforeTextInserted` (through a `ScopedTextInsertion` set up by `TypingCommand::InsertText` and `ReplaceSelectionCommand::DoApply`), `CompositeEditCommand::AppliedEditing`, and the select pickers (`InternalPopupMenu`, `ExternalPopupMenu`, `HTMLOptionElement::ChooseOption`).
+Adds the `link` attribute and its reflecting `link` IDL attribute on `<input>` and `<select>`, which joins controls so that typing moves from one to the next. It is behind the `LinkedFormControls` runtime feature (implied by the Enable HTML Additions switch).
+
+**Link groups**
+
+- A group is the linkable controls in the same tree with the same `link` value and form owner, in tree order.
+- Linkable controls are text, search, tel and password inputs, and selects without `multiple`.
+
+**Submission**
+
+- Linked controls that share a name submit one joined entry at the first member, with at most one `dirname` entry. `FormData` and the `formdata` event also see it.
+
+**Automatic advance**
+
+- A linked text control that the user fills, with the caret at the end, moves focus to the next available control and selects its contents.
+- So does picking an option of a linked select from its drop-down box, in a task after its `input` and `change` events.
+
+**Text that doesn't fit**
+
+- Text the user inserts (typing, pasting, dropping, a replacement suggestion, but not `execCommand()`) that doesn't fit is spread across the following controls at once. It stops at a select and at a password/non-password boundary.
+- The editing command then inserts and deletes nothing, and fires no input event of its own.
+- The changed values count as user edits (dirty flag, `minlength`). Each changed control gets a queued `input` event followed by the check for automatic advance.
+- The controls in between get `change` with their user validity set. The starting control and the last target get `change` when they lose focus.
+- Pasted or dropped text into a numeric link group (every linked text control has `inputmode=numeric`) keeps only its decimal digits (Unicode Nd) first.
+
+**Keys**
+
+- Backspace or word Backspace at the start of a control deletes from the end of the previous available control.
+- Delete or word Delete at the end removes the start of the next one as an undoable edit there, firing `beforeinput` and `input` at it, without moving focus.
+- ArrowLeft and ArrowRight cross between text controls, reversed in right-to-left controls.
+- The keys are read with the editor's own key bindings, and `keydown` events that script dispatches do nothing.
+
+**Where the code is**
+
+- The core lives in `core/html/forms/linked_form_controls.{h,cc}`.
+- It is hooked from `HTMLFormElement::ConstructEntryList`, `HTMLInputElement::DefaultEventHandler` and `CompositeEditCommand::AppliedEditing`, and from the select pickers (`InternalPopupMenu`, `ExternalPopupMenu`, `HTMLOptionElement::ChooseOption`).
+- It is also hooked from `TextFieldInputType::FilterBeforeTextInserted`, through a `ScopedTextInsertion` set up by `TypingCommand::InsertText` and `ReplaceSelectionCommand::DoApply`.
 
 ### Not implemented yet
 
@@ -172,7 +207,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the reviewed tests (211 subtests). Delete and word Delete at the end of a control now remove the start of the next available control, as an undoable edit with its own beforeinput and input events, without moving focus. Backspace and the arrow keys are recognized from the editor's key bindings, so word Backspace (and Shift+Backspace) crosses too; untrusted keydown events do nothing. Picking an option from a linked select's drop-down box (or its base-appearance picker) advances focus in a task after its input and change events. Distribution now happens at once inside the insertion (through ScopedTextInsertion), not in a later task, so keys pressed before any task runs go where the previous one left the caret; the typing or paste command then inserts and deletes nothing (a selection is no longer deleted first) and fires no input event of its own, and text inserted by execCommand() isn't distributed. Distributed values count as user edits (minlength, dirty flag), the starting control and the last target get change when they lose focus, the controls in between get :user-invalid with their change event, and each changed control's input event is followed by the check for automatic advance. Resynced wpt_internal from the proposal's tests (README, REQUIREMENTS, baseline, manual pages, resources), and edge-cases.html now uses the shared helpers and covers Delete without focus events, beforeinput listeners, Shift+Backspace, execCommand, typing over an over-long control, fast typing, and select picks.
+Brought up to the reviewed tests (211 subtests).
+
+**What changed**
+
+- Delete and word Delete at the end of a control now remove the start of the next available control, as an undoable edit with its own beforeinput and input events, without moving focus.
+- Backspace and the arrow keys are recognized from the editor's key bindings, so word Backspace (and Shift+Backspace) crosses too; untrusted keydown events do nothing.
+- Picking an option from a linked select's drop-down box (or its base-appearance picker) advances focus in a task after its input and change events.
+- Distribution now happens at once inside the insertion (through `ScopedTextInsertion`), not in a later task, so keys pressed before any task runs go where the previous one left the caret; the typing or paste command then inserts and deletes nothing (a selection is no longer deleted first) and fires no input event of its own, and text inserted by `execCommand()` isn't distributed.
+- Distributed values count as user edits (minlength, dirty flag), the starting control and the last target get change when they lose focus, the controls in between get `:user-invalid` with their change event, and each changed control's input event is followed by the check for automatic advance.
+
+**Tests**
+
+- Resynced `wpt_internal` from the proposal's tests (README, REQUIREMENTS, baseline, manual pages, resources), and `edge-cases.html` now uses the shared helpers and covers Delete without focus events, beforeinput listeners, Shift+Backspace, `execCommand`, typing over an over-long control, fast typing, and select picks.
 
 ## Feedback
 

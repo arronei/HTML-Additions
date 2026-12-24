@@ -17,19 +17,18 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `builtin-commands/tests/fullscreen.html`: **skipped**. Couldn't run in Chrome here: every subtest's precondition failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  PRECONDITION_FAILED  A click from script, without user activation, doesn't enter fullscreen
+  <pre>PRECONDITION_FAILED  A click from script, without user activation, doesn&#39;t enter fullscreen
   This browser refuses fullscreen requests here.
-  PRECONDITION_FAILED  exit-fullscreen does nothing when the target isn't fullscreen
+  PRECONDITION_FAILED  exit-fullscreen does nothing when the target isn&#39;t fullscreen
   This browser refuses fullscreen requests here.
   PRECONDITION_FAILED  toggle-fullscreen enters and leaves fullscreen
   This browser refuses fullscreen requests here.
   PRECONDITION_FAILED  request-fullscreen and exit-fullscreen
-  This browser refuses fullscreen requests here.
-  ```
+  This browser refuses fullscreen requests here.</pre>
+
   </details>
 
-<details><summary>12 passed</summary>
+<details markdown="1"><summary>12 passed</summary>
 
 - `builtin-commands/tests/copy-text.html` (8/8 subtests)
 - `builtin-commands/tests/details.html` (5/5 subtests)
@@ -61,8 +60,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] invoking number input with step-up action increments value
     assert_equals: expected 1 but got 0
@@ -72,14 +70,13 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_equals: expected -1 but got 0
   [FAIL] invoking number input with step-down action (case-insensitive) decrements value
     assert_equals: expected -1 but got 0
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] page-up command scrolls up
     assert_less_than: Scroll position should decrease expected a number less than 400 but got 400
@@ -94,14 +91,13 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   [FAIL] page-down works on vertical-only container
     assert_greater_than: Vertical scroll should increase expected a number greater than 0 but got 0
   [FAIL] page-block-end scrolls down in horizontal writing mode
-    assert_greater_than: Scroll position should increase expected a number greater than 0 but got 0
-  ```
+    assert_greater_than: Scroll position should increase expected a number greater than 0 but got 0</pre>
+
   </details>
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL PASS TIMEOUT.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The element has no supported sources.
   [FAIL] invoking video with play-pause action makes video play
@@ -114,11 +110,11 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_false: expected false got true
   [FAIL] invoking playing video with pause action makes it pause
     assert_false: expected false got true
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>59 passed</summary>
+<details markdown="1"><summary>59 passed</summary>
 
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
@@ -197,18 +193,16 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The play() request was interrupted by a call to pause(). https://goo.gl/LdLk22
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The element has no supported sources.
   [FAIL] invoking video with play-pause action makes video play
@@ -221,11 +215,11 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
     assert_false: expected false got true
   [FAIL] invoking playing video with pause action makes it pause
     assert_false: expected false got true
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>53 passed</summary>
+<details markdown="1"><summary>53 passed</summary>
 
 - `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute-dynamic-removal-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/toggleEvent.html`
@@ -293,7 +287,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 21 stories: 21 passed.
 
-<details><summary>21 passed</summary>
+<details markdown="1"><summary>21 passed</summary>
 
 - `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (-0.1%)
 - `blink_perf.dom/select_multiple_add_html_1 (select-multiple-add)` (0%)
@@ -321,14 +315,23 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ## Security review
 
-**Passed**: No new parsing beyond ASCII case-insensitive matching of fixed keywords. No new IPC: copy-text and share use the existing SystemClipboard (the path document.execCommand('copy') uses) and only write, never read, and only with transient activation and the clipboard-write permissions policy; password inputs are never copied. print calls LocalDOMWindow::print(), which keeps the sandbox allow-modals and prerendering checks, and targets an iframe only when it is a local frame whose origin the button's document can access, so a page can't print a cross-origin frame. Fullscreen and media reuse Blink's existing commands with their user-activation and permissions-policy checks. Everything runs from the button's activation behavior after the cancelable command event, not during style or layout, and holds no new pointers. The new enum values only add branches; the one switch over CommandEventType (HTMLElement::command()) has a default.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new parsing beyond ASCII case-insensitive matching of fixed keywords.
+- No new IPC: copy-text and share use the existing SystemClipboard (the path document.execCommand('copy') uses) and only write, never read, and only with transient activation and the clipboard-write permissions policy; password inputs are never copied.
+- print calls LocalDOMWindow::print(), which keeps the sandbox allow-modals and prerendering checks, and targets an iframe only when it is a local frame whose origin the button's document can access, so a page can't print a cross-origin frame.
+- Fullscreen and media reuse Blink's existing commands with their user-activation and permissions-policy checks.
+- Everything runs from the button's activation behavior after the cancelable command event, not during style or layout, and holds no new pointers.
+- The new enum values only add branches; the one switch over CommandEventType (HTMLElement::command()) has a default.
 
 ## Changes to tests
 
 After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
 
-- `wpt_internal/builtin-commands/idl.html`: No change. The patch's tests run with --disable-blink-features=HTMLCommandActionsV2 (patch.json driver_flags). The web test runner turns on HTMLCommandActionsV2, a Chromium test-only feature that Chrome doesn't ship; it makes show-picker, toggle-fullscreen and toggle-muted commands, which idl.html expects to read as "". Spec: builtin-commands spec #keywords and #alt-names: Open UI's longer names are only an alternative.
+- `wpt_internal/builtin-commands/idl.html`: No change. The patch's tests run with --disable-blink-features=HTMLCommandActionsV2 (patch.json driver_flags).
+  - Why: The web test runner turns on HTMLCommandActionsV2, a Chromium test-only feature that Chrome doesn't ship; it makes show-picker, toggle-fullscreen and toggle-muted commands, which idl.html expects to read as "".
+  - Spec: builtin-commands spec #keywords and #alt-names: Open UI's longer names are only an alternative.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

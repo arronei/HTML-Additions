@@ -19,280 +19,267 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `tabs-element/tests`: **failed** (CRASH). The renderer crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-      pending.set(id, (message) => (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
-  Error: Runtime.evaluate: Target crashed
-  ```
+  <pre>    pending.set(id, (message) =&gt; (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
+  Error: Runtime.evaluate: Target crashed</pre>
+
   </details>
 - `wpt_internal/tabs-element/focus.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [37416:16544:1224/052513.811:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x53f402121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [37416:16544:1224/052513.811:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x53f402121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/pseudo-elements.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [14444:46948:1224/052516.438:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x6eec02122d00:[DESTROYED] LayoutText	#text "One"
+  STDERR: [14444:46948:1224/052516.438:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x6eec02122d00:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/keyboard.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [45572:36472:1224/052518.436:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x8cc02121668:[DESTROYED] LayoutText	#text "One"
+  STDERR: [45572:36472:1224/052518.436:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x8cc02121668:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/selection.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [4320:13000:1224/052520.256:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x606c02121438:[DESTROYED] LayoutText	#text "1"
+  STDERR: [4320:13000:1224/052520.256:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x606c02121438:[DESTROYED] LayoutText	#text &quot;1&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [32028:25472:1224/052522.242:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x44fc02121438:[DESTROYED] LayoutText	#text "O1"
+  STDERR: [32028:25472:1224/052522.242:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x44fc02121438:[DESTROYED] LayoutText	#text &quot;O1&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/examples.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [46412:10196:1224/052524.433:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x273c02121668:[DESTROYED] LayoutText	#text "Overview"
+  STDERR: [46412:10196:1224/052524.433:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x273c02121668:[DESTROYED] LayoutText	#text &quot;Overview&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/idl.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [48416:3452:1224/052526.381:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x72bc02121bd0:[DESTROYED] LayoutText	#text "One"
+  STDERR: [48416:3452:1224/052526.381:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x72bc02121bd0:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/label.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [18248:43084:1224/052528.224:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x38c02121578:[DESTROYED] LayoutText	#text "For"
+  STDERR: [18248:43084:1224/052528.224:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x38c02121578:[DESTROYED] LayoutText	#text &quot;For&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/rendering.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [23916:600:1224/052530.217:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x56ac02121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [23916:600:1224/052530.217:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x56ac02121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/accessibility.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [48184:7824:1224/052532.064:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x4a0c02121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [48184:7824:1224/052532.064:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x4a0c02121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/revealing.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [23680:16420:1224/052534.054:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x396c02121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [23680:16420:1224/052534.054:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x396c02121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/events.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [42824:37224:1224/052535.891:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x78e402121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [42824:37224:1224/052535.891:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x78e402121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	base!base::debug::CollectStackTrace [0x7ff808902435+15] (o:\base\debug\stack_trace_win.cc:413)
   STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ff8088dcf92+112] (o:\base\debug\stack_trace.cc:282)
   STDERR: 	base!logging::LogMessage::Flush [0x7ff80873e5be+be] (o:\base\logging.cc:689)
   STDERR: 	base!logging::LogMessage::~LogMessage [0x7ff80873e499+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff80870956a+5a] (o:\base\check.cc:187)
   STDERR: 	base!logging::CheckError::~CheckError [0x7ff808708bcc+2c] (o:\base\check.cc:352)
   STDERR: 	blink_core!blink::LayoutObject::Destroy [0x7fffb88dd3b0+1b0]
   STDERR: 	blink_core!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7fffb88f19a8+68]
   STDERR: 	blink_core!blink::LayoutObject::WillBeDestroyed [0x7fffb88dbeaf+14f]
   STDERR: 	blink_core!blink::LayoutBoxModelObject::WillBeDestroyed [0x7fffb888d55b+6b]
   STDERR: 	blink_core!blink::LayoutBox::WillBeDestroyed [0x7fffb8864d2c+ac]
-  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]
-  ```
+  STDERR: 	blink_core!blink::LayoutBlock::WillBeDestroyed [0x7fffb8858d7a+fa]</pre>
+
   </details>
 - `wpt_internal/tabs-element/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/tabs-element/manual/find-in-page-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/tabs-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>3 passed</summary>
+<details markdown="1"><summary>3 passed</summary>
 
 - `wpt_internal/tabs-element/reftests/styled-vertical.html`
 - `wpt_internal/tabs-element/reftests/styled-strip.html`
@@ -313,314 +300,298 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `wpt_internal/tabs-element/examples.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [14108:25076:1224/052853.508:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e8c02121668:[DESTROYED] LayoutText	#text "Overview"
+  STDERR: [14108:25076:1224/052853.508:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e8c02121668:[DESTROYED] LayoutText	#text &quot;Overview&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
   STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
   STDERR: 	content_shell!blink::LayoutBoxModelObject::WillBeDestroyed [0x7ff6a43cc085+1b5]
   STDERR: 	content_shell!blink::LayoutBox::WillBeDestroyed [0x7ff6a43e9823+1d3]
-  STDERR: 	content_shell!blink::LayoutBlock::WillBeDestroyed [0x7ff6a9ea3658+248]
-  ```
+  STDERR: 	content_shell!blink::LayoutBlock::WillBeDestroyed [0x7ff6a9ea3658+248]</pre>
+
   </details>
 - `wpt_internal/tabs-element/selection.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [24204:26856:1224/052804.504:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eac021224f8:[DESTROYED] LayoutText	#text "1"
+  STDERR: [24204:26856:1224/052804.504:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eac021224f8:[DESTROYED] LayoutText	#text &quot;1&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
   STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
   STDERR: 	content_shell!blink::LayoutBoxModelObject::WillBeDestroyed [0x7ff6a43cc085+1b5]
   STDERR: 	content_shell!blink::LayoutBox::WillBeDestroyed [0x7ff6a43e9823+1d3]
-  STDERR: 	content_shell!blink::LayoutBlock::WillBeDestroyed [0x7ff6a9ea3658+248]
-  ```
+  STDERR: 	content_shell!blink::LayoutBlock::WillBeDestroyed [0x7ff6a9ea3658+248]</pre>
+
   </details>
 - `wpt_internal/tabs-element/pseudo-elements.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [9296:30632:1224/052847.558:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7ee402121d10:[DESTROYED] LayoutText	#text "One"
+  STDERR: [9296:30632:1224/052847.558:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7ee402121d10:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/edge-cases.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [24392:27956:1224/052757.183:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eec02121ce8:[DESTROYED] LayoutText	#text "One"
+  STDERR: [24392:27956:1224/052757.183:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eec02121ce8:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/revealing.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [35752:22952:1224/052810.536:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x128c02121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [35752:22952:1224/052810.536:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x128c02121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/keyboard.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [41468:13344:1224/052815.442:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7ec402121668:[DESTROYED] LayoutText	#text "One"
+  STDERR: [41468:13344:1224/052815.442:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7ec402121668:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/accessibility.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [25076:42968:1224/052747.318:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e94021239d8:[DESTROYED] LayoutText	#text "One"
+  STDERR: [25076:42968:1224/052747.318:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e94021239d8:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/events.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [14552:22272:1224/052826.666:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e8402121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [14552:22272:1224/052826.666:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e8402121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/rendering.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [45772:16504:1224/052831.612:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eac02121438:[DESTROYED] LayoutText	#text "One"
+  STDERR: [45772:16504:1224/052831.612:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eac02121438:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/idl.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [5740:5312:1224/052836.652:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eac02121bd0:[DESTROYED] LayoutText	#text "One"
+  STDERR: [5740:5312:1224/052836.652:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7eac02121bd0:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/focus.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [22956:42252:1224/052842.604:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e9c02121f78:[DESTROYED] LayoutText	#text "One"
+  STDERR: [22956:42252:1224/052842.604:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e9c02121f78:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `wpt_internal/tabs-element/label.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Crash log:
-  crash log for renderer (pid <unknown>):
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [44904:30328:1224/052821.676:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e9c02123738:[DESTROYED] LayoutText	#text "One"
+  STDERR: [44904:30328:1224/052821.676:FATAL:third_party\blink\renderer\core\layout\layout_object.cc:4864] DCHECK failed: !has_ax_object_. 0x7e9c02123738:[DESTROYED] LayoutText	#text &quot;One&quot;
   STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6a135fdaa+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:413)
   STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6a1384e0b+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
   STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6a1593b63+2c3] (D:\src\chromium\src\base\logging.cc:688)
   STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6a1593656+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace'::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
+  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff6a15f4b5c+9c] (D:\src\chromium\src\base\check.cc:187)
   STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff6a15f39e8+78] (D:\src\chromium\src\base\check.cc:352)
   STDERR: 	content_shell!blink::LayoutObject::Destroy [0x7ff6a437e992+462]
   STDERR: 	content_shell!blink::LayoutObjectChildList::DestroyLeftoverChildren [0x7ff6aa038b88+68]
-  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]
-  ```
+  STDERR: 	content_shell!blink::LayoutObject::WillBeDestroyed [0x7ff6a437a6bb+3ab]</pre>
+
   </details>
 - `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-light-dismiss-drag.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Dialog should not light dismiss when clicking inside the dialog and dragging outside of it.
-    promise_test: Unhandled rejection with value: object "Error: element event-dispatch intercepted error"
-  Harness: the test ran to completion.
-  ```
+    promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-toggle-source.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] ToggleEvent.source on <dialog> elements: open with button, close with light dismiss.
-    promise_test: Unhandled rejection with value: object "Error: element event-dispatch intercepted error"
-  Harness: the test ran to completion.
-  ```
+  [FAIL] ToggleEvent.source on &lt;dialog&gt; elements: open with button, close with light dismiss.
+    promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-closedby-corner-cases.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Pressing escape, when focusin calls showModal, modeless
     assert_equals: Dialog should respond to ESC expected true but got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] label with for attribute should proxy click events to the associated element on shift click
-    promise_test: Unhandled rejection with value: object "Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480."
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   [FAIL] label with for attribute should proxy click events to the associated element on alt click
-    promise_test: Unhandled rejection with value: object "Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480."
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   [FAIL] label with for attribute should proxy click events to the associated element on meta click
-    promise_test: Unhandled rejection with value: object "Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480."
-  Harness: the test ran to completion.
-  ```
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/css/selectors/invalidation/has-complexity.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: CRASH PASS TIMEOUT FAIL.
 - `wpt_internal/tabs-element/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -635,7 +606,7 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `wpt_internal/tabs-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/interactive-elements/commands/legend/focusable-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>387 passed</summary>
+<details markdown="1"><summary>387 passed</summary>
 
 - `external/wpt/html/semantics/interactive-elements/commands/option/option-accesskey-dirtiness.html`
 - `external/wpt/html/semantics/interactive-elements/commands/option/option-accesskey.html`
@@ -1040,50 +1011,46 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-toggle-source.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] ToggleEvent.source on <dialog> elements: open with button, close with light dismiss.
-    promise_test: Unhandled rejection with value: object "Error: element event-dispatch intercepted error"
-  Harness: the test ran to completion.
-  ```
+  [FAIL] ToggleEvent.source on &lt;dialog&gt; elements: open with button, close with light dismiss.
+    promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-light-dismiss-drag.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Dialog should not light dismiss when clicking inside the dialog and dragging outside of it.
-    promise_test: Unhandled rejection with value: object "Error: element event-dispatch intercepted error"
-  Harness: the test ran to completion.
-  ```
+    promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-closedby-corner-cases.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Pressing escape, when focusin calls showModal, modeless
     assert_equals: Dialog should respond to ESC expected true but got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] label with for attribute should proxy click events to the associated element on shift click
-    promise_test: Unhandled rejection with value: object "Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480."
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   [FAIL] label with for attribute should proxy click events to the associated element on alt click
-    promise_test: Unhandled rejection with value: object "Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480."
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   [FAIL] label with for attribute should proxy click events to the associated element on meta click
-    promise_test: Unhandled rejection with value: object "Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480."
-  Harness: the test ran to completion.
-  ```
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/semantics/interactive-elements/commands/legend/focusable-legend-sibling-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/interactive-elements/commands/legend/focusable-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -1094,7 +1061,7 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/interactive-elements/commands/legend/first-input-after-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/interactive-elements/commands/legend/first-input-before-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>385 passed</summary>
+<details markdown="1"><summary>385 passed</summary>
 
 - `external/wpt/html/semantics/interactive-elements/commands/option/option-accesskey-dirtiness.html`
 - `external/wpt/html/semantics/interactive-elements/commands/option/option-accesskey.html`
@@ -1486,7 +1453,9 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ### Performance: Passed
 
-blink_perf.dom -0.4% overall (slowest story deep_tree_clonenode_html_1 4.9%); blink_perf.css 1.9% overall (slowest story MixinInvalidationManyShadows_html_1 144.6%). Medians of 3 rounds on a shared PC; fails above 10%. Cut short so the full build could start: blink_perf.dom ran all 3 rounds, blink_perf.css only 1 round each way.
+- blink_perf.dom -0.4% overall (slowest story deep_tree_clonenode_html_1 4.9%); blink_perf.css 1.9% overall (slowest story MixinInvalidationManyShadows_html_1 144.6%).
+- Medians of 3 rounds on a shared PC; fails above 10%.
+- Cut short so the full build could start: blink_perf.dom ran all 3 rounds, blink_perf.css only 1 round each way.
 
 Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 90.7 minutes.
 
@@ -1508,7 +1477,7 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `blink_perf.css/ChangeStyleUniversalSelector_html_1 (ChangeStyleUniversalSelector)`: **slower** (25.3%). More than 10% slower with the feature on.
 - `blink_perf.css/MixinInvalidationManyShadows_html_1 (StyleEngine::invalidateMixinDependentTreeScopes)`: **slower** (144.6%). More than 10% slower with the feature on.
 
-<details><summary>153 passed</summary>
+<details markdown="1"><summary>153 passed</summary>
 
 - `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (-4.5%)
 - `blink_perf.dom/range_get_client_rects_deep_tree_html_1 (range-get-client-rects-deep-tree)` (2.4%)
@@ -1668,7 +1637,20 @@ Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 ### Security review: Not passed
 
-Renderer-only DOM, style, layout, focus and accessibility code: no new IPC, no parsing of untrusted bytes, nothing cross-origin. GC objects are held with Member<> and traced (last selected tab, pending ToggleEvent, the ::tab-list div and the slots of both UA shadow roots); the toggle task binds WrapPersistent(this) and is cancelled by replacing its TaskHandle, as details does. Script runs only from events dispatched outside style and layout. New UA shadow roots on tabs and tab use manual slot assignment like details; ManuallyAssignSlots reads only DOM children and the parent, and the tab marks its shadow root for assignment recalc on parent changes. Not ok because of the layout reparenting, which no Blink code does for slotted elements and which hasn't been built or run under ASan: the label slot's content is attached under the ::tab-list box (LayoutTreeBuilderTraversal::LayoutParent/NextSiblingLayoutObject, Element::AttachLayoutTree), and other siblings skip those boxes. If any path inserts a label box next to a sibling with another parent, or keeps a stale LayoutObject pointer, it is a memory-safety bug. Known detach-order risk: when the tabs element detaches, the ::tab-list box is destroyed before the labels detach, so their boxes are freed by LayoutObjectChildList::DestroyLeftoverChildren (which clears each node's LayoutObject pointer) rather than by their own DetachLayoutTree. A ::tab-list reattach on its own is prevented by marking the whole tabs element for reattach from Node::SetNeedsReattachLayoutTree. The FocusController wrapper (Tab/Shift+Tab only) re-runs the existing scope searches from a different start element; every loop moves strictly forward or backward, so it can't loop forever, and it only returns elements the searches found or tab labels and tabs of the same tabs element. The panel stop returns FocusableState::kKeyboardFocusableScroller with IsKeyboardFocusableSlow overridden so the scroller code never runs; whether it is a stop is a flat-tree walk of the panel slot calling IsKeyboardFocusableSlow, which may update style and layout unless the caller passes a no-update behavior. With the feature off the tags create HTMLUnknownElement, ::tab-list and ::tab-panel don't parse, every new branch checks RuntimeEnabledFeatures::TabsElementEnabled(), and tabs.css is never loaded, so behavior is unchanged. Independent review of the parser, reveal and keydown changes: ok. The parser changes apply only when TabsElement is on; with the flag off the tag lookup returns kUnknown and parsing is unchanged. Revealing a closed tab for find-in-page or a fragment link checks again, after any beforematch script runs, that the tab is still a closed tab of a tabs element, so script that moves or opens it can't make the browser open the wrong tab.
+- Renderer-only DOM, style, layout, focus and accessibility code: no new IPC, no parsing of untrusted bytes, nothing cross-origin.
+- GC objects are held with `Member<>` and traced (last selected tab, pending ToggleEvent, the ::tab-list div and the slots of both UA shadow roots); the toggle task binds WrapPersistent(this) and is cancelled by replacing its TaskHandle, as details does.
+- Script runs only from events dispatched outside style and layout.
+- New UA shadow roots on tabs and tab use manual slot assignment like details; ManuallyAssignSlots reads only DOM children and the parent, and the tab marks its shadow root for assignment recalc on parent changes.
+- Not ok because of the layout reparenting, which no Blink code does for slotted elements and which hasn't been built or run under ASan: the label slot's content is attached under the ::tab-list box (LayoutTreeBuilderTraversal::LayoutParent/NextSiblingLayoutObject, Element::AttachLayoutTree), and other siblings skip those boxes.
+- If any path inserts a label box next to a sibling with another parent, or keeps a stale LayoutObject pointer, it is a memory-safety bug.
+- Known detach-order risk: when the tabs element detaches, the ::tab-list box is destroyed before the labels detach, so their boxes are freed by LayoutObjectChildList::DestroyLeftoverChildren (which clears each node's LayoutObject pointer) rather than by their own DetachLayoutTree.
+- A ::tab-list reattach on its own is prevented by marking the whole tabs element for reattach from Node::SetNeedsReattachLayoutTree.
+- The FocusController wrapper (Tab/Shift+Tab only) re-runs the existing scope searches from a different start element; every loop moves strictly forward or backward, so it can't loop forever, and it only returns elements the searches found or tab labels and tabs of the same tabs element.
+- The panel stop returns FocusableState::kKeyboardFocusableScroller with IsKeyboardFocusableSlow overridden so the scroller code never runs; whether it is a stop is a flat-tree walk of the panel slot calling IsKeyboardFocusableSlow, which may update style and layout unless the caller passes a no-update behavior.
+- With the feature off the tags create HTMLUnknownElement, ::tab-list and ::tab-panel don't parse, every new branch checks RuntimeEnabledFeatures::TabsElementEnabled(), and tabs.css is never loaded, so behavior is unchanged.
+- Independent review of the parser, reveal and keydown changes: ok.
+- The parser changes apply only when TabsElement is on; with the flag off the tag lookup returns kUnknown and parsing is unchanged.
+- Revealing a closed tab for find-in-page or a fragment link checks again, after any beforematch script runs, that the tab is still a closed tab of a tabs element, so script that moves or opens it can't make the browser open the wrong tab.
 
 Ran 2026-12-24 13:22 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044).
 No per-test record: this check ran before the results page existed, or has no tests.
@@ -1690,58 +1672,53 @@ Ran 2026-12-18 05:37 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `tabs-element/tests/accessibility.html`: **failed** (1/3 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  the open tab is a tabpanel named by its label
-  assert_equals: role expected "tabpanel" but got "generic"
+  <pre>FAIL  the open tab is a tabpanel named by its label
+  assert_equals: role expected &quot;tabpanel&quot; but got &quot;generic&quot;
   FAIL  a tab without a label gets one from the browser
-  assert_equals: the label the browser provides expected "Tab 2" but got ""
-  ```
+  assert_equals: the label the browser provides expected &quot;Tab 2&quot; but got &quot;&quot;</pre>
+
   </details>
 - `tabs-element/tests/rendering.html`: **failed** (5/6 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  FAIL  ::tab-list and ::tab-panel are supported selectors
-  assert_true: ::tab-list expected true got false
-  ```
+  <pre>FAIL  ::tab-list and ::tab-panel are supported selectors
+  assert_true: ::tab-list expected true got false</pre>
+
   </details>
 - `wpt_internal/tabs-element/keyboard.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] Tab from the label goes into the open panel
-    assert_equals: the link in the open panel expected Element node <a href="#x" id="link">Link</a> but got Element node <button id="after">After</button>
-  Harness: the test ran to completion.
-  ```
+    assert_equals: the link in the open panel expected Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt; but got Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt;
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/tabs-element/rendering.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] ::tab-list and ::tab-panel are supported selectors
     assert_true: ::tab-list expected true got false
-  Harness: the test ran to completion.
-  ```
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `wpt_internal/tabs-element/accessibility.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] the open tab is a tabpanel named by its label
-    assert_equals: role expected "tabpanel" but got "generic"
+    assert_equals: role expected &quot;tabpanel&quot; but got &quot;generic&quot;
   [FAIL] a tab without a label gets one from the browser
-    assert_equals: the label the browser provides expected "Tab 2" but got ""
-  Harness: the test ran to completion.
-  ```
+    assert_equals: the label the browser provides expected &quot;Tab 2&quot; but got &quot;&quot;
+  Harness: the test ran to completion.</pre>
+
   </details>
 
-<details><summary>10 passed</summary>
+<details markdown="1"><summary>10 passed</summary>
 
 - `tabs-element/tests/events.html` (12/12 subtests)
 - `tabs-element/tests/idl.html` (10/10 subtests)
@@ -1782,8 +1759,15 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: Renderer-only DOM, style and accessibility code with no new IPC, parsing of untrusted bytes or cross-origin access. GC objects are held with Member<> and traced (the last selected tab, the pending ToggleEvent); the toggle task binds WrapPersistent(this) and is cancelled by replacing its TaskHandle, as details does. Script runs only from events dispatched outside style and layout: toggle in a posted task, change synchronously from a user click or key in a default event handler, as select does. Attribute changes made during insertion (removing a duplicate open attribute) follow details' exclusivity code. Index arithmetic in the keyboard code works on a bounds-checked HeapVector with a non-zero count. With the feature off the tags create HTMLUnknownElement and the UA styles are inside @supports blink-feature(TabsElement), so behaviour is unchanged.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- Renderer-only DOM, style and accessibility code with no new IPC, parsing of untrusted bytes or cross-origin access.
+- GC objects are held with `Member<>` and traced (the last selected tab, the pending ToggleEvent); the toggle task binds WrapPersistent(this) and is cancelled by replacing its TaskHandle, as details does.
+- Script runs only from events dispatched outside style and layout: toggle in a posted task, change synchronously from a user click or key in a default event handler, as select does.
+- Attribute changes made during insertion (removing a duplicate open attribute) follow details' exclusivity code.
+- Index arithmetic in the keyboard code works on a bounds-checked HeapVector with a non-zero count.
+- With the feature off the tags create HTMLUnknownElement and the UA styles are inside @supports blink-feature(TabsElement), so behaviour is unchanged.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

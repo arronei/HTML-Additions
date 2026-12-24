@@ -12,7 +12,7 @@ Ran 2026-12-18 05:32 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 11 tests: 11 passed.
 
-<details><summary>11 passed</summary>
+<details markdown="1"><summary>11 passed</summary>
 
 - `placeholder-attribute/tests/idl.html` (5/5 subtests)
 - `placeholder-attribute/tests/loading-state.html` (12/12 subtests)
@@ -54,8 +54,14 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: The attribute value is parsed with the existing CSS color parser (strict context) and KURL in the renderer; no new parsing code, buffers or arithmetic. Placeholder URLs are only resolved and stored, never fetched. No new IPC, nothing cross-origin: :placeholder-shown exposes an image's load state, which complete and load events already expose. New Oilpan class StyleImagePlaceholder traces both members. Pseudo-state invalidation is skipped during style recalc by Element::PseudoStateChanged, so no script or DOM mutation runs during style or layout.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- The attribute value is parsed with the existing CSS color parser (strict context) and KURL in the renderer; no new parsing code, buffers or arithmetic.
+- Placeholder URLs are only resolved and stored, never fetched.
+- No new IPC, nothing cross-origin: :placeholder-shown exposes an image's load state, which complete and load events already expose.
+- New Oilpan class StyleImagePlaceholder traces both members.
+- Pseudo-state invalidation is skipped during style recalc by Element::PseudoStateChanged, so no script or DOM mutation runs during style or layout.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

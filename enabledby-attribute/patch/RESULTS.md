@@ -12,7 +12,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 9 tests: 9 passed.
 
-<details><summary>9 passed</summary>
+<details markdown="1"><summary>9 passed</summary>
 
 - `enabledby-attribute/tests/conditions.html` (11/11 subtests)
 - `enabledby-attribute/tests/focus.html` (6/6 subtests)
@@ -41,39 +41,36 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/interaction/focus/sequential-focus-navigation-starting-point.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] Focus navigation starting point should be used when it's a descendant of the focused element.
-    assert_equals: Forwards sequential focus navigation should go to BUTTON#button2 expected Element node <button data-next="" id="button2" tabindex="0">button 2</... but got Element node <button data-prev="" id="button1" tabindex="0">button 1</...
-  Harness: the test ran to completion.
-  ```
+  [FAIL] Focus navigation starting point should be used when it&#39;s a descendant of the focused element.
+    assert_equals: Forwards sequential focus navigation should go to BUTTON#button2 expected Element node &lt;button data-next=&quot;&quot; id=&quot;button2&quot; tabindex=&quot;0&quot;&gt;button 2&lt;/... but got Element node &lt;button data-prev=&quot;&quot; id=&quot;button1&quot; tabindex=&quot;0&quot;&gt;button 1&lt;/...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/interaction/focus/the-autofocus-attribute/update-the-rendering.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] "Flush autofocus candidates" should be happen before a scroll event and animation frame callbacks
-    assert_array_equals: scroll,animationFrame lengths differ, expected array ["autofocus", "scroll", "animationFrame"] length 3, got ["scroll", "animationFrame"] length 2
-  Harness: the test ran to completion.
-  ```
+  [FAIL] &quot;Flush autofocus candidates&quot; should be happen before a scroll event and animation frame callbacks
+    assert_array_equals: scroll,animationFrame lengths differ, expected array [&quot;autofocus&quot;, &quot;scroll&quot;, &quot;animationFrame&quot;] length 3, got [&quot;scroll&quot;, &quot;animationFrame&quot;] length 2
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/interaction/focus/processing-model/focus-fixup-rule-one-no-dialogs.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] #button2
-    assert_equals: active element isn't fixed-up sync expected Element node <button id="button2" hidden="">Button 2</button> but got Element node <body><div>\n  <button id="button1" disabled="">Button 1</...
+    assert_equals: active element isn&#39;t fixed-up sync expected Element node &lt;button id=&quot;button2&quot; hidden=&quot;&quot;&gt;Button 2&lt;/button&gt; but got Element node &lt;body&gt;&lt;div&gt;\n  &lt;button id=&quot;button1&quot; disabled=&quot;&quot;&gt;Button 1&lt;/...
   [FAIL] #div
-    assert_equals: active element isn't fixed-up sync expected Element node <div id="div">Div</div> but got Element node <body><div>\n  <button id="button1" disabled="">Button 1</...
+    assert_equals: active element isn&#39;t fixed-up sync expected Element node &lt;div id=&quot;div&quot;&gt;Div&lt;/div&gt; but got Element node &lt;body&gt;&lt;div&gt;\n  &lt;button id=&quot;button1&quot; disabled=&quot;&quot;&gt;Button 1&lt;/...
   [FAIL] #editable
-    assert_equals: active element isn't fixed-up sync expected Element node <div id="editable" contenteditable="false">editor</div> but got Element node <body><div>\n  <button id="button1" disabled="">Button 1</...
-  Harness: the test ran to completion.
-  ```
+    assert_equals: active element isn&#39;t fixed-up sync expected Element node &lt;div id=&quot;editable&quot; contenteditable=&quot;false&quot;&gt;editor&lt;/div&gt; but got Element node &lt;body&gt;&lt;div&gt;\n  &lt;button id=&quot;button1&quot; disabled=&quot;&quot;&gt;Button 1&lt;/...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/interaction/focus/document-level-focus-apis/document-has-system-focus.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/interaction/focus/focus-02.html`: **skipped**. Chromium's NeverFixTests skips it (`external/wpt/html/interaction/focus/focus-02.html [ Skip ]`)
@@ -111,7 +108,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-float-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>326 passed</summary>
+<details markdown="1"><summary>326 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-fieldset-element/disabled-002.xhtml`
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-willvalidate.html`
@@ -457,40 +454,37 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/interaction/focus/sequential-focus-navigation-starting-point.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] Focus navigation starting point should be used when it's a descendant of the focused element.
-    assert_equals: Forwards sequential focus navigation should go to BUTTON#button2 expected Element node <button data-next="" id="button2" tabindex="0">button 2</... but got Element node <button data-prev="" id="button1" tabindex="0">button 1</...
-  Harness: the test ran to completion.
-  ```
+  [FAIL] Focus navigation starting point should be used when it&#39;s a descendant of the focused element.
+    assert_equals: Forwards sequential focus navigation should go to BUTTON#button2 expected Element node &lt;button data-next=&quot;&quot; id=&quot;button2&quot; tabindex=&quot;0&quot;&gt;button 2&lt;/... but got Element node &lt;button data-prev=&quot;&quot; id=&quot;button1&quot; tabindex=&quot;0&quot;&gt;button 1&lt;/...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/interaction/focus/the-autofocus-attribute/update-the-rendering.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] "Flush autofocus candidates" should be happen before a scroll event and animation frame callbacks
-    assert_array_equals: scroll,animationFrame lengths differ, expected array ["autofocus", "scroll", "animationFrame"] length 3, got ["scroll", "animationFrame"] length 2
-  Harness: the test ran to completion.
-  ```
+  [FAIL] &quot;Flush autofocus candidates&quot; should be happen before a scroll event and animation frame callbacks
+    assert_array_equals: scroll,animationFrame lengths differ, expected array [&quot;autofocus&quot;, &quot;scroll&quot;, &quot;animationFrame&quot;] length 3, got [&quot;scroll&quot;, &quot;animationFrame&quot;] length 2
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/interaction/focus/document-level-focus-apis/document-has-system-focus.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/interaction/focus/processing-model/focus-fixup-rule-one-no-dialogs.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL.
   <details><summary>Log excerpt</summary>
 
-  ```text
-  Test output:
+  <pre>Test output:
   This is a testharness.js-based test.
   [FAIL] #button2
-    assert_equals: active element isn't fixed-up sync expected Element node <button id="button2" hidden="">Button 2</button> but got Element node <body><div>\n  <button id="button1" disabled="">Button 1</...
+    assert_equals: active element isn&#39;t fixed-up sync expected Element node &lt;button id=&quot;button2&quot; hidden=&quot;&quot;&gt;Button 2&lt;/button&gt; but got Element node &lt;body&gt;&lt;div&gt;\n  &lt;button id=&quot;button1&quot; disabled=&quot;&quot;&gt;Button 1&lt;/...
   [FAIL] #div
-    assert_equals: active element isn't fixed-up sync expected Element node <div id="div">Div</div> but got Element node <body><div>\n  <button id="button1" disabled="">Button 1</...
+    assert_equals: active element isn&#39;t fixed-up sync expected Element node &lt;div id=&quot;div&quot;&gt;Div&lt;/div&gt; but got Element node &lt;body&gt;&lt;div&gt;\n  &lt;button id=&quot;button1&quot; disabled=&quot;&quot;&gt;Button 1&lt;/...
   [FAIL] #editable
-    assert_equals: active element isn't fixed-up sync expected Element node <div id="editable" contenteditable="false">editor</div> but got Element node <body><div>\n  <button id="button1" disabled="">Button 1</...
-  Harness: the test ran to completion.
-  ```
+    assert_equals: active element isn&#39;t fixed-up sync expected Element node &lt;div id=&quot;editable&quot; contenteditable=&quot;false&quot;&gt;editor&lt;/div&gt; but got Element node &lt;body&gt;&lt;div&gt;\n  &lt;button id=&quot;button1&quot; disabled=&quot;&quot;&gt;Button 1&lt;/...
+  Harness: the test ran to completion.</pre>
+
   </details>
 - `external/wpt/html/interaction/focus/focus-02.html`: **skipped**. Chromium's NeverFixTests skips it (`external/wpt/html/interaction/focus/focus-02.html [ Skip ]`)
 - `external/wpt/html/semantics/selectors/pseudo-classes/checked-001-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -527,7 +521,7 @@ Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details><summary>321 passed</summary>
+<details markdown="1"><summary>321 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html`
@@ -863,14 +857,22 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Passed**: No new IPC, parsing of untrusted bytes, or cross-origin data. The attribute value is only used as an ID lookup in the element's own tree scope (Element::GetElementAttribute). The registry is a Document supplement holding Member<> references to connected elements, removed in RemovedFrom; the IdTargetObserver holds a Member<Document> and is unregistered when the entry goes; the scheduled microtask binds a WeakPersistent. Recursion in the dormancy algorithm is bounded by the cycle path (each element appears at most once on it), so depth is bounded by the number of elements with the attribute. Recompute is reentrancy-guarded, runs no script (restyle and disabled-state invalidation only, inside an EventDispatchForbiddenScope), and is deferred to a microtask when script is forbidden or the lifecycle doesn't allow tree mutations. Focus moves only from the existing focus-clearing timer task, where script may run.
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
+
+- No new IPC, parsing of untrusted bytes, or cross-origin data.
+- The attribute value is only used as an ID lookup in the element's own tree scope (Element::GetElementAttribute).
+- The registry is a Document supplement holding `Member<>` references to connected elements, removed in RemovedFrom; the IdTargetObserver holds a `Member<Document>` and is unregistered when the entry goes; the scheduled microtask binds a WeakPersistent.
+- Recursion in the dormancy algorithm is bounded by the cycle path (each element appears at most once on it), so depth is bounded by the number of elements with the attribute.
+- Recompute is reentrancy-guarded, runs no script (restyle and disabled-state invalidation only, inside an EventDispatchForbiddenScope), and is deferred to a microtask when script is forbidden or the lifecycle doesn't allow tree mutations.
+- Focus moves only from the existing focus-clearing timer task, where script may run.
 
 ## Changes to tests
 
 After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
 
-- `wpt_internal/enabledby-attribute/edge-cases.html`: In "style follows ID changes", hold references to a, b and p instead of finding them again by ID. The test changes the elements' IDs and then looked them up by their old IDs, so it got null and threw before checking anything. All 51 assertions are the same, with the same expected values.
+- `wpt_internal/enabledby-attribute/edge-cases.html`: In "style follows ID changes", hold references to a, b and p instead of finding them again by ID.
+  - Why: The test changes the elements' IDs and then looked them up by their old IDs, so it got null and threw before checking anything. All 51 assertions are the same, with the same expected values.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

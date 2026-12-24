@@ -165,8 +165,9 @@ async function start_server() {
 
 // A place to submit to whose answers the test decides. In a page in resources/, a form submits there with
 // action="server" and the hidden field that server().field has. Each request waits for its answer.
+// A request that has no answer when the test ends, such as when an assertion failed first, gets the "unanswered" one.
 let servers = 0;
-function server(t) {
+function server(t, unanswered = NO_CONTENT) {
   assert_true(isSecureContext, 'precondition: the test answers requests with a service worker, which needs a secure context');
   assert_supported();
   const id = `pending-forms-${++servers}-${performance.now()}`;
@@ -190,7 +191,7 @@ function server(t) {
   };
   t.add_cleanup(async () => {
     for (const request of requests) {
-      if (!request.answered) request.answer({ status: 204 });
+      if (!request.answered) request.answer(unanswered);
       request.finish();
     }
     await wait(20);
@@ -226,6 +227,8 @@ function cross_origin(path) {
 
 const HTML_PAGE = { headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>Next page</title><p id="next">Next page' };
 const NO_CONTENT = { status: 204 };
+// For a form that opens a new tab, which the test can't close itself.
+const CLOSES_ITS_TAB = { ...HTML_PAGE, body: '<!doctype html><title>New tab</title><script>window.close()</script>' };
 const DOWNLOAD = {
   // Without nosniff, a browser may wait for more of the body before it decides that this is a download.
   headers: {

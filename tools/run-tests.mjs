@@ -238,6 +238,17 @@ async function runReftest(file) {
     }],
   };
 }
+
+// Closes the tabs that a test opened and left open, such as when it failed before it could close them. An open tab
+// can break the files that run after it: after one, a mouse drag never ended, and pages stopped being drawn.
+async function closeOtherTabs() {
+  const { targetInfo: own } = await send('Target.getTargetInfo');
+  const { targetInfos } = await send('Target.getTargets');
+  for (const { type, targetId } of targetInfos) {
+    // A tab may close itself in the meantime.
+    if (type === 'page' && targetId !== own.targetId) await send('Target.closeTarget', { targetId }).catch(() => {});
+  }
+}
 const isReftest = (file) => file.split('/')[2] === 'reftests';
 
 const SUBTEST = ['PASS', 'FAIL', 'TIMEOUT', 'NOTRUN', 'PRECONDITION_FAILED'];
@@ -291,6 +302,7 @@ try {
     // A file whose results aren't the expected ones is run once more, because a few tests depend on timing.
     for (let attempt = 1; attempt <= 2; attempt++) {
       modifiers = 0;
+      await closeOtherTabs();
       const loaded = new Promise((resolve) => { onLoad = resolve; });
       if (!isReftest(file)) {
         await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });

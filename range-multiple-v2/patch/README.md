@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple-v2), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
 | Runtime flag | `RangeGroupV2` |
 
 ## Checks

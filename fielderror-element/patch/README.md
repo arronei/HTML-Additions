@@ -44,6 +44,7 @@ Adds the fielderror element behind FieldErrorElement (implied by HTMLAdditions):
 - Not verified by reading alone: whether testdriver's computed role of an empty fielderror element whose only content is the user agent shadow span is `generic` (it may be reported as ignored), and the timing of the tap subtests in content_shell.
 - Collector elements (collector-element patch) aren't submittable elements here, so a fielderror can't name a collector yet.
 - No use counter.
+- A page capture listener on window that stops propagation of pointerup, mouseup or click can prolong the wait before a message shows.
 
 ## Before you start
 

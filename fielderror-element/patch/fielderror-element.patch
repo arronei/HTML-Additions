@@ -1,4 +1,4 @@
-From 6967e9ae8b73bfd531cd7a53a115516e2469e9e1 Mon Sep 17 00:00:00 2001
+From 3f9edfb15f7e8c73f17b3b5abdb842ab388b87d8 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 21:31:56 -0800
 Subject: [PATCH] [Project Incubator] The fielderror element
@@ -24,8 +24,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/css/selector_checker.cc     |   9 +
  .../blink/renderer/core/dom/document.cc       |   7 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../html/forms/html_field_error_element.cc    | 767 ++++++++++++++++++
- .../html/forms/html_field_error_element.h     | 123 +++
+ .../html/forms/html_field_error_element.cc    | 790 ++++++++++++++++++
+ .../html/forms/html_field_error_element.h     | 126 +++
  .../html/forms/html_field_error_element.idl   |  15 +
  .../html_form_control_element_with_state.cc   |   6 +
  .../core/html/forms/html_form_element.cc      |  14 +
@@ -64,7 +64,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/fielderror-element/when.html | 302 +++++++
  .../fielderror-element/which.html             | 180 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 52 files changed, 3994 insertions(+)
+ 52 files changed, 4020 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.h
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.idl
@@ -340,10 +340,10 @@ index e99427226ca02..4752e7dd2b60b 100644
    "forms/html_form_control_element.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/html_field_error_element.cc b/third_party/blink/renderer/core/html/forms/html_field_error_element.cc
 new file mode 100644
-index 0000000000000..cc6a4a70badd8
+index 0000000000000..77a25176dc785
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_field_error_element.cc
-@@ -0,0 +1,767 @@
+@@ -0,0 +1,790 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -380,6 +380,11 @@ index 0000000000000..cc6a4a70badd8
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/keywords.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_linked_hash_set.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/heap/persistent.h"
 +#include "third_party/blink/renderer/platform/language.h"
 +#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 +#include "third_party/blink/renderer/platform/supplementable.h"
@@ -699,6 +704,7 @@ index 0000000000000..cc6a4a70badd8
 +    }
 +    was_reporting_ = false;
 +    last_control_ = nullptr;
++    last_accessible_message_ = String();
 +  }
 +}
 +
@@ -849,7 +855,11 @@ index 0000000000000..cc6a4a70badd8
 +                   ? reported_control->ComputeInheritedLanguage()
 +                   : DefaultLanguage();
 +  }
-+  bool text_changed = message_->textContent() != text;
++  // textContent() is the empty string, never null, so compare emptiness
++  // first: a null `text` must not count as a change on every update.
++  String current_text = message_->textContent();
++  bool text_changed =
++      current_text.empty() ? !text.empty() : current_text != text;
 +  if (text_changed) {
 +    message_->setTextContent(text);
 +  }
@@ -860,8 +870,16 @@ index 0000000000000..cc6a4a70badd8
 +      message_->setAttribute(html_names::kLangAttr, language);
 +    }
 +  }
++  // What AccessibleDescriptionFor() exposes: the element's own message, or
++  // the browser message.
++  String accessible_message;
++  if (reporting) {
++    accessible_message =
++        HasOwnMessage() ? textContent().SimplifyWhiteSpace(IsHTMLSpace<UChar>)
++                        : text;
++  }
 +  if (reporting == was_reporting_ && reported_control == last_control_ &&
-+      !text_changed) {
++      accessible_message == last_accessible_message_) {
 +    return;
 +  }
 +  // The reported control's accessible description and invalid state follow
@@ -887,6 +905,7 @@ index 0000000000000..cc6a4a70badd8
 +  // field, politely, after the newly focused element (#a11y, a should).
 +  was_reporting_ = reporting;
 +  last_control_ = reported_control;
++  last_accessible_message_ = accessible_message;
 +}
 +
 +bool HTMLFieldErrorElement::IsVisiblyRendered() const {
@@ -944,8 +963,12 @@ index 0000000000000..cc6a4a70badd8
 +    return;
 +  }
 +  registry->needs_update_ = true;
++  // Not during style recalc, layout or paint, nor in the post-lifecycle steps
++  // (accessibility serialization reads IsReporting(), which can update a
++  // control's cached willValidate), where marking style dirty would DCHECK.
 +  if (document.InStyleRecalc() ||
-+      !document.Lifecycle().StateAllowsTreeMutations()) {
++      !document.Lifecycle().StateAllowsTreeMutations() ||
++      document.InvalidationDisallowed()) {
 +    return;
 +  }
 +  for (HTMLFieldErrorElement* error : registry->elements_) {
@@ -1113,10 +1136,10 @@ index 0000000000000..cc6a4a70badd8
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_field_error_element.h b/third_party/blink/renderer/core/html/forms/html_field_error_element.h
 new file mode 100644
-index 0000000000000..73020446fb82e
+index 0000000000000..0e81c0ea36fb5
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_field_error_element.h
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,126 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1235,6 +1258,9 @@ index 0000000000000..73020446fb82e
 +  // technologies when it changes.
 +  bool was_reporting_ = false;
 +  WeakMember<HTMLElement> last_control_;
++  // The message exposed to assistive technologies at the last
++  // UpdateMessage(), so that a change to it updates the control.
++  String last_accessible_message_;
 +};
 +
 +}  // namespace blink

@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`tabs-element.patch`](tabs-element.patch) · <a href="tabs-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Chromium revision | [`df21b948ef51927b0d777eb5c22d786389c0022d`](https://chromium.googlesource.com/chromium/src/+/df21b948ef51927b0d777eb5c22d786389c0022d) |
+| Status | **Not built or tested yet.** Written 2026-12-17 for the revision above. Build and test results show here as they come in. |
 | Runtime flag | `TabsElement` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 51/54 proposal tests; web_tests: 5 tests ran as expected, 3 didn't: New failures: wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/accessibility.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: Not run on this version yet: moved onto Chromium df21b948ef5 on 2026-12-24 and waiting for its own build. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -70,8 +70,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
-git checkout -b incubator/tabs-element 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git fetch origin df21b948ef51927b0d777eb5c22d786389c0022d
+git checkout -b incubator/tabs-element df21b948ef51927b0d777eb5c22d786389c0022d
 gclient sync
 python3 path/to/apply-patches.py path/to/tabs-element.patch
 ```

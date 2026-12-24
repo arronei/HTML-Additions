@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Openable attribute: links and find-in-page</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/openable.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const go = async (t, hash) => {
+    location.hash = hash;
+    t.add_cleanup(() => { history.replaceState(null, '', location.pathname + location.search); });
+    await settle();
+  };
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="o" openable>O <p id="inside">Text</p></div>');
+    const seen = recordToggles($('o'));
+    await go(t, '#inside');
+    assert_state($('o'), true, 'a link to something inside a closed element opens it (#revealing)');
+    assert_array_equals(seen, ['toggle o closed-open'], 'and fires toggle but no beforetoggle (#events)');
+  }, 'A link to something inside opens the element');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<table><tr><td>1<tbody id="target-self" openable><tr><td>2</table>');
+    await go(t, '#target-self');
+    assert_state($('target-self'), true, 'so does a link to the element itself, also a table part (#revealing)');
+  }, 'A link to the element itself opens it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="outer" openable><details id="d"><summary>S</summary><div id="inner" openable hidden="until-found"><p id="deep">Text</p></div></details></div>
+      <div id="other" openable>Other</div>`);
+    await go(t, '#deep');
+    assert_state($('outer'), true, 'every closed element around the target opens (#revealing)');
+    assert_true($('d').open, 'details elements too (HTML)');
+    assert_state($('inner'), true, 'and one with hidden=until-found (#revealing)');
+    assert_state($('other'), false, 'others stay closed');
+  }, 'All closed ancestors open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable hidden="until-found"><p id="found">Text</p></div>${BUTTONS}`);
+    let matches = 0;
+    $('o').addEventListener('beforematch', () => matches++);
+    const seen = recordToggles($('o'));
+    await go(t, '#found');
+    assert_state($('o'), true, 'the element opens (#revealing)');
+    assert_equals(matches, 1, 'beforematch fires first, as for hidden=until-found on its own (#revealing)');
+    assert_array_equals(seen, ['toggle o closed-open'], 'then toggle, and no beforetoggle (#events)');
+    assert_equals($('o').getAttribute('hidden'), 'until-found', 'the hidden attribute stays (#revealing)');
+    $('close').click();
+    assert_state($('o'), false, 'it closes again');
+    await go(t, '');
+    await go(t, '#found');
+    assert_state($('o'), true, 'and can be found again (#revealing)');
+  }, 'An element with hidden=until-found opens, and can be found again');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="o" openable open hidden="until-found"><p id="already">Text</p></div>');
+    let matches = 0;
+    $('o').addEventListener('beforematch', () => matches++);
+    await go(t, '#already');
+    assert_state($('o'), true, 'an open element stays open');
+    assert_equals($('o').getAttribute('hidden'), 'until-found', 'and keeps its hidden attribute (#revealing)');
+    assert_equals(matches, 0, 'with no beforematch event, because it was showing already (#revealing)');
+  }, 'A link into an open element with hidden=until-found changes nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="g"><p id="grouped">Text</p></div>`);
+    await go(t, '#grouped');
+    assert_state($('b'), true, 'the element opens');
+    assert_state($('a'), false, 'and the other in its group closes (#groups)');
+  }, 'A link opens one element in a group and closes the other');
+</script>

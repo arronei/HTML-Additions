@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Openable attribute: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the openable attribute"
+        data-native="'openable' in HTMLElement.prototype"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button, input { font: inherit; }
+  code { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { margin: 0.75rem 0; padding: 0.75rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.5rem; }
+  td, th { padding: 0.25rem 1rem 0.25rem 0; text-align: start; }
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Openable attribute: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of the <code>openable</code> attribute against the
+    <a href="../spec/index.html">Openable Attribute spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use
+    the <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on elements of their own. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you:
+    follow the instruction and press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="state-heading">
+    <h2 id="state-heading">Opening and closing</h2>
+    <p class="spec">An element with <code>openable</code> is hidden until it has an <code>open</code> attribute. The <code>toggle</code>,
+      <code>open</code>, and <code>close</code> commands add and remove it.</p>
+    <table class="example">
+      <tr><th>Orders<td>128<td><button id="more-toggle" commandfor="more" command="toggle">More</button>
+      <tbody id="more" openable><tr><th>Returned<td>3<td><tr><th>Canceled<td>5<td></tbody>
+    </table>
+    <div id="state-checks"></div>
+  </section>
+
+  <section aria-labelledby="event-heading">
+    <h2 id="event-heading">Events and script</h2>
+    <p class="spec"><code>beforetoggle</code> fires before a button or a method changes the state, and <code>toggle</code> after every change.</p>
+    <div id="event-checks"></div>
+  </section>
+
+  <section aria-labelledby="group-heading">
+    <h2 id="group-heading">Groups</h2>
+    <p class="spec">Opening an element closes the others with the same <code>openablegroup</code>.</p>
+    <div class="example">
+      <p>Shipping <button commandfor="shipping" command="toggle">Edit</button></p>
+      <div id="shipping" openable openablegroup="checkout" open>To the lighthouse, by boat.</div>
+      <p>Payment <button commandfor="payment" command="toggle">Edit</button></p>
+      <div id="payment" openable openablegroup="checkout">With a card.</div>
+    </div>
+    <div id="group-checks"></div>
+  </section>
+
+  <section aria-labelledby="focus-heading">
+    <h2 id="focus-heading">Focus</h2>
+    <p class="spec">Opening moves focus only to something with <code>autofocus</code>. When an element that has focus inside closes, focus goes back
+      to the button that opened it.</p>
+    <div class="example">
+      <button id="reply-open" commandfor="reply" command="open">Reply</button>
+      <div id="reply" openable><input aria-label="Your reply" autofocus> <button commandfor="reply" command="close">Cancel</button></div>
+    </div>
+    <div id="focus-checks"></div>
+  </section>
+
+  <section aria-labelledby="find-heading">
+    <h2 id="find-heading">Links and find-in-page</h2>
+    <p class="spec">A link opens the closed elements around its target. With <code>hidden="until-found"</code>, find-in-page does too.</p>
+    <div class="example">
+      <p>Can I return a lamp? <button commandfor="returns" command="toggle">Answer</button></p>
+      <div id="returns" openable hidden="until-found">Yes, within 30 days, and shipping is on the harbor master.</div>
+    </div>
+    <div id="find-checks"></div>
+  </section>
+
+  <section aria-labelledby="at-heading">
+    <h2 id="at-heading">Accessibility</h2>
+    <p class="spec">The button is exposed as expanded or collapsed, with no ARIA attributes from the author.</p>
+    <div id="at-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+
+  // Each automated check builds its own elements, and removes them when it's done.
+  async function scratch(html, fn) {
+    const box = document.createElement('div');
+    box.className = 'scratch';
+    box.innerHTML = html;
+    document.body.append(box);
+    try {
+      return await fn((id) => box.querySelector(`#x-${id}`));
+    } finally {
+      box.remove();
+    }
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  const shown = (el) => el.checkVisibility() && getComputedStyle(el).contentVisibility !== 'hidden';
+  const state = (el) => `${el.hasAttribute('open') ? 'open' : 'closed'} and ${shown(el) ? 'shown' : 'hidden'}`;
+  const BUTTONS = ['toggle', 'open', 'close'].map((command) => `<button id="x-${command}" commandfor="x-o" command="${command}">B</button>`).join('');
+  const works = () => {
+    const div = document.createElement('div');
+    div.setAttribute('openable', '');
+    document.body.append(div);
+    try {
+      if (getComputedStyle(div).display !== 'none') return 'An openable element isn’t hidden here.';
+      div.toggleOpenable();
+      return getComputedStyle(div).display !== 'none' || 'An openable element doesn’t open here.';
+    } finally {
+      div.remove();
+    }
+  };
+
+  // Opening and closing.
+  D.check('toggle, open, and close change the state', spec('commands'),
+    () => scratch(`<div id="x-o" openable>O</div>${BUTTONS}`, (x) => {
+      const got = [`at first ${state(x('o'))}`];
+      for (const id of ['toggle', 'toggle', 'open', 'open', 'close', 'close']) {
+        x(id).click();
+        got.push(`${id}: ${state(x('o'))}`);
+      }
+      return D.same('at first closed and hidden; toggle: open and shown; toggle: closed and hidden; open: open and shown; open: open and shown; ' +
+        'close: closed and hidden; close: closed and hidden', got.join('; '));
+    }), { in: '#state-checks' });
+  D.check('An element with an open attribute is open at first, and matches :open', spec('the-open-attribute'),
+    () => scratch('<div id="x-a" openable open>A</div><div id="x-b" openable>B</div><div id="x-c" open>C</div>', (x) =>
+      D.same('A true, B false, C false', ['a', 'b', 'c'].map((id) => `${id.toUpperCase()} ${x(id).matches(':open')}`).join(', '))), { in: '#state-checks' });
+  D.check('Table rows open with their own display', spec('rendering'),
+    () => scratch('<table><tr><td>1<tbody id="x-t" openable><tr><td>2</table>', (x) => {
+      const before = getComputedStyle(x('t')).display;
+      x('t').setAttribute('open', '');
+      return D.same('none, then table-row-group', `${before}, then ${getComputedStyle(x('t')).display}`);
+    }), { in: '#state-checks' });
+  D.check('The commands fire no command event at an ordinary element, and do at an openable one', spec('commands'),
+    () => scratch(`<div id="x-o">O</div>${BUTTONS}`, (x) => {
+      const counts = [0, 0];
+      x('o').addEventListener('command', () => { counts[Number(x('o').hasAttribute('openable'))]++; });
+      for (const id of ['toggle', 'open', 'close']) x(id).click();
+      x('o').setAttribute('openable', '');
+      for (const id of ['toggle', 'open', 'close']) x(id).click();
+      return D.same('ordinary 0, openable 3', `ordinary ${counts[0]}, openable ${counts[1]}`);
+    }), { in: '#state-checks' });
+  D.check('A details element with the attribute works as before', spec('the-openable-attribute'),
+    () => scratch('<details id="x-d" openable><summary>S</summary><p id="x-p">P</p></details>', (x) => {
+      const before = `${shown(x('d')) ? 'shown' : 'hidden'}, ${x('d').open ? 'open' : 'closed'}`;
+      x('d').querySelector('summary').click();
+      return D.same('shown, closed; after a click open', `${before}; after a click ${x('d').open ? 'open' : 'closed'}`);
+    }), { in: '#state-checks', unchanged: true });
+  D.look('The rows open and close, and nothing else moves', spec('rendering'), {
+    in: '#state-checks',
+    precondition: works,
+    instruction: '<p>Press “More” in the table above: two rows appear under Orders, with their columns lined up with it. Press it again: they go away.</p>',
+  });
+
+  // Events and script.
+  D.check('A command fires beforetoggle, then toggle, with the button as the source', spec('events'),
+    () => scratch(`<div id="x-o" openable>O</div>${BUTTONS}`, async (x) => {
+      const got = [];
+      for (const type of ['beforetoggle', 'toggle']) {
+        x('o').addEventListener(type, (e) => got.push(`${type} ${e.oldState}-${e.newState} ${e.cancelable ? 'cancelable' : 'final'} from ${e.source?.id.slice(2)}, trusted ${e.isTrusted}`));
+      }
+      x('open').click();
+      await settle();
+      x('close').click();
+      await settle();
+      return D.same('beforetoggle closed-open cancelable from open, trusted true; toggle closed-open final from open, trusted true; ' +
+        'beforetoggle open-closed final from close, trusted true; toggle open-closed final from close, trusted true', got.join('; '));
+    }), { in: '#event-checks' });
+  D.check('Canceling beforetoggle keeps the element closed', spec('events'),
+    () => scratch(`<div id="x-o" openable>O</div>${BUTTONS}`, (x) => {
+      let count = 0;
+      x('o').addEventListener('beforetoggle', (event) => { count++; event.preventDefault(); });
+      x('open').click();
+      return D.same('1 event, closed and hidden', `${count} event${count === 1 ? '' : 's'}, ${state(x('o'))}`);
+    }), { in: '#event-checks' });
+  D.check('Changing the attribute fires only toggle', spec('events'),
+    () => scratch('<div id="x-o" openable>O</div>', async (x) => {
+      const got = [];
+      for (const type of ['beforetoggle', 'toggle']) x('o').addEventListener(type, () => got.push(type));
+      x('o').setAttribute('open', '');
+      await settle();
+      return D.same('toggle', got.join(', ') || '(none)');
+    }), { in: '#event-checks' });
+  D.check('The methods open, close, and toggle, and throw on an ordinary element', spec('idl'),
+    () => scratch('<div id="x-o" openable>O</div><div id="x-p">P</div>', (x) => {
+      const got = [];
+      x('o').openOpenable();
+      got.push(state(x('o')));
+      x('o').closeOpenable();
+      got.push(state(x('o')), x('o').toggleOpenable(), x('o').toggleOpenable(true), x('o').toggleOpenable({ force: false }));
+      try { x('p').openOpenable(); got.push('no error'); } catch (error) { got.push(error.name); }
+      return D.same('open and shown, closed and hidden, true, true, false, NotSupportedError', got.join(', '));
+    }), { in: '#event-checks' });
+  D.check('openable and openableGroup reflect the attributes, and there is no open member', spec('idl'), () => {
+    const div = document.createElement('div');
+    div.openable = true;
+    div.openableGroup = 'x';
+    return D.same('openable="", openablegroup="x", open in element: false',
+      `openable=${JSON.stringify(div.getAttribute('openable'))}, openablegroup=${JSON.stringify(div.getAttribute('openablegroup'))}, open in element: ${'open' in div}`);
+  }, { in: '#event-checks' });
+
+  // Groups.
+  D.check('Opening one closes the others at once', spec('groups'),
+    () => scratch('<div id="x-a" openable openablegroup="xg" open>A</div><div id="x-b" openable openablegroup="xg">B</div><div id="x-c" openable openablegroup="xh" open>C</div>', (x) => {
+      x('b').setAttribute('open', '');
+      return D.same('a: closed and hidden; b: open and shown; c: open and shown', ['a', 'b', 'c'].map((id) => `${id}: ${state(x(id))}`).join('; '));
+    }), { in: '#group-checks' });
+  D.check('The first one that is open in the markup stays open', spec('groups'),
+    () => scratch('<div id="x-a" openable openablegroup="xg" open>A</div><div id="x-b" openable openablegroup="xg" open>B</div>', (x) =>
+      D.same('a: open and shown; b: closed and hidden', ['a', 'b'].map((id) => `${id}: ${state(x(id))}`).join('; '))), { in: '#group-checks' });
+  D.look('One step is open at a time', spec('groups'), {
+    in: '#group-checks',
+    precondition: works,
+    instruction: '<p>In the box above, press the second “Edit”: the payment opens and the shipping closes. Press it again: both are closed.</p>',
+  });
+
+  // Focus.
+  D.check('autofocus gets focus on opening, and closing gives it back', spec('focus'),
+    () => scratch('<button id="x-t" commandfor="x-o" command="toggle">T</button><div id="x-o" openable><input id="x-i" autofocus><button id="x-c" commandfor="x-o" command="close">C</button></div>', (x) => {
+      const focused = () => document.activeElement.id.slice(2) || document.activeElement.localName;
+      x('t').focus();
+      x('t').click();
+      const opened = focused();
+      x('c').focus();
+      x('c').click();
+      return D.same('i, then t', `${opened}, then ${focused()}`);
+    }), { in: '#focus-checks' });
+  D.look('The reply form works from the keyboard', spec('focus'), {
+    in: '#focus-checks',
+    precondition: works,
+    instruction: '<p>Move to “Reply” with Tab and press Enter: the cursor is in the field. Press Tab and then Enter on “Cancel”: the form closes, and “Reply” has focus, ' +
+      'with a focus ring.</p>',
+  });
+
+  // Links and find-in-page.
+  D.check('A link to something inside opens it, and keeps hidden=until-found', spec('revealing'),
+    () => scratch('<div id="x-o" openable><div id="x-u" openable hidden="until-found"><p id="x-p">P</p></div></div>', async (x) => {
+      D.fragment('x-p');
+      await settle();
+      const got = `outer ${state(x('o'))}, inner ${state(x('u'))}, hidden=${x('u').getAttribute('hidden')}`;
+      D.fragment('');
+      return D.same('outer open and shown, inner open and shown, hidden=until-found', got);
+    }), { in: '#find-checks' });
+  D.look('Find-in-page opens the answer, every time', spec('revealing'), {
+    in: '#find-checks',
+    precondition: works,
+    instruction: '<p>Close the answer above if it is open, and search the page for the first two words after “shipping is on the” in it, which are “harbor” and the word for a ship’s captain. ' +
+      'The answer should open with the match marked. Close it with the button, and search again: it should open again.</p>',
+  });
+
+  // Accessibility.
+  D.look('The button is expanded or collapsed', spec('accessibility'), {
+    in: '#at-checks',
+    precondition: works,
+    instruction: '<p>Open the accessibility inspector (Chrome DevTools, Elements panel, Accessibility pane) or a screen reader, and go to “More” in the first table. It should be ' +
+      'collapsed while the rows are closed and expanded while they are open, and control the row group, though it has no <code>aria-expanded</code> attribute. ' +
+      'While they are closed, the rows shouldn’t be in the accessibility tree.</p>',
+  });
+</script>
+</html>

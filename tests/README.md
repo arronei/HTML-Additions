@@ -108,6 +108,7 @@ requirement in the spec, and which requirements have no test.
 | [Tabs element: version 2](../tabs-element-v2/) | [Tests](../tabs-element-v2/tests/) | [What the spec requires](../tabs-element-v2/tests/REQUIREMENTS.md) |
 | [Tree element](../tree-element/) | [Tests](../tree-element/tests/) | [What the spec requires](../tree-element/tests/REQUIREMENTS.md) |
 | [Tree element: selection](../tree-selection/) | [Tests](../tree-selection/tests/) | Not listed yet |
+| [Openable attribute](../openable-attribute/) | [Tests](../openable-attribute/tests/) | [What the spec requires](../openable-attribute/tests/REQUIREMENTS.md) |
 | [Toasts](../toasts/) | [Tests](../toasts/tests/) | [What the spec requires](../toasts/tests/REQUIREMENTS.md) |
 | [Note element](../note-element/) | [Tests](../note-element/tests/) | [What the spec requires](../note-element/tests/REQUIREMENTS.md) |
 | [Visually hidden content](../hidden-visually/) | [Tests](../hidden-visually/tests/) | [What the spec requires](../hidden-visually/tests/REQUIREMENTS.md) |

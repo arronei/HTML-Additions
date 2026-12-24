@@ -6,7 +6,7 @@ behavior can be built and is useful. It isn't meant as a production library.
 | File | What it is |
 | --- | --- |
 | [builtin-commands.js](builtin-commands.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports the new commands natively. |
-| [demo.html](demo.html) | The spec's examples, running live: copy, share, fullscreen, print, media, details, picker, step, and openable buttons with no script of their own. |
+| [demo.html](demo.html) | The spec's examples, running live: copy, share, fullscreen, print, media, details, picker, and step buttons with no script of their own. |
 | [test.html](test.html) | Self-checking tests for the normative behavior. Open the page and it prints `PASS`/`FAIL` lines. |
 
 ## Use it
@@ -48,7 +48,6 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
 | 2.9 Media, 2.10 Details | `runTheMediaCommand`, `runTheDetailsCommand` |
 | 2.11 Pickers | `runTheShowPickerCommand` |
 | 2.12 Stepping a value | `runTheStepCommand` |
-| 2.13 Openable elements | `isOpenable`, `runTheOpenableCommand`, the style in a cascade layer, and the observer that closes an element when its attribute is removed |
 | 2.14 The `command` IDL attribute | the `command` getter on `HTMLButtonElement` |
 | 4 Accessibility considerations | `exposedState`, `updateExposedState` |
 
@@ -89,21 +88,17 @@ real features: `node tools/run-tests.mjs --polyfill builtin-commands`. The subte
     document element" fails for this reason. For open shadow trees this is a gap in the polyfill, not a limit of
     script: reading `event.composedPath()` would find the button. For closed shadow trees script can't see the
     button at all.
-13. **Openable elements don't match `:open`.** Script can't make an element match a pseudo-class, so the polyfill sets a
-    `data-openable-open` attribute on an open element; style that instead of `:open`. The conformance test
-    openable.html: "An open openable element matches :open" fails for this reason.
-14. **User validity.** Script has no direct way to mark a control as changed by the user, and the polyfill doesn't, so
+13. **User validity.** Script has no direct way to mark a control as changed by the user, and the polyfill doesn't, so
     after `step-up` or `step-down` an invalid control doesn't match `:user-invalid`. The conformance test steps.html: "A step sets the control's user validity"
     fails for this reason.
 
-Of the conformance tests that fail with the polyfill, differences 1, 5, 9, 13, and 14 are limits of script, and 8 and 12
+Of the conformance tests that fail with the polyfill, differences 1, 5, 9, and 13 are limits of script, and 8 and 12
 are gaps in the polyfill. None is a bug in what the polyfill does implement.
 
 ## Notes for browser engines
 
 - **Every command is a call the engine already has:** `writeText()`, `share()`, `requestFullscreen()`,
   `exitFullscreen()`, the printing steps, `play()`, `pause()`, `muted`, `showPicker()`, `stepUp()`, `stepDown()`, and the `open` attribute.
-  Openable elements are the exception: they need a new attribute and state. The rest of the new code is the
-  keyword table, the validity rules, and the step that picks the call.
+  The new code is the keyword table, the validity rules, and the step that picks the call.
 - **Activation** comes from the button's own activation behavior, so the checks those calls already make for
   transient activation pass when, and only when, the user activated the button.

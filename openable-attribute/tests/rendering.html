@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Openable attribute: the attributes and how they render</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#the-openable-attribute">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/openable.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, '<div id="a" openable>A</div><div id="b" openable open>B</div><div id="c" openable="false">C</div>');
+    assert_state($('a'), false, 'an openable element with no open attribute is closed');
+    assert_state($('b'), true, 'one with an open attribute is open');
+    assert_state($('c'), false, 'openable is a boolean attribute, so any value turns it on (#the-openable-attribute)');
+  }, 'An openable element is closed unless it has an open attribute');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="o" openable>O</div>');
+    $('o').setAttribute('open', '');
+    assert_state($('o'), true, 'the page adds open');
+    $('o').removeAttribute('open');
+    assert_state($('o'), false, 'the page removes open');
+  }, 'The page can open and close an element with the attribute');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    $('open').click();
+    $('o').removeAttribute('openable');
+    await settle();
+    assert_true($('o').hasAttribute('open'), 'removing openable leaves open alone (#the-open-attribute, note)');
+    $('o').removeAttribute('open');
+    assert_true(shown($('o')), 'nothing hides an element that is not openable (#rendering)');
+    $('o').setAttribute('openable', '');
+    assert_state($('o'), false, 'it is closed when the attribute comes back');
+  }, 'Removing openable leaves an ordinary element with its open attribute');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="o" openable>O</div><div id="p" open>P</div>');
+    assert_false($('o').matches(':open'), 'a closed openable element does not match :open (#the-open-attribute)');
+    $('o').setAttribute('open', '');
+    assert_true($('o').matches(':open'), 'an open one does (#the-open-attribute)');
+    assert_false($('p').matches(':open'), 'open means nothing on an element that is not openable (#the-open-attribute)');
+  }, 'An open element matches :open');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, `<details id="details" openable><summary>S</summary>D</details><input id="input" openable>
+      <select id="select" openable><option>S</select><dialog id="dialog" openable open>D</dialog>`);
+    for (const id of ['details', 'input', 'select', 'dialog']) {
+      assert_true(shown($(id)), `openable does not hide a ${id} element (#the-openable-attribute)`);
+      assert_throws_dom('NotSupportedError', () => $(id).openOpenable(), `a ${id} element is never an openable element (#idl)`);
+    }
+  }, 'details, dialog, input, and select elements are not openable elements');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, '<table><tr><td>1<tbody id="body" openable><tr><td>2</tbody><tr id="row" openable><td>3</table><ul><li id="li" openable>4</ul>');
+    for (const [id, display] of [['body', 'table-row-group'], ['row', 'table-row'], ['li', 'list-item']]) {
+      assert_equals(getComputedStyle($(id)).display, 'none', `a closed ${id} is not rendered (#rendering)`);
+      $(id).openOpenable();
+      assert_equals(getComputedStyle($(id)).display, display, `an open ${id} has the display it would have without the attribute (#rendering)`);
+    }
+  }, 'Table parts and list items open with their own display');
+
+  test((t) => {
+    const $ = fixture(t, '<style>.flex { display: flex }</style><div id="o" class="flex" openable>O</div><div id="p" openable>P</div>');
+    assert_false(shown($('p')), 'positive control: the user agent style hides a closed element (#rendering)');
+    assert_true(shown($('o')), 'an author style that sets display wins over it (#rendering, note)');
+  }, 'An author display value shows a closed element');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, '<div id="h" openable open hidden>H</div><div id="p" openable open popover>P</div><div id="o" openable open>O</div>');
+    assert_true(shown($('o')), 'positive control: an open element is shown (#rendering)');
+    assert_false(shown($('h')), 'hidden still hides an open element (#with-other-attributes)');
+    assert_false(shown($('p')), 'so does popover while it is not showing (#with-other-attributes)');
+    $('p').showPopover();
+    assert_true(shown($('p')), 'an open element that is a showing popover is shown (#with-other-attributes)');
+    $('p').closeOpenable();
+    assert_false(shown($('p')), 'both states have to allow it (#with-other-attributes)');
+  }, 'hidden and popover are separate states');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable hidden="until-found">O</div><table><tbody id="b" openable hidden="until-found"><tr><td>B</table>
+      <span id="s" openable hidden="until-found">S</span>`);
+    assert_equals(getComputedStyle($('o')).display, 'block', 'a closed element with hidden=until-found keeps its box (#rendering)');
+    assert_equals(getComputedStyle($('o')).contentVisibility, 'hidden', 'and its contents are not rendered (#rendering)');
+    assert_equals(getComputedStyle($('b')).display, 'none', 'a table part is not rendered at all (#rendering)');
+    assert_equals(getComputedStyle($('s')).display, 'block', 'an inline element gets a box that can hide its contents (#rendering)');
+    for (const id of ['o', 'b', 's']) $(id).setAttribute('open', '');
+    assert_equals(getComputedStyle($('o')).contentVisibility, 'visible', 'an open element shows its contents with hidden=until-found (#rendering)');
+    assert_equals(getComputedStyle($('b')).display, 'table-row-group', 'an open table part is rendered (#rendering)');
+    assert_equals(getComputedStyle($('s')).display, 'inline', 'an open inline element is inline again (#rendering)');
+  }, 'hidden=until-found describes the closed state only');
+</script>

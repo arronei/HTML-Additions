@@ -1,9 +1,9 @@
 /**
  * Polyfill for more built-in invoker commands, as defined in ../spec/index.bs ("More Built-in Commands"):
  * copy, share, fullscreen, request-fullscreen, exit-fullscreen, print, play-pause, play, pause,
- * mute, toggle, open, and close on <details>, show-picker, step-up, step-down, and toggle-openable, open-openable, and
- * close-openable on elements with an openable attribute. A successful copy fires a `copied` event at the button, and
- * print and share work with no commandfor attribute.
+ * mute, toggle, open, and close on <details>, show-picker, step-up, and step-down. A successful copy fires a `copied`
+ * event at the button, and print and share work with no commandfor attribute. For toggle, open, and close on elements
+ * with an openable attribute, load ../../openable-attribute/polyfill/openable-attribute.js too, in any order.
  *
  * Load it once, anywhere in the page:  <script src="builtin-commands.js"></script>
  *
@@ -20,8 +20,7 @@
   const asciiLowercase = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
   // §2.1 New keywords, grouped by their valid targets (§2.2).
-  const ANY_ELEMENT = new Set(['copy', 'share', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print',
-    'toggle-openable', 'open-openable', 'close-openable']);
+  const ANY_ELEMENT = new Set(['copy', 'share', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print']);
   const MEDIA = new Set(['play-pause', 'play', 'pause', 'mute']);
   const DETAILS = new Set(['toggle', 'open', 'close']);
   const STEPS = new Set(['step-up', 'step-down']);
@@ -186,32 +185,6 @@
     target.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // §2.13 Openable elements. TODO: arronei: script can't make an element match :open, so an open one has a
-  // data-openable-open attribute instead. The style is in a cascade layer, so any author style wins, as over a UA style.
-  const OPEN = 'data-openable-open';
-  const isOpenable = (element) => element instanceof HTMLElement && element.matches('[openable]:not(details, dialog, input, select)');
-  const style = document.createElement('style');
-  style.textContent = `@layer builtin-commands-polyfill {
-    [openable]:not(details, dialog, input, select, [${OPEN}]) { display: none; }
-  }`;
-  (document.head ?? document.documentElement).prepend(style);
-
-  function runTheOpenableCommand(keyword, target, button) {
-    if (!isOpenable(target)) return;
-    const isOpen = target.hasAttribute(OPEN);
-    if (keyword === (isOpen ? 'open-openable' : 'close-openable')) return;
-    const states = { oldState: isOpen ? 'open' : 'closed', newState: isOpen ? 'closed' : 'open', source: button };
-    if (!target.dispatchEvent(new ToggleEvent('beforetoggle', { ...states, cancelable: !isOpen }))) return;
-    if (!target.isConnected || !isOpenable(target) || target.hasAttribute(OPEN) !== isOpen) return;
-    target.toggleAttribute(OPEN, !isOpen);
-    setTimeout(() => target.dispatchEvent(new ToggleEvent('toggle', states)));
-  }
-
-  // Removing the openable attribute closes the element.
-  new MutationObserver((records) => {
-    for (const { target } of records) if (!target.hasAttribute('openable')) target.removeAttribute(OPEN);
-  }).observe(document, { subtree: true, attributeFilter: ['openable'] });
-
   // §2.4 Changes to the button's activation behavior. TODO: arronei: a click listener runs after the page's own
   // listeners on the way up, so a listener that stops propagation also stops the command.
   addEventListener('click', (event) => {
@@ -239,7 +212,6 @@
     else if (MEDIA.has(keyword)) runTheMediaCommand(keyword, target);
     else if (keyword === 'show-picker') runTheShowPickerCommand(target);
     else if (STEPS.has(keyword)) runTheStepCommand(keyword, target, button);
-    else if (keyword.endsWith('-openable')) runTheOpenableCommand(keyword, target, button);
     else runTheDetailsCommand(keyword, target);
   });
 
@@ -252,7 +224,6 @@
     const target = commandTarget(button);
     if (!target || !isValidCommand(keyword, target)) return null;
     if (DETAILS.has(keyword)) return ['aria-expanded', String(target.open)];
-    if (keyword.endsWith('-openable')) return isOpenable(target) ? ['aria-expanded', String(target.hasAttribute(OPEN))] : null;
     if (keyword === 'play-pause') return ['aria-pressed', String(!target.paused)];
     if (keyword === 'mute') return ['aria-pressed', String(target.muted)];
     if (keyword === 'fullscreen') return ['aria-pressed', String(isShownFullscreen(target))];
@@ -279,7 +250,7 @@
     document.addEventListener(type, updateAll, true); // These don't all bubble, so listen while capturing.
   }
   new MutationObserver(updateAll).observe(document, {
-    subtree: true, childList: true, attributes: true, attributeFilter: ['command', 'commandfor', 'id', 'openable'],
+    subtree: true, childList: true, attributes: true, attributeFilter: ['command', 'commandfor', 'id'],
   });
   updateAll();
 })();

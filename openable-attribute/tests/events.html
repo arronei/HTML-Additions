@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Openable attribute: the beforetoggle and toggle events</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#events">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/openable.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const seen = [];
+    for (const type of ['beforetoggle', 'toggle']) {
+      $('o').addEventListener(type, (event) => {
+        assert_true(event instanceof ToggleEvent, `${type} is a ToggleEvent (#events)`);
+        assert_false(event.bubbles, `${type} does not bubble (#events)`);
+        seen.push(`${type} ${event.oldState}-${event.newState} ${event.cancelable} ${event.source?.id} ${shown($('o'))}`);
+      });
+    }
+    $('open').click();
+    assert_array_equals(seen, ['beforetoggle closed-open true open false'],
+      'beforetoggle fires before it opens, cancelable, with the button as its source; toggle comes in a later task (#opening-and-closing)');
+    await settle();
+    $('open').click();
+    $('close').click();
+    await settle();
+    assert_array_equals(seen, [
+      'beforetoggle closed-open true open false', 'toggle closed-open false open true',
+      'beforetoggle open-closed false close true', 'toggle open-closed false close false',
+    ], 'closing fires both too, and can\'t be canceled; a command that changes nothing fires neither (#opening-and-closing)');
+  }, 'A command fires beforetoggle and toggle');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable open>O</div>${BUTTONS}`);
+    $('o').addEventListener('beforetoggle', (event) => event.preventDefault());
+    $('close').click();
+    assert_state($('o'), false, 'canceling beforetoggle does not stop closing (#events)');
+    $('open').click();
+    assert_state($('o'), false, 'canceling it stops opening (#events)');
+  }, 'Canceling beforetoggle stops opening, not closing');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    let calls = 0;
+    $('o').addEventListener('beforetoggle', () => { calls++; $('o').removeAttribute('openable'); }, { once: true });
+    $('open').click();
+    assert_equals(calls, 1, 'positive control: beforetoggle fired (#events)');
+    assert_false($('o').hasAttribute('open'), 'an element that stopped being openable during beforetoggle does not open (#opening-and-closing)');
+  }, 'A beforetoggle listener can make the element not openable');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    $('o').addEventListener('beforetoggle', () => $('o').setAttribute('open', ''), { once: true });
+    const seen = recordToggles($('o'));
+    $('open').click();
+    await settle();
+    assert_state($('o'), true, 'it is open');
+    assert_array_equals(seen, ['beforetoggle o closed-open', 'toggle o closed-open'], 'it opens once (#opening-and-closing)');
+  }, 'A beforetoggle listener can open the element itself');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="o" openable>O</div>');
+    const seen = recordToggles($('o'));
+    $('o').setAttribute('open', '');
+    await settle();
+    $('o').setAttribute('open', 'again');
+    await settle();
+    $('o').removeAttribute('open');
+    await settle();
+    assert_array_equals(seen, ['toggle o closed-open', 'toggle o open-closed'],
+      'adding and removing the attribute fires toggle and no beforetoggle, and changing its value fires nothing (#events)');
+  }, 'Changing the attribute fires only toggle');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const seen = recordToggles($('o'));
+    $('open').click();
+    $('close').click();
+    $('open').click();
+    await settle();
+    assert_array_equals(seen, ['beforetoggle o closed-open', 'beforetoggle o open-closed', 'beforetoggle o closed-open', 'toggle o closed-open'],
+      'several changes in a row give one toggle event, with the state from before the first (#events)');
+  }, 'Toggle events are coalesced');
+
+  promise_test(async (t) => {
+    assert_feature();
+    const seen = [];
+    const listener = (event) => seen.push(event.type);
+    document.addEventListener('toggle', listener, true);
+    t.add_cleanup(() => document.removeEventListener('toggle', listener, true));
+    const $ = fixture(t, '<div id="o" openable open>O</div>');
+    $('o').after($('o').cloneNode(true));
+    await settle();
+    assert_array_equals(seen, [], 'no event fires for an element that is open from the start, parsed or cloned (#events)');
+    $('o').removeAttribute('open');
+    await settle();
+    assert_array_equals(seen, ['toggle'], 'positive control: a change fires toggle (#events)');
+  }, 'No event fires for an element that is open from the start');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const trusted = [];
+    for (const type of ['beforetoggle', 'toggle']) $('o').addEventListener(type, (event) => trusted.push(event.isTrusted));
+    $('open').click();
+    await settle();
+    assert_array_equals(trusted, [true, true], 'the user agent fires both events (#opening-and-closing, #events)');
+  }, 'The events are trusted');
+</script>

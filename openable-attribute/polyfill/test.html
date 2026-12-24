@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Openable attribute polyfill: tests</title>
+<div id="early" openable openablegroup="early" open>E</div><div id="early-2" openable openablegroup="early" open>E</div>
+<script src="openable-attribute.js"></script>
+<pre id="log"></pre>
+<script>
+  'use strict';
+  const log = document.getElementById('log');
+  let failed = 0;
+  const tests = [];
+  const test = (name, body) => tests.push([name, body]);
+
+  function assertEqual(actual, expected, label) {
+    const a = JSON.stringify(actual);
+    const e = JSON.stringify(expected);
+    if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  // The polyfill sees new markup and attribute changes a microtask late.
+  async function fixture(html) {
+    const container = document.createElement('div');
+    container.id = 'fixture';
+    container.innerHTML = html;
+    document.body.append(container);
+    await settle();
+    return (id) => document.getElementById(id);
+  }
+
+  const aria = (el) => el.getAttribute('aria-expanded');
+
+  test('elements from before the script: the first in a group stays open', () => {
+    assertEqual([document.getElementById('early').hasAttribute('open'), document.getElementById('early-2').hasAttribute('open')], [true, false], 'open');
+  });
+
+  test('aria-expanded follows the state, however it changes', async () => {
+    const $ = await fixture('<button id="b" commandfor="o" command="toggle">B</button><button id="c" commandfor="o" command="close">C</button><div id="o" openable>O</div>');
+    assertEqual([aria($('b')), aria($('c'))], ['false', 'false'], 'at first');
+    $('b').click();
+    assertEqual([aria($('b')), aria($('c'))], ['true', 'true'], 'after a click');
+    $('o').removeAttribute('open');
+    await settle();
+    assertEqual(aria($('b')), 'false', 'after the page closes it');
+    $('b').setAttribute('commandfor', 'none');
+    await settle();
+    assertEqual(aria($('b')), null, 'after the button loses its target');
+  });
+
+  test("an author's aria-expanded is left alone, and so are other buttons", async () => {
+    const $ = await fixture('<button id="b" commandfor="o" command="toggle" aria-expanded="mine">B</button><button id="c" commandfor="p" command="toggle">C</button><div id="o" openable>O</div><div id="p">P</div>');
+    $('b').click();
+    await settle();
+    assertEqual([aria($('b')), aria($('c'))], ['mine', null], 'aria-expanded');
+  });
+
+  test('the hidden attribute comes back after a match', async () => {
+    const $ = await fixture('<div id="o" openable hidden="until-found">O</div>');
+    // What the browser does when it finds text in the element.
+    $('o').dispatchEvent(new Event('beforematch', { bubbles: true }));
+    $('o').removeAttribute('hidden');
+    await settle();
+    assertEqual([$('o').hasAttribute('open'), $('o').getAttribute('hidden')], [true, 'until-found'], 'open and hidden');
+    $('o').removeAttribute('hidden');
+    await settle();
+    assertEqual($('o').getAttribute('hidden'), null, 'the page can still remove it');
+  });
+
+  test('an open element in a group that is moved in the page stays open', async () => {
+    const $ = await fixture('<p id="p"></p><div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="g">B</div>');
+    $('p').append($('a'));
+    await settle();
+    assertEqual($('a').hasAttribute('open'), true, 'open');
+  });
+
+  test('details, dialogs, and popovers still work', async () => {
+    const $ = await fixture('<button id="b" commandfor="d" command="show-modal">B</button><dialog id="d">D</dialog><button id="p" commandfor="m" command="toggle-popover">P</button><div id="m" popover>M</div>');
+    $('b').click();
+    assertEqual([$('d').open, $('b').command], [true, 'show-modal'], 'dialog');
+    $('d').close();
+    $('p').click();
+    assertEqual($('m').matches(':popover-open'), true, 'popover');
+  });
+
+  (async () => {
+    for (const [name, body] of tests) {
+      document.getElementById('fixture')?.remove();
+      try {
+        await body();
+        log.textContent += `PASS  ${name}\n`;
+      } catch (error) {
+        failed++;
+        log.textContent += `FAIL  ${name}\n      ${error.message}\n`;
+      }
+    }
+    log.textContent += failed ? `\n${failed} FAILED\n` : '\nALL PASSED\n';
+    document.title = failed ? 'FAIL' : 'PASS';
+  })();
+</script>

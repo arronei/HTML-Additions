@@ -1,0 +1,757 @@
+<pre class=metadata>
+Title: The Openable Attribute
+Shortname: openable-attribute
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/openable-attribute/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification adds an <code>openable</code> attribute that lets any HTML element, such as extra table
+    rows, a submenu, or a side panel, be opened and closed in place by a button anywhere on the page, without
+    script. The browser keeps the state, hides the closed content, tells assistive technology whether it is open, fires
+    events, and can open it for a link or for find-in-page. It builds on Open UI's Openable API draft and fills in what
+    that draft leaves open.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:button
+spec:html; type:element; text:details
+spec:html; type:element; text:dialog
+spec:html; type:element; text:summary
+spec:html; type:element; text:input
+spec:html; type:element; text:select
+spec:html; type:element; text:table
+spec:html; type:element; text:tbody
+spec:html; type:element-attr; for:details; text:open
+spec:html; type:element-attr; for:details; text:name
+spec:html; type:dfn; text:being rendered
+spec:html; type:dfn; text:focusable
+</pre>
+
+<pre class=anchors>
+spec: builtin-commands; urlPrefix: https://arronei.github.io/HTML-Additions/builtin-commands/spec/
+    type: attr-value
+        for: button/command
+            text: toggle; url: #button-command-toggle
+            text: open; url: #button-command-open
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: form-elements.html
+        type: element-attr
+            for: button
+                text: command; url: #attr-button-command
+                text: commandfor; url: #attr-button-commandfor
+        type: attr-value
+            for: button/command
+                text: close; url: #attr-button-command-close
+        type: dfn
+            text: button activation behavior; url: #the-button-element:activation-behaviour
+            text: determining if a command is valid; url: #determine-if-command-is-valid
+    urlPrefix: interaction.html
+        type: dfn
+            text: ancestor revealing algorithm; url: #ancestor-revealing-algorithm
+            text: toggle task tracker; url: #toggle-task-tracker
+        type: element-attr
+            for: html-global
+                text: hidden; url: #attr-hidden
+                text: autofocus; url: #attr-fe-autofocus
+        type: interface
+            text: ToggleEvent; url: #toggleevent
+        type: attribute
+            for: ToggleEvent
+                text: oldState; url: #dom-toggleevent-oldstate
+                text: newState; url: #dom-toggleevent-newstate
+                text: source; url: #dom-toggleevent-source
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: enumerated attribute; url: #enumerated-attribute
+            text: missing value default; url: #missing-value-default
+            text: invalid value default; url: #invalid-value-default
+            text: boolean attribute; url: #boolean-attribute
+    urlPrefix: popover.html
+        type: element-attr
+            for: html-global
+                text: popover; url: #attr-popover
+        type: dfn
+            text: popover focusing steps; url: #popover-focusing-steps
+    urlPrefix: interactive-elements.html
+        type: dfn
+            text: queue a details toggle event task; url: #queue-a-details-toggle-event-task
+    urlPrefix: semantics-other.html
+        type: dfn
+            text: open pseudo-class; url: #selector-open
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Pages often have a part that a button shows and hides in place: the details of an order under its row, a submenu in a
+sidebar, a filter panel, a reply form. The content isn't in a layer above the page, so it isn't a popover or a dialog. It
+is just closed or open.
+
+HTML has <{details}> for this, and it is the right choice when the button sits right on top of the content. But the
+<{summary}> has to be inside the <{details}> element, next to the content that it opens. That rules out many designs:
+
+* **Table rows.** A <{details}> element can't be wrapped around a <code>&lt;tr></code> or a <{tbody}>.
+* **A button somewhere else,** such as one in a toolbar that opens a panel on the other side of the page.
+* **A link and a button side by side,** as in a menu where "Products" is a link and an arrow beside it opens the submenu.
+* **Several buttons** for one part, such as "Show filters" above a list and "Done" at the end of the filters.
+
+So pages write a script that hides an element, keeps <code>aria-expanded</code> in step, and moves focus when the element
+that has it goes away. Many forget one of these, and find-in-page and links to a fragment don't reach the closed part at all.
+
+The <code>openable</code> attribute makes any element something that opens and closes:
+
+<div class=example id=example-intro>
+    <xmp highlight=html>
+    <table>
+      <tr><th>Orders <td>128
+          <td><button commandfor="more" command="toggle">More</button>
+      <tbody id="more" openable>
+        <tr><th>Returned <td>3 <td>
+        <tr><th>Canceled <td>5 <td>
+      </tbody>
+    </table>
+    </xmp>
+
+    The two rows are closed at first. The button opens and closes them, and a screen reader hears whether they are open.
+</div>
+
+<figure>
+    <img src="images/rows.png" width=600 alt="The same table twice. On the left a More button and one row, Orders. On the right the rows Returned and Canceled are open under it.">
+    <figcaption>The table, closed and open.</figcaption>
+</figure>
+
+<h3 id=which-to-use>Which one to use</h3>
+
+<table class=data>
+    <thead><tr><th>Use<th>When
+    <tbody>
+        <tr><td><{details}><td>The button is directly above the content, and one element can hold both.
+        <tr><td><code>openable</code><td>The content opens in place, and the button is somewhere else or the content is something that
+            <{details}> can't hold.
+        <tr><td><{html-global/popover}><td>The content appears above the page, and a click outside or <kbd>Esc</kbd> closes it.
+        <tr><td><{dialog}><td>The user has to deal with it before going on, or it is a window of its own.
+</table>
+
+<h3 id=relation-to-open-ui>How this differs from Open UI's draft</h3>
+
+Open UI's <a href="https://open-ui.org/components/openable.explainer/">Openable API explainer</a> is an early draft. The group
+<a href="https://www.w3.org/2025/01/09-openui-minutes.html">resolved in January 2025</a> to add an attribute like this one, with
+all names still open. The explainer has several sections that say "TODO". This specification keeps its idea and most of its names, and makes these choices:
+
+<table class=data>
+    <thead><tr><th><th>Open UI's draft<th>This specification
+    <tbody>
+        <tr><td>Commands
+            <td><code>toggle-openable</code>, <code>open-openable</code>, and <code>close-openable</code>
+            <td><code>toggle</code>, <code>open</code>, and <code>close</code>, as on <{details}>; see [[#commands]]
+        <tr><td>Open at first
+            <td>A <code>defaultopen</code> attribute
+            <td>The <{html-global/open}> attribute, which is also the current state; see [[#the-open-attribute]]
+        <tr><td>Find-in-page
+            <td><code>hidden="until-found"</code> on the same element
+            <td>The same; see [[#revealing]]
+        <tr><td>Links to a fragment in closed content
+            <td>Open it only with <code>hidden="until-found"</code>
+            <td>Always open it
+        <tr><td>One open at a time
+            <td>Not mentioned
+            <td>The <{html-global/openablegroup}> attribute; see [[#groups]]
+        <tr><td>Which elements
+            <td>TODO
+            <td>All but the four that have an open state of their own
+        <tr><td>Changing the state by script
+            <td>Three methods
+            <td>The same three, or the attribute
+        <tr><td>Tab order
+            <td>The open element comes right after its button
+            <td>Unchanged: the order in the document; see [[#alt-tab-order]]
+        <tr><td>Focus when it closes
+            <td>Back to where it was before it opened, if focus was inside
+            <td>To the button that opened it, if focus was inside, also when it was open from the start
+</table>
+
+<h3 id=relation-to-builtin-commands>The commands and their specification</h3>
+
+<a href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/">More Built-in Commands</a> adds the <code>toggle</code> and <code>open</code>
+commands for <{details}>, and lets the existing <code>close</code> command work on it too. This specification makes the same three commands work on [=openable
+elements=]. So each name does one thing, on whichever kind of element it is pointed at. This specification has all the rules for [=openable elements=], and
+that one has all the others.
+
+
+<h2 id=the-openable-attribute>The <code>openable</code> attribute</h2>
+
+The <dfn element-attr for=html-global export>openable</dfn> content attribute is a [=boolean attribute=] that may be specified on
+any [=HTML element=] other than <{details}>, <{dialog}>, <{input}>, and <{select}>.
+
+An <dfn export>openable element</dfn> is an [=HTML element=] that has an <{html-global/openable}> attribute and is not a <{details}>,
+<{dialog}>, <{input}>, or <{select}> element. Those four have an open state of their own, and the attribute does nothing on them. To open and
+close one of them in place, wrap it.
+
+<h3 id=the-open-attribute>The <code>open</code> attribute</h3>
+
+The <dfn element-attr for=html-global export>open</dfn> content attribute is a [=boolean attribute=] that may be specified on an
+[=openable element=]. The element is <dfn export for="openable element">open</dfn> while it has the attribute, and
+<dfn export for="openable element">closed</dfn> while it doesn't. On an element that isn't an [=openable element=], this
+specification gives the attribute no meaning; <{details}> and <{dialog}> keep theirs.
+
+The attribute is the current state, as on <{details}>. The user agent adds and removes it, and so can the page.
+
+<div class=example id=example-open>
+    A panel that is open at first, with one button beside it and one inside:
+
+    <xmp highlight=html>
+    <button commandfor="help" command="toggle">Help</button>
+    …
+    <aside id="help" openable open>
+      <h2>Getting started</h2>
+      <p>…</p>
+      <button commandfor="help" command="close">Got it</button>
+    </aside>
+    </xmp>
+</div>
+
+Note: Removing the <{html-global/openable}> attribute leaves <{html-global/open}> alone. The element is then an ordinary one, which
+nothing hides.
+
+An [=openable element=] matches the [=open pseudo-class|<code>:open</code>=] pseudo-class while it is [=openable element/open=].
+
+<h3 id=with-other-attributes>With <code>hidden</code> and <code>popover</code></h3>
+
+An element with <code>hidden="until-found"</code> can be found while it is closed; see [[#revealing]]. Any other value of
+<{html-global/hidden}> hides the element whether it is open or not. So does a <{html-global/popover}> attribute while the element isn't showing as a popover:
+the two states are separate, and both have to allow the element to be shown. Authors should not use either of those on an [=openable element=].
+
+<h3 id=groups>Groups</h3>
+
+The <dfn element-attr for=html-global export>openablegroup</dfn> content attribute may be specified on an [=openable element=]. Its value is the name of a group, any text that isn't
+empty. Two [=openable elements=] are in the same <dfn>openable group</dfn> if they are in the same [=tree=], and their <{html-global/openablegroup}> attributes have the same
+value, which isn't empty.
+
+At most one element in a group is open:
+
+* When an <{html-global/open}> attribute is added to an [=openable element=], however that happens, the user agent must remove the <{html-global/open}> attribute from every other element in its [=openable group=].
+* When an [=openable element=] that is [=openable element/open=] joins a group in which another is open, the user agent must remove its own <{html-global/open}> attribute. An
+    element joins a group when it is inserted, by the parser too, and when its <{html-global/openable}> or <{html-global/openablegroup}> attribute changes. So of several that are open in
+    the markup, the first stays open.
+
+The one that is open can be closed, which leaves none open.
+
+These are the rules of <{details}> elements that share a <{details/name}>. The attribute isn't called <code>name</code>, because that already means something else on elements
+such as <code>form</code>. An element should not be inside another one of its own group, because opening the inner one would close the outer one.
+
+<div class=example id=example-group>
+    A checkout with one step open at a time:
+
+    <xmp highlight=html>
+    <h2>Shipping <button commandfor="shipping" command="toggle">Edit</button></h2>
+    <section id="shipping" openable openablegroup="checkout" open>…</section>
+
+    <h2>Payment <button commandfor="payment" command="toggle">Edit</button></h2>
+    <section id="payment" openable openablegroup="checkout">…</section>
+    </xmp>
+</div>
+
+
+<h2 id=opening-and-closing>Opening and closing</h2>
+
+<div algorithm="set the open state">
+    To <dfn export>set the open state</dfn> of an [=openable element=] |element| to |newState|, which is "<code>open</code>" or
+    "<code>closed</code>", given an element or null |source|:
+
+    1. Let |oldState| be "<code>open</code>" if |element| is [=openable element/open=], and "<code>closed</code>" otherwise.
+
+    1. If |newState| is |oldState|, return.
+
+    1. Let |proceed| be the result of [=firing an event=] named <a event for=HTMLElement><code>beforetoggle</code></a> at |element|, using {{ToggleEvent}}, with the
+        {{Event/cancelable}} attribute initialized to true if |newState| is "<code>open</code>" and false otherwise, the
+        {{ToggleEvent/oldState}} attribute initialized to |oldState|, the {{ToggleEvent/newState}} attribute initialized to |newState|, and
+        the {{ToggleEvent/source}} attribute initialized to |source|.
+
+    1. If |proceed| is false, return.
+
+    1. If |element| is no longer an [=openable element=], or its state is already |newState|, return. A listener may have changed either.
+
+    1. Set |element|'s <dfn for="openable element">pending source</dfn> to |source|.
+
+    1. If |newState| is "<code>open</code>":
+
+        1. Set |element|'s <dfn for="openable element">opener</dfn> to |source|.
+
+        1. [=Set an attribute value|Set=] |element|'s <{html-global/open}> attribute to the empty string.
+
+        1. Set |element|'s [=openable element/pending source=] to null.
+
+        1. If |element| is [=connected=], run the [=popover focusing steps=] for |element|.
+
+    1. Otherwise:
+
+        1. Let |hadFocus| be true if the focused element is |element| or a [=shadow-including descendant=] of it, and false otherwise.
+
+        1. [=Remove an attribute by name|Remove=] |element|'s <{html-global/open}> attribute.
+
+        1. Set |element|'s [=openable element/pending source=] to null.
+
+        1. If |hadFocus| is true, [=return focus from an openable element|return focus=] from |element|.
+</div>
+
+Every [=HTML element=] has a [=openable element/pending source=] and an [=openable element/opener=], each an element or null, initially null.
+
+Note: The [=popover focusing steps=] move focus only if <var ignore>element</var>, or something in it, has an
+<{html-global/autofocus}> attribute. Otherwise focus stays on the button, and the new content follows in the order of the document.
+
+<h3 id=focus>Focus when an element closes</h3>
+
+Hiding the element that has focus would leave the keyboard user nowhere. The user agent moves focus to the button that opened the content, or that can open
+it again:
+
+<div algorithm>
+    To <dfn>return focus from an openable element</dfn> |element|:
+
+    1. Let |candidates| be a list with |element|'s [=openable element/opener=], if it isn't null, followed by each <{button}> element, in [=tree
+        order=], that is in the same [=tree=] as |element|, whose <{button/commandfor}> attribute gives |element|, and whose
+        <{button/command}> attribute is in the Toggle or Open state.
+
+    1. For each |candidate| of |candidates|: if |candidate| is [=focusable=], is [=being rendered=], and isn't a [=shadow-including inclusive descendant=] of |element|,
+        run the [=focusing steps=] for |candidate|, and return.
+</div>
+
+If there is no such element, the user agent does what it does when any focused element is hidden.
+
+<h3 id=events>Events</h3>
+
+<div algorithm="openable attribute change steps">
+    When the <{html-global/open}> attribute of an [=openable element=] |element| is added or removed, unless that is part of parsing or cloning |element|:
+
+    1. Let |oldState| be "<code>closed</code>" and |newState| be "<code>open</code>" if the attribute was added, and the other way around if it was removed.
+
+    1. Do what [=queue a details toggle event task=] does, given |element|, |oldState|, and |newState|, with a [=toggle task tracker=] for |element| of its own, and with the
+        event's {{ToggleEvent/source}} attribute initialized to the value that |element|'s [=openable element/pending source=] has now.
+</div>
+
+So two events tell a page about a change:
+
+* <dfn event for=HTMLElement><code>beforetoggle</code></dfn> fires just before a button or a method opens or closes the element.
+    Canceling it stops the element from opening. It can't stop it from closing. It is the place to fill in content that is
+    needed only when it is shown.
+* <dfn event for=HTMLElement><code>toggle</code></dfn> fires soon after every change, however it was made. Several changes in a row give one event.
+    An element that is closed because another in its group opened gets only this event.
+
+Neither event bubbles. When the page changes the <{html-global/open}> attribute itself, or the user agent [[#revealing|opens the element for a link or for find-in-page]], only
+<code>toggle</code> fires. No event fires for an element that is open from the start.
+
+<div class=example id=example-lazy>
+    Comments that are loaded the first time they are opened:
+
+    <xmp highlight=html>
+    <button commandfor="comments" command="toggle">Comments</button>
+    <section id="comments" openable></section>
+    <script>
+      const comments = document.getElementById("comments");
+      comments.addEventListener("beforetoggle", async () => {
+        comments.textContent = "Loading…";
+        comments.innerHTML = await (await fetch("/comments")).text();
+      }, { once: true });
+    </script>
+    </xmp>
+</div>
+
+
+<h2 id=commands>Commands</h2>
+
+Three keywords of the <{button/command}> attribute work on [=openable elements=]:
+
+<table class=data id=command-keywords>
+    <thead><tr><th>Keyword<th>State<th>Where it comes from<th>What it does to an openable element
+    <tbody>
+        <tr><td><a attr-value for=button/command><code>toggle</code></a><td>Toggle
+            <td><a href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#details">More Built-in Commands</a>, for <{details}>
+            <td>Opens it if it is closed, and closes it if it is open.
+        <tr><td><a attr-value for=button/command><code>open</code></a><td>Open
+            <td>The same
+            <td>Opens it.
+        <tr><td><a attr-value for=button/command><code>close</code></a><td>Close
+            <td>HTML, for <{dialog}>, and More Built-in Commands, for <{details}>
+            <td>Closes it.
+</table>
+
+A user agent that implements this specification and not that one adds the first two keywords and their states too, with [=openable elements=] as their only
+targets.
+
+When HTML is [=determining if a command is valid=] for a target, the Toggle, Open, and Close states are also valid if the target is an [=openable element=].
+
+Note: On an element that is neither an [=openable element=] nor one of the others that these commands work on, the command isn't valid. The button then does nothing, and no
+<code>command</code> event fires. A <code>toggle</code> button for a plain <code>&lt;div></code> is most likely a mistake.
+
+<div algorithm="button activation behavior (openable)">
+    In the [=button activation behavior=], after the steps that fire the <code>command</code> event, and return if it was canceled or if the target isn't connected, add
+    these for the three states, given the target |target| and the button |button|:
+
+    1. If |target| is an [=openable element=]:
+
+        1. Let |newState| be "<code>open</code>" if the state is Open, or if it is Toggle and |target| is [=openable element/closed=]. Otherwise, let it be
+            "<code>closed</code>".
+
+        1. [=Set the open state=] of |target| to |newState|, given |button|.
+
+        1. Return.
+</div>
+
+The {{HTMLButtonElement/command}} IDL attribute returns "<code>toggle</code>" and "<code>open</code>", in lowercase, like the existing keywords.
+
+<div class=example id=example-menu>
+    A submenu beside a link. The link still works, and the arrow opens the list:
+
+    <xmp highlight=html>
+    <nav aria-label="Main">
+      <ul>
+        <li>
+          <a href="/products">Products</a>
+          <button commandfor="products" command="toggle" aria-label="Products menu">▾</button>
+          <ul id="products" openable>
+            <li><a href="/products/lamps">Lamps</a>
+            <li><a href="/products/ladders">Ladders</a>
+          </ul>
+        <li><a href="/about">About</a>
+      </ul>
+    </nav>
+    </xmp>
+</div>
+
+<div class=example id=example-reply>
+    A reply form that opens with the text field ready for typing. When Cancel closes it, focus goes back to Reply:
+
+    <xmp highlight=html>
+    <button commandfor="reply" command="open">Reply</button>
+    <form id="reply" openable>
+      <textarea name="text" aria-label="Your reply" autofocus></textarea>
+      <button>Send</button>
+      <button type="button" commandfor="reply" command="close">Cancel</button>
+    </form>
+    </xmp>
+</div>
+
+
+<h2 id=revealing>Links and find-in-page</h2>
+
+When the user follows a link to something inside a <{details}> element, the browser opens the element first. The same happens here. The [=ancestor revealing
+algorithm=], which HTML runs for a link to a fragment, for a text fragment, and for find-in-page, also covers [=openable elements=]:
+
+<div algorithm="ancestor revealing algorithm (openable)">
+    1. In the loop that collects the ancestors to reveal, which starts at the target itself: if <var ignore>ancestor</var> is an [=openable element=] that is [=openable element/open=], don't
+        append it for its <{html-global/hidden}> attribute. If it is [=openable element/closed=] and its <{html-global/hidden}> attribute isn't in the Hidden Until Found state, append
+        (<var ignore>ancestor</var>, "<code>openable</code>") to the list.
+
+    1. In the loop that reveals them, where the type is "<code>until-found</code>": where the steps remove the <{html-global/hidden}> attribute, set the element's <{html-global/open}>
+        attribute to the empty string instead if it is an [=openable element=].
+
+    1. For the type "<code>openable</code>": if the element is no longer an [=openable element=] that is [=openable element/closed=], return. Otherwise, set its
+        <{html-global/open}> attribute to the empty string.
+</div>
+
+The user asked for that content, so there is no <a event for=HTMLElement><code>beforetoggle</code></a> event to cancel, as there is none for a <{details}> element. An
+element with <code>hidden="until-found"</code> still gets its <code>beforematch</code> event first.
+
+A link works for every [=openable element=]. Find-in-page and text fragments search the text that is rendered, so by default they skip an element that is closed. With
+<code>hidden="until-found"</code> on the same element, its text can be searched while it is closed, as on any other element.
+
+<div class=example id=example-until-found>
+    The answers are closed, but searching the page for "refund" finds the first one and opens it, and a link to
+    <code>#returns</code> opens it too:
+
+    <xmp highlight=html>
+    <h3>Can I return a lamp? <button commandfor="returns" command="toggle">Answer</button></h3>
+    <div id="returns" openable hidden="until-found">Yes, within 30 days, for a full refund.</div>
+    </xmp>
+</div>
+
+On an [=openable element=], <code>hidden="until-found"</code> describes the closed state only. While the element is open it hides nothing, and the user agent doesn't remove it, so when
+the user closes the element again, it can be found again. Without <{html-global/openable}>, the attribute is removed the first time.
+
+Table parts can't be searched while they are closed, because the CSS property behind this doesn't apply to them; see [[#rendering]]. Links to them work.
+
+
+<h2 id=rendering>Rendering</h2>
+
+Everything that the user sees comes from these rules in the user agent style sheet. The attributes add no box and no new kind of layout:
+
+<pre highlight=css>
+[openable]:not(details, dialog, input, select, [open]) {
+  display: none;
+}
+
+/* The box stays, so its text can be searched, but its contents aren't rendered. */
+[openable][hidden="until-found" i]:not(details, dialog, input, select, [open],
+    caption, colgroup, col, thead, tbody, tfoot, tr, td, th) {
+  display: block;
+}
+
+/* HTML's rule for [hidden="until-found" i] hides the contents. An open element shows them. */
+[openable][open][hidden="until-found" i]:not(details, dialog, input, select) {
+  content-visibility: visible;
+}
+</pre>
+
+Note: An author style that sets <code>display</code> on an [=openable element=] also shows it while it is closed. Put the declaration in a rule for
+<code>:open</code>. With <code>hidden="until-found"</code> it is <code>content-visibility</code> that hides the contents, so <code>display</code> doesn't
+matter, but the element's own padding, border, and background still show while it is closed. Put those in the <code>:open</code> rule too, or on an element inside.
+
+<div class=example id=example-style>
+    <xmp highlight=css>
+    .filters:open { display: grid; gap: 1rem; padding: 1rem; }
+    </xmp>
+</div>
+
+<div class=example id=example-animate>
+    CSS can already animate <code>display</code>, so opening and closing can be animated with nothing new:
+
+    <xmp highlight=css>
+    #help {
+      opacity: 0;
+      transition: opacity 0.2s, display 0.2s allow-discrete;
+
+      &:open {
+        opacity: 1;
+        @starting-style { opacity: 0; }
+      }
+    }
+    </xmp>
+</div>
+
+<div class=example id=example-arrow>
+    The button isn't in the element that opens, but <code>:has()</code> can reach it. This turns the arrow of a menu button:
+
+    <xmp highlight=css>
+    li:has(> ul:open) > button { rotate: 180deg; }
+    </xmp>
+</div>
+
+
+<h2 id=idl>IDL</h2>
+
+<xmp class=idl>
+partial interface HTMLElement {
+  [CEReactions] attribute boolean openable;
+  [CEReactions] attribute DOMString openableGroup;
+
+  [CEReactions] undefined openOpenable(optional OpenOpenableOptions options = {});
+  [CEReactions] undefined closeOpenable(optional OpenOpenableOptions options = {});
+  [CEReactions] boolean toggleOpenable(optional (ToggleOpenableOptions or boolean) options = {});
+};
+
+dictionary OpenOpenableOptions {
+  HTMLElement source;
+};
+
+dictionary ToggleOpenableOptions : OpenOpenableOptions {
+  boolean force;
+};
+</xmp>
+
+The <dfn attribute for=HTMLElement>openable</dfn> and <dfn attribute for=HTMLElement>openableGroup</dfn> IDL attributes must [=reflect=] the
+<{html-global/openable}> and <{html-global/openablegroup}> content attributes.
+
+<div algorithm>
+    The <dfn method for=HTMLElement>openOpenable(|options|)</dfn> method steps are:
+
+    1. If [=this=] is not an [=openable element=], throw a "{{NotSupportedError}}" {{DOMException}}.
+
+    1. [=Set the open state=] of [=this=] to "<code>open</code>", given |options|["{{OpenOpenableOptions/source}}"] if it [=map/exists=], and null otherwise.
+</div>
+
+The <dfn method for=HTMLElement>closeOpenable(<var ignore>options</var>)</dfn> method steps are the same, with "<code>closed</code>".
+
+<div algorithm>
+    The <dfn method for=HTMLElement>toggleOpenable(|options|)</dfn> method steps are:
+
+    1. If [=this=] is not an [=openable element=], throw a "{{NotSupportedError}}" {{DOMException}}.
+
+    1. Let |force| be |options| if it is a boolean, |options|["{{ToggleOpenableOptions/force}}"] if that [=map/exists=], and null otherwise.
+
+    1. Let |source| be |options|["{{OpenOpenableOptions/source}}"] if |options| is a dictionary and that [=map/exists=], and null otherwise.
+
+    1. If |force| is null, set |force| to true if [=this=] is [=openable element/closed=], and to false otherwise.
+
+    1. [=Set the open state=] of [=this=] to "<code>open</code>" if |force| is true, and to "<code>closed</code>" otherwise, given |source|.
+
+    1. Return true if [=this=] is [=openable element/open=], and false otherwise.
+</div>
+
+<dl class=domintro>
+    : <dfn dict-member for=OpenOpenableOptions>source</dfn>
+    :: The element that the change comes from, such as a button. The events report it, and focus goes back to it when the element closes.
+    : <dfn dict-member for=ToggleOpenableOptions>force</dfn>
+    :: True to only open, and false to only close.
+</dl>
+
+The methods work on an element that isn't in a document. Opening in place needs no document, unlike a popover, which has to be put in a top layer.
+
+There is no <code>open</code> IDL attribute. On every element, it would change what <code>open()</code> means in an event handler attribute such as
+<code>onclick="open(url)"</code>, where the element's own members come first. Script can read <code>element.matches(":open")</code>, and change the state with the methods or with
+<code>element.toggleAttribute("open")</code>.
+
+<div class=example id=example-detect>
+    To detect support:
+
+    <xmp highlight=js>
+    const supported = "openable" in HTMLElement.prototype;
+    </xmp>
+</div>
+
+
+<h2 id=accessibility>Accessibility</h2>
+
+The <{html-global/openable}> attribute doesn't change what an element is. A list is still a list, and a table row still a row. While the element is closed, it and its contents aren't in the accessibility
+tree, also with <code>hidden="until-found"</code>.
+
+For a <{button}> whose command is in the Toggle, Open, or Close state and whose target is an [=openable element=], the user agent should expose:
+
+* that it is expanded while the target is [=openable element/open=], and collapsed otherwise, as <code>aria-expanded</code> would;
+* the target as the element it controls, as <code>aria-controls</code> would.
+
+ARIA attributes that the author sets win. The button itself is announced when its state changes, so the new content needs no live region.
+
+Authors should:
+
+* put the button before the content in the document, and near it, so that the content is what comes next for someone who can't see the whole page;
+* keep the button's label the same in both states. "Filters, expanded" is clear. "Hide filters, expanded" says it twice;
+* leave out the button inside that closes the content unless the content is long, because the first button does it too;
+* not use this for tabs, which show one of several panels and have a keyboard pattern of their own.
+
+
+<h2 id=without-support>Browsers without support</h2>
+
+*This section is non-normative.*
+
+A browser that doesn't know the attribute shows the content, and the buttons do nothing. Nothing is out of reach. A page can hide the buttons in such a browser with the check in
+[[#idl]].
+
+With <code>hidden="until-found"</code> it is different: a browser that knows only that attribute hides the content, and the button doesn't open it. Only find-in-page or a link does. A page
+that uses both should take <{html-global/hidden}> away where <{html-global/openable}> isn't supported:
+
+<div class=example id=example-fallback>
+    <xmp highlight=js>
+    if (!("openable" in HTMLElement.prototype)) {
+      for (const element of document.querySelectorAll("[openable][hidden]")) element.hidden = false;
+    }
+    </xmp>
+</div>
+
+
+<h2 id=html-changes>Changes to HTML</h2>
+
+*This section is non-normative.*
+
+1. Add <{html-global/openable}> to the global attributes, and the members in [[#idl]] to {{HTMLElement}}.
+1. Add <{html-global/open}> and <{html-global/openablegroup}> for [=openable elements=], with the steps in [[#groups]] and [[#events]].
+1. Add the algorithms in [[#opening-and-closing]], the rule for valid commands, and the steps in the [=button activation behavior=] in [[#commands]].
+1. Make the changes in [[#revealing]] to the [=ancestor revealing algorithm=].
+1. Add [=openable elements=] with an <{html-global/open}> attribute to those that match `:open`.
+1. Add the rules in [[#rendering]] to the user agent style sheet.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+A page can do all of this with script today, so it gains no new power over its users. Three points are worth noting:
+
+* **Markup from others.** A site that lets users write HTML may find a part that is closed at first in it, which a moderator could miss. <{details}> can do that too.
+    A sanitizer that allows <{details}> can treat this the same. A button needs <{button/commandfor}>, which sites already have to think about for popovers and dialogs.
+* **Find-in-page.** With <code>hidden="until-found"</code>, a page learns from the <a event for=HTMLElement><code>toggle</code></a> event that the user found something in that element, though not what the
+    user typed. <{details}> and <code>hidden="until-found"</code> on its own reveal the same.
+* **Limits.** A button reaches only targets that <{button/commandfor}> can name, which are in its own tree or one around it, and never in another document.
+
+
+<h2 id=later>For later</h2>
+
+*This section is non-normative.*
+
+<h3 id=later-remember>Remembering the state</h3>
+
+A sidebar that the user closed opens again on the next page. The user agent could remember the state for a site, which needs a stable name for the element, and a way to
+forget it.
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-names>Names for the attribute</h3>
+
+* <code>collapsible</code> is what several component libraries call this. The word suggests something that is usually open. It is also a likely attribute on existing custom elements, which the
+    user agent style would then hide.
+* <code>expandable</code> matches <code>aria-expanded</code>, and has the same risk.
+* <code>disclosure</code> is ARIA's name for the pattern. Fewer authors know it, and it names the pattern rather than what the element can do.
+
+<code>openable</code> goes with the words HTML uses for this state: <{html-global/open}>, <code>:open</code>, and the "open" and "closed" of {{ToggleEvent}}. Open UI calls it a placeholder.
+
+<h3 id=alt-command-names>Command names of their own</h3>
+
+Open UI's draft has <code>toggle-openable</code>, <code>open-openable</code>, and <code>close-openable</code>, and an earlier version of
+<a href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#openable">More Built-in Commands</a> did too:
+
+<xmp highlight=html>
+<button commandfor="more" command="toggle-openable">More</button>
+<div id="more" openable>…</div>
+</xmp>
+
+They follow <code>toggle-popover</code>, and say what kind of target they need, which helps when an element is a popover as well. But they are longer, and an author who knows
+<code>toggle</code> from <{details}> would have to learn a second set for the same thing. Accepting both sets would give two ways to write it.
+
+<h3 id=alt-defaultopen>An attribute for the first state only</h3>
+
+Open UI's draft has <code>defaultopen</code>, which opens the element when it is parsed and does nothing after that. The current state is then not in the markup, as with popovers. But a page couldn't save or
+copy its state with its HTML, and a script that builds the page would need a method call in place of an attribute. <{details}> and <{dialog}> have <{details/open}>, so authors know it.
+
+A value, as in <code>openable="open"</code>, would need only one attribute. But <{html-global/open}> is what <{details}> has, and what styles and scripts already look for.
+
+<h3 id=alt-until-found-value>A value for find-in-page</h3>
+
+The attribute could have a value of its own, <code>openable="until-found"</code>, in place of <code>hidden="until-found"</code> on the same element. One attribute would then say it all, <{html-global/hidden}> would never stay on an
+element that is open, and in a browser without support the content would be visible. But authors and browsers already have <code>hidden="until-found"</code>, with its <code>beforematch</code> event, and Open UI's draft
+uses it too.
+
+<h3 id=alt-always-found>Always letting the content be found</h3>
+
+Every closed element could be searchable, as <{details}> is. That needs no second state. But <{details}> has a box around its contents that belongs to the browser, and here the element itself is hidden: its padding,
+border, and margin would stay on the page, and table rows couldn't work this way.
+
+<h3 id=alt-pseudo-class>A pseudo-class of its own</h3>
+
+Popovers have <code>:popover-open</code> and not `:open`, because a dialog can also be a popover, and the two states differ. An [=openable element=] is never a <{details}>, <{dialog}>, <{input}>, or <{select}>, so `:open` has only one meaning on each element.
+
+<h3 id=alt-tab-order>Moving the content in the tab order</h3>
+
+In Open UI's draft, <kbd>Tab</kbd> goes from the button straight to the content it opened, wherever that is, as with popovers. A popover is drawn on top of the page near its button, so its place in the document means little. Content that opens
+in place has a place on the page, and jumping over what is in between would make the order differ from what the user sees.
+
+<h3 id=alt-details>Letting details have its button elsewhere</h3>
+
+<{details}> without a <{summary}> could be opened by a command. The element would still not fit in a table or a list, and a <{details}> with no <{summary}> gets a default one.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>The command names on details.</strong> More Built-in Commands has an open issue about naming the element in the commands for <{details}>, as in
+<code>toggle-details</code>. If that changes, the shared names here need another look. See [[#alt-command-names]].
+
+Issue: <strong>The method names.</strong> <code>openOpenable()</code> is awkward. Open UI's minutes mention <code>open()</code>, <code>close()</code>, and <code>toggle()</code>. On every element, those would change what
+<code>open()</code> and <code>close()</code> mean in event handler attributes, and clash with custom elements that have such methods.
+
+Issue: <strong>The <code>open</code> attribute on custom elements.</strong> Many custom elements have an <code>open</code> attribute of their own. It matters only when the page also gives them <{html-global/openable}>, and the two would then share it.
+
+Issue: <strong>Links and content that shouldn't open.</strong> A link to a fragment opens every closed element around the target. Is there content where an author would not want that? <{details}> has no way to refuse it.
+
+Issue: <strong>Printing.</strong> Closed content isn't printed, as with <{details}>. A page can set `display` in a print style sheet. Should the user be able to print everything open?
+
+Issue: <strong>The space around closed content that can be found.</strong> With <code>hidden="until-found"</code>, the element's own padding, border, and margin still show while it is closed. CSS has no way yet to remove
+a box and keep its text searchable. This is a gap in what CSS can explain, and it is there without <{html-global/openable}> too.
+
+Issue: <strong>The name of the group attribute.</strong> <{html-global/openablegroup}> follows <code>togglegroup</code> in
+<a href="https://arronei.github.io/HTML-Additions/toggle-button/spec/">Toggle Buttons</a>. It is long, and <{details}> calls the same thing <{details/name}>.
+
+Issue: <strong>Focus in a group.</strong> When opening one element closes another that has focus inside, which only script can cause, focus isn't moved to a button. Should it be?

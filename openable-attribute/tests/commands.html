@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Openable attribute: the toggle, open, and close commands</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#commands">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/openable.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    $('toggle').click();
+    assert_state($('o'), true, 'toggle opens a closed element, with no user activation (#commands)');
+    $('toggle').click();
+    assert_state($('o'), false, 'toggle closes an open one (#commands)');
+  }, 'toggle opens and closes');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable open>O</div>${BUTTONS}`);
+    $('open').click();
+    assert_state($('o'), true, 'open leaves an open element open (#commands)');
+    $('close').click();
+    $('close').click();
+    assert_state($('o'), false, 'close, run twice, leaves it closed (#commands)');
+    $('open').click();
+    assert_state($('o'), true, 'open opens it (#commands)');
+  }, 'open and close set one state');
+
+  test(() => {
+    const button = document.createElement('button');
+    for (const keyword of ['toggle', 'open', 'close']) {
+      button.setAttribute('command', keyword.toUpperCase());
+      assert_equals(button.command, keyword, `command returns "${keyword}" in lowercase (#commands)`);
+    }
+  }, 'The command IDL attribute returns the keywords');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div><button id="b" commandfor="o" command="TOGGLE">T</button>`);
+    const seen = [];
+    $('o').addEventListener('command', (event) => seen.push(event));
+    $('b').click();
+    assert_equals(seen.length, 1, 'one command event fires at the target (#commands)');
+    assert_true(seen[0] instanceof CommandEvent, 'it is a CommandEvent (HTML)');
+    assert_equals(seen[0].command, 'toggle', 'its command is in lowercase (HTML)');
+    assert_equals(seen[0].source, $('b'), 'its source is the button (HTML)');
+    assert_true(seen[0].cancelable, 'it can be canceled (HTML)');
+    assert_state($('o'), true, 'keywords match ASCII case-insensitively (#commands)');
+  }, 'A command event fires first');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    let count = 0;
+    $('o').addEventListener('command', (event) => { count++; event.preventDefault(); });
+    $('open').click();
+    assert_equals(count, 1, 'positive control: the command event fires (#commands)');
+    assert_state($('o'), false, 'canceling it stops the command (#commands)');
+  }, 'Canceling the command event stops the command');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o">O</div>${BUTTONS}`);
+    let count = 0;
+    $('o').addEventListener('command', () => count++);
+    for (const id of ['toggle', 'open', 'close']) $(id).click();
+    assert_equals(count, 0, 'the commands are not valid on an ordinary element, so no command event fires (#commands, note)');
+    assert_false($('o').hasAttribute('open'), 'and nothing happens to it (#commands)');
+    $('o').setAttribute('openable', '');
+    $('toggle').click();
+    assert_equals(count, 1, 'they are valid as soon as the element is openable (#commands)');
+  }, 'The commands are valid only on an openable element');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    $('o').addEventListener('command', () => $('o').removeAttribute('openable'), { once: true });
+    $('open').click();
+    assert_false($('o').hasAttribute('open'), 'an element that stopped being openable during the command event does not open (#commands)');
+    $('o').setAttribute('openable', '');
+    $('open').click();
+    assert_state($('o'), true, 'positive control: it opens the next time');
+  }, 'A command event listener can make the element not openable');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div><button id="b" commandfor="o" command="open" disabled>B</button>${BUTTONS}`);
+    $('b').click();
+    assert_state($('o'), false, 'a disabled button does nothing (HTML)');
+    $('toggle').click();
+    assert_state($('o'), true, 'positive control: another button opens it (#commands)');
+  }, 'A disabled button does nothing');
+
+  test((t) => {
+    const $ = fixture(t, `<form id="f"><div id="o" openable>O</div><button id="auto" commandfor="o" command="open">A</button>
+      <button id="b" type="button" commandfor="o" command="open">B</button></form>`);
+    $('f').addEventListener('submit', (event) => event.preventDefault());
+    $('auto').click();
+    assert_state($('o'), false, 'in a form, a button with no type runs no command (HTML)');
+    $('b').click();
+    assert_state($('o'), true, 'one with type=button does (#example-reply)');
+  }, 'In a form, a command button needs type=button');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="outer" openable open><p>Outer</p><div id="inner" openable>Inner</div></div>' +
+      '<button id="a" commandfor="outer" command="toggle">A</button><button id="b" commandfor="inner" command="toggle">B</button>');
+    $('b').click();
+    $('a').click();
+    assert_state($('outer'), false, 'the outer element closes');
+    assert_true($('inner').hasAttribute('open'), 'the inner one keeps its state (#the-open-attribute)');
+    $('a').click();
+    assert_state($('inner'), true, 'the inner one is shown again with the outer one');
+  }, 'Openable elements inside each other keep their own states');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="host"></div>`);
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = `<div id="o" openable>O</div>${BUTTONS}`;
+    root.getElementById('toggle').click();
+    assert_state(root.getElementById('o'), true, 'a button in a shadow tree opens an element there (#commands)');
+  }, 'The commands work in a shadow tree');
+</script>

@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Openable attribute: groups</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#groups">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/openable.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const GROUP = '<div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="g">B</div><div id="c" openable openablegroup="g">C</div>';
+  const open = ($, ids) => ids.split('').filter((id) => $(id).hasAttribute('open')).join('');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${GROUP}<button id="x" commandfor="b" command="toggle">B</button>`);
+    const seen = recordToggles($('a'), $('b'));
+    $('x').click();
+    assert_equals(open($, 'abc'), 'b', 'opening one closes the others at once (#groups)');
+    await settle();
+    assert_array_equals(seen.sort(), ['beforetoggle b closed-open', 'toggle a open-closed', 'toggle b closed-open'],
+      'the one that closes gets a toggle event and no beforetoggle event (#events)');
+    $('x').click();
+    assert_equals(open($, 'abc'), '', 'the open one can be closed, which leaves none open (#groups)');
+  }, 'A command that opens one closes the others');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, GROUP);
+    $('c').setAttribute('open', '');
+    await settle();
+    assert_equals(open($, 'abc'), 'c', 'setting the attribute does the same (#groups)');
+    $('b').openOpenable();
+    assert_equals(open($, 'abc'), 'b', 'and so do the methods (#groups)');
+  }, 'Setting the attribute or calling a method closes the others');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, GROUP);
+    $('c').setAttribute('open', '');
+    assert_equals(open($, 'abc'), 'c', 'the others close as part of setting the attribute (#groups)');
+  }, 'Setting the attribute closes the others at once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, GROUP);
+    $('b').setAttribute('open', '');
+    $('c').setAttribute('open', '');
+    await settle();
+    assert_equals(open($, 'abc'), 'c', 'of several opened in a row, the last stays open (#groups)');
+  }, 'The last one opened stays open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="g" open>B</div>');
+    await settle();
+    assert_equals(open($, 'ab'), 'a', 'of several that are open in the markup, the first stays open (#groups)');
+  }, 'The first one in the markup stays open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${GROUP}<div id="d" openable openablegroup="h" open>D</div><div id="e" openablegroup="g" open>E</div>`);
+    await settle();
+    assert_equals(open($, 'abcde'), 'ade', 'positive control: each is open outside the group');
+    $('d').setAttribute('openablegroup', 'g');
+    await settle();
+    assert_equals(open($, 'ad'), 'a', 'an open element that joins by its group name gives way (#groups)');
+    $('e').setAttribute('openable', '');
+    await settle();
+    assert_equals(open($, 'ae'), 'a', 'and so does one that becomes openable (#groups)');
+    const f = document.createElement('div');
+    f.id = 'f';
+    for (const name of ['openable', 'open']) f.setAttribute(name, '');
+    f.setAttribute('openablegroup', 'g');
+    $('a').before(f);
+    await settle();
+    assert_equals(open($, 'af'), 'a', 'and so does one that is inserted, also before the open one (#groups)');
+  }, 'An open element that joins a group gives way');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="G">B</div>
+      <div id="c" openable openablegroup="">C</div><div id="d" openable openablegroup="">D</div><div id="host"></div><div id="e" openable openablegroup="g">E</div>`);
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<div id="s" openable openablegroup="g">S</div>';
+    for (const id of ['b', 'c', 'd']) $(id).setAttribute('open', '');
+    root.getElementById('s').openOpenable();
+    await settle();
+    assert_equals(open($, 'abcd'), 'abcd', 'names are compared exactly, an empty name is no group, and each tree has its own groups (#groups)');
+    $('e').openOpenable();
+    assert_equals(open($, 'abcde'), 'bcde', 'positive control: one in the same group closes it (#groups)');
+  }, 'What is in a group');
+</script>

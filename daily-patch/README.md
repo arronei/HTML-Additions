@@ -16,8 +16,7 @@ on or in a product.
 
 ## Get a patch
 
-In the [proposals table](../#stage-0-proposal), the **Patch** column has the links for each proposal that has a patch.
-Start with **Info**, the patch's own page. It says:
+Each proposal on the [home page](../) that has a patch links to the patch's own page. It says:
 
 - the Chromium revision the patch was made against,
 - whether it has been built and tested, and how each check went,

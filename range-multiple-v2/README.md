@@ -66,6 +66,7 @@ This was read from the source and not checked in a build. The element's code is 
 | [demo/](demo/) | The [native demo (no polyfill)](demo/), which checks a browser's own implementation. |
 | [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), and notes on what it can't do. |
 | [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and the [requirements](tests/REQUIREMENTS.md) they cover. See [Tests](../#tests). |
+| [patch/](patch/) | An experimental Chromium patch, [provided as is](../daily-patch/#patches-are-provided-as-is): what it implements, its [test results](patch/RESULTS.md), its [changes side by side](../diff/?patch=range-multiple-v2), and the [patch file](patch/range-multiple-v2.patch). |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

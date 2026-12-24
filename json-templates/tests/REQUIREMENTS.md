@@ -10,15 +10,15 @@ service worker needs a secure context), **testdriver** (testdriver.js for the co
 `tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
 [native demo](../demo/)).
 
-Summary: 108 requirements. **103 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
+Summary: 109 requirements. **104 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
 worker gets the request), **2 partly** (JT-91, what a screen reader says; JT-93, two of the CSP directives that govern
 bound URLs), **2 untestable** (JT-3, a rule for authors, and JT-28, the task source).
 
-The tests are 260 subtests in 19 testharness files, and one manual page.
+The tests are 262 subtests in 19 testharness files, and one manual page.
 
-- Stock Chromium 158 (no JSON templates): **0 of 260 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
+- Stock Chromium 158 (no JSON templates): **0 of 262 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
   and `--baseline` exits 0 with no harness timeout.
-- With the polyfill: **250 of 260 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
+- With the polyfill: **252 of 262 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
 
 Subtest names are quoted exactly. Every subtest in security.html but the one about `plaintext` runs twice, "(loaded from json)" and "(set through
 data)", and the table names it once, without the suffix. A subtest that asserts that nothing happens first proves, in
@@ -114,6 +114,7 @@ the same subtest, that the feature works.
 | JT-106 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 4: those names are refused in any case, also where attribute names keep their case. | security.html: "the guarded names are refused in any case on SVG and MathML elements, so none works when the page is parsed again"; shadow-and-documents.html: "the guarded names are refused in any case in an XML document" | automated | covered |
 | JT-77 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: `animate`, `animateMotion`, `animateTransform` and `set`, in the SVG namespace, take no attributes. | binding.html: "is, nonce, and the SVG animation elements are never bound, even when bindattrs lists them"; security.html: "the four SVG animation elements take no attributes at all", "an HTML element that is named like an SVG animation element binds normally" | automated | covered |
 | JT-104 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: a `base` element, and a `meta` element that has `http-equiv`, take no attributes. | security.html: "a base element takes no attributes from data", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
+| JT-109 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: data never sets or removes the `name` of a `meta` element, and a `meta` element named `referrer`, in any case, takes no attributes. Others take what they list. | security.html: "data can't name a meta element, or change one that sets the referrer policy", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
 | JT-78 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 6: false and null remove the attribute (after the guards). | binding-values.html: "true sets an attribute to the empty string, and false and null remove one that the template gave"; security.html: "the guarded attributes can't be removed by data either"; binding.html: "an object sets the attributes that bindattrs lists, and its #text property sets the text" | automated | covered |
 | JT-79 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Steps 7 and 8: lists and objects are ignored; true sets the empty string; numbers use ToString. | binding-values.html: "a list or an object as an attribute or as #text leaves what the template wrote", "true sets an attribute to the empty string, and false and null remove one that the template gave", "numbers bind as JavaScript converts them to strings, in text and in attributes" | automated | covered |
 | JT-80 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 9: a value that the basic URL parser gives the scheme `javascript` is refused, for every attribute, however it is spelled; nothing else is. | binding.html: "event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them"; security.html: "a javascript: URL is refused in every attribute, on every element", "a javascript: URL is recognized however it is spelled", "values that only mention javascript: are set" | automated | covered |
@@ -143,6 +144,7 @@ No existing subtest was moved or deleted, and one was renamed. The subtests in b
 | --- | --- | --- | --- |
 | [resources/fixture.js](resources/fixture.js): `loaded()`, used by most existing subtests | In a browser without the feature it waited three seconds for an event that can't come, in every subtest, and four files ended in a harness timeout. | It first asserts that `json` is in `HTMLTemplateElement.prototype`, so each subtest fails at once. With the feature it is unchanged. | Results on stock are now failures with a reason, not timeouts. Nothing is loosened. |
 | binding-values.html: "a value is one text node, never markup, in every kind of element" | It also bound markup into `style`, `xmp` and `noscript` elements, and expected the text there. | Those three are left out, and the name ends in "that is escaped when serialized". Three new subtests in security.html expect the opposite for them. | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values), bind text, step 1, which refuses that text (owner's decision, 2026-12-24). |
+| security.html: "http-equiv is refused, and a meta element that has it takes no attributes" (both ways) | A `meta` element without `http-equiv` took the listed `content` and `name`. | It takes `content`, and no `name`. | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values), bind an attribute, step 5 (owner's decision, 2026-12-24). |
 
 ## Polyfill expected failures
 

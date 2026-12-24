@@ -60,7 +60,7 @@ back until the test releases it.
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 250 of 260 pass. The 10
+`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 252 of 262 pass. The 10
 subtests in [expected-failures.json](../polyfill/expected-failures.json) are expected to fail. Each is labelled in
 [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) and the
 [polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec):

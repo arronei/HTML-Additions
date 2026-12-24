@@ -43,7 +43,7 @@ chrome --headless=new --virtual-time-budget=10000 --dump-dom json-templates/poly
 All 14 tests pass in Chrome. Without the script tag, all 14 fail.
 
 The [conformance tests](../tests/) run on the polyfill too, from the repository's root:
-`node tools/run-tests.mjs --polyfill json-templates`. 250 of 260 pass; the rest are listed
+`node tools/run-tests.mjs --polyfill json-templates`. 252 of 262 pass; the rest are listed
 [below](#where-the-polyfill-differs-from-the-spec).
 
 To check a browser's own implementation, open the [native demo (no polyfill)](../demo/). To try the polyfill demo, serve

@@ -1,0 +1,190 @@
+# Try Switch element in Chromium
+
+This folder holds a Chromium patch that implements [Switch element](../) natively, behind a runtime flag. Build Chromium
+with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
+Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+
+| | |
+| --- | --- |
+| Patch | [`switch-element.patch`](switch-element.patch) · <a href="switch-element.patch" download>Download</a> |
+| View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=switch-element), with the changed files listed on the left |
+| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
+| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Runtime flag | `SwitchElement` |
+
+## Checks
+
+Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+results as they come in, on the revision above. Its
+[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+them cover yet.
+
+| Check | Result | |
+| --- | --- | --- |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+
+## What the patch implements
+
+Adds the switch element and its on, off and thumb parts (HTMLSwitchElement, HTMLSwitchSideElement, HTMLSwitchThumbElement) behind SwitchElement, implied by HTMLAdditions. A switch is a listed, labelable, submittable and resettable form control with checkedness and a dirty flag (both cloned), type "switch", a value that defaults to "on", the validity API, and entries in tree order (not inside a datalist). :checked, :default, :enabled and :disabled match. A click toggles the state before the click event and a canceled click restores state and dirty flag; input and change fire only while connected. Space acts on release and Enter submits implicitly through the form's default button. Dragging along the inline axis moves the thumb (the position is a UA !important declaration above all others, with transitions suppressed), and the release clicks once if the side changed; script or reset changes, disabling and removal cancel the drag. The inherited, animatable switch-position property (clamped to 0..1) and the switch-position() math function (invalid at computed-value time inside switch-position itself) drive the default style sheet. Only the first on, off and thumb children render, through manual slotting and StyleAdjuster; ::slider-thumb is the fallback thumb in a slot. Vertical switches get touch-action pan-x. Accessibility maps it to the switch role, with state from checkedness (aria-checked ignored), no name from content, and no children.
+
+### Not implemented yet
+
+- Dragging measures the travel as the switch's content-box inline size minus the thumb's border-box inline size, which matches the default style sheet but not every page style (the spec says the distance between the thumb's places at 0 and 1). Transforms and CSS zoom on the switch are ignored.
+- A press on a switch inside a draggable element or a selection can still start drag-and-drop; nothing stops it yet.
+- Dragging with touch or a pen works only when the page has pointer event listeners, because Blink doesn't dispatch pointer events otherwise; the mouse always works (mouse events are a fallback).
+- Click suppression after a drag goes through the frame's own EventHandler; a drag that starts in an iframe and is released in another frame is untested.
+- The track's background changes with :checked and transitions, rather than mixing AccentColor by switch-position() in color-mix(), because color-mix() can't take an element-dependent percentage yet.
+- switch-position() inside properties applied before it in the cascade (font-size and other high-priority properties, line-height) reads the inherited switch-position, not the element's own.
+- There is no FormControlType for a switch: it reports kOutput to autofill and the form serializer.
+- The state isn't saved and restored across reloads or history navigation.
+- No CSSSampleId entry in tools/metrics enums.xml MappedCSSProperties for kSwitchPosition = 1150 (the shared list's end would conflict with other patches), and webexposed/ interface listings aren't updated.
+- In html_tag_names.json5, switch sits before sup and the v8 files sit before submit_button_behavior in generated_in_core.gni, out of order, so that they stack with the tabs patches.
+- Not built: every identifier was checked against the base by reading, not by a compiler.
+
+## Before you start
+
+You need a Chromium checkout that builds. Follow Chromium's
+[Get the code](https://www.chromium.org/developers/how-tos/get-the-code/) guide for your platform. A first build
+takes hours and needs about 100 GB of disk. These GN args keep the build smaller and faster:
+
+```
+is_debug = false
+dcheck_always_on = true
+is_component_build = true
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+```
+
+## Apply the patch
+
+In your Chromium `src` folder, start a branch at the revision the patch was made against, then apply it with `git am`,
+which keeps the patch's commit message and author:
+
+```sh
+git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git checkout -b incubator/switch-element 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+gclient sync
+python3 path/to/apply-patches.py path/to/switch-element.patch
+```
+
+[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
+carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
+one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
+
+The patch may also apply to a newer Chromium. If the script stops on a conflict, run `git am --abort` and use the
+revision above.
+
+The patch changes these files:
+
+- `chrome/browser/about_flags.cc`
+- `chrome/browser/flag-metadata.json`
+- `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom`
+- `third_party/blink/renderer/bindings/generated_in_core.gni`
+- `third_party/blink/renderer/bindings/idl_in_core.gni`
+- `third_party/blink/renderer/core/animation/css/css_animations.cc`
+- `third_party/blink/renderer/core/animation/interpolation_types_map.cc`
+- `third_party/blink/renderer/core/animation/number_property_functions.cc`
+- `third_party/blink/renderer/core/css/css_length_resolver.h`
+- `third_party/blink/renderer/core/css/css_math_expression_node.cc`
+- `third_party/blink/renderer/core/css/css_math_expression_node.h`
+- `third_party/blink/renderer/core/css/css_properties.json5`
+- `third_party/blink/renderer/core/css/css_property_equality.cc`
+- `third_party/blink/renderer/core/css/css_to_length_conversion_data.h`
+- `third_party/blink/renderer/core/css/css_value_keywords.json5`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc`
+- `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
+- `third_party/blink/renderer/core/css/resolver/style_cascade.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver_state.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver_state.h`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/html_switch_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_switch_element.h`
+- `third_party/blink/renderer/core/html/forms/html_switch_element.idl`
+- `third_party/blink/renderer/core/html/forms/html_switch_side_element.h`
+- `third_party/blink/renderer/core/html/forms/html_switch_side_element.idl`
+- `third_party/blink/renderer/core/html/forms/html_switch_thumb_element.h`
+- `third_party/blink/renderer/core/html/forms/html_switch_thumb_element.idl`
+- `third_party/blink/renderer/core/html/html_tag_names.json5`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/input/event_handler.cc`
+- `third_party/blink/renderer/core/input/event_handler.h`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_object.cc`
+- `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/wpt_internal/switch-element/README.md`
+- `third_party/blink/web_tests/wpt_internal/switch-element/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/activation.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/switch-element/dragging.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/forms.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/idl.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/rendering.html`
+- `third_party/blink/web_tests/wpt_internal/switch-element/resources/switch.js`
+- `third_party/blink/web_tests/wpt_internal/switch-element/state.html`
+- `tools/metrics/histograms/enums.xml`
+
+## Build
+
+```sh
+autoninja -C out/Default chrome
+```
+
+To run the tests with Chromium's own runner, also build `blink_tests`.
+
+## Turn on the feature
+
+The feature is off until you turn it on. In your build of Chrome, open `chrome://flags`, search for
+**Enable HTML Additions**, set it to Enabled, and restart. That one switch turns on every HTML Additions proposal whose patch
+you applied.
+
+To turn on only this proposal, or in `content_shell`, which has no flags page, use its Blink feature from the command
+line:
+
+```sh
+out/Default/chrome --enable-blink-features=SwitchElement
+```
+
+On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
+`out/Default/Chromium.app/Contents/MacOS/Chromium`.
+
+## Try it
+
+- [Demo](../polyfill/demo.html?polyfill=off): open it in your build with the flag on. This link turns the polyfill off,
+  so what you see comes from the patch, and the badge in the corner says whether your build implements the feature.
+- [Spec](../spec/): what the feature should do.
+- [Polyfill](../polyfill/): compare your build against it in another browser.
+
+## Run the tests
+
+Run the proposal's [tests](../tests/) against your build:
+
+```sh
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=SwitchElement node tools/run-tests.mjs switch-element
+```
+
+To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/switch-element/` and run:
+
+```sh
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=SwitchElement wpt_internal/switch-element
+```
+
+## Changes since the last patch
+
+First patch.
+
+## Feedback
+
+Report problems with the patch, such as a crash or a difference from the spec, in this repository's
+[issues](https://github.com/arronei/HTML-Additions/issues) with "switch-element patch" in the title. Say which patch and revision you used. Feedback on
+the design goes in the proposal's issues too, without "patch" in the title.

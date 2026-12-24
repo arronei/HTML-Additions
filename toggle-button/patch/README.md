@@ -34,7 +34,7 @@ Implements toggle buttons on <button>: the toggle, pressed and togglegroup conte
 
 ### Not implemented yet
 
-- **More Built-in Commands state.** A toggle button with a built-in `commandfor` command exposes the target's state for the base commands `toggle-muted` (muted), `play-pause` (playing) and `toggle-fullscreen` (fullscreen element), which are behind `HTMLCommandActionsV2`. The proposal's shorter names `mute` and `fullscreen` work only if the More Built-in Commands patch maps them to the same `CommandEventType` values. No accessibility notification fires when the media element's muted or paused state, or the fullscreen element, changes, so the exposed state can be stale until the button is next serialized.
+- **More Built-in Commands state.** A toggle button with a built-in `commandfor` command exposes the target's state for the base commands `toggle-muted` (muted), `play-pause` (playing) and `toggle-fullscreen` (fullscreen element), which are behind `HTMLCommandActionsV2`. The proposal's shorter names `mute` and `fullscreen` work only if the More Built-in Commands patch maps them to the same `CommandEventType` values.
 - **Rendering.** The pressed and mixed states turn the native appearance off (`appearance: none`) and use the spec's sketch (inset border and tint; dashed border). There is no painter change, so a pressed toggle button looks like a CSS-drawn button, not a native one. In forced colors mode only the border style tells the states apart; no extra mark such as an outline is added.
 - **Form owner changes without an insertion or an attribute change** (a form removed or its ID changed, `form` attribute retargeted, `moveBefore()`) are checked in a microtask, in tree order, so that buttons that join at the same time see each other in tree order. Attribute changes and insertions are checked at once.
 - **Legacy activation path.** Toggling runs in `RunActivationBehavior()`, the path used while `CleanUpActivationBehavior` (stable) is on. With that killswitch off, buttons don't toggle.
@@ -83,6 +83,7 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/renderer/core/fullscreen/fullscreen.cc`
 - `third_party/blink/renderer/core/html/forms/html_button_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_button_element.h`
 - `third_party/blink/renderer/core/html/forms/html_button_element.idl`
@@ -90,6 +91,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
+- `third_party/blink/renderer/core/html/media/html_media_element.cc`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
@@ -170,6 +172,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ## Changes since the last patch
 
 First patch.
+- **Accessibility notification for command state.** When a media element's muted or paused state changes, or the fullscreen element changes, toggle buttons in the target's tree scope whose `commandfor` target it is get a checked-state-changed notification, so a screen reader doesn't announce a stale state. Toggle buttons in a shadow tree that point out of it aren't found yet.
 
 ## Feedback
 

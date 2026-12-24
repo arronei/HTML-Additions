@@ -1,4 +1,4 @@
-From 289ac15397a9e56d3e6152dc9a8d500bc8ec1f4e Mon Sep 17 00:00:00 2001
+From ad1f15237bf8af53e21b5342113bbf21b7a577b1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 17:05:26 -0800
 Subject: [PATCH] [Project Incubator] Toggle buttons: toggle, pressed and
@@ -16,13 +16,15 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../core/html/forms/html_button_element.cc    | 322 +++++++++++++
- .../core/html/forms/html_button_element.h     |  42 ++
+ .../renderer/core/fullscreen/fullscreen.cc    |   9 +
+ .../core/html/forms/html_button_element.cc    | 346 ++++++++++++++
+ .../core/html/forms/html_button_element.h     |  46 ++
  .../core/html/forms/html_button_element.idl   |   6 +
  .../html/forms/html_form_control_element.cc   |   5 +
  .../core/html/forms/html_form_element.cc      |  15 +
  .../core/html/html_attribute_names.json5      |   3 +
  .../blink/renderer/core/html/keywords.json5   |   4 +
+ .../core/html/media/html_media_element.cc     |   5 +
  .../renderer/core/html/resources/html.css     |  18 +
  .../modules/accessibility/ax_object.cc        |  45 ++
  .../accessibility/ax_object_cache_impl.cc     |  16 +
@@ -54,7 +56,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../toggle-button/resources/toggle.js         |  49 ++
  .../wpt_internal/toggle-button/toggle.html    | 425 ++++++++++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 41 files changed, 2759 insertions(+)
+ 43 files changed, 2801 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/toggle-button/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/toggle-button/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/toggle-button/accessibility.html
@@ -131,20 +133,52 @@ index 9d7bff4c1477c..fe9c881d4f9b3 100644
  inline constexpr char
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/renderer/core/fullscreen/fullscreen.cc b/third_party/blink/renderer/core/fullscreen/fullscreen.cc
+index f494c85f8d4f6..4e5cc20745e0b 100644
+--- a/third_party/blink/renderer/core/fullscreen/fullscreen.cc
++++ b/third_party/blink/renderer/core/fullscreen/fullscreen.cc
+@@ -54,6 +54,7 @@
+ #include "third_party/blink/renderer/core/frame/visual_viewport.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen_request_type.h"
+ #include "third_party/blink/renderer/core/fullscreen/scoped_allow_fullscreen.h"
++#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
+ #include "third_party/blink/renderer/core/html/html_iframe_element.h"
+@@ -132,6 +133,14 @@ void FullscreenElementChanged(Document& document,
+   // change the inertness of most elements. Reserialize the entire document.
+   document.RefreshAccessibilityTree();
+ 
++  // Project Incubator: toggle buttons expose the fullscreen state.
++  if (old_element) {
++    HTMLButtonElement::ToggleButtonTargetStateChanged(*old_element);
++  }
++  if (new_element) {
++    HTMLButtonElement::ToggleButtonTargetStateChanged(*new_element);
++  }
++
+   if (LocalFrame* frame = document.GetFrame()) {
+     // TODO(foolip): Synchronize hover state changes with animation frames.
+     // https://crbug.com/668758
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.cc b/third_party/blink/renderer/core/html/forms/html_button_element.cc
-index 004c9e3ff653a..026a7250cc8d3 100644
+index 004c9e3ff653a..81f8e10b78b14 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.cc
-@@ -29,6 +29,7 @@
+@@ -27,23 +27,35 @@
  
+ #include <utility>
+ 
++#include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
  #include "third_party/blink/renderer/core/dom/attribute.h"
++#include "third_party/blink/renderer/core/dom/document.h"
  #include "third_party/blink/renderer/core/dom/element.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
  #include "third_party/blink/renderer/core/dom/events/event.h"
  #include "third_party/blink/renderer/core/dom/events/simulated_click_options.h"
  #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
-@@ -36,14 +37,21 @@
+ #include "third_party/blink/renderer/core/dom/focus_params.h"
  #include "third_party/blink/renderer/core/dom/qualified_name.h"
++#include "third_party/blink/renderer/core/dom/tree_scope.h"
  #include "third_party/blink/renderer/core/events/command_event.h"
  #include "third_party/blink/renderer/core/events/ui_event.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
@@ -155,6 +189,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
 +#include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
++#include "third_party/blink/renderer/core/html/html_collection.h"
  #include "third_party/blink/renderer/core/html_names.h"
  #include "third_party/blink/renderer/core/layout/layout_block_flow.h"
  #include "third_party/blink/renderer/core/style/computed_style.h"
@@ -165,7 +200,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
  
  namespace blink {
  
-@@ -146,6 +154,13 @@ void HTMLButtonElement::ParseAttribute(
+@@ -146,6 +158,13 @@ void HTMLButtonElement::ParseAttribute(
        }
      }
  
@@ -179,7 +214,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
      // Only count type changes initiated by JavaScript.
      if (new_type != type_ &&
          params.reason == AttributeModificationReason::kDirectly) {
-@@ -164,6 +179,35 @@ void HTMLButtonElement::ParseAttribute(
+@@ -164,6 +183,35 @@ void HTMLButtonElement::ParseAttribute(
      if (formOwner() && isConnected()) {
        formOwner()->InvalidateDefaultButtonStyle();
      }
@@ -215,7 +250,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
    } else if (params.name == html_names::kCommandAttr ||
               params.name == html_names::kCommandforAttr) {
      bool has_type = FastHasAttribute(html_names::kTypeAttr);
-@@ -211,6 +255,13 @@ bool HTMLButtonElement::IsFormAssociatedSubmitButton() const {
+@@ -211,6 +259,13 @@ bool HTMLButtonElement::IsFormAssociatedSubmitButton() const {
  }
  
  bool HTMLButtonElement::HandleButtonActivation(Event& event) {
@@ -229,7 +264,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
    if (auto* form = Form(); form && !IsDisabledFormControl()) {
      bool has_command_attr = FastHasAttribute(html_names::kCommandforAttr) ||
                              FastHasAttribute(html_names::kCommandAttr);
-@@ -268,6 +319,15 @@ void HTMLButtonElement::RunActivationBehavior(
+@@ -268,6 +323,15 @@ void HTMLButtonElement::RunActivationBehavior(
        return;
      }
  
@@ -245,7 +280,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
      if (HandleButtonActivation(event)) {
        return;
      }
-@@ -314,6 +374,19 @@ void HTMLButtonElement::SetActivatedSubmit(bool flag) {
+@@ -314,6 +378,19 @@ void HTMLButtonElement::SetActivatedSubmit(bool flag) {
  }
  
  void HTMLButtonElement::AppendToFormData(FormData& form_data) {
@@ -265,7 +300,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
    if (type_ == kSubmit && !GetName().empty() && is_activated_submit_) {
      form_data.AppendFromElement(GetName(), Value());
    }
-@@ -360,6 +433,10 @@ Node::InsertionNotificationRequest HTMLButtonElement::InsertedInto(
+@@ -360,6 +437,10 @@ Node::InsertionNotificationRequest HTMLButtonElement::InsertedInto(
    LogAddElementIfIsolatedWorldAndInDocument("button", html_names::kTypeAttr,
                                              html_names::kFormmethodAttr,
                                              html_names::kFormactionAttr);
@@ -276,7 +311,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
    return request;
  }
  
-@@ -392,4 +469,249 @@ bool HTMLButtonElement::SupportsBaseAppearanceInternal(
+@@ -392,4 +473,269 @@ bool HTMLButtonElement::SupportsBaseAppearanceInternal(
           value == Element::BaseAppearanceValue::kBase;
  }
  
@@ -341,6 +376,26 @@ index 004c9e3ff653a..026a7250cc8d3 100644
 +      FastGetAttribute(html_names::kCommandAttr), GetExecutionContext());
 +  return command != CommandEventType::kNone &&
 +         command != CommandEventType::kCustom;
++}
++
++// static
++void HTMLButtonElement::ToggleButtonTargetStateChanged(Element& target) {
++  if (!RuntimeEnabledFeatures::ToggleButtonEnabled()) {
++    return;
++  }
++  AXObjectCache* cache = target.GetDocument().ExistingAXObjectCache();
++  if (!cache) {
++    return;
++  }
++  // TODO: arronei: only invokers in the target's tree scope are found; one in
++  // a shadow tree that points out of it with commandForElement is missed.
++  for (Element* invoker : *target.GetTreeScope().RootNode().CommandInvokers()) {
++    auto* button = DynamicTo<HTMLButtonElement>(invoker);
++    if (button && button->IsToggleButton() &&
++        button->commandForElement() == &target) {
++      cache->CheckedStateChanged(button);
++    }
++  }
 +}
 +
 +HTMLButtonElement::Type HTMLButtonElement::TypeForToggleChange() const {
@@ -527,7 +582,7 @@ index 004c9e3ff653a..026a7250cc8d3 100644
 +
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.h b/third_party/blink/renderer/core/html/forms/html_button_element.h
-index 385b8b26a6f3f..09b7d5b959bea 100644
+index 385b8b26a6f3f..713e0b4857eb7 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.h
 @@ -24,11 +24,13 @@
@@ -544,7 +599,7 @@ index 385b8b26a6f3f..09b7d5b959bea 100644
  
  namespace blink {
  
-@@ -59,6 +61,27 @@ class CORE_EXPORT HTMLButtonElement final : public HTMLFormControlElement {
+@@ -59,6 +61,31 @@ class CORE_EXPORT HTMLButtonElement final : public HTMLFormControlElement {
    bool CanBeCommandInvoker() const override;
    bool IsValidInterestInvoker(Element& target) const override;
  
@@ -568,11 +623,15 @@ index 385b8b26a6f3f..09b7d5b959bea 100644
 +  // Called when the form owner changes, which can make the button join a
 +  // toggle group.
 +  void ToggleButtonFormOwnerChanged();
++  // Tells accessibility that toggle buttons whose command target is `target`
++  // may have a new checked state (its muted, playing or fullscreen state
++  // changed). Doesn't run script.
++  static void ToggleButtonTargetStateChanged(Element& target);
 +
   protected:
    bool SupportsBaseAppearanceInternal(
        Element::BaseAppearanceValue) const override;
-@@ -127,6 +150,25 @@ class CORE_EXPORT HTMLButtonElement final : public HTMLFormControlElement {
+@@ -127,6 +154,25 @@ class CORE_EXPORT HTMLButtonElement final : public HTMLFormControlElement {
  
    Type type_ = kSubmit;
    bool is_activated_submit_ = false;
@@ -699,6 +758,36 @@ index 5ca5cafe81544..789005aee6608 100644
 +    "mixed",
    ],
  }
+diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/third_party/blink/renderer/core/html/media/html_media_element.cc
+index f5fb543946f55..d113562af6a45 100644
+--- a/third_party/blink/renderer/core/html/media/html_media_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
+@@ -78,6 +78,7 @@
+ #include "third_party/blink/renderer/core/frame/picture_in_picture_controller.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
++#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
+ #include "third_party/blink/renderer/core/html/html_source_element.h"
+ #include "third_party/blink/renderer/core/html/loading_attribute.h"
+ #include "third_party/blink/renderer/core/html/media/audio_output_device_controller.h"
+@@ -3047,6 +3048,8 @@ void HTMLMediaElement::SetPaused(bool paused) {
+   PseudoStateChanged(CSSSelector::kPseudoPlaying);
+   PseudoStateChanged(CSSSelector::kPseudoBuffering);
+   PseudoStateChanged(CSSSelector::kPseudoStalled);
++  // Project Incubator: toggle buttons expose the playing state.
++  HTMLButtonElement::ToggleButtonTargetStateChanged(*this);
+ }
+ 
+ double HTMLMediaElement::defaultPlaybackRate() const {
+@@ -3626,6 +3629,8 @@ void HTMLMediaElement::setMuted(bool muted) {
+   }
+ 
+   PseudoStateChanged(CSSSelector::kPseudoMuted);
++  // Project Incubator: toggle buttons expose the muted state.
++  HTMLButtonElement::ToggleButtonTargetStateChanged(*this);
+ 
+   ScheduleNamedEvent(event_type_names::kVolumechange);
+ 
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
 index 777cfb66242b4..9475ef7cf55de 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css

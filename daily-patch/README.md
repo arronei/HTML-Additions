@@ -79,7 +79,7 @@ The patch's page has these steps with its own revision and flag filled in. In sh
 5. Turn the feature on. In your build, open `chrome://flags`, set **Enable HTML Additions** to Enabled, and restart. That
    turns on every HTML Additions patch you applied.
 6. Open the proposal's demo, or run its tests from a checkout of this repository, with the runtime flag the patch's page
-   names. [Tests](../#tests) says more about running them:
+   names. [Tests](../tests/) says more about running them:
 
    ```sh
    CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=<flag> node tools/run-tests.mjs <proposal>

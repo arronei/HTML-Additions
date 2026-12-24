@@ -21,7 +21,7 @@ tests: see [the polyfill](../polyfill/).
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 test to read it. Each assertion message says what the spec expects and which section says so. They share
 [resources/helpers.js](https://github.com/arronei/HTML-Additions/blob/main/iframe-poster/tests/resources/helpers.js): its `assert_waiting` is the precondition of every subtest that goes on
 to say something did not happen, so a browser that loads the frame at once fails there instead of passing by accident.

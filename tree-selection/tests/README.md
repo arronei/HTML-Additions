@@ -7,7 +7,7 @@ Conformance tests for the [Tree selection spec](../spec/), for browsers that imp
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Some use
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Some use
 `testdriver.js` to click and press keys. Select a test to read it.
 
 | Test | What it checks |

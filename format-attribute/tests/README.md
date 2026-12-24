@@ -22,7 +22,7 @@ don't depend on a particular version of the locale data.
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 test to read it.
 
 | Test | What it checks |

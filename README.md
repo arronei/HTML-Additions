@@ -92,8 +92,8 @@ If a patch breaks, that is useful to know too: please [open an issue](https://gi
 
 ## Tests
 
-Each proposal's `tests/` folder holds conformance tests for browsers that implement it. To run them, or to build the
-specs, see [Running the tests](tools/#running-the-tests) and [Building the specs](tools/#building-the-specs).
+Each proposal's `tests/` folder holds conformance tests for browsers that implement it. [Tests](tests/) lists them
+and says how to run them. To build the specs, see [Building the specs](tools/#building-the-specs).
 
 ## About these proposals
 

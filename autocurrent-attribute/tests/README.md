@@ -20,7 +20,7 @@ see [the polyfill](../polyfill/).
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. They
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. They
 change the page's path with `history.replaceState()` and put it back afterward. Select a test to read it. Each
 assertion message says what the spec expects and which section says so. Every subtest that checks that a link isn't
 marked first shows a link that is, so it fails in a browser without the feature, and every update is checked both ways:

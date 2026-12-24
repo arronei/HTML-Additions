@@ -21,7 +21,7 @@ polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has 
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 test to read it. Each new assertion message says what the spec expects and which section says so.
 
 [resources/](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/resources/) has the fragments that the tests include, and

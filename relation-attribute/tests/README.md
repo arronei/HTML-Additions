@@ -21,7 +21,7 @@ polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill has 
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 test to read it. Each assertion message says what the spec expects and which section says so. The newer tests share
 [resources/helpers.js](https://github.com/arronei/HTML-Additions/blob/main/relation-attribute/tests/resources/helpers.js),
 whose `state()` reads a checkbox that is both checked and indeterminate as `+`, so a parent left in a state that "update

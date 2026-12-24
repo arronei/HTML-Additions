@@ -18,7 +18,7 @@ the polyfill, and load no polyfill unless the URL has `?polyfill`. The polyfill 
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Many use
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Many use
 `testdriver.js` to press keys, click, drag, and read the accessibility tree. Select a test to read it.
 
 [resources/fixture.js](resources/fixture.js) has helpers that the tests share. Its `field()` first proves that the browser has rich

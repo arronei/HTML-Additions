@@ -19,7 +19,7 @@ tests: see [the polyfill](../polyfill/).
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Some use
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Some use
 `testdriver.js` to click, press keys, and read the accessibility tree. Select a test to read it.
 In the new subtests, each assertion message says what the spec expects and which section says so. A subtest that checks that nothing
 happens first shows that the feature is there.

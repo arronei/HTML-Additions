@@ -18,7 +18,7 @@ see [the polyfill](../polyfill/).
 ## Automated tests
 
 These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 test to read it. All but the first use `testdriver.js` to click and press keys.
 
 | Test | What it checks |

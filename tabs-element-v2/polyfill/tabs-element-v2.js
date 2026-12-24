@@ -59,6 +59,14 @@
     return tab ? panelOf(tab) : null;
   };
 
+  // 8.1 The strip stop, the one tab that the Tab key reaches: the selected tab, or the first that isn't disabled if the
+  // selected one is.
+  function stripStop(tabs) {
+    const enabled = tabsOf(tabs).filter((tab) => !tab.hasAttribute('disabled'));
+    const selected = selectedTab(tabs);
+    return enabled.includes(selected) ? selected : enabled[0] ?? null;
+  }
+
   // 7.1 Events: toggle events are queued and coalesced per panel, like details' toggle events.
   const pendingToggle = new WeakMap();
   function queueToggle(panel, oldState, newState) {
@@ -84,7 +92,7 @@
     '[contenteditable], audio[controls], video[controls]';
   // 8.1.2 A panel is a panel stop when it is active and nothing in it is in the tab order.
   const hasTabbable = (panel) => [...panel.querySelectorAll(TABBABLE)].some((element) =>
-    element.tabIndex >= 0 && !element.disabled && !element.closest('[inert]'));
+    element.tabIndex >= 0 && !element.matches(':disabled') && !element.closest('[inert]'));
 
   // 2.4 Reflect the selection: the selected and active attributes, the toggle events, and what the polyfill has to
   // add by hand: roles, the roving tabindex, and hidden="until-found" on the inactive panels.
@@ -99,6 +107,7 @@
     const isExplicit = Boolean(chosen) && chosen === selected;
     if (chosen && !isExplicit) explicit.delete(tabs);
     const active = selected ? panelOf(selected) : null;
+    const stop = stripStop(tabs);
 
     if (strip) {
       set(strip, 'role', 'tablist');
@@ -118,7 +127,7 @@
       const panel = panelOf(tab);
       if (panel) set(tab, 'aria-controls', panel.id); else unset(tab, 'aria-controls');
       if (tab.hasAttribute('disabled')) set(tab, 'aria-disabled', 'true'); else unset(tab, 'aria-disabled');
-      set(tab, 'tabindex', on ? '0' : '-1');
+      set(tab, 'tabindex', tab === stop ? '0' : '-1');
     }
     for (const panel of panelsOf(tabs)) {
       const on = panel === active;
@@ -131,11 +140,11 @@
           panel.removeAttribute('data-tabs-hidden');
           if (panel.getAttribute('hidden') === 'until-found') panel.removeAttribute('hidden');
         }
-        const stop = !hasTabbable(panel);
-        if (stop && (!panel.hasAttribute('tabindex') || panel.hasAttribute('data-tabs-stop'))) {
+        const panelStop = !hasTabbable(panel);
+        if (panelStop && (!panel.hasAttribute('tabindex') || panel.hasAttribute('data-tabs-stop'))) {
           panel.setAttribute('data-tabs-stop', '');
           set(panel, 'tabindex', '0');
-        } else if (!stop && panel.hasAttribute('data-tabs-stop') && document.activeElement !== panel) {
+        } else if (!panelStop && panel.hasAttribute('data-tabs-stop') && document.activeElement !== panel) {
           panel.removeAttribute('data-tabs-stop');
           panel.removeAttribute('tabindex');
         }
@@ -183,10 +192,8 @@
         if (record.attributeName !== 'selected' || !isTab(target) || !tabs) continue;
         if (target.hasAttribute('selected')) {
           // 2.4 Setting selected on a tab selects it. The last one set in a batch wins, as if each ran in turn.
-          if (record.oldValue === null && !(mirrored.has(target) && selectedTab(tabs) === target)) {
-            mirrored.delete(target);
-            explicit.set(tabs, target);
-          }
+          mirrored.delete(target);
+          explicit.set(tabs, target);
         } else if (explicit.get(tabs) === target) {
           explicit.delete(tabs);
         }
@@ -265,26 +272,35 @@
     return tab && ownerOfTab(tab) ? tab : null;
   };
 
-  document.addEventListener('click', (event) => {
+  // On the window, so that the page's listeners have had their chance to cancel the event.
+  window.addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
     const tab = tabAt(event.target);
     if (tab) selectForUser(tab);
   });
 
-  document.addEventListener('keydown', (event) => {
+  window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented) return;
     const tab = isTab(event.target) && ownerOfTab(event.target) ? event.target : null;
     if (!tab || event.altKey || event.ctrlKey || event.metaKey) return;
     const tabs = ownerOfTab(tab);
     prepare(tabs);
     // 8.1.1 Leaving the tab strip: Tab and Shift+Tab start from the selected tab, whichever tab has focus. Focusing
-    // it here lets the browser's own navigation carry on from there.
+    // it here lets the browser's own navigation carry on from there. No tab is a stop while it does, or it could go to
+    // the strip stop, which is another tab when the selected one is disabled.
     if (event.key === 'Tab') {
       const selected = selectedTab(tabs);
-      if (selected && selected !== tab) selected.focus({ preventScroll: true });
+      if (selected !== tab) selected.focus({ preventScroll: true });
+      for (const each of tabsOf(tabs)) set(each, 'tabindex', '-1');
+      observer.takeRecords();
+      const restore = () => reflect(tabs);
+      selected.addEventListener('blur', restore, { once: true });
+      setTimeout(restore);
       return;
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      selectForUser(tab);
+      tab.click();
       return;
     }
     const strip = stripOf(tabs);
@@ -488,13 +504,15 @@
       border-inline-end: 1px solid GrayText; }
     :where(tabs:has(> tabstrip[orientation=vertical i])) { display: flex; }
     :where(tabs:has(> tabstrip[orientation=vertical i]) > tabpanels) { flex: 1; }
-    :where(tabs > tabstrip > tab) { display: block; padding: 0.25em 0.75em; cursor: default; user-select: none; }
-    :where(tabs > tabstrip > tab[selected]) { box-shadow: inset 0 -2px currentColor; }
-    :where(tabs > tabstrip[orientation=vertical i] > tab[selected]) { box-shadow: inset -2px 0 currentColor; }
+    :where(tabs > tabstrip > tab) { display: block; padding-block: 0.25em; padding-inline: 0.75em; cursor: default; user-select: none; }
+    :where(tabs > tabstrip > tab[selected]) { border-block-end: 2px solid; padding-block-end: calc(0.25em - 2px); }
+    :where(tabs > tabstrip[orientation=vertical i] > tab[selected]) { border-block-end: none; border-inline-end: 2px solid;
+      padding-block-end: 0.25em; padding-inline-end: calc(0.75em - 2px); }
     :where(tabs > tabstrip > tab[disabled]) { color: GrayText; }
-    :where(tabs > tabpanels) { display: block; padding: 0.5em; min-inline-size: 0; }
+    :where(tabs > tabpanels) { display: block; padding: 0.5em; }
     :where(tabs > tabpanels > tabpanel) { display: block; }
     :where(tabs > tabpanels > tabpanel:not([active])) { content-visibility: hidden; }
+    :where(tabs, tabs > tabstrip, tabs > tabstrip > tab, tabs > tabpanels, tabs > tabpanels > tabpanel):where([hidden]:not([hidden=until-found i])) { display: none; }
   `;
   (document.head ?? document.documentElement).prepend(style);
 

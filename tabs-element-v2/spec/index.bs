@@ -64,7 +64,8 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: DOM interface; url: #concept-element-dom
             text: HTML element insertion steps; url: #html-element-insertion-steps
             text: HTML element removing steps; url: #html-element-removing-steps
-            text: attribute change steps; url: #concept-element-attributes-change-ext
+            text: HTML element moving steps; url: #html-element-moving-steps
+            text: HTML element attribute change steps; url: #html-element-attribute-change-steps
     urlPrefix: common-microsyntaxes.html
         type: dfn
             text: boolean attribute; url: #boolean-attribute
@@ -84,7 +85,8 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: find-in-page; url: #find-in-page
     urlPrefix: browsing-the-web.html
         type: dfn
-            text: scroll to the fragment; url: #scroll-to-the-fragment-identifier
+            text: try to scroll to the fragment; url: #try-to-scroll-to-the-fragment
+            text: indicated part; url: #the-indicated-part-of-the-document
     urlPrefix: dom.html
         type: dfn
             text: directionality; url: #the-directionality
@@ -104,6 +106,7 @@ spec: dom; urlPrefix: https://dom.spec.whatwg.org/
     type: dfn
         text: child; url: #concept-tree-child
         text: parent; url: #concept-tree-parent
+        text: cloning steps; url: #concept-node-clone-ext
 spec: css-overflow-5; urlPrefix: https://drafts.csswg.org/css-overflow-5/
     type: selector
         text: ::scroll-marker-group; url: #selectordef-scroll-marker-group
@@ -285,11 +288,19 @@ both. Authors write only <{tab/selected}>.
 Each <{tabs}> element has a <dfn for=tabs>last active panel</dfn>, a <{tabpanel}> element or null,
 initially null, and a <dfn for=tabs>reflecting flag</dfn>, initially unset.
 
+Each <{tab}> element has a <dfn for=tab>default flag</dfn>, initially unset. It is set while the
+element's <{tab/selected}> attribute only shows a default, so that the user agent doesn't take an
+attribute that it wrote itself for a choice.
+
 <div algorithm>
     To <dfn export>reflect the selection</dfn> of a <{tabs}> element |tabs|:
 
     1. If |tabs|'s [=tabs/explicitly selected tab=] is not null and is not one of |tabs|'s
         [=tabs/tabs=], then set it to null.
+
+    1. If |tabs|'s [=tabs/explicitly selected tab=] is null, then set it to the first of |tabs|'s
+        [=tabs/tabs=] that has a <{tab/selected}> attribute and whose [=tab/default flag=] is unset,
+        or null if there is none.
 
     1. Let |selected| be |tabs|'s [=tabs/selected tab=], or null if it has none.
 
@@ -297,9 +308,13 @@ initially null, and a <dfn for=tabs>reflecting flag</dfn>, initially unset.
 
     1. Set |tabs|'s [=tabs/reflecting flag=].
 
-    1. For each |tab| of |tabs|'s [=tabs/tabs=]: if |tab| is |selected| and has no <{tab/selected}>
-        attribute, then set that attribute to the empty string; if |tab| is not |selected| and has
-        the attribute, then remove it.
+    1. For each |tab| of |tabs|'s [=tabs/tabs=]:
+
+        1. If |tab| is |selected| and has no <{tab/selected}> attribute, then set that attribute to
+            the empty string. If |tab| is not |selected| and has the attribute, then remove it.
+
+        1. If |tab| is |selected| and |tabs|'s [=tabs/explicitly selected tab=] is null, then set
+            |tab|'s [=tab/default flag=]. Otherwise, unset it.
 
     1. For each |panel| of |tabs|'s [=tabs/panels=]: if |panel| is |active| and has no
         <{tabpanel/active}> attribute, then set that attribute to the empty string; if |panel| is
@@ -321,51 +336,71 @@ initially null, and a <dfn for=tabs>reflecting flag</dfn>, initially unset.
 </div>
 
 The user agent must [=reflect the selection=] of a <{tabs}> element whenever its [=tabs/tabs=], its
-[=tabs/panels=], their pairing, or its [=tabs/selected tab=] might have changed. In particular:
+[=tabs/panels=], their pairing, or its [=tabs/selected tab=] might have changed, with these steps.
 
-* The [=HTML element insertion steps=] for <{tab}> elements, given |insertedNode|, are:
+The <dfn>affected tabs element</dfn> of a node |node| is |node|, if it is a <{tabs}> element;
+|node|'s [=parent=], if |node| is a <{tabstrip}> or <{tabpanels}> element and its [=parent=] is a
+<{tabs}> element; and otherwise null.
 
-    1. Let |tabs| be |insertedNode|'s [=tab/tabs element=]. If it is null, then return.
-    1. If |insertedNode| has a <{tab/selected}> attribute and |tabs|'s [=tabs/explicitly selected
-        tab=] is null, then set |tabs|'s [=tabs/explicitly selected tab=] to |insertedNode|.
-    1. [=Reflect the selection=] of |tabs|.
+For <{tabstrip}>, <{tabpanels}>, <{tab}>, and <{tabpanel}> elements:
 
-* The [=attribute change steps=] for <{tab}> elements, given |element|, |localName|, |oldValue|,
-    |value|, and |namespace|, are:
+* The [=HTML element insertion steps=], given |insertedNode|, are to [=reflect the selection=] of the
+    [=affected tabs element=] of |insertedNode|'s [=parent=], if that is not null.
 
-    1. If |namespace| is not null, then return.
-    1. Let |tabs| be |element|'s [=tab/tabs element=]. If it is null, or its [=tabs/reflecting
-        flag=] is set, then return.
-    1. If |localName| is <code>selected</code>, |oldValue| is null, and |value| is not null, then
-        set |tabs|'s [=tabs/explicitly selected tab=] to |element|.
+* The [=HTML element removing steps=], given <var ignore>removedNode</var> and |oldAncestor|, are to
+    [=reflect the selection=] of the [=affected tabs element=] of |oldAncestor|, if that is not null.
+
+* The [=HTML element moving steps=], given |movedNode|, |oldAncestor|, and
+    <var ignore>subtreeRoot</var>, are to do both: first for |oldAncestor|, then for |movedNode|'s
+    [=parent=].
+
+<div algorithm="tab attribute change steps">
+    The [=HTML element attribute change steps=] for <{tab}> elements, given |element|, |localName|,
+    <var ignore>oldValue</var>, and |value|, are:
+
+    1. Let |tabs| be |element|'s [=tab/tabs element=].
+
+    1. If |tabs| is not null and its [=tabs/reflecting flag=] is set, then return.
+
+    1. If |localName| is <code>selected</code>, then unset |element|'s [=tab/default flag=].
+
+    1. If |tabs| is null, then return.
+
+    1. If |localName| is <code>selected</code> and |value| is not null, then set |tabs|'s
+        [=tabs/explicitly selected tab=] to |element|.
+
     1. If |localName| is <code>selected</code>, |value| is null, and |element| is |tabs|'s
-        [=tabs/explicitly selected tab=], then set |tabs|'s [=tabs/explicitly selected tab=] to
-        null.
+        [=tabs/explicitly selected tab=], then set |tabs|'s [=tabs/explicitly selected tab=] to null.
+
     1. If |localName| is <code>selected</code>, <code>disabled</code>, or <code>for</code>, then
         [=reflect the selection=] of |tabs|.
+</div>
 
-* The [=attribute change steps=] for <{tabpanel}> elements run [=reflect the selection=] of the
-    element's [=tabpanel/tabs element=], if that is not null and its [=tabs/reflecting flag=] is
-    unset, when the <code>id</code> or <code>active</code> attribute changes.
+The [=HTML element attribute change steps=] for <{tabpanel}> elements run [=reflect the selection=]
+of the element's [=tabpanel/tabs element=], if that is not null and its [=tabs/reflecting flag=] is
+unset, when the <code>id</code> or <code>active</code> attribute changes.
 
-* The [=HTML element insertion steps=] and [=HTML element removing steps=] for <{tabstrip}>,
-    <{tabpanels}>, <{tab}>, and <{tabpanel}> elements run [=reflect the selection=] of the <{tabs}>
-    element the node was inserted into or removed from, directly or as a child of its strip or
-    group.
+The [=cloning steps=] for <{tab}> elements, given |node|, |copy|, and <var ignore>subtree</var>, are
+to set |copy|'s [=tab/default flag=] if |node|'s is set.
 
 <div class=note>
     What follows from these steps:
 
     * **In markup, the first tab marked <{tab/selected}> wins**, as the first open <{details}> of a
-        named group does, and a later one loses its attribute.
+        named group does, and a later one loses its attribute. It makes no difference whether the
+        tabs are inserted one by one or in a strip that already holds them.
     * **Setting <{tab/selected}> later, by script, selects that tab** and takes the attribute from
-        the one that had it.
+        the one that had it. Setting it on the default tab makes that tab a choice.
+    * **A default stays a default** when its tab, its strip, or the whole <{tabs}> element is moved,
+        copied with <code>cloneNode()</code>, or taken out and put back. Markup copied with
+        <code>outerHTML</code> has the attribute in it, so there it is a choice.
     * **Removing <{tab/selected}> returns to the default.** If the default is that same tab, it
         gets the attribute straight back: a set of tabs always has one selected. To leave a tab,
         select another.
     * **<{tabpanel/active}> only reports.** If a page sets or removes it, the user agent puts it
         back the way the selection says. [[#alt-active-selects]] has the other choice.
-    * A tab that was chosen and is then removed leaves the selection to the default. A panel that
+    * A tab that was chosen and is then removed leaves the selection to the default. It keeps its
+        attribute, so if it is put back before another tab is chosen, it is selected again. A panel that
         was active and is removed gets a <code>toggle</code> event from "<code>open</code>" to
         "<code>closed</code>".
 </div>
@@ -386,7 +421,7 @@ The user agent must [=reflect the selection=] of a <{tabs}> element whenever its
     "Drafts" was inserted with its own <code>selected</code>, nothing had been chosen yet, so it
     became the [=tabs/explicitly selected tab=] and "Inbox" lost the attribute. The strip already
     shows "Drafts" selected, with no panel. When <code>&lt;tabpanel id="b"></code> arrives it
-    becomes active at once. The selection never moves while the page loads.
+    becomes active at once. The selection doesn't move again while the page loads.
 </div>
 
 
@@ -396,6 +431,7 @@ The user agent must [=reflect the selection=] of a <{tabs}> element whenever its
     <dt>[=Categories=]:</dt>
     <dd>[=Flow content=].</dd>
     <dd>[=Palpable content=].</dd>
+    <dd>[=Interactive content=].</dd>
     <dt>[=Contexts in which this element can be used=]:</dt>
     <dd>Where [=flow content=] is expected.</dd>
     <dt>[=Content model=]:</dt>
@@ -555,7 +591,7 @@ user agent keeps it on the [=tabs/selected tab=] and on no other. See [[#reflect
 
 The <dfn element-attr for=tab>disabled</dfn> content attribute is a [=boolean attribute=]. When
 specified, the user can't choose the tab, and it is shown and exposed as disabled. The arrow keys
-still stop on it ([[#keyboard]]). A disabled tab can still be selected, if it is marked
+still stop on it, and the Tab key never does ([[#keyboard]]). A disabled tab can still be selected, if it is marked
 <{tab/selected}> or if every tab is disabled, and script can still select it.
 
 A <{tab}> element whose [=tab/tabs element=] is not null:
@@ -594,6 +630,9 @@ the [=tabs/selected tab=] of its [=tab/tabs element=], and false otherwise.
 
     1. Otherwise, remove [=this=]'s <{tab/selected}> attribute, if it has one.
 </div>
+
+Note: Outside a <{tabs}> element the setter sets the attribute, so that script can mark a tab before
+it inserts it. The getter returns false until then.
 
 The <dfn attribute for=HTMLTabElement>disabled</dfn> IDL attribute must [=reflect=] the
 <{tab/disabled}> content attribute.
@@ -650,9 +689,9 @@ the user agent keeps on the [=tabs/active panel=] and on no other panel ([[#refl
 must not specify it.
 
 A <{tabpanel}> element that is one of a <{tabs}> element's [=tabs/panels=] and is not its
-[=tabs/active panel=] is an <dfn export for=tabpanel>inactive panel</dfn>. An inactive panel is not
-rendered, its content can't be focused or selected, and it is not exposed to assistive
-technologies, but its content can be found by [=find-in-page=] and targeted by fragment links
+[=tabs/active panel=] is an <dfn export for=tabpanel>inactive panel</dfn>. Whatever attributes it
+has, an inactive panel is not rendered, neither it nor its content can be focused or selected, and it
+is not exposed to assistive technologies, but its content can be found by [=find-in-page=] and targeted by fragment links
 ([[#revealing]]), like the content of an element with <code>hidden="until-found"</code>.
 
 <xmp class=idl>
@@ -784,11 +823,11 @@ selection is still reported by <code>change</code>.
       history.replaceState(null, '', `#${tabs.activePanel.id}`);
     });
 
-    // Load a panel's content the first time it opens.
+    // Load an empty panel's content when it opens.
     for (const panel of tabs.panels) {
       panel.addEventListener('toggle', (event) => {
-        if (event.newState === 'open') loadContent(panel);
-      }, { once: true });
+        if (event.newState === 'open' && !panel.hasChildNodes()) loadContent(panel);
+      });
     }
     </xmp>
 </div>
@@ -811,21 +850,30 @@ selection is still reported by <code>change</code>.
 
 <h3 id=keyboard>Focus and keyboard</h3>
 
-The [=tabs/tabs=] of a <{tabs}> element are [=focusable areas=]. Only its [=tabs/selected tab=] is
-in the [=sequential focus navigation order=], so the whole strip is one stop when tabbing through
-the page. The other tabs can be focused by clicking them or from script. Disabled tabs are
-focusable but not in the sequential order.
+The [=tabs/tabs=] of a <{tabs}> element are [=focusable areas=]. Only the element's <dfn
+for=tabs>strip stop</dfn> is in the [=sequential focus navigation order=], so the whole strip is one
+stop when tabbing through the page. The strip stop is the [=tabs/selected tab=], unless that has a
+<{tab/disabled}> attribute. Then it is the first of the [=tabs/tabs=] that doesn't have one, or, if
+they all do, there is none and the strip isn't a stop. Focusing it doesn't select it.
 
-Note: This is the "roving tabindex" of the ARIA [=tabs pattern=]. An explicit <code>tabindex</code>
-attribute on a tab overrides it.
+The other tabs, and disabled tabs, can be focused by clicking them or from script.
+
+An explicit <code>tabindex</code> attribute on a tab overrides this, except that a disabled tab is
+never in the [=sequential focus navigation order=].
+
+Note: So Tab never lands on a disabled tab, as it doesn't on a disabled button, and a keyboard user can
+still reach the tabs that aren't disabled.
+
+Note: This is the "roving tabindex" of the ARIA [=tabs pattern=].
 
 Note: Because the strip and the group are real elements in tree order, the rest of the Tab key's
-path needs no rule: from the selected tab it goes on into the active panel, which is the next thing
+path needs no rule: from the strip it goes on into the active panel, which is the next thing
 in the document that can take focus, since inactive panels can't.
 
 While a tab of a <{tabs}> element |tabs| has focus, the user agent must respond to these keys,
 which [=move to a tab=] given |tabs|, where the orientation is the <{tabstrip/orientation}>
-attribute's state of |tabs|'s [=tabs/tab strip=]:
+attribute's state of |tabs|'s [=tabs/tab strip=]. This is the default action of the
+<code>keydown</code> event. While Ctrl, Alt, or Meta is held down, the keys keep their usual meaning.
 
 : Right arrow, in the Horizontal state; Down arrow, in the Vertical state
 :: Move to the next tab.
@@ -837,7 +885,8 @@ attribute's state of |tabs|'s [=tabs/tab strip=]:
 :: Move to the last tab.
 
 When the [=tabs/tab strip=]'s [=directionality=] is right-to-left, the left and right arrow keys
-swap.
+swap. The strip's own directionality counts, and not the <{tabs}> element's, because the strip is the
+box that the tabs run along.
 
 <div algorithm="move to a tab">
     To <dfn>move to a tab</dfn> given a <{tabs}> element |tabs| and a direction:
@@ -855,7 +904,8 @@ swap.
         the user=] given the target.
 </div>
 
-Enter and Space on a focused tab run its [=activation behavior=], as a click does.
+Enter and Space on a focused tab fire a <code>click</code> event at it, as for any element with
+[=activation behavior=], so they do what a click does.
 
 <div class=note>
     * **The keys stop on a disabled tab.** It takes focus and is exposed as disabled, so that a
@@ -873,14 +923,22 @@ Enter and Space on a focused tab run its [=activation behavior=], as a click doe
 <h4 id=leaving-the-strip>Leaving the tab strip</h4>
 
 Focus can sit on a tab that isn't the [=tabs/selected tab=]: a disabled tab, any tab in the Manual
-state, or a tab the user moved to when a switch was canceled. The strip is still one stop. While
-such a tab of a <{tabs}> element |tabs| has focus, sequential focus navigation, forward and
-backward, must start from |tabs|'s [=tabs/selected tab=], as if that tab had focus. No focus or
-blur events fire at the selected tab for this.
+state, or a tab the user moved to when a switch was canceled. When the selected tab is disabled, focus
+can also sit on it, or on the [=tabs/strip stop=]. The strip is still one stop. While such a tab of a
+<{tabs}> element |tabs| has focus, sequential focus navigation, forward and backward, must start from
+|tabs|'s [=tabs/selected tab=], as if that tab had focus, and must not stop at any other of |tabs|'s
+[=tabs/tabs=]. No focus or blur events fire at the selected tab for this.
 
 Note: So the Tab key goes from any tab into the active panel, and Shift+Tab goes from any tab to
 whatever comes before the strip. This is how the Tab key leaves a group of radio buttons from
 whichever one has focus.
+
+<div class=example id=example-disabled-stop>
+    Tabs "Draft", "Review" and "Publish" are in the Automatic state. "Draft" is selected, and script
+    disables it when the user sends the draft. The "Draft" panel still shows. Tab goes to "Review",
+    without selecting it, then into the "Draft" panel. On "Review", the Right Arrow key moves to
+    "Publish" and selects it.
+</div>
 
 <h4 id=panel-stop>A panel with nothing to focus</h4>
 
@@ -890,10 +948,12 @@ element=]'s [=tabs/active panel=] and no [=focusable area=] among its descendant
 
 A <{tabpanel}> element that is a [=tabpanel/panel stop=] is a [=focusable area=] and is in the
 [=sequential focus navigation order=], at its own place in tree order. Clicking in the panel does
-not focus it. A <{tabpanel}> element that is not a [=tabpanel/panel stop=] is not a [=focusable
-area=] unless it has a <code>tabindex</code> attribute. If a panel that has focus stops being a
-[=tabpanel/panel stop=], for example because a link was added to it, it keeps focus until focus
-moves.
+not focus it. An [=tabs/active panel=] that is not a [=tabpanel/panel stop=] is not a [=focusable
+area=] unless it has a <code>tabindex</code> attribute. An [=tabpanel/inactive panel=] is never one.
+
+If a panel that has focus is still active but stops being a [=tabpanel/panel stop=], for example because
+a link was added to it, it keeps focus until focus moves. If it becomes inactive, it loses focus, as any
+element does that is no longer rendered.
 
 Note: Without this, pressing Tab from the strip of a text-only panel lands on whatever follows the
 tabs. A screen reader user who moves with the Tab key hears the tab's name and then something
@@ -933,18 +993,29 @@ clicked.
 The content of an [=tabpanel/inactive panel=] can be found by [=find-in-page=], and a fragment link
 can point at the panel or into it. When that happens, the panel's tab is selected.
 
-Extend the [=ancestor revealing algorithm=] with this step, which runs for each node it visits,
-before moving to the node's parent:
+Make these changes to the [=ancestor revealing algorithm=]:
 
-* If the node is a <{tabpanel}> element that is an [=tabpanel/inactive panel=] and its
-    [=tabpanel/tab=] is not null, then [=select a tab=] given its [=tabpanel/tab=].
+* In the loop that collects the ancestors to reveal, for each |ancestor|: if |ancestor| is an
+    [=tabpanel/inactive panel=], then append (|ancestor|, "<code>tabpanel</code>") to
+    <var ignore>ancestorsToReveal</var>.
+
+* In the loop that reveals them, for each |ancestorToReveal| that is still connected, if
+    <var ignore>revealType</var> is "<code>tabpanel</code>": if |ancestorToReveal| is an
+    [=tabpanel/inactive panel=] and its [=tabpanel/tab=] is not null, then [=select a tab=] given its
+    [=tabpanel/tab=]. Then go on to the next one.
+
+While a page loads, a panel can be parsed before its tab, as when the strip is written after the
+panels. So [=try to scroll to the fragment=], which tries again while the document's [=indicated
+part=] is null, also tries again while the [=indicated part=] is, or is in, one of a <{tabs}>
+element's [=tabs/panels=] whose [=tabpanel/tab=] is null.
 
 Note: A panel's <code>id</code> is already a link target, so <code>&lt;a href="#specs"></code>
 selects the "Specs" tab with nothing more to write, and so does loading the page with
 <code>#specs</code> in its URL. Tabs nested in panels are all selected. A disabled tab is selected
 too, because the user asked for its content. No <code>beforetoggle</code> or <code>change</code>
 fires, because the user's request can't be refused. A link to a <{tab}> element scrolls to the tab
-and selects nothing.
+and selects nothing, because the tab holds only its name. The content is in the panel, which has an
+<code>id</code> of its own to link to.
 
 <div class=example id=example-fragment>
     <xmp highlight=html>
@@ -980,17 +1051,26 @@ tabs > tabstrip[orientation=vertical i] {
   border-block-end: none;
   border-inline-end: 1px solid GrayText;
 }
-tabs:has(> tabstrip[orientation=vertical i]) { display: flex; }
+tabs:where(:has(> tabstrip[orientation=vertical i])) { display: flex; }
 tabs:has(> tabstrip[orientation=vertical i]) > tabpanels { flex: 1; }
 
 tabs > tabstrip > tab {
   display: block;
-  padding: 0.25em 0.75em;
+  padding-block: 0.25em;
+  padding-inline: 0.75em;
   cursor: default;
   user-select: none;
 }
-tabs > tabstrip > tab[selected] { box-shadow: inset 0 -2px currentColor; }
-tabs > tabstrip[orientation=vertical i] > tab[selected] { box-shadow: inset -2px 0 currentColor; }
+tabs > tabstrip > tab[selected] {
+  border-block-end: 2px solid;
+  padding-block-end: calc(0.25em - 2px);
+}
+tabs > tabstrip[orientation=vertical i] > tab[selected] {
+  border-block-end: none;
+  border-inline-end: 2px solid;
+  padding-block-end: 0.25em;
+  padding-inline-end: calc(0.75em - 2px);
+}
 tabs > tabstrip > tab[disabled] { color: GrayText; }
 
 tabs > tabpanels { display: block; padding: 0.5em; }
@@ -998,12 +1078,19 @@ tabs > tabpanels > tabpanel { display: block; }
 tabs > tabpanels > tabpanel:not([active]) { content-visibility: hidden; }
 </xmp>
 
+These styles are for the parts in [[#parts]] only. The selectors also match a second <{tabstrip}> or
+<{tabpanels}> child, which only script can make. It isn't a part, and gets none of these styles.
+
 <div class=note>
     This style sheet is the whole rendering model. Nothing in it is new to CSS:
 
     * the strip is a flex container, and the tabs are its items;
     * side tabs are a second flex container, around the strip and the group;
     * the selected tab and the active panel are attribute selectors;
+    * the mark on the selected tab is a border, so it also shows in forced colors, where box shadows
+        don't, and, with the strip before the group, it is on the panels' side in every writing
+        direction;
+    * <code>:where()</code> keeps <code>&lt;tabs hidden></code> hidden, since it adds no specificity;
     * an inactive panel is hidden the way <code>hidden="until-found"</code> hides, with
         <a property>content-visibility</a>, which is what lets [=find-in-page=] reach it.
 
@@ -1131,40 +1218,67 @@ In the HTML parser's "in body" insertion mode, the <dfn>current tabs element</df
     is a <{tabstrip}> or <{tabpanels}> element and that node is a <{tabs}> element;
 * otherwise, null.
 
-Add these rules to the "in body" insertion mode. They apply only while the [=current tabs element=],
-|tabs|, is not null. Otherwise the tokens are handled as they are today.
+Add these rules to the "in body" insertion mode.
+
+: A start tag whose tag name is "tabs"
+::
+    1. If the stack of open elements has a <{p}> element in button scope, then close a <{p}> element.
+    1. Reconstruct the active formatting elements, if any.
+    1. Insert an HTML element for the token.
+
+The next two rules apply only while the [=current tabs element=], |tabs|, is not null. Otherwise the
+tokens are handled as any other start tag is.
 
 : A start tag whose tag name is "tabstrip"
 : A start tag whose tag name is "tabpanels"
 ::
     1. If the current node is not |tabs|, then pop the current node off the stack of open elements.
-    1. If |tabs| has a child element whose local name is the token's tag name, then this is a parse
-        error: let |wrapper| be the first such child; for each attribute on the token, if |wrapper|
+    1. If |tabs| has a child that is an HTML element whose local name is the token's tag name, then this
+        is a parse error: let |wrapper| be the first such child; for each attribute on the token, if |wrapper|
         does not already have an attribute of that name, add the attribute and its value to
         |wrapper|; push |wrapper| onto the stack of open elements; and return.
     1. Insert an HTML element for the token.
 
 : A start tag whose tag name is "tab"
-::
-    1. If the current node is a <{tabstrip}> element, then insert an HTML element for the token
-        and return.
-    1. If the current node is not |tabs|, then pop the current node off the stack of open elements.
-    1. Let |strip| be |tabs|'s first <{tabstrip}> child. If there is none, create a <{tabstrip}>
-        element with no attributes, insert it into |tabs| before |tabs|'s first <{tabpanels}> child,
-        or as |tabs|'s last child if it has none, and let |strip| be that element.
-    1. Push |strip| onto the stack of open elements.
-    1. Insert an HTML element for the token.
-
 : A start tag whose tag name is "tabpanel"
 ::
-    1. If the current node is a <{tabpanels}> element, then insert an HTML element for the token
-        and return.
-    1. If the current node is not |tabs|, then pop the current node off the stack of open elements.
-    1. Let |group| be |tabs|'s first <{tabpanels}> child. If there is none, create a <{tabpanels}>
-        element with no attributes, insert it as |tabs|'s last child, and let |group| be that
-        element.
-    1. Push |group| onto the stack of open elements.
+    1. Let |name| be "tabstrip" if the token's tag name is "tab", and "tabpanels" otherwise.
+    1. If the current node is not an HTML element whose local name is |name|, then:
+        1. If the current node is not |tabs|, then pop the current node off the stack of open elements.
+        1. [=Open a wrapper=] given |tabs| and |name|.
     1. Insert an HTML element for the token.
+
+<div algorithm>
+    To <dfn>open a wrapper</dfn> given a <{tabs}> element |tabs| and a string |name|:
+
+    1. Let |wrapper| be |tabs|'s first child that is an HTML element whose local name is |name|, or null
+        if there is none.
+    1. If |wrapper| is null, then:
+        1. Flush pending text.
+        1. Set |wrapper| to the result of creating an element for a token, given a start tag token whose
+            tag name is |name| and that has no attributes, the HTML namespace, and |tabs|.
+        1. Let |next| be |tabs|'s first <{tabpanels}> child if |name| is "tabstrip" and there is one, and
+            null otherwise.
+        1. Insert an element at the adjusted insertion location given |wrapper| and (|tabs|, |next|).
+    1. Push |wrapper| onto the stack of open elements.
+</div>
+
+The stack of open elements has a particular element in <dfn>tabs scope</dfn> when it has that element
+in the specific scope that consists of the element types for "has an element in scope" and the
+<{tabs}> element.
+
+: An end tag whose tag name is "tabs"
+:: Handle it as an end tag whose tag name is "details" is handled.
+
+: An end tag whose tag name is one of: "tabstrip", "tab", "tabpanels", "tabpanel", if the stack of open elements has a <{tabs}> element in scope
+::
+    1. If the stack of open elements does not have an HTML element with the same tag name as the token in
+        [=tabs scope=], then this is a parse error: ignore the token and return.
+    1. Generate implied end tags.
+    1. If the current node is not an HTML element with the same tag name as the token, then this is a
+        parse error.
+    1. Pop the current node off the stack of open elements until an HTML element with the same tag name
+        as the token has been popped.
 
 <div class=note>
     What these rules give:
@@ -1182,8 +1296,14 @@ Add these rules to the "in body" insertion mode. They apply only while the [=cur
     * Only <{tab}> and <{tabpanel}> are sorted. Other content written directly in a <{tabs}>
         element is inserted at the current node as usual, so text or an element that follows a
         loose <{tab}> lands in the strip the parser opened for it.
-    * The end tags need no rules. An end tag for a wrapper that is no longer open is ignored, and
-        <code>&lt;/tabs></code> closes whichever wrapper is open.
+    * **An end tag closes what is open inside its element**, as <code>&lt;/details></code> does. So the
+        end tag of a <{p}> at the end of a panel can be left out, and <code>&lt;/tabs></code> closes
+        whichever wrapper is open. An end tag for a wrapper that is no longer open is ignored, and
+        never closes a wrapper of an outer <{tabs}> element.
+    * **A <{tabs}> start tag ends a paragraph**, as a <{details}> start tag does.
+    * The elements aren't in the "special" category. A formatting element that is left open in a panel,
+        such as a <{b}>, goes on after it, as it does after a <{div}>, and can end up around the tabs
+        and panels that follow, which then aren't sorted.
 </div>
 
 These rules are for trees the HTML parser builds, including markup set with
@@ -1220,8 +1340,8 @@ The elements are the ARIA [=tabs pattern=], element for element, so the mapping 
 * The [[#keyboard|keyboard behavior]] follows the ARIA [=tabs pattern=], so screen reader users
     find what they expect.
 * User agents must make sure the selected tab is visible to users who can't see color, for example
-    with the underline in the suggested styles, and that authors' styles can't take away the focus
-    ring of a focused tab without replacing it.
+    with the underline in the suggested styles. Authors who change the look of the tabs must keep
+    this, and must keep it visible which tab has focus.
 
 These mappings would be added to [[HTML-AAM]].
 
@@ -1234,14 +1354,17 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     elements</a>, add [[#the-tabs-element]], [[#the-tabstrip-element]], [[#the-tab-element]], and
     [[#the-tabpanels-element]] after the <{details}> and <{summary}> elements, with [[#model]] and
     [[#selecting]].
-1. Add <{tabs}> to [=flow content=] and [=palpable content=], and <{tab}> to [=interactive
-    content=].
-1. In the [=ancestor revealing algorithm=], add the step in [[#revealing]].
+1. Add <{tabs}> to [=flow content=], [=palpable content=], and [=interactive content=], as
+    <{details}> is.
+1. In the [=ancestor revealing algorithm=] and [=try to scroll to the fragment=], make the changes in
+    [[#revealing]].
 1. In <a href="https://html.spec.whatwg.org/multipage/interaction.html#focus">Focus</a>, add tabs
     and [=tabpanel/panel stops=] to the focusable areas, with the sequential order in
     [[#keyboard]].
 1. In <a href="https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody">the "in
-    body" insertion mode</a>, add the rules in [[#parsing]].
+    body" insertion mode</a>, add the rules in [[#parsing]]. In <a
+    href="https://html.spec.whatwg.org/multipage/syntax.html#optional-tags">Optional tags</a>, add
+    <{tabs}> to the elements before which a <{p}> element's end tag may be omitted.
 1. In <a href="https://html.spec.whatwg.org/multipage/rendering.html">Rendering</a>, add the styles
     in [[#rendering]].
 1. In the indexes, add the elements, the <{tabs/activation}>, <{tabstrip/orientation}>, <{tab/for}>,
@@ -1395,7 +1518,7 @@ They are kept side by side so the trade can be seen:
         <tr><th>Layout freedom<td>The strip is a pseudo-element. It can be styled, not moved in the tree.<td>The strip and the group are elements. Either can go anywhere CSS can put a box, and the strip can be written after the panels.
         <tr><th>Visual, DOM, and accessibility order<td>Differ: labels are drawn in the strip but live in their tabs.<td>The same.
         <tr><th>Without support<td>Each label sits above its own content. A few lines of CSS make sections.<td>All the names come first, then all the content. Needs script to detect, and headings in the panels.
-        <tr><th>Parser<td>No change.<td>No change if the wrappers are written. The optional rules in [[#parsing]] change the parser.
+        <tr><th>Parser<td>No change.<td>No change is needed if the wrappers and all end tags are written. The optional rules in [[#parsing]] change the parser.
         <tr><th>Content management<td>Add, remove, or reorder a tab in one place.<td>Two lists to keep in step.
 </table>
 

@@ -1,6 +1,7 @@
 <!doctype html>
 <title>tabs element, version 2: which tab is selected</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-selected-tab">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#reflecting">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -127,4 +128,343 @@
     assert_equals($('#tabs').activePanel, null);
     assert_false($('#p').hasAttribute('active'));
   }, 'a tabs element with no tabs has no selected tab and no active panel');
+
+  // The subtests below build tabs elements with the DOM, outside the document, and read the attributes the moment a call
+  // returns: marked() doesn't use the IDL attributes. Each starts by checking the attributes that only a browser with the
+  // element writes.
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    const [a, b, c] = tabs.firstChild.children;
+    assert_equals(marked(tabs), 'a / pa', 'the first tab and its panel have the attributes, also in a tree outside the document (#reflecting)');
+    b.setAttribute('selected', '');
+    assert_equals(marked(tabs), 'b / pb', 'when setAttribute() returns, the tab is selected and no other has the attribute (#reflecting, attribute change steps)');
+    c.toggleAttribute('selected');
+    assert_equals(marked(tabs), 'c / pc', 'the same for toggleAttribute()');
+    c.removeAttribute('selected');
+    assert_equals(marked(tabs), 'a / pa', 'removing it goes back to the default at once');
+    a.removeAttribute('selected');
+    assert_equals(marked(tabs), 'a / pa', 'and the default tab gets the attribute straight back (#reflecting)');
+    const [pa, pb] = tabs.lastChild.children;
+    pb.setAttribute('active', '');
+    assert_equals(marked(tabs), 'a / pa', 'an active attribute that the page sets is taken off at once (#reflecting: "active only reports")');
+    pa.removeAttribute('active');
+    assert_equals(marked(tabs), 'a / pa', 'and one that it removes is put back');
+    a.remove();
+    assert_equals(marked(tabs), 'b / pb', 'removing the selected tab selects the next one at once');
+  }, 'the attributes change before the call that changed the selection returns, in a tree outside the document');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+    const fragment = document.createDocumentFragment();
+    fragment.append(makeTab('x', 'selected'), makeTab('y', 'selected'));
+    assert_equals(fragment.querySelectorAll('[selected]').length, 2, 'outside a tabs element, the attribute isn\'t exclusive');
+    const [x, y] = fragment.children;
+    tabs.firstChild.append(fragment);
+    assert_true(x.selected, 'the first of two inserted tabs with the attribute is selected (#reflecting, insertion steps)');
+    assert_equals(marked(tabs), 'x / none', 'and only it keeps the attribute');
+    assert_false(y.selected, 'the second isn\'t selected');
+  }, 'when two tabs marked selected are inserted together, the first wins');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    const strip = tabs.firstChild;
+    assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+    const first = makeTab('first');
+    strip.prepend(first);
+    assert_equals(marked(tabs), 'first / none', 'a tab inserted before it takes over, although the old one had the attribute, which the browser wrote (#the-selected-tab: "worked out again each time")');
+    first.setAttribute('disabled', 'false');
+    assert_equals(marked(tabs), 'a / pa', 'disabled is a boolean attribute: with any value the default skips the tab (#the-tab-element)');
+    strip.children[1].disabled = true;
+    assert_equals(marked(tabs), 'b / pb', 'and it goes on to the first that isn\'t disabled');
+    strip.children[2].disabled = strip.children[3].disabled = true;
+    assert_equals(marked(tabs), 'first / none', 'when all are disabled it is the first of all');
+    strip.children[3].disabled = false;
+    assert_equals(marked(tabs), 'c / pc', 'and the first one enabled again takes over');
+  }, 'a default selection follows every change in the tabs and in disabled');
+
+  test(() => {
+    for (const [how, choose] of [
+      ['selected = true', (tabs) => { tabs.tabs[0].selected = true; }],
+      ['selectedIndex = 0', (tabs) => { tabs.selectedIndex = 0; }],
+      ['select()', (tabs) => { tabs.select(tabs.tabs[0]); }],
+    ]) {
+      const tabs = build(['a'], ['b']);
+      assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+      choose(tabs);
+      tabs.firstChild.prepend(makeTab('first'));
+      assert_equals(marked(tabs), 'a / pa', `after ${how} it is a choice, so a tab inserted before it doesn't take over (#selecting, select a tab, step 2)`);
+      tabs.tabs[1].disabled = true;
+      assert_equals(marked(tabs), 'a / pa', 'and it stays when it is disabled (#the-selected-tab)');
+    }
+  }, 'selecting the tab that is selected by default makes it an explicit choice');
+
+  test(() => {
+    for (const value of ['', 'again']) {
+      const tabs = build(['a'], ['b']);
+      const [a] = tabs.firstChild.children;
+      assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+      a.setAttribute('selected', value);
+      assert_equals(a.getAttribute('selected'), value, 'the value stays as the page set it (#reflecting, step 6.1)');
+      a.disabled = true;
+      assert_equals(marked(tabs), 'a / pa', `setAttribute('selected', '${value}') on the default tab makes it a choice, so it stays when it is disabled (#reflecting, attribute change steps, steps 3 and 5)`);
+      a.removeAttribute('selected');
+      assert_equals(marked(tabs), 'b / pb', 'and removing the attribute gives the choice up');
+    }
+  }, 'setting the selected attribute on the tab that is selected by default makes it a choice');
+
+  test(() => {
+    const tabs = build(['a'], ['b', 'selected']);
+    const [a, b] = tabs.firstChild.children;
+    assert_equals(marked(tabs), 'b / pb', 'the tab marked selected');
+    a.setAttributeNS('urn:example', 'selected', '');
+    assert_true(b.selected, 'a selected attribute in a namespace isn\'t the selected attribute (#reflecting: the attribute change steps of HTML elements are for attributes in no namespace)');
+    b.setAttributeNS('urn:example', 'x:selected', '');
+    b.removeAttributeNS('urn:example', 'selected');
+    assert_true(b.selected, 'and removing one doesn\'t give up the choice');
+    a.setAttributeNS('urn:example', 'x:disabled', '');
+    b.removeAttribute('selected');
+    assert_true(a.selected, 'a disabled attribute in a namespace disables nothing');
+    b.setAttribute('selected', 'false');
+    assert_true(b.selected, 'selected is a boolean attribute: any value selects (#the-tab-element)');
+    assert_equals(b.getAttribute('selected'), 'false', 'and the browser leaves the value as it is (#reflecting, step 6.1)');
+  }, 'only a selected attribute in no namespace counts, whatever its value');
+
+  test(() => {
+    const outer = build(['a'], ['b', 'selected']);
+    const inner = build(['c'], ['d', 'selected']);
+    outer.lastChild.firstChild.append(inner);
+    assert_equals(marked(outer), 'b / pb', 'the outer element');
+    assert_equals(marked(inner), 'd / pd', 'and the nested one, each with its own selection (#parts)');
+    inner.selectedIndex = 0;
+    assert_equals(marked(outer), 'b / pb', 'selecting a nested tab leaves the outer selection alone');
+    outer.selectedIndex = 0;
+    assert_equals(marked(inner), 'c / pc', 'and the other way around');
+  }, 'nested tabs elements have selections of their own');
+
+  test(() => {
+    const tabs = build(['a']);
+    const strip = tabs.firstChild;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'tab');
+    svg.setAttribute('selected', '');
+    const wrapper = document.createElement('div');
+    wrapper.append(makeTab('deep', 'selected'));
+    strip.prepend(svg, wrapper);
+    tabs.prepend(makeTab('loose', 'selected'));
+    assert_equals(tabs.selectedTab, tabs.tabs[0], 'the only tab is selected (#parts: only tab elements that are children of the strip are tabs)');
+    assert_equals(tabs.tabs[0].id, 'a', 'and it is the one in the strip');
+    for (const tab of [wrapper.firstChild, tabs.firstChild]) {
+      assert_false(tab.selected, `${tab.id}, which is somewhere else, isn't selected (#the-tab-idl)`);
+      assert_true(tab.hasAttribute('selected'), 'and its attribute is left alone');
+    }
+  }, 'tabs that aren\'t children of the strip take no part in the selection');
+
+  test(() => {
+    const tabs = build(['a'], ['b', 'selected'], ['c']);
+    const strip = tabs.firstChild;
+    const b = strip.children[1];
+    assert_equals(marked(tabs), 'b / pb', 'the tab marked selected');
+    b.remove();
+    assert_equals(marked(tabs), 'a / pa', 'removing it leaves the selection to the default (#reflecting)');
+    assert_false(b.selected, 'the removed tab isn\'t selected');
+    strip.append(b);
+    assert_equals(marked(tabs), 'b / pb', 'it still had its attribute, and nothing had been chosen since, so it is selected again (#reflecting, insertion steps)');
+    strip.prepend(b);
+    assert_equals(marked(tabs), 'b / pb', 'and it stays selected when it is moved in the strip');
+    b.remove();
+    tabs.selectedIndex = 1;
+    strip.append(b);
+    assert_equals(marked(tabs), 'c / pc', 'with another tab chosen in the meantime, it loses its attribute');
+  }, 'removing, inserting, and moving the chosen tab');
+
+  test(() => {
+    const tabs = build(['a'], ['b', 'selected']);
+    const [strip, group] = tabs.children;
+    assert_equals(marked(tabs), 'b / pb', 'the tab marked selected');
+    group.remove();
+    assert_equals(tabs.activePanel, null, 'without a panel group no panel is active (#parts)');
+    assert_equals(tabs.selectedTab, strip.children[1], 'and the tab is still selected');
+    tabs.append(group);
+    assert_equals(marked(tabs), 'b / pb', 'a group that is inserted gets the active attribute at once (#reflecting: "directly or as a child of its strip or group")');
+    strip.replaceChildren();
+    assert_equals(marked(tabs), 'none / none', 'with no tabs, nothing is marked');
+    assert_equals(tabs.selectedTab, null, 'and there is no selected tab (#the-selected-tab)');
+    strip.append(makeTab('a'));
+    assert_equals(marked(tabs), 'a / pa', 'the next tab inserted is the default');
+    strip.remove();
+    assert_equals(marked(tabs), 'none / none', 'removing the strip leaves no panel active');
+  }, 'removing and inserting the strip and the group');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    tabs.selectedIndex = 1;
+    assert_equals(marked(tabs), 'b / pb', 'the second tab is chosen');
+    const holder = document.createElement('div');
+    holder.append(tabs);
+    assert_equals(marked(tabs), 'b / pb', 'moving the whole element keeps the choice, which belongs to the tabs element (#the-selected-tab)');
+    tabs.remove();
+    tabs.firstChild.prepend(makeTab('first'));
+    assert_equals(marked(tabs), 'b / pb', 'and it is still a choice, not a default');
+    const clone = tabs.cloneNode(true);
+    assert_equals(clone.selectedTab?.id, 'b', 'a copy has the same tab selected, from the copied attribute');
+    assert_equals(marked(clone), 'b / pb', 'and the same attributes');
+    clone.selectedIndex = 0;
+    assert_equals(marked(tabs), 'b / pb', 'changing the copy doesn\'t change the original');
+  }, 'moving and cloning a whole tabs element');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    assert_equals(marked(tabs), 'a / pa', 'the first tab is selected');
+    const observer = new MutationObserver(() => {});
+    observer.observe(tabs, { attributes: true, childList: true, characterData: true, subtree: true, attributeFilter: undefined });
+    const changes = () => observer.takeRecords().map(({ target, type, attributeName }) => `${target.id || target.localName} ${attributeName ?? type}`);
+    tabs.selectedIndex = 1;
+    assert_array_equals(changes(), ['a selected', 'b selected', 'pa active', 'pb active'], 'one switch changes two attributes on two tabs and two panels, tabs first, in tree order, and nothing else (#reflecting, steps 6 and 7)');
+    tabs.selectedIndex = 1;
+    tabs.tabs[1].selected = true;
+    assert_array_equals(changes(), [], 'selecting the selected tab changes nothing');
+    observer.disconnect();
+  }, 'reflecting the selection changes only the selected and active attributes that are wrong');
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_implements_optional('moveBefore' in Element.prototype, 'moveBefore() is needed to reorder tabs without removing them');
+    const $ = await fixture(t, THREE_TABS);
+    assert_state($('#tabs'), 't1', 'p1', 'the default');
+    $('#strip').moveBefore($('#t3'), $('#t1'));
+    assert_state($('#tabs'), 't3', 'p3', 'the tab moved to the front is the first one now (#reflecting: "must reflect the selection … whenever its tabs … might have changed")');
+    $('#tabs').selectedIndex = 1;
+    $('#strip').moveBefore($('#t2'), $('#t3'));
+    assert_state($('#tabs'), 't1', 'p1', 'a choice stays when tabs move');
+  }, 'moving a tab to the front with moveBefore() selects it when nothing was chosen');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const host = document.createElement('div');
+    document.body.append(host);
+    t.add_cleanup(() => host.remove());
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = THREE_TABS;
+    const tabs = root.querySelector('tabs');
+    assert_equals(marked(tabs), 't1 / p1', 'the first tab and its panel (#pairing: "it works the same in a shadow tree")');
+    root.querySelector('#t3').setAttribute('selected', '');
+    assert_equals(marked(tabs), 't3 / p3', 'and the one marked selected later');
+    await rendered();
+    assert_true(root.querySelector('#c3').checkVisibility({ contentVisibilityAuto: true }), 'the active panel\'s content shows (#rendering)');
+    assert_false(root.querySelector('#c1').checkVisibility({ contentVisibilityAuto: true }), 'the others\' doesn\'t');
+  }, 'tabs work in a shadow tree');
+
+  // A strip with a tab for each [id, attribute, …], outside any tabs element.
+  const makeStrip = (...tabs) => {
+    const strip = document.createElement('tabstrip');
+    strip.append(...tabs.map((tab) => makeTab(...tab)));
+    return strip;
+  };
+
+  test(() => {
+    const tabs = document.createElement('tabs');
+    const strip = makeStrip(['a'], ['b', 'selected'], ['c', 'selected']);
+    assert_equals(strip.querySelectorAll('[selected]').length, 2, 'outside a tabs element, both tabs keep the attribute');
+    tabs.append(strip);
+    assert_equals(marked(tabs), 'b / none', 'the first tab marked selected in a strip that is inserted with its tabs is chosen (#reflecting, step 2)');
+    strip.children[1].disabled = true;
+    assert_equals(marked(tabs), 'b / none', 'and it is a choice, which stays when it is disabled');
+  }, 'inserting a strip that already holds a tab marked selected');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    const strip = tabs.firstChild;
+    tabs.selectedIndex = 1;
+    strip.remove();
+    assert_equals(tabs.selectedTab, null, 'without a strip there is no selected tab');
+    tabs.prepend(strip);
+    assert_equals(marked(tabs), 'b / pb', 'the strip is back, and its chosen tab, which kept its attribute, is selected (#reflecting)');
+    strip.prepend(makeTab('first'));
+    assert_equals(marked(tabs), 'b / pb', 'as a choice, not as a default');
+  }, 'a choice survives taking the strip out and putting it back');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    const strip = tabs.firstChild;
+    const [a] = strip.children;
+    const holder = document.createElement('div');
+    for (const [how, move] of [
+      ['its strip is taken out and put back', () => { strip.remove(); tabs.prepend(strip); }],
+      ['the tab is taken out and put back', () => { a.remove(); strip.prepend(a); }],
+      ['the tabs element is moved', () => { holder.append(tabs); }],
+      ['the tabs element is taken out', () => { tabs.remove(); }],
+    ]) {
+      assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+      move();
+      assert_equals(marked(tabs), 'a / pa', `it still is when ${how}`);
+      const first = makeTab('first');
+      strip.prepend(first);
+      assert_equals(marked(tabs), 'first / none', `and it is still a default when ${how}, so a tab inserted before it takes over (#reflecting: "A default stays a default")`);
+      first.remove();
+    }
+  }, 'a default stays a default when its tab, its strip, or the tabs element is moved');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+    const copy = tabs.cloneNode(true);
+    copy.firstChild.prepend(makeTab('first'));
+    assert_equals(marked(copy), 'first / none', 'in a copy it is a default too (#reflecting, cloning steps)');
+    const tab = tabs.firstChild.firstChild.cloneNode(true);
+    tab.id = 'copy';
+    const other = build(['x'], ['y']);
+    other.firstChild.append(tab);
+    assert_equals(marked(other), 'x / px', 'a copy of the tab alone isn\'t a choice in the strip it is put in');
+    tabs.selectedIndex = 0;
+    const chosen = tabs.cloneNode(true);
+    chosen.firstChild.prepend(makeTab('first'));
+    assert_equals(marked(chosen), 'a / pa', 'a copy of a choice is a choice');
+  }, 'a copy made with cloneNode() keeps the difference between a default and a choice');
+
+  test(() => {
+    const div = document.createElement('div');
+    const markup = '<tabs><tabstrip><tab id="a" for="pa">A</tab><tab id="b" for="pb">B</tab></tabstrip><tabpanels><tabpanel id="pa">1</tabpanel><tabpanel id="pb">2</tabpanel></tabpanels></tabs>';
+    div.innerHTML = markup;
+    const [tabs] = div.children;
+    assert_equals(marked(tabs), 'a / pa', 'the first tab is selected by default');
+    const copied = div.innerHTML;
+    tabs.firstChild.prepend(makeTab('first'));
+    assert_equals(marked(tabs), 'first / none', 'markup without selected gives a default (#reflecting)');
+    div.innerHTML = copied;
+    div.firstChild.firstChild.prepend(makeTab('first'));
+    assert_equals(marked(div.firstChild), 'a / pa', 'markup copied from the page has the attribute in it, so there it is a choice (#reflecting: "Markup copied with outerHTML")');
+  }, 'markup set with innerHTML: a default without selected, a choice with it');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c']);
+    const strip = tabs.firstChild;
+    const [a, b] = strip.children;
+    b.selected = true;
+    b.remove();
+    b.removeAttribute('selected');
+    strip.append(b);
+    assert_equals(marked(tabs), 'a / pa', 'the chosen tab gave up its attribute while it was out, so it isn\'t a choice when it is back (#reflecting, step 1)');
+    a.remove();
+    a.setAttribute('selected', '');
+    strip.append(a);
+    assert_equals(marked(tabs), 'a / pa', 'and a default tab that the page marks selected while it is out is one (#reflecting, attribute change steps, step 3)');
+  }, 'changing selected on a tab while it is out of the strip');
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_implements_optional('moveBefore' in Element.prototype, 'moveBefore() is needed to move tabs without removing them');
+    const [from, to] = [build(['a'], ['b', 'selected'], ['c']), build(['x'], ['y'])];
+    document.body.append(from, to);
+    t.add_cleanup(() => { from.remove(); to.remove(); });
+    assert_equals(marked(from), 'b / pb', 'the tab marked selected');
+    const [a, b] = from.firstChild.children;
+    to.firstChild.moveBefore(b, null);
+    assert_equals(marked(from), 'a / pa', 'the tabs element it left goes back to the default (#reflecting, moving steps)');
+    assert_equals(marked(to), 'b / none', 'and the one it is moved to had no choice yet, so it is chosen there, as if it had been inserted');
+    to.firstChild.moveBefore(a, null);
+    assert_equals(marked(from), 'c / pc', 'when the default tab moves away, the next one is the default');
+    assert_equals(marked(to), 'b / none', 'and it chooses nothing where it goes');
+    to.firstChild.prepend(makeTab('first'));
+    assert_equals(marked(to), 'b / none', 'the chosen tab stays chosen');
+  }, 'moving a tab to another tabs element with moveBefore()');
 </script>

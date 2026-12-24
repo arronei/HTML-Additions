@@ -13,8 +13,57 @@ async function fixture(t, html) {
 }
 const rendered = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-// Waits for queued tasks, such as toggle events.
-const nextTask = (t) => new Promise((resolve) => t.step_timeout(resolve, 0));
+// Waits for the toggle events queued so far. The spec queues them on the DOM manipulation task source (#events), and
+// tasks of one source run in order, so a details element's own toggle event, queued now, comes after them. A timer
+// alone proves nothing: it is on another task source, and a browser may run it first. The timer after it lets anything
+// that a listener queued run too, and gives a polyfill, which queues its events with a timer, the time it needs.
+async function nextTask(t) {
+  await new Promise((resolve) => {
+    const details = document.createElement('details');
+    details.addEventListener('toggle', resolve, { once: true });
+    details.open = true;
+  });
+  await new Promise((resolve) => t.step_timeout(resolve, 0));
+}
+
+// Adds a style sheet for one test.
+function addStyle(t, css) {
+  const style = document.createElement('style');
+  style.textContent = css;
+  document.head.append(style);
+  t.add_cleanup(() => style.remove());
+  return style;
+}
+
+// Builds a tabs element with the DOM, outside the document, from the top down: first the wrappers, then a tab and a panel
+// for each [id, attribute, …], in order. Tab "a" names panel "pa". The attributes are set before the tab is inserted.
+function build(...tabs) {
+  const element = document.createElement('tabs');
+  const [strip, group] = [document.createElement('tabstrip'), document.createElement('tabpanels')];
+  element.append(strip, group);
+  for (const [id, ...attributes] of tabs) {
+    strip.append(makeTab(id, ...attributes));
+    group.append(makePanel(`p${id}`));
+  }
+  return element;
+}
+function makeTab(id, ...attributes) {
+  const tab = document.createElement('tab');
+  tab.id = id;
+  tab.setAttribute('for', `p${id}`);
+  for (const name of attributes) tab.setAttribute(name, '');
+  return tab;
+}
+function makePanel(id) {
+  const panel = document.createElement('tabpanel');
+  panel.id = id;
+  return panel;
+}
+
+// What the attributes say at this moment, as "<tabs with selected> / <panels with active>", read without going through the
+// IDL attributes, so an implementation that writes them late is seen.
+const marked = (tabs) => ['tabstrip > tab[selected]', 'tabpanels > tabpanel[active]']
+  .map((selector) => [...tabs.querySelectorAll(`:scope > ${selector}`)].map((element) => element.id).join(' ') || 'none').join(' / ');
 
 // Without support, setting selectedIndex or selected would only add expandos, and tests that expect nothing to
 // happen would pass. HTMLTabPanelElement is the interface only this version of the proposal has.

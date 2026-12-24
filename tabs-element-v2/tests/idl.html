@@ -1,6 +1,9 @@
 <!doctype html>
 <title>tabs element, version 2: the interfaces</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabs-idl">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tab-idl">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabstrip-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#tabpanel">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -126,8 +129,200 @@
     const $ = await fixture(t, THREE_TABS);
     assert_true($('#p1').active);
     assert_false($('#p2').active);
-    $('#p2').active = true;
+    Reflect.set($('#p2'), 'active', true); // an assignment would throw here, in strict mode
     assert_false($('#p2').active, 'active is read-only');
     assert_equals($('#tabs').selectedIndex, 0);
   }, 'tabpanel.active reads the state and can\'t be set');
+
+  // The subtests below build their elements with the DOM, outside the document.
+  test(() => {
+    for (const [Interface, name, element, members] of [
+      [HTMLTabsElement, 'HTMLTabsElement', 'tabs', { activation: 'rw', tabs: 'r', panels: 'r', selectedTab: 'r', activePanel: 'r', selectedIndex: 'rw', select: 'method' }],
+      [HTMLTabStripElement, 'HTMLTabStripElement', 'tabstrip', { orientation: 'rw' }],
+      [HTMLTabElement, 'HTMLTabElement', 'tab', { htmlFor: 'rw', selected: 'rw', disabled: 'rw', panel: 'r' }],
+      [HTMLTabPanelElement, 'HTMLTabPanelElement', 'tabpanel', { active: 'r', tab: 'r' }],
+    ]) {
+      assert_equals(Interface.name, name, 'interface name (#the-tabs-idl)');
+      assert_equals(Object.getPrototypeOf(Interface), HTMLElement, `${name} inherits from HTMLElement`);
+      assert_equals(Object.getPrototypeOf(Interface.prototype), HTMLElement.prototype, `${name}.prototype inherits from HTMLElement.prototype`);
+      assert_equals(Object.getPrototypeOf(document.createElement(element)), Interface.prototype, `the prototype of a ${element} element`);
+      assert_equals(Interface.prototype[Symbol.toStringTag], name, 'class string');
+      assert_throws_js(TypeError, () => new Interface(), `${name} has the [HTMLConstructor], which throws unless a custom element calls it`);
+      for (const [member, kind] of Object.entries(members)) {
+        const descriptor = Object.getOwnPropertyDescriptor(Interface.prototype, member);
+        assert_true(!!descriptor, `${name}.prototype has its own ${member}`);
+        if (kind === 'method') {
+          assert_equals(typeof descriptor.value, 'function', `${member} is a method`);
+          assert_equals(descriptor.value.length, 1, 'with one required argument');
+          continue;
+        }
+        assert_equals(typeof descriptor.get, 'function', `${member} has a getter`);
+        assert_equals(typeof descriptor.set, kind === 'rw' ? 'function' : 'undefined', `${member} is ${kind === 'rw' ? 'writable' : 'read-only'}`);
+      }
+    }
+    assert_equals(Object.getPrototypeOf(document.createElement('tabpanels')), HTMLElement.prototype, 'tabpanels uses HTMLElement itself, not HTMLUnknownElement (#tabpanels)');
+    for (const name of ['activation', 'orientation', 'selectedIndex', 'htmlFor', 'panel', 'active']) assert_false(name in HTMLElement.prototype, `other elements don't have ${name}`);
+  }, 'the interfaces inherit from HTMLElement and have the members the IDL says');
+
+  test(() => {
+    const [tabs, strip] = [document.createElement('tabs'), document.createElement('tabstrip')];
+    assert_equals(tabs.activation, 'auto', 'the missing value default (#the-tabs-element)');
+    assert_equals(strip.orientation, 'horizontal', 'the missing value default (#the-tabstrip-element)');
+    for (const [element, name, values, fallback] of [
+      [tabs, 'activation', ['', ' manual', 'manual ', 'automatic', 'none'], 'auto'],
+      [strip, 'orientation', ['', ' vertical', 'vertical ', 'block', 'column'], 'horizontal'],
+    ]) {
+      for (const value of values) {
+        element[name] = value;
+        assert_equals(element.getAttribute(name), value, `setting ${name} to "${value}" sets the attribute as given (#the-tabs-idl, #the-tabstrip-element)`);
+        assert_equals(element[name], fallback, `and "${value}" is invalid, so it reads as the default`);
+      }
+    }
+    strip.orientation = 'VERTICAL';
+    assert_equals(strip.getAttribute('orientation'), 'VERTICAL', 'a keyword in another case is kept in the attribute');
+    assert_equals(strip.orientation, 'vertical', 'and read as the canonical keyword');
+    tabs.setAttribute('activation', 'AUTO');
+    assert_equals(tabs.activation, 'auto', 'the auto keyword, in any case');
+    assert_equals(tabs.orientation, undefined, 'orientation is on the strip, not on the tabs element (#the-tabstrip-element)');
+  }, 'invalid values of activation and orientation read as the defaults');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    const [strip, group] = tabs.children;
+    const nested = build(['c'], ['d']);
+    group.firstChild.append(nested);
+    strip.append(document.createElementNS('http://www.w3.org/2000/svg', 'tab'), document.createElement('div'));
+    strip.lastChild.append(makeTab('deep'));
+    tabs.append(makeTab('loose'), makePanel('loosepanel'));
+    const [secondStrip, secondGroup] = [document.createElement('tabstrip'), document.createElement('tabpanels')];
+    secondStrip.append(makeTab('late'));
+    secondGroup.append(makePanel('latepanel'));
+    tabs.append(secondStrip, secondGroup);
+    for (const [name, ids] of [['tabs', 'a b'], ['panels', 'pa pb']]) {
+      const collection = tabs[name];
+      assert_true(collection instanceof HTMLCollection, `${name} is an HTMLCollection (#the-tabs-idl)`);
+      assert_equals(collection, tabs[name], 'the same object each time ([SameObject])');
+      assert_equals([...collection].map((element) => element.id).join(' '), ids, `${name} holds only the HTML elements that are children of the first strip or group, in tree order (#parts)`);
+      assert_equals(collection.item(9), null, 'item() past the end');
+      assert_equals(collection[ids.split(' ')[1]], collection[1], 'a named property, by ID');
+    }
+    strip.remove();
+    assert_equals([...tabs.tabs].map((element) => element.id).join(' '), 'late', 'once the first strip is gone, the second is the tab strip, and the collection follows (#parts)');
+  }, 'tabs and panels are HTMLCollections of the element\'s own tabs and panels only');
+
+  test(() => {
+    const tabs = build(['a'], ['b'], ['c'], ['d']);
+    assert_equals(tabs.selectedIndex, 0, 'the first tab is selected');
+    for (const [value, index] of [['2', 2], [1.9, 1], [3, 3], [null, 0], [2 ** 32 + 2, 2], [undefined, 0], [true, 1], [NaN, 0]]) {
+      tabs.selectedIndex = value;
+      assert_equals(tabs.selectedIndex, index, `setting selectedIndex to ${typeof value === 'string' ? `"${value}"` : value} converts it to a long (#the-tabs-idl)`);
+    }
+    tabs.selectedIndex = 2;
+    tabs.selectedIndex = 2 ** 31;
+    assert_equals(tabs.selectedIndex, 2, 'a value that converts to a negative index does nothing');
+  }, 'selectedIndex converts its value to a long');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    assert_equals(tabs.selectedIndex, 0, 'the first tab is selected by default');
+    tabs.selectedIndex = -1;
+    tabs.selectedIndex = 2;
+    assert_equals(tabs.selectedIndex, 0, 'an index with no tab does nothing (#the-tabs-idl)');
+    tabs.tabs[0].disabled = true;
+    assert_equals(tabs.selectedIndex, 1, 'so the selection is still a default, which moves off a disabled tab (#the-selected-tab)');
+    const empty = document.createElement('tabs');
+    assert_equals(empty.selectedTab, null, 'selectedTab of an empty tabs element');
+    empty.selectedIndex = 0;
+    assert_equals(empty.selectedIndex, -1, 'which stays −1 after setting it');
+    assert_equals(empty.activePanel, null, 'and it has no active panel');
+  }, 'setting selectedIndex to an index with no tab chooses nothing');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    const other = build(['c'], ['d']);
+    assert_equals(tabs.select(tabs.tabs[1]), undefined, 'select() returns nothing (#the-tabs-idl)');
+    assert_equals(marked(tabs), 'b / pb', 'and selects the tab');
+    tabs.select(other.tabs[1]);
+    assert_equals(marked(tabs), 'b / pb', 'given a tab of another tabs element it does nothing to this one');
+    assert_equals(marked(other), 'c / pc', 'or to the other');
+    tabs.append(makeTab('loose'));
+    tabs.select(tabs.lastChild);
+    assert_equals(marked(tabs), 'b / pb', 'nor does it for a tab that isn\'t in the strip');
+    assert_false(tabs.lastChild.hasAttribute('selected'), 'which isn\'t marked selected');
+    for (const [what, call] of [['no argument', () => tabs.select()], ['null', () => tabs.select(null)], ['an element that isn\'t a tab', () => tabs.select(document.createElement('div'))]]) {
+      assert_throws_js(TypeError, call, `${what}: the argument is a non-null HTMLTabElement (#the-tabs-idl)`);
+    }
+    assert_equals(marked(tabs), 'b / pb', 'and the selection stays');
+  }, 'select() takes a tab of the element, and does nothing with any other');
+
+  test(() => {
+    const tab = document.createElement('tab');
+    assert_false(tab.selected, 'a tab with no tabs element isn\'t selected (#the-tab-idl)');
+    tab.selected = true;
+    assert_equals(tab.getAttribute('selected'), '', 'setting selected to true there sets the attribute to the empty string (#the-tab-idl, selected setter, step 2)');
+    assert_false(tab.selected, 'which doesn\'t make it selected: selected is the state, not the attribute');
+    tab.selected = false;
+    assert_false(tab.hasAttribute('selected'), 'setting it to false removes the attribute (step 3)');
+    tab.selected = 1;
+    const tabs = build(['a']);
+    tabs.firstChild.append(tab);
+    assert_true(tab.selected, 'inserted in a strip where nothing was chosen, it is the selected tab, because it has the attribute (#reflecting, insertion steps)');
+    assert_false(tabs.tabs[0].selected, 'and the default no longer is');
+  }, 'tab.selected on a tab outside a tabs element');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    const [a, b] = tabs.tabs;
+    assert_equals(b.panel, tabs.panels[1], 'tab.panel (#the-tab-idl)');
+    assert_equals(b.panel.tab, b, 'tabpanel.tab (#tabpanel)');
+    const tab = document.createElement('tab');
+    assert_equals(tab.htmlFor, '', 'htmlFor with no attribute is the empty string');
+    assert_equals(tab.panel, null, 'a tab outside a tabs element has no panel (#pairing)');
+    const panel = document.createElement('tabpanel');
+    panel.setAttribute('active', '');
+    assert_false(panel.active, 'a panel outside a tabs element isn\'t active, whatever its attribute (#tabpanel)');
+    assert_equals(panel.tab, null, 'and has no tab');
+    a.disabled = true;
+    assert_equals(a.getAttribute('disabled'), '', 'setting disabled to true sets the attribute to the empty string');
+    a.disabled = false;
+    assert_false(a.hasAttribute('disabled'), 'and to false removes it');
+    Reflect.set(b.panel, 'active', true);
+    assert_false(b.panel.active, 'active can\'t be set (#tabpanel)');
+    assert_equals(marked(tabs), 'a / pa', 'and trying to doesn\'t change the selection');
+  }, 'panel, tab, htmlFor, disabled, and active, in and outside a tabs element');
+
+  test(() => {
+    assert_supported();
+    const log = [];
+    const defined = (name, Base, local) => {
+      customElements.define(name, class extends Base {
+        static observedAttributes = ['activation', 'orientation', 'for', 'selected', 'disabled'];
+        attributeChangedCallback(attribute, old, value) { log.push(`${attribute}=${value}`); }
+      }, { extends: local });
+      return document.createElement(local, { is: name });
+    };
+    const supported = (() => {
+      try { return defined('test-builtin-div', HTMLDivElement, 'div') instanceof customElements.get('test-builtin-div'); } catch { return false; }
+    })();
+    assert_implements_optional(supported, 'customized built-in elements are supported');
+    const tabs = defined('test-tabs', HTMLTabsElement, 'tabs');
+    const strip = defined('test-tabstrip', HTMLTabStripElement, 'tabstrip');
+    const tab = defined('test-tab', HTMLTabElement, 'tab');
+    assert_true(defined('test-tabpanel', HTMLTabPanelElement, 'tabpanel') instanceof HTMLTabPanelElement, 'tabpanel can be extended too');
+    tabs.append(strip);
+    strip.append(makeTab('first'), tab);
+    for (const [act, expected] of [
+      [() => { tabs.activation = 'manual'; }, 'activation=manual'],
+      [() => { strip.orientation = 'vertical'; }, 'orientation=vertical'],
+      [() => { tab.htmlFor = 'x'; }, 'for=x'],
+      [() => { tab.disabled = true; }, 'disabled='],
+      [() => { tab.selected = true; }, 'selected='],
+      [() => { tabs.selectedIndex = 0; }, 'selected=null'],
+      [() => { tabs.select(tab); }, 'selected='],
+    ]) {
+      log.length = 0;
+      act();
+      assert_array_equals(log, [expected], 'the callback has run when the setter or method returns ([CEReactions]; #the-tabs-idl, #the-tabstrip-element, #the-tab-idl)');
+    }
+  }, 'the elements can be customized built-in elements, whose reactions run before a setter returns');
 </script>

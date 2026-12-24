@@ -1,6 +1,7 @@
 <!doctype html>
 <title>tabs element, version 2: rendering</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#strip-overflow">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -90,4 +91,200 @@
     assert_equals(getComputedStyle($('#s')).display, 'inline', 'a loose strip is an ordinary inline element');
     assert_equals(getComputedStyle($('#t')).display, 'inline', 'and so is a loose tab');
   }, 'the elements have no special rendering outside a tabs element');
+
+  const tabBoxes = ($) => [...$('#tabs').tabs].map(box);
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs" style="width: 400px">
+        <tabstrip><tab id="t1" for="p1">One</tab><tab id="t2" for="p2">Two</tab></tabstrip>
+        <tabpanels><tabpanel id="p1">Short</tabpanel><tabpanel id="p2"><div style="height: 500px; width: 900px">Tall</div></tabpanel></tabpanels>
+      </tabs>`);
+    const { height } = box($('#tabs'));
+    assert_less_than(height, 300, 'an inactive panel takes no space (#rendering)');
+    assert_less_than_equal(document.documentElement.scrollWidth, document.documentElement.clientWidth, 'nor does it make the page scroll');
+    $('#t2').selected = true;
+    await rendered();
+    assert_greater_than_equal(box($('#tabs')).height, 500, 'an active one does');
+    $('#t1').selected = true;
+    await rendered();
+    assert_near(box($('#tabs')).height, height, 'and the space is gone when it becomes inactive');
+  }, 'an inactive panel takes no space, whatever its size when it is active');
+
+  for (const orientation of ['horizontal', 'vertical']) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, `
+        <tabs id="tabs"><tabstrip id="strip" orientation="${orientation}"><tab for="p1">One</tab><tab for="p2">Two</tab><tab for="p3">Three</tab></tabstrip>
+          <tabpanels id="group"><tabpanel id="p1"><p id="a">First</p><p id="b">Second <b id="bold">bold</b> <i id="italic">italic</i></p></tabpanel><tabpanel id="p2">2</tabpanel><tabpanel id="p3">3</tabpanel></tabpanels></tabs>`);
+      const [a, b] = [box($('#a')), box($('#b'))];
+      assert_true(b.top >= a.bottom, 'blocks in a panel stack, as in any block box (#rendering)');
+      assert_near(b.left, a.left, 'at the same place across');
+      assert_near(box($('#bold')).bottom, box($('#italic')).bottom, 'and inline content runs on one line');
+      const [tabs, strip, group] = [box($('#tabs')), box($('#strip')), box($('#group'))];
+      if (orientation === 'vertical') {
+        assert_near(strip.right, group.left, 'the group begins where the strip ends');
+        assert_near(group.right, tabs.right, 'and fills the rest of the width (#rendering: "flex: 1")');
+        assert_near(strip.height, group.height, 'the strip is as tall as the group, or the group as the strip');
+      } else {
+        assert_near(strip.width, tabs.width, 'the strip is as wide as the tabs element');
+        assert_near(group.width, tabs.width, 'and so is the group');
+        assert_true(group.top >= strip.bottom - 1.5, 'which is below the strip');
+      }
+    }, `the strip, the group, and what is in a panel, with a ${orientation} strip`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div dir="rtl">${THREE_TABS}</div>`);
+    let [one, two, three] = tabBoxes($);
+    assert_near(two.top, one.top, 'the tabs are in a row');
+    assert_true(two.right <= one.left + 1.5 && three.right <= two.left + 1.5, 'from right to left: the strip runs along the inline axis (#the-tabstrip-element)');
+    const { left, right } = box($('#strip'));
+    assert_less_than(right - one.right, one.left - left, 'starting at the right side');
+    $('#strip').orientation = 'vertical';
+    await rendered();
+    [one, two, three] = tabBoxes($);
+    assert_true(one.bottom <= two.top + 1.5 && two.bottom <= three.top + 1.5, 'a vertical strip stacks them from top to bottom');
+    assert_true(box($('#c1')).right <= Math.min(one.left, two.left, three.left) + 1.5, 'beside the panel, at its inline start, which is on the right');
+  }, 'the strip in right-to-left tabs');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div style="writing-mode: vertical-rl">${THREE_TABS}</div>`);
+    let [one, two, three] = tabBoxes($);
+    assert_near(two.right, one.right, 'the tabs are in one line');
+    assert_true(one.bottom <= two.top + 1.5 && two.bottom <= three.top + 1.5, 'which runs along the inline axis, from top to bottom in this writing mode (#the-tabstrip-element)');
+    assert_true(box($('#c1')).right <= Math.min(one.left, two.left, three.left) + 1.5, 'with the panel after it on the block axis');
+    $('#strip').orientation = 'vertical';
+    await rendered();
+    [one, two, three] = tabBoxes($);
+    assert_true(two.right <= one.left + 1.5 && three.right <= two.left + 1.5, 'a vertical strip runs along the block axis, from right to left');
+    assert_true(box($('#c1')).top >= Math.max(one.bottom, two.bottom, three.bottom) - 1.5, 'beside the panel on the inline axis');
+  }, 'the strip in a vertical writing mode');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    const layout = () => {
+      const [one, two] = tabBoxes($);
+      return two.top >= one.bottom - 1.5 ? 'column' : two.left >= one.right - 1.5 ? 'row' : 'neither';
+    };
+    for (const [value, expected] of [['vertical', 'column'], ['diagonal', 'row'], ['VERTICAL', 'column'], ['', 'row'], ['vertical', 'column'], ['horizontal', 'row'], [null, 'row']]) {
+      if (value === null) $('#strip').removeAttribute('orientation');
+      else $('#strip').setAttribute('orientation', value);
+      await rendered();
+      assert_equals(layout(), expected, `the tabs with ${value === null ? 'no orientation' : `orientation="${value}"`} on the strip (#the-tabstrip-element: matched in any case, and any other value is Horizontal)`);
+    }
+    $('#tabs').setAttribute('orientation', 'vertical');
+    await rendered();
+    assert_equals(layout(), 'row', 'orientation on the tabs element does nothing');
+  }, 'the layout follows the strip\'s orientation attribute as it changes');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    addStyle(t, '#tabs { width: 120px; } #tabs tab { white-space: nowrap; width: 80px; flex: none; }');
+    let [one, two, three] = tabBoxes($);
+    assert_near(two.top, one.top, 'the strip doesn\'t wrap by itself (#strip-overflow: "a flex container that doesn\'t wrap")');
+    assert_near(three.top, one.top, 'so tabs that don\'t fit stay in the row');
+    assert_greater_than(three.right, box($('#tabs')).right, 'and overflow it');
+    assert_equals($('#strip').scrollLeft, 0, 'the strip isn\'t scrolled');
+    addStyle(t, '#tabs tabstrip { flex-wrap: wrap; }');
+    await rendered();
+    [one, two, three] = tabBoxes($);
+    assert_true(two.top >= one.bottom - 1.5 && three.top >= two.bottom - 1.5, 'flex-wrap: wrap on the strip gives rows (#example-strip-overflow)');
+    assert_true(box($('#c1')).top >= three.bottom - 1.5, 'with the panel below all of them');
+  }, 'tabs that don\'t fit stay in one row, unless the page makes the strip wrap');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${THREE_TABS}<div><tabstrip><tab id="loose" selected disabled>Loose</tab></tabstrip></div>`);
+    const style = (selector) => getComputedStyle($(selector));
+    for (const id of ['#t1', '#t2']) {
+      assert_not_equals(style(id).display, 'inline', 'a tab is a box of its own in the strip (#rendering)');
+      assert_equals(style(id).userSelect, 'none', 'its text can\'t be selected (#rendering, suggested styles)');
+    }
+    assert_not_equals(style('#loose').userSelect, 'none', 'a tab outside a tabs element has no such style (#parts)');
+    assert_equals(`${style('#loose').boxShadow}, ${style('#loose').borderBlockEndWidth}`, 'none, 0px', 'nor is it marked, whatever its attributes');
+    assert_equals(style('#loose').color, getComputedStyle(document.body).color, 'or gray');
+    addStyle(t, `tabs { display: inline-block; } tabstrip { display: block; border: 0; } tabpanels { padding: 0; } tabpanel { display: inline-block; }
+      tab { display: inline-block; color: rgb(1, 2, 3); padding: 0; user-select: text; cursor: pointer; border: 0; box-shadow: none; }`);
+    $('#t2').disabled = true;
+    for (const id of ['#t1', '#t2']) {
+      assert_equals(style(id).color, 'rgb(1, 2, 3)', 'the page\'s styles win over the browser\'s, whatever their specificity: "Authors can change every part" (#rendering)');
+      assert_equals(style(id).display, 'inline-block', 'display too');
+      assert_equals(style(id).paddingLeft, '0px', 'and padding');
+      assert_equals(style(id).userSelect, 'text', 'and user-select');
+      assert_equals(style(id).cursor, 'pointer', 'and cursor');
+      assert_equals(`${style(id).boxShadow}, ${style(id).borderBlockEndWidth}`, 'none, 0px', 'and the mark on the selected tab');
+    }
+    assert_equals(style('#tabs').display, 'inline-block', 'the tabs element');
+    assert_equals(style('#strip').display, 'block', 'the strip');
+    assert_equals(style('#group').paddingLeft, '0px', 'the group');
+    assert_equals(style('#p1').display, 'inline-block', 'and a panel');
+    await rendered();
+    assert_false(visible($('#c2')), 'with display set, the content of an inactive panel is still hidden (#rendering: content-visibility)');
+  }, 'the default styles are for the parts of a tabs element only, and the page can override them');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const source = THREE_TABS.trim();
+    const $ = await fixture(t, source);
+    $('#tabs').selectedIndex = 1;
+    await rendered();
+    assert_true(visible($('#c2')) && !visible($('#c1')), 'the second panel shows');
+    assert_equals($('#tabs').outerHTML, source.replace('for="p2"', 'for="p2" selected=""').replace('id="p2"', 'id="p2" active=""'),
+      'the browser adds nothing to the markup but the selected and active attributes, and moves nothing (#intro: "Nothing is moved"; #reflecting)');
+  }, 'rendering changes nothing in the DOM but the two attributes');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabpanels id="group"><tabpanel id="p1"><span id="c1">1</span></tabpanel><tabpanel id="p2">2</tabpanel></tabpanels>
+        <tabstrip id="strip" orientation="vertical"><tab for="p1">One</tab><tab for="p2">Two</tab></tabstrip>
+      </tabs>`);
+    const [one, two] = tabBoxes($);
+    assert_true(two.top >= one.bottom - 1.5, 'the tabs are in a column');
+    assert_true(one.left >= box($('#group')).right - 1.5, 'after the panel area, on the other side: the parts are in the order they are written (#intro: "in the order they are drawn")');
+    assert_near(one.right > two.right ? one.right : two.right, box($('#tabs')).right, 'at the end of the tabs element');
+  }, 'a vertical strip written after the panels goes on the other side');
+
+  for (const orientation of ['horizontal', 'vertical']) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, THREE_TABS.replace('<tabstrip id="strip"', `<tabstrip id="strip" orientation="${orientation}"`));
+      for (const id of ['p1', 't2', 'group', 'strip', 'tabs']) {
+        const element = $(`#${id}`);
+        assert_equals(element.getClientRects().length, 1, `#${id} has a box`);
+        element.hidden = true;
+        assert_equals(element.getClientRects().length, 0, `the hidden attribute hides #${id}, as it does any element (#rendering)`);
+        element.hidden = false;
+      }
+    }, `the hidden attribute hides each part, with a ${orientation} strip`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    const strip = document.createElement('tabstrip');
+    const tab = makeTab('t4');
+    tab.disabled = true;
+    strip.append(tab);
+    const group = document.createElement('tabpanels');
+    const panel = makePanel('p4');
+    panel.textContent = 'Fourth panel';
+    group.append(panel);
+    $('#tabs').append(strip, group);
+    await rendered();
+    assert_not_equals(getComputedStyle($('#strip')).display, 'inline', 'the first strip is a box of its own');
+    for (const element of [strip, tab, group, panel]) {
+      assert_equals(getComputedStyle(element).display, 'inline', `the ${element.localName} in a second strip or group isn't a part, so it has no special style (#rendering)`);
+    }
+    assert_not_equals(getComputedStyle(tab).userSelect, 'none', 'the text of the tab can be selected');
+    assert_equals(getComputedStyle(tab).color, getComputedStyle(document.body).color, 'it isn\'t gray');
+    assert_true(visible(panel) && getComputedStyle(panel).contentVisibility === 'visible', 'and the panel\'s content shows');
+  }, 'a second strip and a second group have no special rendering');
 </script>

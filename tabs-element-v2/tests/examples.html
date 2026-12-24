@@ -1,0 +1,327 @@
+<!doctype html>
+<title>tabs element, version 2: the spec's examples</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-intro">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-events">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-beforetoggle">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-disabled-stop">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-panel-stop">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-fragment">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-strip-overflow">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-vertical">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-bottom">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-layout">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-lazy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#example-remember">
+<meta charset="utf-8">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
+<body>
+<script>
+  'use strict';
+  // The markup is the spec's, with IDs added. Every panel's "…" is text, and a button is before and after the tabs.
+
+  const visible = (element) => element.checkVisibility({ contentVisibilityAuto: true });
+  const box = (element) => element.getBoundingClientRect();
+  // Layout rounds to fractions of a pixel, so positions are compared to within one and a half pixels.
+  const assert_near = (actual, expected, description) => assert_approx_equals(actual, expected, 1.5, description);
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip>
+          <tab id="t1" for="overview" selected>Overview</tab>
+          <tab id="t2" for="specs">Specs</tab>
+          <tab id="t3" for="reviews" disabled>Reviews</tab>
+        </tabstrip>
+        <tabpanels>
+          <tabpanel id="overview"><span>A lightweight tent for two.</span></tabpanel>
+          <tabpanel id="specs"><span>Weight: 1.2 kg.</span></tabpanel>
+          <tabpanel id="reviews"><span>No reviews yet.</span></tabpanel>
+        </tabpanels>
+      </tabs>`);
+    const shown = () => ['overview', 'specs', 'reviews'].filter((id) => visible($(`#${id} > span`))).join();
+    const [one, two, three] = [...$('#tabs').tabs].map(box);
+    assert_true(two.left >= one.right - 1.5 && three.left >= two.right - 1.5, 'the three tabs show in a row');
+    assert_equals(shown(), 'overview', 'and only the "Overview" panel shows');
+    await test_driver.click($('#t2'));
+    assert_equals(marked($('#tabs')), 't2 / specs', 'clicking "Specs" moves selected to the second tab and active to the second panel');
+    await rendered();
+    assert_equals(shown(), 'specs', 'and only that panel shows');
+    await test_driver.click($('#t1'));
+    await pressKeys(Key.Right);
+    assert_equals(marked($('#tabs')), 't2 / specs', 'and so does the right arrow key while "Overview" has focus');
+    await test_driver.click($('#t3'));
+    assert_equals(marked($('#tabs')), 't2 / specs', '"Reviews" can\'t be chosen');
+  }, 'the first example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    await nextTask(t);
+    const tabs = $('#tabs');
+    assert_equals(tabs.selectedIndex, 0, 'tabs.selectedIndex is 0');
+    assert_equals(tabs.selectedTab.panel, tabs.activePanel, 'tabs.selectedTab.panel is the same as tabs.activePanel');
+    assert_equals(tabs.activePanel, $('#p1'), 'the first panel');
+    // Each panel is empty until its content is loaded.
+    for (const panel of tabs.panels) panel.replaceChildren();
+    const loaded = [];
+    const loadContent = (panel) => { loaded.push(panel.id); panel.append('Loaded'); };
+    tabs.addEventListener('change', () => history.replaceState(null, '', `#${tabs.activePanel.id}`));
+    for (const panel of tabs.panels) {
+      panel.addEventListener('toggle', (event) => {
+        if (event.newState === 'open' && !panel.hasChildNodes()) loadContent(panel);
+      });
+    }
+    tabs.tabs[1].selected = true;
+    assert_equals(marked(tabs), 't2 / p2', 'tabs.tabs[1].selected = true selects the second tab');
+    await nextTask(t);
+    assert_equals(location.hash, '', 'with no change event');
+    tabs.select(tabs.panels[2].tab);
+    assert_equals(marked(tabs), 't3 / p3', 'tabs.select(tabs.panels[2].tab) selects the tab of the third panel');
+    await nextTask(t);
+    await test_driver.click($('#t2'));
+    await nextTask(t);
+    assert_equals(location.hash, '#p2', 'a click fires change, whose listener puts the active panel in the address');
+    assert_array_equals(loaded, ['p2', 'p3'], 'and each panel is loaded the first time it opens, once');
+    await test_driver.click($('#t1'));
+    await nextTask(t);
+    assert_array_equals(loaded, ['p2', 'p3', 'p1'], 'also a panel that was already open before the listeners were added, the next time it opens');
+  }, 'the script example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs"><tabstrip><tab id="t1" for="settings">Settings</tab><tab id="t2" for="about">About</tab></tabstrip>
+        <tabpanels><tabpanel id="settings"><form class="unsaved"><input></form></tabpanel><tabpanel id="about">About</tabpanel></tabpanels></tabs>`);
+    const form = $('form');
+    let messages = 0;
+    $('#settings').addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'closed' && form.matches('.unsaved')) {
+        event.preventDefault();
+        messages++;
+      }
+    });
+    await test_driver.click($('#t2'));
+    assert_equals(marked($('#tabs')), 't1 / settings', 'until the changes are saved, the page keeps the user in the panel');
+    assert_equals(messages, 1, 'and says why');
+    form.className = '';
+    await test_driver.click($('#t2'));
+    assert_equals(marked($('#tabs')), 't2 / about', 'and then the switch goes ahead');
+    await test_driver.click($('#t1'));
+    assert_equals(marked($('#tabs')), 't1 / settings', 'the listener doesn\'t stop the panel opening');
+  }, 'the beforetoggle example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <button id="before">Before</button>
+      <tabs id="tabs">
+        <tabstrip>
+          <tab id="t1" for="shipping">Shipping</tab>
+          <tab id="t2" for="returns">Returns</tab>
+        </tabstrip>
+        <tabpanels>
+          <tabpanel id="shipping"><p>Orders leave within two days.</p></tabpanel>
+          <tabpanel id="returns"><p><a id="start" href="/returns">Start a return</a></p></tabpanel>
+        </tabpanels>
+      </tabs>
+      <button id="basket">Add to basket</button>`);
+    await tabIn($);
+    assert_equals(where(), 't1', 'the strip');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'shipping', 'with "Shipping" selected, Tab goes from the tab to the panel');
+    assert_equals(await test_driver.get_computed_role($('#shipping')), 'tabpanel', 'announced as a tab panel');
+    assert_equals(await test_driver.get_computed_label($('#shipping')), 'Shipping', 'named "Shipping"');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'basket', 'and then to the button');
+    $('#t2').selected = true;
+    await rendered();
+    await tabIn($);
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'start', 'with "Returns" selected, Tab goes from the tab to the link');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'basket', 'and then to the button; the panel is not a stop');
+  }, 'the panel stop example');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <a id="link" href="#shipping">Shipping details</a>
+      <tabs id="tabs">
+        <tabstrip>
+          <tab id="t1" for="overview">Overview</tab>
+          <tab id="t2" for="shipping">Shipping</tab>
+        </tabstrip>
+        <tabpanels>
+          <tabpanel id="overview">…</tabpanel>
+          <tabpanel id="shipping">…</tabpanel>
+        </tabpanels>
+      </tabs>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.pathname + location.search));
+    assert_equals(marked($('#tabs')), 't1 / overview', 'the first tab');
+    const changed = new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
+    await test_driver.click($('#link'));
+    await changed;
+    await rendered();
+    assert_equals(marked($('#tabs')), 't2 / shipping', 'following the link selects the Shipping tab');
+  }, 'the fragment link example');
+
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August'];
+  const YEAR = `<tabs id="tabs" style="width: 240px"><tabstrip id="strip">${MONTHS.map((month, i) => `<tab id="t${i}" for="m${i}">${month} (${i + 1})</tab>`).join('')}</tabstrip>
+    <tabpanels id="group">${MONTHS.map((month, i) => `<tabpanel id="m${i}">${month}</tabpanel>`).join('')}</tabpanels></tabs>`;
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(YEAR));
+    addStyle(t, '#strip { overflow-x: auto; } #strip > tab { flex: none; white-space: nowrap; }');
+    const [strip, last] = [$('#strip'), $('#t7')];
+    assert_greater_than(strip.scrollWidth, strip.clientWidth, 'the tabs are wider than the strip, which scrolls (#strip-overflow)');
+    assert_less_than_equal(box(strip).width, 241, 'and doesn\'t grow');
+    assert_near(box(last).top, box($('#t0')).top, 'each tab is on one line, in one row');
+    await tabIn($);
+    await pressKeys(Key.End);
+    await rendered();
+    assert_equals(focusAndSelection($), 'focus t7, selected t7', 'End goes to the last tab');
+    assert_true(box(last).left >= box(strip).left - 1.5 && box(last).right <= box(strip).right + 1.5, 'and scrolls it into view, as focusing any element does (#strip-overflow)');
+    await pressKeys(Key.Home);
+    await rendered();
+    assert_true(box($('#t0')).left >= box(strip).left - 1.5, 'and Home the first one');
+  }, 'the example of a strip that scrolls');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(YEAR));
+    addStyle(t, '#strip { flex-wrap: wrap; } #strip > tab { width: 70px; flex: none; }');
+    const boxes = [...$('#tabs').tabs].map(box);
+    const nextRow = boxes.findIndex((tab, i) => i && tab.top >= boxes[i - 1].bottom - 1.5);
+    assert_greater_than(nextRow, 0, 'the tabs wrap onto more rows (#strip-overflow)');
+    assert_true(box($('#group')).top >= Math.max(...boxes.map((tab) => tab.bottom)) - 1.5, 'above the panel');
+    $(`#t${nextRow - 1}`).focus();
+    await pressKeys(Key.Right);
+    assert_equals(focusAndSelection($), `focus t${nextRow}, selected t${nextRow}`, 'the arrow keys follow tree order, so Right goes from the end of a row to the start of the next (#strip-overflow)');
+  }, 'the example of a strip that wraps');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs id="tabs" activation="manual">
+        <tabstrip id="strip" orientation="vertical" aria-label="Settings">
+          <tab id="t1" for="profile">Profile</tab>
+          <tab id="t2" for="notifications">Notifications</tab>
+          <tab id="t3" for="billing">Billing</tab>
+        </tabstrip>
+        <tabpanels>
+          <tabpanel id="profile"><form>…</form></tabpanel>
+          <tabpanel id="notifications"><form>…</form></tabpanel>
+          <tabpanel id="billing"><form>…</form></tabpanel>
+        </tabpanels>
+      </tabs>`));
+    assert_equals(await test_driver.get_computed_role($('#strip')), 'tablist', 'the strip is a tablist');
+    assert_equals(await test_driver.get_computed_label($('#strip')), 'Settings', 'named by its aria-label');
+    assert_true(box($('#t2')).top >= box($('#t1')).bottom - 1.5, 'the tabs are in a column');
+    await tabIn($);
+    await pressKeys(Key.Down, Key.Down);
+    assert_equals(focusAndSelection($), 'focus t3, selected t1', 'the down arrow key only moves focus, so "Notifications" isn\'t loaded on the way');
+    await pressKeys(Key.Enter);
+    assert_equals(marked($('#tabs')), 't3 / billing', 'and Enter selects');
+  }, 'the example of side tabs with manual activation');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs id="tabs">
+        <tabpanels id="group">
+          <tabpanel id="inbox"><a id="mail" href="#">Mail</a></tabpanel>
+          <tabpanel id="sent">…</tabpanel>
+        </tabpanels>
+        <tabstrip id="strip" aria-label="Mail">
+          <tab id="t1" for="inbox">Inbox</tab>
+          <tab id="t2" for="sent">Sent</tab>
+        </tabstrip>
+      </tabs>`));
+    assert_equals(marked($('#tabs')), 't1 / inbox', 'the first tab');
+    assert_true(box($('#strip')).top >= box($('#group')).bottom - 1.5, 'the strip is below the panels');
+    $('#before').focus();
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'mail', 'the Tab key reaches the content first');
+    await pressKeys(Key.Tab, Key.Right);
+    assert_equals(marked($('#tabs')), 't2 / sent', 'then the tabs, where the arrow keys work as usual');
+  }, 'the example of tabs along the bottom');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS));
+    addStyle(t, '#tabs { display: grid; grid-template-columns: 200px 1fr; gap: 20px; width: 600px; } #strip { flex-direction: column; align-self: start; }');
+    await rendered();
+    const [one, two] = [...$('#tabs').tabs].map(box);
+    assert_true(two.top >= one.bottom - 1.5, 'the page\'s own layout puts the tabs in a column (#example-layout)');
+    assert_near(box($('#strip')).width, 200, '200 pixels wide');
+    assert_near(box($('#group')).left, box($('#tabs')).left + 220, 'with the panels beside it');
+    await tabIn($);
+    await pressKeys(Key.Down);
+    assert_equals(focusAndSelection($), 'focus t1, selected t1', 'but the media query changes only the look: Down does nothing');
+    $('#strip').orientation = 'vertical';
+    await pressKeys(Key.Down);
+    assert_equals(focusAndSelection($), 'focus t2, selected t2', 'until the page also sets orientation');
+  }, 'the example of a page\'s own layout');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="report">
+        <tabstrip>
+          <tab id="t1" for="summary">Summary</tab>
+          <tab id="t2" for="details">Details</tab>
+        </tabstrip>
+        <tabpanels>
+          <tabpanel id="summary">…</tabpanel>
+        </tabpanels>
+      </tabs>`);
+    await nextTask(t);
+    const report = $('#report');
+    const seen = [];
+    let added;
+    const done = new Promise((resolve) => { added = resolve; });
+    report.addEventListener('change', async () => {
+      const tab = report.selectedTab;
+      seen.push(`${tab.id} ${tab.panel}`);
+      if (tab.panel) return;
+      const panel = document.createElement('tabpanel');
+      panel.id = tab.htmlFor;
+      panel.innerHTML = await Promise.resolve('<p id="content">The details</p>');
+      report.querySelector('tabpanels').append(panel);
+      added();
+    });
+    await test_driver.click($('#t2'));
+    assert_array_equals(seen, ['t2 null'], 'the tab is selected with no panel');
+    await done;
+    assert_equals(marked(report), 't2 / details', 'and the panel is paired the moment it is added');
+    await rendered();
+    assert_true(visible($('#content')), 'and shows');
+  }, 'the example of a panel fetched on demand');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(`
+      <tabs id="tabs">
+        <tabstrip><tab id="draft-tab" for="draft" selected>Draft</tab><tab id="review-tab" for="review">Review</tab><tab id="publish-tab" for="publish">Publish</tab></tabstrip>
+        <tabpanels><tabpanel id="draft"><p>Sent</p></tabpanel><tabpanel id="review">Review</tabpanel><tabpanel id="publish">Publish</tabpanel></tabpanels>
+      </tabs>`));
+    $('#draft-tab').disabled = true;
+    await rendered();
+    assert_equals(marked($('#tabs')), 'draft-tab / draft', 'the "Draft" panel still shows');
+    await tabIn($);
+    assert_equals(focusAndSelection($), 'focus review-tab, selected draft-tab', 'Tab goes to "Review", without selecting it');
+    await pressKeys(Key.Tab);
+    assert_equals(where(), 'draft', 'then into the "Draft" panel');
+    await pressKeys(Key.ShiftTab, Key.Right);
+    assert_equals(focusAndSelection($), 'focus publish-tab, selected publish-tab', 'on "Review", the Right Arrow key moves to "Publish" and selects it');
+  }, 'the example of a selected tab that is disabled');
+</script>

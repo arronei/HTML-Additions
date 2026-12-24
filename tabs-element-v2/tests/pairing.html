@@ -1,6 +1,7 @@
 <!doctype html>
 <title>tabs element, version 2: pairing tabs with panels</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#pairing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#parts">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -125,4 +126,89 @@
     assert_equals($('#tabs').tabs.length, 1, 'only the first tabstrip child is the tab strip');
     assert_false($('#second').selected);
   }, 'elements outside the structure take no part');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    const [a, b] = tabs.tabs;
+    const [pa, pb] = tabs.panels;
+    assert_equals(b.panel, pb, 'for names the panel (#pairing)');
+    for (const value of ['PB', ' pb', 'pb ', 'pa pb', '#pb']) {
+      b.setAttribute('for', value);
+      assert_equals(b.panel, null, `for="${value}" names no panel: the ID has to be the same string (#pairing, step 3)`);
+      assert_equals(pb.tab, null, 'and the panel has no tab');
+    }
+    b.setAttribute('for', '');
+    pb.setAttribute('id', '');
+    assert_equals(b.panel, null, 'an empty for names no panel (#pairing, step 2)');
+    pb.removeAttribute('id');
+    b.removeAttribute('for');
+    assert_equals(b.panel, null, 'nor does a tab without for name a panel without an ID');
+    b.htmlFor = 'pa';
+    assert_equals(b.panel, pa, 'and it does again once for is an ID');
+    assert_equals(pa.tab, a, 'the first tab that names the panel is its tab');
+    a.remove();
+    assert_equals(pa.tab, b, 'and when that tab goes, the next one is');
+  }, 'for is compared with the whole ID, exactly, and an empty for names nothing');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    const group = tabs.lastChild;
+    tabs.selectedIndex = 1;
+    assert_equals(tabs.activePanel?.id, 'pb', 'the second tab\'s panel is active');
+    const [, old] = group.children;
+    const earlier = makePanel('pb');
+    group.prepend(earlier);
+    assert_equals(tabs.activePanel, earlier, 'a panel with the same ID inserted before it is the first with that ID, so it is the tab\'s panel now (#pairing)');
+    assert_true(earlier.hasAttribute('active'), 'and gets the active attribute (#reflecting)');
+    assert_false(old.hasAttribute('active'), 'which the old one loses');
+    assert_equals(old.tab, null, 'since no tab names it any more');
+    group.append(earlier);
+    assert_equals(tabs.activePanel, old, 'moved to the end, it is the second with that ID, and the first one is active again');
+    old.id = 'other';
+    assert_equals(tabs.activePanel, earlier, 'and when the first gets another ID, the second takes its place');
+    assert_equals(marked(tabs), 'b / pb', 'with the attribute');
+  }, 'the pairing follows the order of panels with the same ID');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    assert_equals(marked(tabs), 'a / pa', 'the first pair');
+    const [a, b] = tabs.tabs;
+    b.setAttribute('for', 'pa');
+    assert_equals(marked(tabs), 'a / pa', 'changing for on another tab changes nothing');
+    a.setAttribute('for', 'pb');
+    assert_equals(marked(tabs), 'a / pb', 'changing it on the selected tab changes the active panel before setAttribute() returns (#reflecting, attribute change steps, step 7)');
+    tabs.panels[1].id = 'x';
+    assert_equals(marked(tabs), 'a / none', 'and so does changing the panel\'s ID');
+    tabs.panels[1].setAttribute('id', 'pb');
+    assert_equals(marked(tabs), 'a / pb', 'or changing it back');
+    a.removeAttribute('for');
+    assert_equals(marked(tabs), 'a / none', 'removing for leaves no panel active');
+  }, 'changing for or an ID changes the active panel at once');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div id="one">${THREE_TABS}</div><div id="two">${THREE_TABS}</div>`);
+    const [one, two] = [$('#one > tabs'), $('#two > tabs')];
+    two.selectedIndex = 2;
+    assert_state(one, 't1', 'p1', 'the first copy');
+    assert_state(two, 't3', 'p3', 'the second copy (#pairing: "a page can hold the same tabs markup twice")');
+    assert_equals(two.selectedTab.panel, two.panels[2], 'each copy\'s tabs name its own panels');
+    assert_equals(one.tabs[2].panel, one.panels[2], 'in both');
+  }, 'the same markup twice in a page: each copy pairs its own tabs and panels');
+
+  test(() => {
+    const tabs = build(['a'], ['b']);
+    assert_equals(tabs.tabs[1].panel, tabs.panels[1], 'the second pair');
+    const other = document.createElement('tabpanels');
+    other.append(makePanel('x'));
+    tabs.append(other);
+    tabs.tabs[1].htmlFor = 'x';
+    assert_equals(tabs.tabs[1].panel, null, 'a panel in a second panel group isn\'t one of the panels (#parts: "its first child tabpanels element")');
+    const div = document.createElement('div');
+    div.append(makePanel('x'));
+    tabs.children[1].append(div);
+    assert_equals(tabs.tabs[1].panel, null, 'nor is one that is deeper in the group: only children count (#parts)');
+    tabs.children[1].append(div.firstChild);
+    assert_equals(tabs.tabs[1].panel?.id, 'x', 'and a child of the group is');
+  }, 'only children of the first panel group are panels');
 </script>

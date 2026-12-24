@@ -33,9 +33,10 @@ names for different things, so only one of them could ship. They are kept side b
   appear twice on a page. A tab whose panel hasn't arrived yet can still be selected, which keeps the selection steady
   while a page loads and allows panels fetched on demand.
 - The tablist, tab, and tabpanel roles, `aria-selected`, `aria-controls`, and the keyboard come built in. The strip is
-  one tab stop, the arrow keys move between tabs and stop on disabled ones without selecting them, Home and End go to
-  the ends, and Tab goes on into the active panel. `orientation="vertical"` on the strip uses the up and down arrows,
-  and `activation="manual"` on `<tabs>` makes the arrow keys only move focus.
+  one tab stop, at the selected tab or, when that is disabled, at the first tab that isn't. The arrow keys move between
+  tabs and stop on disabled ones without selecting them, Home and End go to the ends, and Tab goes on into the active
+  panel. `orientation="vertical"` on the strip uses the up and down arrows, and `activation="manual"` on `<tabs>` makes
+  the arrow keys only move focus.
 - `tabs.selectedIndex`, `tabs.selectedTab`, `tabs.activePanel`, `tabs.select(tab)`, `tab.selected`, `tab.panel`, and
   `panel.tab` read and change the selection. `toggle` and a cancelable `beforetoggle` fire at the panels, and
   `change` fires at `<tabs>` when the user picks a tab.
@@ -51,8 +52,14 @@ settled: the parser change, the fallback without support, and the one behavior C
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A working JavaScript implementation, a live demo, tests, and notes for browser engines. |
-| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format. See [Tests](../#tests). |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A working JavaScript implementation, the [polyfill demo](polyfill/demo.html), tests, and notes for browser engines. |
+| [tests/](tests/) | Conformance tests for implementations, in [web-platform-tests](https://web-platform-tests.org/) format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. See [Tests](../#tests). |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 25 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 17 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

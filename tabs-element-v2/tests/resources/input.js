@@ -1,0 +1,47 @@
+// Real keyboard and pointer input for the tabs element (version 2) tests. Load it after testdriver.js,
+// testdriver-actions.js, testdriver-vendor.js, and tabs.js.
+'use strict';
+
+const Key = {
+  Tab: '\uE004', Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010',
+  Enter: '\uE007', Space: ' ', ShiftTab: '\uE008\uE004',
+};
+
+// Presses keys, one after another, at whatever has focus.
+async function pressKeys(...keys) {
+  for (const key of keys) await test_driver.send_keys(document.activeElement, key);
+}
+
+// A button before and a button after the markup, to tab in from and out to.
+const between = (html) => `<button id="before">Before</button>${html}<button id="after">After</button>`;
+
+// Focuses the first button and presses Tab, which goes to the first Tab stop of the tabs element.
+async function tabIn($) {
+  $('#before').focus();
+  await pressKeys(Key.Tab);
+}
+
+// Where focus is: the ID of the focused element, or its name.
+const where = () => document.activeElement.id || document.activeElement.localName;
+// Which element has focus, and which tab is selected.
+const focusAndSelection = ($) => `focus ${where()}, selected ${$('#tabs').selectedTab?.id}`;
+
+// Logs every event the spec fires at a tabs element and its panels, in the order they fire, each as
+// "<id> <type> <old state>><new state>", with the tabs element's id for change.
+function logEvents(tabs, ...panels) {
+  const log = [];
+  for (const panel of panels.length ? panels : tabs.querySelectorAll(':scope > tabpanels > tabpanel')) {
+    for (const type of ['beforetoggle', 'toggle']) {
+      panel.addEventListener(type, (event) => {
+        if (event.target === panel) log.push(`${panel.id} ${type} ${event.oldState}>${event.newState}`);
+      });
+    }
+  }
+  tabs.addEventListener('change', (event) => { if (event.target === tabs) log.push(`${tabs.id} change`); });
+  return log;
+}
+
+// THREE_TABS with a link in each panel, and attributes for the tabs element and its strip.
+const LINKS = (attributes = '', stripAttributes = '') => THREE_TABS.replace('<tabs id="tabs"', `<tabs id="tabs" ${attributes}`)
+  .replace('<tabstrip id="strip"', `<tabstrip id="strip" ${stripAttributes}`)
+  .replace(/<span id="c(\d)">/g, '<a id="a$1" href="#">Link</a> $&');

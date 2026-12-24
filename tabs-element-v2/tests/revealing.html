@@ -5,6 +5,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="resources/tabs.js"></script>
+<script src="resources/input.js"></script>
 <body>
 <script>
   'use strict';
@@ -77,4 +78,148 @@
     await go(t, 't3');
     assert_equals($('#tabs').selectedTab, $('#t1'), 'the selection stays');
   }, 'a link to a tab element scrolls to it and does not select it');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await nextTask(t);
+    const log = logEvents($('#tabs'));
+    for (const type of ['beforetoggle', 'change']) $('#tabs').addEventListener(type, (event) => event.preventDefault(), true);
+    await go(t, 'c2');
+    await nextTask(t);
+    assert_equals(marked($('#tabs')), 't2 / p2', 'the tab is selected, with both attributes (#revealing)');
+    assert_array_equals(log, ['p1 toggle open>closed', 'p2 toggle closed>open'], 'toggle fires at both panels, and no beforetoggle or change, so the page can\'t refuse (#revealing, #events)');
+    $('#t2').disabled = true;
+    assert_equals(marked($('#tabs')), 't2 / p2', 'and it is a choice, which stays when the tab is disabled (#selecting, select a tab)');
+  }, 'a link fires toggle, and no beforetoggle or change');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `${THREE_TABS}<tabpanels><tabpanel id="loose"><span id="far">Text</span></tabpanel></tabpanels>`);
+    for (const id of ['c1', 'p1', 'tabs', 'strip', 'group', 'far', 't2']) {
+      await go(t, id);
+      assert_equals(marked($('#tabs')), 't1 / p1', `a link to #${id} selects nothing: only an inactive panel around the target has its tab selected (#revealing)`);
+    }
+    assert_false($('#loose').hasAttribute('active'), 'a panel outside a tabs element isn\'t marked active (#parts)');
+    $('#t1').disabled = true;
+    assert_equals(marked($('#tabs')), 't2 / p2', 'and the links into the active panel didn\'t make the default a choice');
+    await go(t, 'p1');
+    assert_equals(marked($('#tabs')), 't1 / p1', 'now that it is inactive, a link to the panel selects its tab');
+  }, 'which links select a tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip><tab id="a" for="x">A</tab><tab id="b" for="p">B</tab><tab id="c" for="p">C</tab></tabstrip>
+        <tabpanels><tabpanel id="x">X</tabpanel><tabpanel id="p"><p id="in-p">P</p></tabpanel><tabpanel id="p"><p id="in-second">P again</p></tabpanel></tabpanels>
+      </tabs>`);
+    await go(t, 'in-second');
+    assert_equals($('#tabs').selectedTab, $('#a'), 'a panel whose ID an earlier one has isn\'t any tab\'s panel, so a link into it selects nothing (#pairing, #revealing)');
+    await go(t, 'in-p');
+    assert_equals($('#tabs').selectedTab, $('#b'), 'of two tabs that name the panel, the first is selected (#pairing: "is the one #revealing selects")');
+    $('#c').selected = true;
+    await go(t, 'in-second');
+    await go(t, 'in-p');
+    assert_equals($('#tabs').selectedTab, $('#c'), 'when the other one is selected the panel is active, so it stays');
+  }, 'a link into a panel that two tabs name');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="tabs">
+        <tabstrip><tab id="t1" for="p1">One</tab><tab id="t2" for="p2">Two</tab></tabstrip>
+        <tabpanels><tabpanel id="p1">1</tabpanel>
+          <tabpanel id="p2"><div id="found" hidden="until-found"><p id="a">In hidden="until-found"</p></div>
+            <details id="details"><summary>More</summary><p id="b">In a closed details</p></details></tabpanel></tabpanels>
+      </tabs>`);
+    await go(t, 'a');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'the tab is selected');
+    assert_false($('#found').hasAttribute('hidden'), 'and what is hidden in the panel shows (#revealing: the step extends HTML\'s algorithm)');
+    $('#t1').selected = true;
+    await go(t, 'b');
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'selected again');
+    assert_true($('#details').open, 'with the details element open');
+    assert_true($('#b').checkVisibility({ contentVisibilityAuto: true }), 'and the target shows');
+  }, 'a link into other hidden content in an inactive panel shows both');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <a id="link" href="#target">Go</a><div style="height: 3000px"></div>
+      <tabs id="tabs"><tabstrip><tab id="t1" for="p1">One</tab><tab id="t2" for="p2">Two</tab></tabstrip>
+        <tabpanels><tabpanel id="p1">1</tabpanel><tabpanel id="p2"><p style="height: 1000px">2</p><p id="target">Target</p></tabpanel></tabpanels></tabs>
+      <div style="height: 3000px"></div>`);
+    t.add_cleanup(() => { scrollTo(0, 0); history.replaceState(null, '', location.pathname + location.search); });
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'the first tab is selected');
+    const changed = new Promise((resolve) => addEventListener('hashchange', resolve, { once: true }));
+    $('#link').click();
+    await changed;
+    await rendered();
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'following the link selects the tab');
+    const { top } = $('#target').getBoundingClientRect();
+    assert_true(top >= -2 && top < innerHeight / 2, `and scrolls to the target, where it is once the panel shows (#example-fragment); its top is at ${top}`);
+  }, 'following a link selects the tab, then scrolls to the target');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, THREE_TABS);
+    await go(t, 'p3');
+    assert_equals($('#tabs').selectedTab, $('#t3'), 'the tab is selected');
+    assert_equals(document.activeElement, $('#p3'), 'and its panel has focus: it is a panel stop, so a focusable area (#panel-stop), and following a link runs the focusing steps for the target (HTML, scroll to the fragment)');
+    await go(t, 't2');
+    assert_equals(document.activeElement, $('#t2'), 'a link to a tab focuses it for the same reason: every tab is a focusable area (#keyboard)');
+    assert_equals($('#tabs').selectedTab, $('#t3'), 'and selects nothing (#revealing, the note)');
+  }, 'a link to a panel with nothing to focus, or to a tab, focuses it');
+
+  for (const [id, scrolls] of [['p2', false], ['deep', true]]) {
+    promise_test(async (t) => {
+      const frame = document.createElement('iframe');
+      frame.width = 400;
+      frame.height = 300;
+      const loaded = new Promise((resolve) => { frame.onload = resolve; });
+      frame.src = `resources/fragment-page.html${new URLSearchParams(location.search).has('polyfill') ? '?polyfill' : ''}#${id}`;
+      document.body.append(frame);
+      t.add_cleanup(() => frame.remove());
+      await loaded;
+      await rendered();
+      const inner = frame.contentDocument;
+      assert_equals(marked(inner.getElementById('tabs')), 't2 / p2', 'loading a page with the fragment in its URL selects the tab too, and wins over the tab marked selected (#revealing)');
+      if (!scrolls) return;
+      const { top } = inner.getElementById('deep').getBoundingClientRect();
+      assert_true(top >= -2 && top < 300, `and scrolls to the target; its top is at ${top}`);
+    }, `loading a page with a fragment that names ${scrolls ? 'an element in an inactive panel' : 'an inactive panel'} selects its tab`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `
+      <tabs id="outer">
+        <tabstrip><tab id="oa-tab" for="oa">A</tab><tab id="ob-tab" for="ob">B</tab></tabstrip>
+        <tabpanels>
+          <tabpanel id="oa">A</tabpanel>
+          <tabpanel id="ob">
+            <tabs id="inner"><tabstrip><tab id="ia-tab" for="ia">C</tab></tabstrip>
+              <tabpanels><tabpanel id="ia">C</tabpanel><tabpanel id="unnamed"><p id="deep">Deep</p></tabpanel></tabpanels></tabs>
+          </tabpanel>
+        </tabpanels>
+      </tabs>`);
+    await go(t, 'deep');
+    assert_equals($('#inner').selectedTab, $('#ia-tab'), 'no tab names the inner panel, so nothing is selected there');
+    assert_equals($('#outer').selectedTab, $('#ob-tab'), 'and the panel around it is still revealed (#revealing: "Then go on to the next one")');
+  }, 'a link into a panel that no tab names, in an inactive panel, selects the outer tab');
+
+  promise_test(async (t) => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise((resolve) => { frame.onload = resolve; });
+    frame.src = `resources/fragment-late-page.html${new URLSearchParams(location.search).has('polyfill') ? '?polyfill' : ''}#deep`;
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await loaded;
+    await rendered();
+    const inner = frame.contentDocument;
+    assert_equals(marked(inner.getElementById('tabs')), 't2 / p2', 'the panels were parsed before their tabs, and the browser tries again until the panel has its tab (#revealing)');
+    const { top } = inner.getElementById('deep').getBoundingClientRect();
+    assert_true(top >= -2 && top < 150, `and scrolls to the target; its top is at ${top}`);
+  }, 'loading a page with a fragment, where the strip is written after the panels');
 </script>

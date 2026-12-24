@@ -1,6 +1,7 @@
 <!doctype html>
 <title>tabs element, version 2: omitted and misplaced wrappers</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#parsing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#reflecting">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
@@ -138,4 +139,127 @@
     assert_equals(tabs.tabs.length, 0, 'a tab outside a tabstrip isn\'t one of the tabs');
     assert_equals(tabs.selectedTab, null);
   }, 'DOM methods don\'t move anything: a tab appended to a tabs element stays where it was put');
+
+  // The tree of a node's children, as text: tab#a(“text”) for an element, its ID, and its children. White space between
+  // elements is left out.
+  const tree = (parent) => [...parent.childNodes].map((node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.data.trim() && `"${node.data.trim()}"`;
+    const children = tree(node.localName === 'template' ? node.content : node);
+    return `${node.localName}${node.id ? `#${node.id}` : ''}${children && `(${children})`}`;
+  }).filter(Boolean).join(' ');
+  // Parses markup with innerHTML on a div that isn't in the document.
+  const parse = (html) => {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return div;
+  };
+  const SORTED = 'tabs(tabstrip(tab#a("A")) tabpanels(tabpanel#p("P")))';
+
+  for (const [name, html, expected] of [
+    ['panels written before the tabs: the strip still goes first', '<tabs><tabpanel id="p">P</tabpanel><tab id="a">A</tab></tabs>', SORTED],
+    ['a loose tab after a written panel group: the strip goes before the group', '<tabs id="t"><tabpanels id="g"><tabpanel id="p">P</tabpanel></tabpanels><tab id="a">A</tab></tabs>', 'tabs#t(tabstrip(tab#a("A")) tabpanels#g(tabpanel#p("P")))'],
+    ['a written strip after a written group stays after it', '<tabs><tabpanels><tabpanel id="p">P</tabpanel></tabpanels><tabstrip><tab id="a">A</tab></tabstrip></tabs>', 'tabs(tabpanels(tabpanel#p("P")) tabstrip(tab#a("A")))'],
+    ['only the wrapper that is needed is made: tabs without panels', '<tabs><tab id="a">A</tab><tab id="b">B</tab></tabs>', 'tabs(tabstrip(tab#a("A") tab#b("B")))'],
+    ['only the wrapper that is needed is made: panels without tabs', '<tabs><tabpanel id="p">P</tabpanel></tabs>', 'tabs(tabpanels(tabpanel#p("P")))'],
+    ['a tab after the end tag of the strip goes into that strip', '<tabs><tabstrip id="s"><tab id="a">A</tab></tabstrip><tab id="b">B</tab></tabs>', 'tabs(tabstrip#s(tab#a("A") tab#b("B")))'],
+    ['a tab after both wrappers goes into the strip, and a panel after it into the group', '<tabs><tabstrip id="s"></tabstrip><tabpanels id="g"></tabpanels><tab id="a">A</tab><tabpanel id="p">P</tabpanel></tabs>', 'tabs(tabstrip#s(tab#a("A")) tabpanels#g(tabpanel#p("P")))'],
+    ['a strip written in an open strip reopens it', '<tabs><tabstrip id="s"><tab id="a">A</tab><tabstrip id="s2"><tab id="b">B</tab></tabstrip></tabs>', 'tabs(tabstrip#s(tab#a("A") tab#b("B")))'],
+    ['a strip written in the group goes beside it', '<tabs><tabpanels id="g"><tabpanel id="p">P</tabpanel><tabstrip id="s"><tab id="a">A</tab></tabstrip></tabpanels></tabs>', 'tabs(tabpanels#g(tabpanel#p("P")) tabstrip#s(tab#a("A")))'],
+    ['text and elements after a loose tab stay in the strip that is open, and after a loose panel in the group', '<tabs><tab id="a">A</tab>one<i>two</i><tabpanel id="p">P</tabpanel>three</tabs>', 'tabs(tabstrip(tab#a("A") "one" i("two")) tabpanels(tabpanel#p("P") "three"))'],
+    ['other content before the first tab stays where it is', '<tabs>zero<h2>one</h2><tab id="a">A</tab></tabs>', 'tabs("zero" h2("one") tabstrip(tab#a("A")))'],
+    ['a tab inside another element isn\'t sorted', '<tabs><tab id="a">A</tab><div><tab id="b">B</tab><tabpanel id="p">P</tabpanel></div></tabs>', 'tabs(tabstrip(tab#a("A") div(tab#b("B") tabpanel#p("P"))))'],
+    ['a tab whose end tag is missing holds what follows', '<tabs><tab id="a">A<tab id="b">B</tabs>', 'tabs(tabstrip(tab#a("A" tab#b("B"))))'],
+    ['</tabs> closes the wrapper that the parser opened', '<tabs><tab id="a">A</tab></tabs><p>After</p>', 'tabs(tabstrip(tab#a("A"))) p("After")'],
+    ['</tabs> closes elements left open in it', '<tabs><tabpanel id="p">P</tabpanel><tab id="a">A<div></tabs><p>After</p>', 'tabs(tabstrip(tab#a("A" div)) tabpanels(tabpanel#p("P"))) p("After")'],
+    ['</tabpanel> closes a p and a div left open in it', '<tabs><tabpanel id="p"><p>P</tabpanel><tabpanel id="q"><div>Q</tabpanel><tab id="a">A</tab></tabs>', 'tabs(tabstrip(tab#a("A")) tabpanels(tabpanel#p(p("P")) tabpanel#q(div("Q"))))'],
+    ['</tabstrip> and </tabpanels> close a tab and a panel left open', '<tabs><tabstrip id="s"><tab id="a">A</tabstrip><tabpanels id="g"><tabpanel id="p">P</tabpanels>end</tabs>', 'tabs(tabstrip#s(tab#a("A")) tabpanels#g(tabpanel#p("P")) "end")'],
+    ['an end tag for a wrapper that is no longer open is ignored', '<tabs><tabstrip id="s"><tab id="a">A</tab><tabpanel id="p">P</tabpanel></tabstrip>text</tabs>', 'tabs(tabstrip#s(tab#a("A")) tabpanels(tabpanel#p("P") "text"))'],
+    ['an end tag in nested tabs never closes a wrapper or a panel of the outer ones', '<tabs><tabpanels id="g"><tabpanel id="p"><tabs></tabpanel></tabpanels><tab id="a">A</tab></tabs>text</tabpanel><tabpanel id="q">Q</tabpanel></tabpanels></tabs>', 'tabs(tabpanels#g(tabpanel#p(tabs(tabstrip(tab#a("A"))) "text") tabpanel#q("Q")))'],
+    ['a tabs start tag ends a paragraph', '<p>Before<tabs><tab id="a">A</tab></tabs>after', 'p("Before") tabs(tabstrip(tab#a("A"))) "after"'],
+    ['a tabs start tag in a button in a paragraph doesn\'t end the paragraph', '<p><button><tabs><tab id="a">A</tab></tabs></button></p>', 'p(button(tabs(tabstrip(tab#a("A")))))'],
+    ['a b left open before the tabs goes on around them', '<p><b>x<tabs><tab id="a">A</tab></tabs>', 'p(b("x")) b(tabs(tabstrip(tab#a("A"))))'],
+    ['a b left open in a panel goes on after it', '<tabs><tabpanel id="p"><b>P</tabpanel>text</tabs>', 'tabs(tabpanels(tabpanel#p(b("P")) b("text")))'],
+    ['tabs in a table cell', '<table><tr><td><tabs><tabpanel id="p">P</tabpanel><tab id="a">A</tab></tabs></td></tr></table>', `table(tbody(tr(td(${SORTED}))))`],
+    ['tabs in a template', '<template><tabs><tab id="a">A</tab><tabpanel id="p">P</tabpanel></tabs></template>', `template(${SORTED})`],
+    ['tabs nested in a loose panel', '<tabs><tabpanel id="x"><tabs><tabpanel id="p">P</tabpanel><tab id="a">A</tab></tabs></tabpanel><tab id="y">Y</tab></tabs>', `tabs(tabstrip(tab#y("Y")) tabpanels(tabpanel#x(${SORTED})))`],
+  ]) {
+    test(() => {
+      assert_supported();
+      assert_equals(tree(parse('<tabs><tab id="a">A</tab><tabpanel id="p">P</tabpanel></tabs>')), SORTED, 'precondition: the parser makes wrappers for loose tabs and panels (#parsing)');
+      assert_equals(tree(parse(html)), expected, 'the tree for this markup (#parsing)');
+    }, name);
+  }
+
+  test(() => {
+    assert_supported();
+    assert_equals(tree(parse('<tabs><tab id="a">A</tab><tabpanel id="p">P</tabpanel></tabs>')), SORTED, 'precondition: in a tabs element the parser makes wrappers (#parsing)');
+    for (const html of [
+      '<tab id="a">A</tab><tabpanel id="p">P</tabpanel>',
+      '<tabstrip id="s"><tabpanel id="p">P</tabpanel><tab id="a">A</tab></tabstrip>',
+      '<tabpanels id="g"><tab id="a">A</tab></tabpanels><tabpanels id="g2"></tabpanels>',
+      '<tabstrip id="s"><tabstrip id="s2"><tab id="a">A</tab></tabstrip></tabstrip>',
+      '<tab id="a"><b>A</b></tab><tabpanel id="p"><div>P</div></tabpanel>',
+    ]) {
+      assert_equals(parse(html).innerHTML, html, 'outside a tabs element, the parser treats the tags as it does today (#parsing: the rules apply only while the current tabs element isn\'t null)');
+    }
+    assert_equals(tree(parse('<tabpanel id="p"><div>P</tabpanel>text')), 'tabpanel#p(div("Ptext"))', 'and so are their end tags: this one is ignored, as it is today, because a div is open (#parsing)');
+    const svg = parse('<svg><tabs><tab id="a">A</tab></tabs></svg>').firstChild;
+    assert_equals(tree(svg), 'tabs(tab#a("A"))', 'nor does it sort in SVG, where tabs isn\'t an HTML element');
+  }, 'outside a tabs element nothing is sorted');
+
+  test(() => {
+    assert_supported();
+    const div = parse('<tabs><tab id="a">A</tab><tabpanel id="p">P</tabpanel></tabs>');
+    const [strip, group] = div.firstChild.children;
+    assert_equals(tree(div), SORTED, 'the parser made two wrappers');
+    assert_equals(strip.attributes.length + group.attributes.length, 0, 'with no attributes (#parsing)');
+    assert_true(strip instanceof HTMLTabStripElement, 'the strip is a real tabstrip element');
+    const merged = parse('<tabs><tabstrip id="s" class="one" aria-label=""></tabstrip><tabstrip id="s2" class="two" aria-label="Two" title="Two"></tabstrip><tabstrip lang="en" title="Three"></tabstrip></tabs>').firstChild;
+    assert_equals(merged.innerHTML, '<tabstrip id="s" class="one" aria-label="" title="Two" lang="en"></tabstrip>', 'each further strip gives the first one only the attributes it doesn\'t have (#parsing, the rule for tabstrip and tabpanels start tags, step 2)');
+  }, 'the wrappers that the parser makes have no attributes, and merging a wrapper overwrites none');
+
+  test(() => {
+    assert_supported();
+    const markup = '<tab id="a">A</tab><tabpanel id="p">P</tabpanel>';
+    const whole = `<tabs>${markup}</tabs>`;
+    assert_equals(tree(parse(whole)), SORTED, 'innerHTML on an ancestor sorts (#parsing)');
+    const div = document.createElement('div');
+    div.insertAdjacentHTML('beforeend', whole);
+    assert_equals(tree(div), SORTED, 'and so does insertAdjacentHTML()');
+    assert_equals(tree(document.createRange().createContextualFragment(whole)), SORTED, 'createContextualFragment()');
+    assert_equals(tree(new DOMParser().parseFromString(whole, 'text/html').body), SORTED, 'and DOMParser');
+    const tabs = document.createElement('tabs');
+    tabs.innerHTML = markup;
+    assert_equals(tree(tabs), 'tab#a("A") tabpanel#p("P")', 'innerHTML on the tabs element itself doesn\'t: the context element is not on the stack of open elements (#parsing, the last note)');
+    tabs.innerHTML = '<tabstrip id="s"></tabstrip><tabpanels id="g"></tabpanels>';
+    tabs.firstChild.innerHTML = markup;
+    assert_equals(tree(tabs), 'tabstrip#s(tab#a("A") tabpanel#p("P")) tabpanels#g', 'nor does innerHTML on a strip');
+  }, 'every way into the parser sorts, except a fragment whose context is the tabs element or a wrapper');
+
+  test(() => {
+    assert_supported();
+    const div = parse('<tabs><tabpanel id="p">P</tabpanel><tab id="a" for="p">A</tab></tabs>');
+    assert_equals(tree(div), SORTED, 'the sorted tree');
+    assert_equals(div.innerHTML, '<tabs><tabstrip><tab id="a" for="p" selected="">A</tab></tabstrip><tabpanels><tabpanel id="p" active="">P</tabpanel></tabpanels></tabs>',
+      'as markup, with the attributes that show the selection (#reflecting)');
+    assert_equals(parse(div.innerHTML).innerHTML, div.innerHTML, 'parsing that again gives the same tree');
+  }, 'a sorted tree serializes to markup that parses to the same tree');
+
+  promise_test(async (t) => {
+    const frame = document.createElement('iframe');
+    const done = new Promise((resolve) => { frame.onload = resolve; });
+    frame.src = `resources/streaming-page.html${new URLSearchParams(location.search).has('polyfill') ? '?polyfill' : ''}`;
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await done;
+    assert_array_equals(frame.contentWindow.eval('log'), [
+      'a-tab, null: a-tab',
+      'b-tab, null: b-tab',
+      'b-tab, null: b-tab',
+      'b-tab, null: b-tab',
+      'b-tab, null: b-tab',
+      'b-tab, b: b-tab b',
+      'b-tab, b: b-tab b',
+    ], 'while the page is parsed: first the default, then the first tab marked selected, which stays, and its panel as soon as its start tag is parsed (#example-streaming, #reflecting)');
+  }, 'the selection while a page loads');
 </script>

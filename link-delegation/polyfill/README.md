@@ -5,7 +5,7 @@ can be built and is useful. It isn't meant as a production library.
 
 | File | What it is |
 | --- | --- |
-| [link-delegation.js](link-delegation.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `clickfor` natively. |
+| [link-delegation.js](link-delegation.js) | The polyfill. One script, no dependencies, no build step. It does nothing when the browser supports `clickareafor` natively. |
 | [demo.html](demo.html) | The polyfill demo: the spec's examples, running live on the polyfill. |
 | [test.html](test.html) | Self-checking tests for what the polyfill does beyond the [conformance tests](../tests/). Open the page and it prints `PASS`/`FAIL` lines. |
 
@@ -14,7 +14,7 @@ can be built and is useful. It isn't meant as a production library.
 ```html
 <script src="link-delegation.js"></script>
 
-<article clickfor="post-123">…</article>
+<article clickareafor="post-123">…</article>
 ```
 
 The script listens on `window`, so elements added later work without any setup. For the pseudo-classes, style these attributes, which
@@ -46,6 +46,6 @@ the polyfill. The other 4 are listed in [expected-failures.json](expected-failur
    other attributes.
 6. **Inert links.** A link that is inert because a modal dialog is open isn't recognized as inert. The `inert` attribute is.
 7. **Closed shadow trees.** The polyfill can't see what was clicked in one, so a button there doesn't keep its click.
-8. **Links set by script.** After `clickForElement` is set, `setAttribute('clickfor', '')` should disconnect the link and doesn't.
+8. **Links set by script.** After `clickAreaForElement` is set, `setAttribute('clickareafor', '')` should disconnect the link and doesn't.
 9. **A button's popover.** When a press in an area closes the popover of the area's button, the browser closes it, and the polyfill then
    sends no click to the button. In the spec the button gets the click and closes the popover itself.

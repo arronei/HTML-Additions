@@ -125,6 +125,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/layout/layout_object.cc`
 - `third_party/blink/renderer/core/layout/layout_object_hot.cc`
+- `third_party/blink/renderer/core/layout/layout_replaced.h`
 - `third_party/blink/renderer/core/loader/image_loader.cc`
 - `third_party/blink/renderer/core/loader/image_loader.h`
 - `third_party/blink/renderer/core/paint/box_fragment_painter.cc`

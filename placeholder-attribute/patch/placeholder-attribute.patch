@@ -1,4 +1,4 @@
-From 4145908cd51db47844661e567236ef074f951434 Mon Sep 17 00:00:00 2001
+From 01603cd5e96a308bbcec525db101cc21dac14770 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:18:20 -0800
 Subject: [PATCH] [Project Incubator] Image placeholders: the placeholder
@@ -18,11 +18,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../public/devtools_protocol/domains/DOM.pdl  |   1 +
  .../use_counter/metrics/css_property_id.mojom |   2 +
  .../templates/css_properties.h.tmpl           |   1 +
- .../core/css/css_default_style_sheets.cc      |  35 +-
+ .../core/css/css_default_style_sheets.cc      |  36 ++
  .../core/css/css_default_style_sheets.h       |   5 +
  .../renderer/core/css/css_properties.json5    |  53 +++
  .../core/css/css_property_equality.cc         |   3 +
- .../blink/renderer/core/css/css_selector.cc   |  29 ++
+ .../blink/renderer/core/css/css_selector.cc   |  35 ++
  .../blink/renderer/core/css/css_selector.h    |  10 +
  .../renderer/core/css/css_test_helpers.cc     |   2 +
  .../core/css/css_value_keywords.json5         |   4 +
@@ -39,7 +39,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/dom/element.cc        |  26 ++
  .../core/dom/presentation_attribute_style.cc  |   5 +
  .../blink/renderer/core/dom/pseudo_element.cc |  12 +
- .../renderer/core/dom/pseudo_element_data.h   |  17 +-
+ .../renderer/core/dom/pseudo_element_data.h   |  15 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../blink/renderer/core/html/html_element.cc  |  54 +++
  .../blink/renderer/core/html/html_element.h   |   4 +
@@ -56,8 +56,9 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/inspector/inspector_dom_agent.cc     |   5 +
  .../renderer/core/layout/layout_object.cc     |  22 +
  .../renderer/core/layout/layout_object_hot.cc |  10 +
+ .../renderer/core/layout/layout_replaced.h    |   9 +
  .../renderer/core/loader/image_loader.cc      | 130 ++++++
- .../blink/renderer/core/loader/image_loader.h |  35 ++
+ .../blink/renderer/core/loader/image_loader.h |  36 ++
  .../core/paint/box_fragment_painter.cc        |  11 +
  .../blink/renderer/core/paint/build.gni       |   2 +
  .../core/paint/image_placeholder_painter.cc   | 333 ++++++++++++++
@@ -122,7 +123,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../placeholder-attribute/security.html       |  68 +++
  .../showing-held.https.html                   | 244 +++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 110 files changed, 5554 insertions(+), 2 deletions(-)
+ 111 files changed, 5571 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
  create mode 100644 third_party/blink/renderer/core/html/image_placeholder_pseudo_element.h
  create mode 100644 third_party/blink/renderer/core/paint/image_placeholder_painter.cc
@@ -266,7 +267,7 @@ index e6efe26eca80f..67061b9a48904 100644
    (is_surrogate and 'kSurrogate' or ''),
    (property.font and 'kAffectsFont' or ''),
 diff --git a/third_party/blink/renderer/core/css/css_default_style_sheets.cc b/third_party/blink/renderer/core/css/css_default_style_sheets.cc
-index 86907c9a88a9b..bfe2adf683c00 100644
+index 86907c9a88a9b..ae5cfa0b45de2 100644
 --- a/third_party/blink/renderer/core/css/css_default_style_sheets.cc
 +++ b/third_party/blink/renderer/core/css/css_default_style_sheets.cc
 @@ -190,6 +190,7 @@ void CSSDefaultStyleSheets::Reset() {
@@ -277,26 +278,20 @@ index 86907c9a88a9b..bfe2adf683c00 100644
    // Recreate the default style sheet to clean up possible SVG resources.
    String default_rules =
        StrCat({UncompressResourceAsASCIIString(IDR_UASTYLE_HTML_CSS),
-@@ -239,7 +240,7 @@ void CSSDefaultStyleSheets::VerifyUniversalRuleCount() {
- 
-   if (marker_style_sheet_ || scroll_button_style_sheet_ ||
-       scroll_marker_style_sheet_ || overscroll_style_sheet_ ||
--      skeleton_style_sheet_) {
-+      skeleton_style_sheet_ || image_placeholder_style_sheet_) {
-     default_pseudo_element_style_->CompactRulesIfNeeded();
-     size_t expected_rule_count = 0u;
-     if (marker_style_sheet_) {
-@@ -260,6 +261,9 @@ void CSSDefaultStyleSheets::VerifyUniversalRuleCount() {
+@@ -260,6 +261,12 @@ void CSSDefaultStyleSheets::VerifyUniversalRuleCount() {
      if (skeleton_style_sheet_) {
        expected_rule_count += 2u;
      }
++    // Project Incubator: ::image-placeholder's two rules.
++    // TODO: arronei: not verified when its sheet is the only pseudo-element
++    // sheet loaded; the condition above is a line other patches share.
 +    if (image_placeholder_style_sheet_) {
 +      expected_rule_count += 2u;
 +    }
      DCHECK_EQ(default_pseudo_element_style_->UniversalRules().size(),
                expected_rule_count);
    }
-@@ -585,6 +589,34 @@ bool CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForPseudoElement(
+@@ -585,6 +592,34 @@ bool CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForPseudoElement(
        default_pseudo_element_style_->CompactRulesIfNeeded();
        return true;
      }
@@ -331,7 +326,7 @@ index 86907c9a88a9b..bfe2adf683c00 100644
      default:
        return false;
    }
-@@ -752,6 +784,7 @@ void CSSDefaultStyleSheets::Trace(Visitor* visitor) const {
+@@ -752,6 +787,7 @@ void CSSDefaultStyleSheets::Trace(Visitor* visitor) const {
    visitor->Trace(json_style_sheet_);
    visitor->Trace(default_view_transition_style_sheet_);
    visitor->Trace(skeleton_style_sheet_);
@@ -546,7 +541,7 @@ index 1bcbb14bda6f1..1cb0ffccaa34c 100644
        return ValueEquals(a.ImageRendering(), b.ImageRendering());
      case CSSPropertyID::kInitialLetter:
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..bf29f790182ea 100644
+index 79f07052f9900..387b37c876090 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -480,6 +480,8 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
@@ -623,11 +618,18 @@ index 79f07052f9900..bf29f790182ea 100644
    return static_cast<CSSSelector::PseudoType>(match->type);
  }
  
-@@ -1100,11 +1118,13 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1099,12 +1117,20 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+         bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
        break;
-     case kPseudoSkeleton:
++    // Project Incubator: ::image-placeholder (its own body, so that it stacks
++    // with other patches' cases here).
 +    case kPseudoImagePlaceholder:
++      if (Match() != kPseudoElement) {
++        bits_.set<PseudoTypeField>(kPseudoUnknown);
++      }
++      break;
+     case kPseudoSkeleton:
        if (Match() != kPseudoElement) {
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
@@ -637,7 +639,7 @@ index 79f07052f9900..bf29f790182ea 100644
      case kPseudoHasOpenMenuitem:
      case kPseudoHostHasNonAutoAppearance:
      case kPseudoIsHtml:
-@@ -1208,6 +1228,8 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1208,6 +1234,8 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoSelectHasSlottedButton:
      case kPseudoSingleButton:
      case kPseudoStalled:
@@ -646,15 +648,15 @@ index 79f07052f9900..bf29f790182ea 100644
      case kPseudoStart:
      case kPseudoState:
      case kPseudoTarget:
-@@ -1942,6 +1964,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1941,6 +1969,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+     case kPseudoViewTransitionNew:
      case kPseudoViewTransitionOld:
      case kPseudoOverscrollAreaParent:
-     case kPseudoSkeleton:
 +    case kPseudoImagePlaceholder:
+     case kPseudoSkeleton:
        return true;
  
-     // It's possible that we should support ::slotted() after ::part().
-@@ -2004,6 +2027,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -2004,6 +2033,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoSelectContainsInput:
      case kPseudoSelectHasSlottedButton:
      case kPseudoStalled:
@@ -663,7 +665,7 @@ index 79f07052f9900..bf29f790182ea 100644
      case kPseudoState:
      case kPseudoTarget:
      case kPseudoUserInvalid:
-@@ -2104,6 +2129,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -2104,6 +2135,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      // rather than local element information, which should not be allowed.
      case kPseudoHas:
      case kPseudoHasDatalist:
@@ -671,7 +673,7 @@ index 79f07052f9900..bf29f790182ea 100644
      case kPseudoHasOpenMenuitem:
      case kPseudoHost:
      case kPseudoHostContext:
-@@ -2332,6 +2358,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2332,6 +2364,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoFullscreen:
      case CSSSelector::kPseudoHas:
      case CSSSelector::kPseudoHasDatalist:
@@ -679,7 +681,7 @@ index 79f07052f9900..bf29f790182ea 100644
      case CSSSelector::kPseudoHasOpenMenuitem:
      case CSSSelector::kPseudoHasSlotted:
      case CSSSelector::kPseudoHover:
-@@ -2374,6 +2401,8 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2374,6 +2407,8 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoSelectHasSlottedButton:
      case CSSSelector::kPseudoSelection:
      case CSSSelector::kPseudoStalled:
@@ -751,7 +753,7 @@ index 48c5f467d22d4..8cada407684ac 100644
    ],
  }
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..b1b74f5d1e12f 100644
+index e363eba9e8107..2d485c5c97eb7 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 @@ -154,6 +154,7 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
@@ -762,7 +764,7 @@ index e363eba9e8107..b1b74f5d1e12f 100644
      case CSSSelector::kPseudoIsHtml:
      case CSSSelector::kPseudoListBox:
      case CSSSelector::kPseudoMultiSelectFocus:
-@@ -201,11 +202,14 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+@@ -201,10 +202,13 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
      case CSSSelector::kPseudoSeeking:
      case CSSSelector::kPseudoBuffering:
      case CSSSelector::kPseudoStalled:
@@ -772,11 +774,10 @@ index e363eba9e8107..b1b74f5d1e12f 100644
      case CSSSelector::kPseudoVolumeLocked:
      case CSSSelector::kPseudoToolFormActive:
      case CSSSelector::kPseudoToolSubmitActive:
-     case CSSSelector::kPseudoSkeleton:
 +    case CSSSelector::kPseudoImagePlaceholder:
+     case CSSSelector::kPseudoSkeleton:
        return true;
      case CSSSelector::kPseudoUnknown:
-     case CSSSelector::kPseudoLeftPage:
 diff --git a/third_party/blink/renderer/core/css/properties/css_property.h b/third_party/blink/renderer/core/css/properties/css_property.h
 index 5790ee4b79e0f..39d58607e22c0 100644
 --- a/third_party/blink/renderer/core/css/properties/css_property.h
@@ -987,18 +988,18 @@ index c495371197c62..1720d0a276f5d 100644
    static Length ConvertPathLength(StyleResolverState&, const CSSValue&);
    static int ConvertInteger(StyleResolverState&, const CSSValue&);
 diff --git a/third_party/blink/renderer/core/css/resolver/style_resolver.cc b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
-index c7644e57904c7..0be5276e45862 100644
+index c7644e57904c7..c67b65fbaf8d2 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_resolver.cc
 +++ b/third_party/blink/renderer/core/css/resolver/style_resolver.cc
-@@ -172,6 +172,8 @@ bool IsPseudoElementWithUAStyle(PseudoId pseudo_id) {
+@@ -171,6 +171,8 @@ bool IsPseudoElementWithUAStyle(PseudoId pseudo_id) {
+     case kPseudoIdViewTransitionImagePair:
      case kPseudoIdViewTransitionOld:
      case kPseudoIdViewTransitionNew:
-     case kPseudoIdSkeleton:
 +    // Project Incubator: ::image-placeholder.
 +    case kPseudoIdImagePlaceholder:
+     case kPseudoIdSkeleton:
        return true;
      default:
-       return false;
 @@ -3583,6 +3585,13 @@ void StyleResolver::ApplyPropertiesFromCascade(StyleResolverState& state,
    // element since state.GetElement() returns the originating element when
    // resolving style for pseudo-elements.
@@ -1029,20 +1030,20 @@ index 0ee1729540e92..5291e6c43b56a 100644
        return true;
    }
 diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
-index e38820b414b23..1d2fd3d5b1193 100644
+index e38820b414b23..6bd3c8f5c5e9b 100644
 --- a/third_party/blink/renderer/core/css/rule_set.cc
 +++ b/third_party/blink/renderer/core/css/rule_set.cc
-@@ -295,6 +295,8 @@ bool ShouldStopExtractingAtPseudoElement(
+@@ -294,6 +294,8 @@ bool ShouldStopExtractingAtPseudoElement(
+     case CSSSelector::kPseudoViewTransitionOld:
      case CSSSelector::kPseudoScrollMarkerGroup:
      case CSSSelector::kPseudoOverscrollAreaParent:
-     case CSSSelector::kPseudoSkeleton:
 +    // Project Incubator: ::image-placeholder creates a PseudoElement.
 +    case CSSSelector::kPseudoImagePlaceholder:
+     case CSSSelector::kPseudoSkeleton:
        return true;
      case CSSSelector::kPseudoCue:
-     case CSSSelector::kPseudoFirstLine:
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..b25ea41329f6c 100644
+index 500caedb2719f..1047a09f43da8 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
 @@ -87,6 +87,7 @@
@@ -1070,14 +1071,14 @@ index 500caedb2719f..b25ea41329f6c 100644
      case CSSSelector::kPseudoTargetText:
      case CSSSelector::kPseudoVideoPersistent:
      case CSSSelector::kPseudoVideoPersistentAncestor:
-@@ -847,6 +851,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -846,6 +850,7 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+     case CSSSelector::kPseudoOverscrollAreaParent:
      case CSSSelector::kPseudoSelectContainsInput:
      case CSSSelector::kPseudoSelectHasSlottedButton:
-     case CSSSelector::kPseudoSkeleton:
 +    case CSSSelector::kPseudoImagePlaceholder:
+     case CSSSelector::kPseudoSkeleton:
        // These pseudos are not allowed to match featureless elements. When
        // adding new pseudos here, they would typically be allowed if they are
-       // logical pseudos which take selector arguments.
 @@ -3100,9 +3105,39 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
        if (force_pseudo_state) {
          return true;
@@ -1219,7 +1220,7 @@ index 838ea0a3c3560..e2cfbd5fd7e5d 100644
          std::make_pair(attr.LocalName().Impl(), attr.Value()));
    }
 diff --git a/third_party/blink/renderer/core/dom/pseudo_element.cc b/third_party/blink/renderer/core/dom/pseudo_element.cc
-index 445008f65e6da..b65fe482b0991 100644
+index 445008f65e6da..0249d25c7ab12 100644
 --- a/third_party/blink/renderer/core/dom/pseudo_element.cc
 +++ b/third_party/blink/renderer/core/dom/pseudo_element.cc
 @@ -50,6 +50,7 @@
@@ -1252,18 +1253,18 @@ index 445008f65e6da..b65fe482b0991 100644
      default:
        NOTREACHED();
    }
-@@ -918,6 +927,9 @@ bool PseudoElementLayoutObjectIsNeeded(PseudoId pseudo_id,
+@@ -917,6 +926,9 @@ bool PseudoElementLayoutObjectIsNeeded(PseudoId pseudo_id,
+     case kPseudoIdViewTransitionOld:
      case kPseudoIdColumn:
      case kPseudoIdOverscrollAreaParent:
-     case kPseudoIdSkeleton:
 +    // Project Incubator: ::image-placeholder exists while image-placeholder
 +    // isn't none. ImagePlaceholderPseudoElement never creates a box.
 +    case kPseudoIdImagePlaceholder:
+     case kPseudoIdSkeleton:
        return true;
      case kPseudoIdCheckMark:
-     case kPseudoIdBefore:
 diff --git a/third_party/blink/renderer/core/dom/pseudo_element_data.h b/third_party/blink/renderer/core/dom/pseudo_element_data.h
-index 2ca8cc70708d3..5d61a043713c0 100644
+index 2ca8cc70708d3..021e9baf59029 100644
 --- a/third_party/blink/renderer/core/dom/pseudo_element_data.h
 +++ b/third_party/blink/renderer/core/dom/pseudo_element_data.h
 @@ -104,6 +104,7 @@ class PseudoElementData final : public GarbageCollected<PseudoElementData>,
@@ -1283,13 +1284,11 @@ index 2ca8cc70708d3..5d61a043713c0 100644
  
    Member<TransitionPseudoElementData> transition_data_;
  
-@@ -148,7 +151,8 @@ inline bool PseudoElementData::HasPseudoElements() const {
-   return generated_check_ || generated_before_ || generated_after_ ||
+@@ -149,6 +152,7 @@ inline bool PseudoElementData::HasPseudoElements() const {
           generated_expand_icon_ || generated_picker_icon_ ||
           generated_interest_button_ || generated_marker_ || backdrop_ ||
--         skeleton_ || generated_first_letter_ || transition_data_ ||
-+         skeleton_ || image_placeholder_ || generated_first_letter_ ||
-+         transition_data_ ||
+          skeleton_ || generated_first_letter_ || transition_data_ ||
++         image_placeholder_ ||
           generated_overscroll_area_parent_ ||
           generated_scroll_marker_group_before_ ||
           generated_scroll_marker_group_after_ || generated_scroll_marker_ ||
@@ -1494,7 +1493,7 @@ index 7f652caa3316c..fe8e0c13fa00c 100644
      // https://html.spec.whatwg.org/C/#HTMLImageElement-partial
 diff --git a/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc b/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
 new file mode 100644
-index 0000000000000..aab0d155cfad4
+index 0000000000000..4113a6aed7abb
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
 @@ -0,0 +1,238 @@
@@ -1645,7 +1644,7 @@ index 0000000000000..aab0d155cfad4
 +    const Element& element) {
 +  LocalFrame* frame = element.GetDocument().GetFrame();
 +  return !frame || !frame->GetPage() ||
-+         MediaValues::CalculatePrefersReducedMotion(frame);
++         MediaValues::CreateDynamicIfFrameExists(frame)->PrefersReducedMotion();
 +}
 +
 +void ImagePlaceholderPseudoElement::AttachLayoutTree(AttachContext& context) {
@@ -2048,6 +2047,26 @@ index 39b733172ede3..c68fe4cf06877 100644
    UpdateShapeImage(old_style ? old_style->ShapeOutside() : nullptr,
                     new_style ? new_style->ShapeOutside() : nullptr);
    UpdateCursorImages(old_style ? old_style->Cursors() : nullptr,
+diff --git a/third_party/blink/renderer/core/layout/layout_replaced.h b/third_party/blink/renderer/core/layout/layout_replaced.h
+index bfb8ad386d715..89681d8d2c626 100644
+--- a/third_party/blink/renderer/core/layout/layout_replaced.h
++++ b/third_party/blink/renderer/core/layout/layout_replaced.h
+@@ -54,6 +54,15 @@ class CORE_EXPORT LayoutReplaced : public LayoutBox {
+   PhysicalRect ReplacedContentRect() const;
+   virtual PhysicalRect ReplacedContentRectFrom(
+       const PhysicalRect& base_content_rect) const;
++  // Project Incubator: places other content with the natural dimensions in
++  // `sizing_info` (an ::image-placeholder image) as the replaced content is
++  // placed, with object-fit and object-position.
++  PhysicalRect ReplacedContentRectForSizingInfo(
++      const PhysicalRect& base_content_rect,
++      const PhysicalNaturalSizingInfo& sizing_info) const {
++    NOT_DESTROYED();
++    return ComputeReplacedContentRect(base_content_rect, sizing_info);
++  }
+ 
+   // This is used by a few special elements, e.g. <video>, <iframe> to ensure
+   // a persistent sizing under different subpixel offset, because these
 diff --git a/third_party/blink/renderer/core/loader/image_loader.cc b/third_party/blink/renderer/core/loader/image_loader.cc
 index ce29411f93418..ba1513942f4f7 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.cc
@@ -2232,10 +2251,18 @@ index ce29411f93418..ba1513942f4f7 100644
      // Some other content may have triggered the load of this image, but that
      // shouldn't fire this <img loading="lazy">'s load event at this time,
 diff --git a/third_party/blink/renderer/core/loader/image_loader.h b/third_party/blink/renderer/core/loader/image_loader.h
-index 61d9e27302824..afb9df1987626 100644
+index 61d9e27302824..0fd20e6b9cde6 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.h
 +++ b/third_party/blink/renderer/core/loader/image_loader.h
-@@ -105,6 +105,19 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -26,6 +26,7 @@
+ #include <memory>
+ 
+ #include "base/memory/weak_ptr.h"
++#include "base/time/time.h"
+ #include "services/network/public/mojom/referrer_policy.mojom-blink.h"
+ #include "third_party/blink/public/platform/task_type.h"
+ #include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
+@@ -105,6 +106,19 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    // available.
    bool ImageIsPotentiallyAvailable() const;
  
@@ -2255,7 +2282,7 @@ index 61d9e27302824..afb9df1987626 100644
    // Returns the density corrected natural size (with any image orientation
    // applied) of the loaded image content.
    // https://html.spec.whatwg.org/#density-corrected-intrinsic-width-and-height
-@@ -210,6 +223,13 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -210,6 +224,13 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    // TODO(hiroshige): Cleanup these methods.
    void SetImageWithoutConsideringPendingLoadEvent(ImageResourceContent*);
    void UpdateImageState(ImageResourceContent*);
@@ -2269,7 +2296,7 @@ index 61d9e27302824..afb9df1987626 100644
  
    void ClearFailedLoadURL();
    void QueuePendingErrorEvent();
-@@ -262,6 +282,21 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -262,6 +283,21 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    TaskHandle pending_load_event_;
    TaskHandle pending_error_event_;
  
@@ -2335,7 +2362,7 @@ index fc9232da33b28..4d9d10aeda475 100644
    "inline_paint_context.cc",
 diff --git a/third_party/blink/renderer/core/paint/image_placeholder_painter.cc b/third_party/blink/renderer/core/paint/image_placeholder_painter.cc
 new file mode 100644
-index 0000000000000..8cae4e0db1883
+index 0000000000000..e3c21eb52c02a
 --- /dev/null
 +++ b/third_party/blink/renderer/core/paint/image_placeholder_painter.cc
 @@ -0,0 +1,333 @@
@@ -2495,7 +2522,7 @@ index 0000000000000..8cae4e0db1883
 +  if (is_replaced) {
 +    // "As the element's own content would be": object-fit and
 +    // object-position.
-+    dest = To<LayoutReplaced>(box_object).ComputeReplacedContentRect(
++    dest = To<LayoutReplaced>(box_object).ReplacedContentRectForSizingInfo(
 +        box, PhysicalNaturalSizingInfo::FromSizingInfo(
 +                 style_image.GetNaturalSizingInfo(style.EffectiveZoom(),
 +                                                  kRespectImageOrientation)));

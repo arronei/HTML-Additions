@@ -1,4 +1,4 @@
-From 62bb1b3a05129edb42febef563029736b0fd024d Mon Sep 17 00:00:00 2001
+From ed9b230c6a2a2a33f5d481065adb46c4e596c271 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:46:54 -0800
 Subject: [PATCH] [Project Incubator] The include element
@@ -41,8 +41,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/html_tag_names.json5   |   6 +
  .../renderer/core/html/resources/html.css     |   8 +
  .../render_blocking_resource_manager.cc       |  37 +
- .../loader/render_blocking_resource_manager.h |  16 +-
- .../renderer/core/script/script_loader.h      |   8 +-
+ .../loader/render_blocking_resource_manager.h |  19 +
+ .../renderer/core/script/script_loader.h      |  10 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/include-element/README.md    |  89 ++
  .../include-element/REQUIREMENTS.md           | 296 +++++++
@@ -95,7 +95,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../include-element/sanitizing.html           | 246 ++++++
  .../include-element/scoped-styles.html        | 130 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 79 files changed, 4873 insertions(+), 8 deletions(-)
+ 79 files changed, 4881 insertions(+), 5 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.idl
@@ -1644,32 +1644,35 @@ index 65cd1c185e95d..6976a7a995a0f 100644
    visitor->Trace(font_preload_max_blocking_timer_);
    visitor->Trace(font_preload_max_fcp_delay_timer_);
 diff --git a/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h b/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
-index 5470c909b66d8..5852775947fb8 100644
+index 5470c909b66d8..dd1e9e1fe5ec0 100644
 --- a/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
 +++ b/third_party/blink/renderer/core/loader/render_blocking_resource_manager.h
-@@ -39,7 +39,7 @@ class CORE_EXPORT RenderBlockingResourceManager final
+@@ -38,6 +38,10 @@ class CORE_EXPORT RenderBlockingResourceManager final
+     return HasNonFontRenderBlockingResources() || HasRenderBlockingFonts();
    }
    bool HasNonFontRenderBlockingResources() const {
++    // Project Incubator: the include element.
++    if (!pending_includes_.empty()) {
++      return true;
++    }
      return pending_stylesheet_owner_nodes_.size() || pending_scripts_.size() ||
--           !pending_expect_links_.empty();
-+           !pending_expect_links_.empty() || !pending_includes_.empty();
+            !pending_expect_links_.empty();
    }
-   bool HasRenderBlockingFonts() const {
-     return pending_font_preloads_.size() || imperative_font_loading_count_;
-@@ -49,7 +49,8 @@ class CORE_EXPORT RenderBlockingResourceManager final
+@@ -48,6 +52,10 @@ class CORE_EXPORT RenderBlockingResourceManager final
+     return pending_stylesheet_owner_nodes_.size();
    }
    bool IsRenderBlockedOnlyOnDocumentParsing() const {
++    // Project Incubator: the include element.
++    if (!pending_includes_.empty()) {
++      return false;
++    }
      return !HasPendingStylesheets() && pending_scripts_.empty() &&
--           !HasRenderBlockingFonts() && !pending_expect_links_.empty();
-+           pending_includes_.empty() && !HasRenderBlockingFonts() &&
-+           !pending_expect_links_.empty();
+            !HasRenderBlockingFonts() && !pending_expect_links_.empty();
    }
+@@ -64,6 +72,14 @@ class CORE_EXPORT RenderBlockingResourceManager final
+   void AddPendingScript(const ScriptElementBase& script);
+   void RemovePendingScript(const ScriptElementBase& script);
  
-   void WillInsertDocumentBody();
-@@ -68,6 +69,14 @@ class CORE_EXPORT RenderBlockingResourceManager final
-   // Loading API) to block rendering for a short period, so that preloaded fonts
-   // have a higher chance to be used by the first paint.
-   // Design doc: https://bit.ly/36E8UKB
 +  // Project Incubator: the include element. Adds a render-blocking include to
 +  // the render-blocking element set while the document allows adding
 +  // render-blocking elements, or, for an include that the document's parser
@@ -1678,10 +1681,10 @@ index 5470c909b66d8..5852775947fb8 100644
 +  void AddPendingInclude(const Element& include, bool created_by_parser);
 +  void RemovePendingInclude(const Element& include);
 +
-   void AddPendingFontPreload(const PendingLinkPreload& link);
-   void RemovePendingFontPreload(const PendingLinkPreload& link);
- 
-@@ -117,6 +126,9 @@ class CORE_EXPORT RenderBlockingResourceManager final
+   // We additionally allow font preloading (via <link rel="preload"> or Font
+   // Loading API) to block rendering for a short period, so that preloaded fonts
+   // have a higher chance to be used by the first paint.
+@@ -117,6 +133,9 @@ class CORE_EXPORT RenderBlockingResourceManager final
    // Tracks the currently pending render-blocking script elements.
    HeapHashSet<WeakMember<const ScriptElementBase>> pending_scripts_;
  
@@ -1692,15 +1695,18 @@ index 5470c909b66d8..5852775947fb8 100644
    HeapHashSet<WeakMember<const PendingLinkPreload>> pending_font_preloads_;
  
 diff --git a/third_party/blink/renderer/core/script/script_loader.h b/third_party/blink/renderer/core/script/script_loader.h
-index c8b21d9429937..a1e7ced6cd2b2 100644
+index c8b21d9429937..ce180d9f9f2f7 100644
 --- a/third_party/blink/renderer/core/script/script_loader.h
 +++ b/third_party/blink/renderer/core/script/script_loader.h
-@@ -98,8 +98,11 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
+@@ -98,8 +98,15 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
    // Unlike scheduling state, CSP provenance survives preparing a non-empty
    // script while it is disconnected in its parser document.
    bool IsParserInsertedForCSP() const {
--    return parser_inserted_ || was_parser_inserted_for_csp_;
-+    return parser_inserted_ || was_parser_inserted_for_csp_ || from_include_;
++    // Project Incubator: the include element.
++    if (from_include_) {
++      return true;
++    }
+     return parser_inserted_ || was_parser_inserted_for_csp_;
    }
 +  // Set for scripts that an <include unsafe> inserts, so that CSP's
 +  // 'strict-dynamic' doesn't trust them. Not copied when the element is cloned.
@@ -1708,7 +1714,7 @@ index c8b21d9429937..a1e7ced6cd2b2 100644
    bool AlreadyStarted() const { return already_started_; }
    void SetAlreadyStarted() { already_started_ = true; }
    bool IsForceAsync() const { return force_async_; }
-@@ -191,6 +194,9 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
+@@ -191,6 +198,9 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
    // `parser_inserted_` was cleared for scheduling.
    bool was_parser_inserted_for_csp_ = false;
  

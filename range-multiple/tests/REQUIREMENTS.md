@@ -73,7 +73,7 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-45 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 5: the low value plus delta is clamped, then set to the high value if greater. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …"; examples.html: "the stepping example" | automated | covered |
 | RM-46 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 6: the high value plus delta is clamped (to the last step not above the maximum), then set to the low value if less. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …" | automated | covered |
 | RM-47 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 7: the value is set and the dirty value flag set to true. | idl.html: "stepping a thumb marks the value as changed" | automated | covered |
-| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` the thumb argument is ignored. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" | automated | covered (for a valid thumb; an invalid one throws, per the IDL: [Ambiguity 5](#ambiguities)) |
+| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` a valid thumb argument is ignored. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" | automated | covered (an invalid thumb throws, per the IDL: [Ambiguity 5](#ambiguities)) |
 | RM-49 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | The methods fire no events. | idl.html: "stepping a thumb fires no events" | automated | covered |
 | RM-50 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | A thumb already at its limit (an end, or the other thumb) stays there without an error. | idl.html: "a thumb that steps past an end stops at the last step, and a thumb at its limit stays there" | automated | covered |
 | RM-51 | [#example-stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-stepping) | The stepping example. | examples.html: "the stepping example" | automated | covered |
@@ -225,10 +225,7 @@ The spec was changed only for gaining `multiple` (owner decision 2026-12-18: an 
 4. **Vertical ranges and the pointer.** #pointer picks "the thumb whose position is nearest", and #rendering says the
    control follows the writing mode, but the pointer tests cover horizontal ranges only (left to right, right to left);
    a vertical range is in the manual test.
-5. **"The thumb argument is ignored" on other inputs, or a `TypeError`?** #stepping's prose says "On any other
-   `input` element the thumb argument is ignored", but its IDL makes the argument an optional `RangeThumb`, and Web IDL
-   converts arguments before the method's steps run, on every input: so `single.stepUp(1, "middle")` on a single range,
-   or `number.stepDown(1, "LOW")` on a number input, throws a `TypeError` instead of ignoring the argument. The tests
-   follow the IDL (idl.html "the thumb argument is converted to a RangeThumb on every input"), and read "ignored" as
-   applying to valid thumbs (idl.html "the thumb argument is ignored on a single range and on other inputs, …"). A
-   sentence such as "On any other `input` element a valid thumb argument is ignored" would settle it.
+5. **Settled: a valid thumb argument is ignored on other inputs.** #stepping says "On any other `input` element a
+   valid thumb argument is ignored". An invalid one, such as `single.stepUp(1, "middle")`, throws a `TypeError` on
+   every input, because Web IDL converts the `RangeThumb` argument before the method's steps run (idl.html
+   "the thumb argument is converted to a RangeThumb on every input").

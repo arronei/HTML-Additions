@@ -1,4 +1,4 @@
-From 15bed89c5d8ab7cd47b7330da4926ea9f8bf392e Mon Sep 17 00:00:00 2001
+From 856270a60d0c0d1af5db1aa8d8596e9ba0cae3c3 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 17:08:56 -0800
 Subject: [PATCH] [Project Incubator] rangegroup: one track, neighbor limits,
@@ -19,10 +19,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../css/css_computed_style_declaration.cc     |   14 +
  .../blink/renderer/core/css/css_selector.cc   |   11 +
  .../core/css/parser/css_selector_parser.cc    |   83 ++
- .../renderer/core/css/selector_checker.cc     |   21 +
+ .../renderer/core/css/selector_checker.cc     |   23 +-
  .../renderer/core/html/collection_type.h      |    2 +
  .../html/forms/form_control_disabled_state.cc |   19 +
- .../html/forms/html_range_group_element.cc    | 1190 +++++++++++++++++
+ .../html/forms/html_range_group_element.cc    | 1202 +++++++++++++++++
  .../html/forms/html_range_group_element.h     |  131 ++
  .../html/forms/html_range_group_element.idl   |    5 +
  .../core/html/forms/range_input_type.cc       |   49 +
@@ -51,7 +51,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../range-multiple-v2/styling.html            |  111 ++
  .../range-multiple-v2/values.html             |  177 +++
  tools/metrics/histograms/enums.xml            |    2 +
- 38 files changed, 3814 insertions(+)
+ 38 files changed, 3827 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
@@ -174,13 +174,13 @@ index 79f07052f9900..d58fe0ac42652 100644
        case kPseudoViewTransitionGroupChildren:
        case kPseudoViewTransitionImagePair:
 diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-index 360de6c415ae8..c3e453bc69422 100644
+index 360de6c415ae8..59cccd01b9a5e 100644
 --- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 +++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-@@ -943,6 +943,48 @@ bool CSSSelectorParser::ConsumePartialComplexSelector(
+@@ -942,6 +942,48 @@ bool CSSSelectorParser::ConsumePartialComplexSelector(
+   return true;
  }
  
- // static
 +namespace {
 +
 +// Project Incubator: ::slider-track, ::slider-thumb(), ::slider-segment() and
@@ -223,9 +223,9 @@ index 360de6c415ae8..c3e453bc69422 100644
 +
 +}  // namespace
 +
+ // static
  CSSSelector::PseudoType CSSSelectorParser::ParsePseudoType(
      const AtomicString& name,
-     bool has_arguments,
 @@ -960,6 +1002,9 @@ CSSSelector::PseudoType CSSSelectorParser::ParsePseudoType(
    if (name.starts_with("-internal-")) {
      return CSSSelector::PseudoType::kPseudoBlinkInternalElement;
@@ -296,7 +296,7 @@ index 360de6c415ae8..c3e453bc69422 100644
      if (feature == WebFeature::kCSSSelectorWebkitUnknownPseudo) {
        return true;
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 500caedb2719f..da57cc023ebb7 100644
+index 500caedb2719f..e9772d07e3af6 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
 @@ -73,6 +73,7 @@
@@ -307,21 +307,23 @@ index 500caedb2719f..da57cc023ebb7 100644
  #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
  #include "third_party/blink/renderer/core/html/html_anchor_element.h"
  #include "third_party/blink/renderer/core/html/html_capability_element_base.h"
-@@ -3404,6 +3405,14 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
+@@ -3404,7 +3405,15 @@ bool SelectorChecker::CheckPseudoElement(const SelectorCheckingContext& context,
        return MatchesUAShadowElement(element,
                                      shadow_element_names::kIdPermissionIcon);
      case CSSSelector::kPseudoWebKitCustomElement:
+-      return MatchesUAShadowElement(element, selector.Value());
 +      // Project Incubator: ::slider-thumb(n) and ::slider-segment(n) of a
 +      // rangegroup match only the part that their argument names.
 +      // https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pseudo-elements
-+      if (!selector.Argument().IsNull() &&
-+          !HTMLRangeGroupElement::PartMatchesArgument(element,
-+                                                      selector.Argument())) {
++      if (!MatchesUAShadowElement(element, selector.Value())) {
 +        return false;
 +      }
-       return MatchesUAShadowElement(element, selector.Value());
++      return selector.Argument().IsNull() ||
++             HTMLRangeGroupElement::PartMatchesArgument(element,
++                                                        selector.Argument());
      case CSSSelector::kPseudoBlinkInternalElement:
        DCHECK(is_ua_rule_);
+       return MatchesUAShadowElement(element, selector.Value());
 @@ -3853,6 +3862,13 @@ bool SelectorChecker::MatchesActiveViewTransitionPseudoClass(
  bool SelectorChecker::MatchesFocusPseudoClass(
      const Element& element,
@@ -399,7 +401,7 @@ index da3da8cc45e56..e76bad9ffb221 100644
    if (IsA<HTMLLegendElement>(moved_subtree)) {
      if (old_group && old_group == &old_parent &&
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
-index cb4755d4a2ab0..74a776430f070 100644
+index cb4755d4a2ab0..dc3e7782b1645 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 @@ -4,18 +4,51 @@
@@ -617,7 +619,7 @@ index cb4755d4a2ab0..74a776430f070 100644
  }
  
  HTMLLegendElement* HTMLRangeGroupElement::Legend() const {
-@@ -119,10 +303,1016 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
+@@ -119,10 +303,1028 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
  void HTMLRangeGroupElement::ParticipantDisabledStateChanged(
      DisabledChangedReason reason) {
    participant_disabled_state_cache_valid_ = false;
@@ -1204,10 +1206,11 @@ index cb4755d4a2ab0..74a776430f070 100644
 +    return false;
 +  }
 +
-+  // The parts are drawn a task late; bring them up to date first.
-+  if (group->thumb_update_pending_) {
-+    group->UpdateThumbs();
-+  }
++  // Only read the shadow tree as it is: getComputedStyle() must not change the
++  // DOM. The getters bring the part's style up to date.
++  // TODO: arronei: the parts are drawn a task late, so a call before that task
++  // runs sees the parts as they were, and the declaration keeps the part found
++  // now.
 +  part = nullptr;
 +  if (base == "::slider-track") {
 +    part = group->track_.Get();
@@ -1244,7 +1247,7 @@ index cb4755d4a2ab0..74a776430f070 100644
 +  for (const auto* parts : {&group->thumb_elements_, &group->segment_elements_}) {
 +    for (wtf_size_t i = 0; i < parts->size(); ++i) {
 +      if ((*parts)[i].Get() == &part) {
-+        return argument == "*" || argument == AtomicString::Number(i + 1);
++        return argument == "*" || ParsePartNumber(argument) == i + 1;
 +      }
 +    }
 +  }
@@ -1611,6 +1614,17 @@ index cb4755d4a2ab0..74a776430f070 100644
 +  // frame can be gone), which would leave thumb_update_pending_ set forever.
 +  thumb_update_pending_ = false;
 +  ScheduleThumbUpdate();
++  // The same goes for change after a drag ended by a move: repost it here, or
++  // change_after_move_ would stay non-empty and later drags ended by a move
++  // would never post theirs. If the old task runs after all, it finds the list
++  // taken and fires nothing twice.
++  if (!change_after_move_.empty()) {
++    GetDocument()
++        .GetTaskRunner(TaskType::kDOMManipulation)
++        ->PostTask(FROM_HERE,
++                   BindOnce(&HTMLRangeGroupElement::DispatchChangeAfterMove,
++                            WrapPersistent(this)));
++  }
 +}
 +
 +void HTMLRangeGroupElement::Trace(Visitor* visitor) const {

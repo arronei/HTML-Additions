@@ -183,6 +183,50 @@
     assertEqual([events, $('det').open, $('b3').getAttribute('aria-expanded')], [['toggle'], false, 'mixed'], 'state');
   });
 
+  await test('show-picker calls showPicker(), and swallows its exceptions', () => {
+    const $ = fixture(`<input id="d" type="date"><select id="s"></select><p id="p"></p>
+      <button id="b1" commandfor="d" command="show-picker"></button>
+      <button id="b2" commandfor="s" command="show-picker"></button>
+      <button id="b3" commandfor="p" command="show-picker"></button>`);
+    $('d').showPicker = () => calls.push(['showPicker', 'd']);
+    $('s').showPicker = () => { calls.push(['showPicker', 's']); throw new Error('no'); };
+    for (const id of ['b1', 'b2', 'b3']) $(id).click();
+    assertEqual(calls, [['showPicker', 'd'], ['showPicker', 's']], 'calls');
+  });
+
+  await test('step-up and step-down step the value, by the button\'s value, and fire input and change', () => {
+    const $ = fixture(`<input id="n" type="number" value="1" min="0" max="20" step="0.5"><input id="t" value="5">
+      <button id="up" commandfor="n" command="step-up"></button>
+      <button id="down10" commandfor="n" command="step-down" value="10"></button>
+      <button id="text" commandfor="t" command="step-up"></button>`);
+    const seen = [];
+    for (const type of ['input', 'change']) $('fixture').addEventListener(type, () => seen.push(`${type} ${$('n').value}`));
+    $('up').click();
+    $('down10').click();
+    $('down10').click(); // Already at the minimum: nothing changes, so nothing fires.
+    $('text').click();
+    $('n').readOnly = true;
+    $('up').click();
+    assertEqual([seen, $('n').value, $('t').value], [['input 1.5', 'change 1.5', 'input 0', 'change 0'], '0', '5'], 'steps');
+  });
+
+  await test('openable: toggle, open, and close, with the toggle events and aria-expanded', async () => {
+    const $ = fixture(`<div id="o" openable>More</div>
+      <button id="t" commandfor="o" command="toggle-openable"></button>
+      <button id="c" commandfor="o" command="close-openable"></button>`);
+    const seen = [];
+    for (const type of ['beforetoggle', 'toggle']) $('o').addEventListener(type, (e) => seen.push(`${type} ${e.oldState} ${e.newState}`));
+    const display = () => getComputedStyle($('o')).display;
+    seen.push(display());
+    $('t').click(); seen.push(display());
+    await settle(); await settle();
+    seen.push($('t').getAttribute('aria-expanded'));
+    $('c').click(); $('c').click(); seen.push(display());
+    await settle(); await settle();
+    assertEqual(seen, ['none', 'beforetoggle closed open', 'block', 'toggle closed open', 'true', 'beforetoggle open closed',
+      'none', 'toggle open closed'], 'states');
+  });
+
   await test('the command event carries the command and the source', () => {
     const $ = fixture('<details id="d"></details><button id="b" commandfor="d" command="Open"></button>');
     let seen;

@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: toggle-openable, open-openable, and close-openable</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#openable">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const setup = (t, html = '<div id="o" openable>More</div>') => fixture(t, `${html}
+    <button id="toggle" commandfor="o" command="toggle-openable"></button>
+    <button id="open" commandfor="o" command="open-openable"></button>
+    <button id="close" commandfor="o" command="close-openable"></button>`);
+  const shown = (element) => getComputedStyle(element).display !== 'none';
+
+  test((t) => {
+    const $ = setup(t);
+    assert_false(shown($('o')), 'an openable element is closed at first, and the user agent style hides it (#openable)');
+    $('toggle').click();
+    assert_true(shown($('o')), 'toggle-openable opens a closed one, with no user activation needed (#openable)');
+    $('toggle').click();
+    assert_false(shown($('o')), 'toggle-openable closes an open one (#openable)');
+  }, 'toggle-openable opens and closes');
+
+  test((t) => {
+    const $ = setup(t);
+    $('close').click();
+    assert_false(shown($('o')), 'close-openable leaves a closed one closed (#openable)');
+    $('open').click();
+    $('open').click();
+    assert_true(shown($('o')), 'open-openable, run twice, leaves it open (#openable)');
+    $('close').click();
+    assert_false(shown($('o')), 'close-openable closes it (#openable)');
+  }, 'open-openable and close-openable set one state');
+
+  test((t) => {
+    const $ = setup(t);
+    $('open').click();
+    assert_true($('o').matches(':open'), 'an open openable element matches :open (#openable)');
+    $('close').click();
+    assert_false($('o').matches(':open'), 'a closed one doesn\'t (#openable)');
+  }, 'An open openable element matches :open');
+
+  promise_test(async (t) => {
+    const $ = setup(t);
+    const seen = [];
+    for (const type of ['beforetoggle', 'toggle']) {
+      $('o').addEventListener(type, (event) => {
+        assert_true(event instanceof ToggleEvent, `${type} is a ToggleEvent (#openable)`);
+        seen.push(`${type} ${event.oldState}-${event.newState} ${event.cancelable} ${event.source?.id} ${shown($('o'))}`);
+      });
+    }
+    $('open').click();
+    assert_array_equals(seen, ['beforetoggle closed-open true open false'],
+      'beforetoggle fires before it opens, cancelable, with the button as its source; toggle comes in a later task (#openable)');
+    await tick();
+    $('open').click();
+    $('close').click();
+    await tick();
+    assert_array_equals(seen, [
+      'beforetoggle closed-open true open false', 'toggle closed-open false open true',
+      'beforetoggle open-closed false close true', 'toggle open-closed false close false',
+    ], 'closing fires the same events, and its beforetoggle isn\'t cancelable; a command that changes nothing fires neither (#openable)');
+  }, 'Opening and closing fire beforetoggle and toggle');
+
+  test((t) => {
+    const $ = setup(t);
+    $('open').click();
+    assert_true(shown($('o')), 'positive control: open-openable opens it (#openable)');
+    $('o').addEventListener('beforetoggle', (event) => event.preventDefault());
+    $('close').click();
+    assert_false(shown($('o')), 'beforetoggle can\'t stop closing (#openable)');
+    $('open').click();
+    assert_false(shown($('o')), 'canceling beforetoggle stops opening (#openable)');
+  }, 'Canceling beforetoggle stops opening, not closing');
+
+  test((t) => {
+    const $ = setup(t);
+    $('o').addEventListener('beforetoggle', () => $('o').removeAttribute('openable'), { once: true });
+    $('open').click();
+    $('o').setAttribute('openable', '');
+    assert_false(shown($('o')), 'an element that stopped being openable during beforetoggle doesn\'t open (#openable)');
+    $('open').click();
+    assert_true(shown($('o')), 'positive control: it opens the next time (#openable)');
+  }, 'A target whose openable attribute a beforetoggle listener removes doesn\'t open');
+
+  promise_test(async (t) => {
+    const $ = setup(t);
+    $('open').click();
+    assert_true(shown($('o')), 'positive control: it is open (#openable)');
+    $('o').removeAttribute('openable');
+    await tick();
+    assert_true(shown($('o')), 'without the attribute, nothing hides the element (#openable)');
+    $('o').setAttribute('openable', '');
+    assert_false(shown($('o')), 'removing the attribute closed it, so it is closed when the attribute comes back (#openable)');
+  }, 'Removing the openable attribute closes the element');
+
+  test((t) => {
+    const $ = setup(t, '<div id="o">Not openable</div>');
+    const events = recordCommands($('o'));
+    let toggled = false;
+    $('o').addEventListener('beforetoggle', () => { toggled = true; });
+    $('toggle').click();
+    assert_command_fired(events, 'toggle-openable', 'toggle-openable on an element with no openable attribute');
+    assert_true(shown($('o')), 'nothing happens to an element with no openable attribute (#openable)');
+    assert_false(toggled, 'and no beforetoggle event fires (#openable)');
+  }, 'The commands do nothing on an element with no openable attribute');
+
+  test((t) => {
+    for (const html of ['<details id="o" openable><summary>Q</summary>A</details>', '<dialog id="o" openable>D</dialog>',
+      '<input id="o" openable>', '<select id="o" openable></select>']) {
+      const $ = setup(t, html);
+      const events = recordCommands($('o'));
+      let toggled = false;
+      $('o').addEventListener('beforetoggle', () => { toggled = true; });
+      const before = shown($('o'));
+      assert_equals(before, $('o').localName !== 'dialog', `openable doesn't hide a ${$('o').localName} element (#openable)`);
+      $('toggle').click();
+      assert_command_fired(events, 'toggle-openable', `toggle-openable on ${$('o').localName}`);
+      assert_equals(shown($('o')), before, `a ${$('o').localName} element is never an openable element (#openable)`);
+      assert_false(toggled, `no beforetoggle event fires at a ${$('o').localName} element (#openable)`);
+      $('o').parentNode.remove();
+    }
+  }, 'details, dialog, input, and select elements are not openable elements');
+
+  test((t) => {
+    const $ = setup(t, '<style>.flex { display: flex }</style><div id="o" class="flex" openable>More</div><div id="plain" openable>x</div>');
+    assert_false(shown($('plain')), 'positive control: the user agent style hides a closed openable element (#openable)');
+    assert_true(shown($('o')), 'an author style that sets display wins over the user agent style (#openable, note)');
+  }, 'An author display value shows a closed openable element');
+
+  test((t) => {
+    const $ = setup(t);
+    const events = recordCommands($('o'), { cancel: true });
+    $('open').click();
+    assert_command_fired(events, 'open-openable', 'a canceled open-openable');
+    assert_false(shown($('o')), 'canceling the command event stops the command (#patch-activation)');
+  }, 'Canceling the command event stops the openable commands');
+</script>

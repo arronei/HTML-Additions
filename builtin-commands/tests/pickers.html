@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: show-picker</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A picker is browser UI, but showing one has two effects that script can see: a select element matches :open, and the
+  // page's transient activation is consumed ("show the picker, if applicable", HTML).
+
+  // This runs before any real click, while the page has no user activation.
+  test((t) => {
+    const $ = fixture(t, `<select id="s"><option>A</select><button id="b" commandfor="s" command="show-picker">Pick</button>`);
+    const events = recordCommands($('s'));
+    assert_false(navigator.userActivation.isActive, 'precondition: the page has no transient activation');
+    $('b').click();
+    assert_command_fired(events, 'show-picker', 'show-picker from a click in script');
+    assert_false($('s').matches(':open'), 'without transient activation, no picker is shown (#pickers)');
+  }, 'A click from script, without user activation, shows no picker');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<select id="s"><option>A<option>B</select><button id="b" commandfor="s" command="show-picker">Pick</button>`);
+    await test_driver.click($('b'));
+    assert_true($('s').matches(':open'), 'show-picker on a select element shows its picker after a click (#pickers)');
+  }, 'show-picker shows a select element\'s picker');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input id="d" type="date"><button id="b" commandfor="d" command="show-picker">Pick</button>');
+    const events = recordCommands($('d'));
+    await test_driver.click($('b'));
+    assert_command_fired(events, 'show-picker', 'show-picker on a date input');
+    assert_false(navigator.userActivation.isActive, 'showing the picker consumes the transient activation (#pickers, note)');
+  }, 'show-picker on a date input consumes the user activation');
+
+  const NOTHING = {
+    'a disabled select element': '<select id="x" disabled><option>A</select>',
+    'a select element that is not rendered': '<select id="x" hidden><option>A</select>',
+    'a disabled date input': '<input id="x" type="date" disabled>',
+    'a read-only date input': '<input id="x" type="date" readonly>',
+  };
+  for (const [name, html] of Object.entries(NOTHING)) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `${html}<button id="b" commandfor="x" command="show-picker">Pick</button>`);
+      const events = recordCommands($('x'));
+      const errors = [];
+      const listener = (event) => errors.push(event.message);
+      addEventListener('error', listener);
+      t.add_cleanup(() => removeEventListener('error', listener));
+      await test_driver.click($('b'));
+      assert_command_fired(events, 'show-picker', `show-picker on ${name}`);
+      assert_true(navigator.userActivation.isActive, `on ${name} the command returns before it shows a picker, so the activation is left (#pickers)`);
+      assert_false($('x').matches(':open'), `no picker is shown for ${name} (#pickers)`);
+      assert_array_equals(errors, [], 'where showPicker() throws, the command does nothing (#pickers, note)');
+    }, `show-picker does nothing on ${name}`);
+  }
+
+  // A sandboxed frame has an opaque origin, so it is cross-origin with this page. Its one button fills it, and it reports
+  // each command event, and whether the activation is still there afterward.
+  promise_test(async (t) => {
+    const polyfill = new URLSearchParams(location.search).has('polyfill')
+      ? `<script src="${new URL('../polyfill/builtin-commands.js', location.href)}"><\/script>` : '';
+    const frame = document.createElement('iframe');
+    frame.sandbox = 'allow-scripts';
+    frame.style.cssText = 'width: 200px; height: 100px; border: 0';
+    frame.srcdoc = `<!doctype html>${polyfill}<body style="margin: 0"><input id="d" type="date" style="position: absolute; opacity: 0">
+      <button commandfor="d" command="show-picker" style="position: absolute; inset: 0">Pick</button>
+      <script>
+        const commands = [];
+        document.getElementById('d').addEventListener('command', (event) => commands.push(event.command));
+        document.querySelector('button').addEventListener('click', () => setTimeout(() =>
+          parent.postMessage({ commands, origin, active: navigator.userActivation.isActive }, '*')));
+      <\/script>`;
+    const loaded = frameLoaded(frame);
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    await loaded;
+    const answer = new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
+    await test_driver.click(frame);
+    const { commands, origin, active } = await answer;
+    assert_equals(origin, 'null', 'precondition: the frame has an opaque origin');
+    assert_array_equals(commands, ['show-picker'], 'the command event fires in the frame (#valid-commands)');
+    assert_true(active, 'a date picker isn\'t shown in a cross-origin frame, so the activation isn\'t consumed (#pickers)');
+  }, 'show-picker shows no date picker in a cross-origin frame');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<select id="s"><option>A</select><button id="b" commandfor="s" command="show-picker">Pick</button>`);
+    const events = recordCommands($('s'), { cancel: true });
+    await test_driver.click($('b'));
+    assert_command_fired(events, 'show-picker', 'a canceled show-picker');
+    assert_false($('s').matches(':open'), 'canceling the command event stops the command (#patch-activation)');
+  }, 'Canceling the command event shows no picker');
+</script>

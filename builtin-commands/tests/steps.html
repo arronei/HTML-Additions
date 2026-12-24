@@ -1,0 +1,117 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Built-in commands: step-up and step-down</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/commands.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // An input with the attributes given, and a step-up and a step-down button; value sets the buttons' value attribute.
+  const setup = (t, attributes, value = null) => fixture(t, `<input id="i" ${attributes}>
+    <button id="up" commandfor="i" command="step-up" ${value === null ? '' : `value="${value}"`}></button>
+    <button id="down" commandfor="i" command="step-down" ${value === null ? '' : `value="${value}"`}></button>`);
+
+  for (const [type, value, up] of [
+    ['number', '1', '2'],
+    ['range', '50', '51'],
+    ['date', '2026-12-31', '2027-01-01'],
+    ['month', '2026-12', '2027-01'],
+    ['week', '2026-W10', '2026-W11'],
+    ['time', '10:59', '11:00'],
+    ['datetime-local', '2026-12-31T23:59', '2027-01-01T00:00'],
+  ]) {
+    test((t) => {
+      const $ = setup(t, `type="${type}" value="${value}"`);
+      $('up').click();
+      assert_equals($('i').value, up, `step-up raises a ${type} input by one step, with no user activation needed (#steps)`);
+      $('down').click();
+      assert_equals($('i').value, value, `step-down lowers a ${type} input by one step (#steps)`);
+    }, `step-up and step-down work on type=${type}`);
+  }
+
+  test((t) => {
+    const $ = setup(t, 'type="number" value="0" step="0.5"', '10');
+    $('up').click();
+    assert_equals($('i').value, '5', 'the button\'s value is a number of steps, so 10 steps of 0.5 are 5 (#steps, #example-step)');
+    $('down').click();
+    assert_equals($('i').value, '0', 'step-down uses the button\'s value too (#steps)');
+  }, 'The button\'s value is the number of steps');
+
+  test((t) => {
+    for (const [value, expected] of [['', '1'], ['0', '1'], ['-3', '1'], ['abc', '1'], ['3', '3'], [' 3', '3'], ['3.9', '3'], ['3px', '3']]) {
+      const $ = setup(t, 'type="number" value="0"', value);
+      $('up').click();
+      assert_equals($('i').value, expected,
+        `value="${value}": parsed with the rules for parsing non-negative integers, and an error or 0 means one step (#steps)`);
+      $('i').parentNode.remove();
+    }
+  }, 'A button value that isn\'t a positive integer means one step');
+
+  test((t) => {
+    const $ = setup(t, 'type="number" value="8" min="0" max="10"', '5');
+    $('up').click();
+    assert_equals($('i').value, '10', 'the value stays within max, as stepUp() keeps it (#steps)');
+    for (let n = 0; n < 3; n++) $('down').click();
+    assert_equals($('i').value, '0', 'the value stays within min, as stepDown() keeps it (#steps)');
+  }, 'Steps stay within min and max');
+
+  test((t) => {
+    const $ = setup(t, 'type="number" value="1" max="2"');
+    const seen = [];
+    for (const type of ['input', 'change']) {
+      $('i').parentNode.addEventListener(type, (event) => {
+        assert_equals(event.target, $('i'), `${type} fires at the input, and bubbles (#steps)`);
+        assert_equals(event.composed, type === 'input', `${type}: composed is ${type === 'input'} (#steps)`);
+        seen.push(`${type}: ${$('i').value}`);
+      });
+    }
+    $('up').click();
+    assert_array_equals(seen, ['input: 2', 'change: 2'], 'a step fires input, then change, after the value changed (#steps)');
+    $('up').click();
+    assert_array_equals(seen, ['input: 2', 'change: 2'], 'a step that changes nothing, here at max, fires nothing (#steps)');
+  }, 'A step that changes the value fires input and change');
+
+  test((t) => {
+    const $ = setup(t, 'type="number" value="7" max="5"');
+    assert_false($('i').matches(':user-invalid'), 'precondition: the user has not changed the control');
+    $('down').click();
+    $('i').max = '1';
+    assert_true($('i').matches(':user-invalid'), 'a step sets user validity to true, so an invalid control matches :user-invalid (#steps)');
+  }, 'A step sets the control\'s user validity');
+
+  for (const [name, attributes] of Object.entries({
+    'a disabled input': 'type="number" value="1" disabled',
+    'a read-only input': 'type="number" value="1" readonly',
+    'an input with step="any"': 'type="number" value="1" step="any"',
+    'a text input': 'type="text" value="1"',
+    'a checkbox': 'type="checkbox" value="1"',
+  })) {
+    test((t) => {
+      const $ = setup(t, attributes);
+      const events = recordCommands($('i'));
+      let changed = false;
+      $('i').addEventListener('input', () => { changed = true; });
+      $('up').click();
+      assert_command_fired(events, 'step-up', `step-up on ${name}`);
+      assert_equals($('i').value, '1', `step-up leaves ${name} alone (#steps)`);
+      assert_false(changed, `step-up fires no input event on ${name} (#steps)`);
+    }, `step-up does nothing on ${name}`);
+  }
+
+  test((t) => {
+    const $ = setup(t, 'type="range" value="50" readonly');
+    $('up').click();
+    assert_equals($('i').value, '51', 'readonly doesn\'t apply to a range, so it is still mutable (HTML, #steps)');
+  }, 'readonly doesn\'t stop a step on a range input');
+
+  test((t) => {
+    const $ = setup(t, 'type="number" value="1"');
+    const events = recordCommands($('i'), { cancel: true });
+    $('up').click();
+    assert_command_fired(events, 'step-up', 'a canceled step-up');
+    assert_equals($('i').value, '1', 'canceling the command event stops the command (#patch-activation)');
+  }, 'Canceling the command event stops a step');
+</script>

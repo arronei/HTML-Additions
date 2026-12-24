@@ -20,8 +20,13 @@ testdriver.js, run by `tools/run-tests.mjs`), **manual** (a person, with a page 
 > "shown fullscreen", rows BC-81 to BC-95 are new, and the subtests that the change renamed or reversed are in the
 > [approval table](#changes-to-existing-subtests-needs-owner-approval).
 
-Summary: 95 requirements. **74 covered** (the links `share` builds are seen through the spec's own "should"
-fallback, which copies them where the page can't share; the tests force that case), **0 proxy**, **15 partly** (the
+> **Updated 2026-12-24:** `show-picker`, `step-up`, `step-down`, `toggle-openable`, `open-openable`, and
+> `close-openable` moved into the spec. Rows BC-96 to BC-108 are new, with the files pickers.html, steps.html, and
+> openable.html. The idl.html guard "Other keywords, including Open UI's longer names and later commands, are still
+> unknown" now checks `toggle-details`, `share-file`, and `copy-html` in place of `show-picker` and `step-up`.
+
+Summary: 108 requirements. **86 covered** (the links `share` builds are seen through the spec's own "should"
+fallback, which copies them where the page can't share; the tests force that case), **0 proxy**, **16 partly** (the
 share sheet's contents, the print dialog, the announcements, the permission prompt, and the accessibility mappings
 have no web-exposed or WebDriver API, so they are manual; playing with sound from a script click depends on the
 browser's autoplay policy), **0 gaps**, **6 untestable** (an unreachable branch, a read of the clipboard by the user
@@ -29,8 +34,8 @@ agent, rationale, and editorial or authoring statements).
 
 Before the template work the tests had 52 subtests, 12 of which passed in a browser without the feature (they
 checked that a command did nothing, which is also what a browser without it does). After it there were 123; the spec
-change's own update brought them to 130; now there are 153 (each case of a loop counts as a subtest), and only 5,
-deliberate guards, pass without the feature. With the polyfill, 148 pass; the 5 expected failures are
+change's own update brought them to 130, and later work to 153; now there are 204 (each case of a loop counts as a
+subtest), and only 5, deliberate guards, pass without the feature. With the polyfill, 197 pass; the 7 expected failures are
 [below](#polyfill-results).
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
@@ -42,7 +47,7 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | BC-2 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "Each keyword is matched ASCII case-insensitively": any ASCII case matches; Unicode case folding (ſ, ı), a zero-width space, another hyphen character (U+2010, U+2011, U+2212), an underscore or a space in place of the hyphen, or white space around the keyword don't. | idl.html: "command returns ${keyword}", "Only an ASCII case-insensitive match is a keyword", "The setter stores a keyword as given, and the getter returns it in lowercase", "A keyword with another hyphen character, or with white space around it, is not a keyword"; events.html: "Only an ASCII case-insensitive match is a keyword", "The command event carries the lowercased command and the button", "command=\"${attribute}\" with no commandfor attribute fires the command event at the document element" (`PRINT`, `Share`) | automated | covered |
 | BC-3 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "The existing `close` keyword and its Close state gain `details` as a valid target", and `close` still closes dialogs. | events.html: "close is valid for details elements"; details.html: "open and close set one state", "close closes an open details element, with the usual toggle event", "close still closes dialogs" (guard), "close on a dialog still runs the dialog's own steps, with the button's value as the return value" (guard) | automated | covered |
 | BC-4 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "A media element is a `video` or `audio` element." | media.html: "The media commands work on video elements", and the other subtests (on `audio`); events.html: "${keyword} is valid only for media elements" | testdriver | covered |
-| BC-5 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | Note: the keywords have no `--` prefix, so they can't collide with custom commands; `--copy` stays a custom command, and the existing keywords are unchanged. Only the keywords in the table are added: Open UI's longer names (`copy-text`, `toggle-fullscreen`, `toggle-muted`; #alt-names) and the later commands (`show-picker`, `step-up`; #later) aren't keywords. | idl.html: "Existing and custom commands are unchanged" (guard), "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard), "command returns close" (guard) | automated | covered (guards) |
+| BC-5 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | Note: the keywords have no `--` prefix, so they can't collide with custom commands; `--copy` stays a custom command, and the existing keywords are unchanged. Only the keywords in the table are added: Open UI's longer names (`copy-text`, `toggle-fullscreen`, `toggle-muted`; #alt-names), `toggle-details` (#alt-details-names), and the later commands (`share-file`, `copy-html`; #later) aren't keywords. | idl.html: "Existing and custom commands are unchanged" (guard), "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard), "command returns close" (guard) | automated | covered (guards) |
 | BC-6 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Copy, Share, the three fullscreen states, and Print "are valid for any HTML element": `div`, `span`, `video`. | events.html: "${keyword} is valid for any HTML element" (6), "Commands for any HTML element aren't valid for SVG or MathML elements" (the `span` positive controls) | automated | covered |
 | BC-7 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Derived: "any HTML element" excludes SVG and MathML elements. | events.html: "Commands for any HTML element aren't valid for SVG or MathML elements" | automated | covered (see ambiguity 2) |
 | BC-8 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Play Pause, Play, Pause, and Mute are valid only when the target is a media element (not `div`, `span`, `img`, `details`). | events.html: "${keyword} is valid only for media elements" (4), "Details and media commands are valid only for their own elements, and other dialog commands aren't added to details" | automated | covered |
@@ -133,6 +138,19 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | BC-93 | [#copied-event](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copied-event) | Derived: the user agent fires the event with only `bubbles` set, so `isTrusted` is true and `composed` is false. | copy.https.html: "The copied event is trusted", "The copied event is not composed, and carries no clipboard contents" | testdriver | covered |
 | BC-94 | [#security-privacy](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#security-privacy) | The `copied` event "carries no clipboard contents": it is a plain `Event`, with no `clipboardData`, `detail`, or `data`. | copy.https.html: "The copied event is not composed, and carries no clipboard contents", "A successful copy fires a copied event at the button" (the `Event` interface) | testdriver | covered |
 | BC-95 | [#a11y](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#a11y) | Authoring: "A page that changes the label itself, in a `copied` listener, should make sure the change is announced only once." | — | — | untestable: an authoring statement |
+| BC-96 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | The keywords `show-picker`, `step-up`, `step-down`, `toggle-openable`, `open-openable`, and `close-openable`, each with its state. | idl.html: "command returns ${keyword}" (6 more) | automated | covered |
+| BC-97 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Show Picker is valid for `input` and `select`, Step Up and Step Down for `input`, and the openable states for any HTML element, whatever the element's type or attributes. | events.html: "show-picker is valid for input elements and select elements", "${keyword} is valid for input elements" (2), "${keyword} is valid for any HTML element" (3 more) | automated | covered |
+| BC-98 | [#pickers](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers) | A mutable, rendered control shows its picker after a click, which consumes the transient activation; there is none without activation. | pickers.html: "show-picker shows a select element's picker", "show-picker on a date input consumes the user activation", "A click from script, without user activation, shows no picker" | testdriver | covered (the picker itself is browser UI, seen through `:open` and the activation) |
+| BC-99 | [#pickers](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers) | Nothing on a control that isn't mutable, or a `select` that isn't rendered, and no exception. | pickers.html: "show-picker does nothing on ${name}" (4) | testdriver | covered |
+| BC-100 | [#pickers](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers) | In a cross-origin frame, only file and color pickers open. | pickers.html: "show-picker shows no date picker in a cross-origin frame" | testdriver | covered for the date picker; the file dialog isn't tested, because it would block a headless run |
+| BC-101 | [#steps](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps) | The value moves by one step, or by the button's `value` in steps, for every type with steps, within `min` and `max`. | steps.html: "step-up and step-down work on type=${type}" (7), "The button's value is the number of steps", "A button value that isn't a positive integer means one step", "Steps stay within min and max" | automated | covered |
+| BC-102 | [#steps](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps) | `input`, then `change`, fire only when the value changed, and user validity becomes true. | steps.html: "A step that changes the value fires input and change", "A step sets the control's user validity" | automated | covered |
+| BC-103 | [#steps](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps) | Nothing on a control that isn't mutable, a type with no steps, or `step="any"`. | steps.html: "step-up does nothing on ${name}" (5), "readonly doesn't stop a step on a range input" | automated | covered |
+| BC-104 | [#openable](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#openable) | An openable element is hidden until it is open, then matches `:open`; the user agent style loses to an author `display`; removing the attribute closes it. | openable.html: "toggle-openable opens and closes", "open-openable and close-openable set one state", "An open openable element matches :open", "An author display value shows a closed openable element", "Removing the openable attribute closes the element" | automated | covered |
+| BC-105 | [#openable](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#openable) | `beforetoggle`, cancelable only when opening, then `toggle` in a later task, both with the button as `source`. | openable.html: "Opening and closing fire beforetoggle and toggle", "Canceling beforetoggle stops opening, not closing", "A target whose openable attribute a beforetoggle listener removes doesn't open" | automated | covered |
+| BC-106 | [#openable](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#openable) | Nothing on an element with no `openable` attribute, or on `details`, `dialog`, `input`, and `select`. | openable.html: "The commands do nothing on an element with no openable attribute", "details, dialog, input, and select elements are not openable elements" | automated | covered |
+| BC-107 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | Canceling the `command` event stops the new commands too. | pickers.html: "Canceling the command event shows no picker"; steps.html: "Canceling the command event stops a step"; openable.html: "Canceling the command event stops the openable commands" | automated + testdriver | covered |
+| BC-108 | [#a11y](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#a11y) | Openable buttons are expanded while the target is open; a step button's new value is announced. | manual/accessibility-manual.html steps 9 and 10 | manual | partly, as BC-69 |
 
 ## Subtests that pass in a browser without the feature
 
@@ -146,7 +164,7 @@ closes dialogs", idl.html "command returns close", "Other keywords, including sh
 unknown" (since renamed, see the approval table), "Existing and custom commands are unchanged". The eight that weren't guards now first show the
 feature working (the command event fired, or a positive control), so they fail without it.
 
-Now 5 of 153 pass in stock Chromium, all listed in [baseline-passes.json](baseline-passes.json) with a reason: the
+Now 5 of 204 pass in stock Chromium, all listed in [baseline-passes.json](baseline-passes.json) with a reason: the
 four guards above (the third is now "Other keywords, including Open UI's longer names and later commands, are still
 unknown") and details.html "close on a dialog still runs the dialog's own steps, with the button's value as the
 return value". `node tools/run-tests.mjs --baseline builtin-commands` exits 0. Each of the 23 subtests added for the
@@ -194,7 +212,7 @@ click in a frame leaves focus there.
 
 `polyfill/expected-failures.json` didn't exist before the template work; it was created with `--update-expectations`
 and has only been changed that way. Before the template work the runner passed 48 of 52 subtests with the polyfill;
-after it, 120 of 123; after the spec change's own update, 127 of 130. Now 148 of 153 pass. The 5 expected failures,
+after it, 120 of 123; after the spec change's own update, 127 of 130. Now 197 of 204 pass. The 7 expected failures,
 each in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 
 | Subtest | Kind | Why |
@@ -202,6 +220,8 @@ each in the polyfill README's [differences](../polyfill/README.md#where-the-poly
 | events.html: "The command event for a new keyword is trusted" | limit of script | Script can't fire a trusted event (difference 1). |
 | copy.https.html: "The copied event is trusted" (new) | limit of script | The same, for the `copied` event (difference 9). |
 | print.html: "print on a cross-origin iframe prints the frame's document" | limit of script | Script can't call `print()` on a cross-origin window (difference 5). |
+| openable.html: "An open openable element matches :open" | limit of script | Script can't make an element match a pseudo-class (difference 13). |
+| steps.html: "A step sets the control's user validity" | limit of script | Script can't set user validity (difference 14). |
 | events.html: "The command event for a new keyword is composed, like the event for an existing one" | polyfill gap | The polyfill creates the event without `composed: true` (difference 8); possible in script, not done. |
 | events.html: "A print button in a shadow tree, with no commandfor attribute, targets the document element" (new) | polyfill gap | The polyfill finds the clicked button from the click event's target, which at `window` is the shadow host, so it runs no command for any button in a shadow tree (difference 12). Reading `event.composedPath()` would close it for open shadow trees; a closed one stays a limit of script. |
 

@@ -3,7 +3,7 @@
 **Stage 0: Proposal.** [What the stages mean](../process/)
 
 New keywords for the `command` attribute on `<button>`, so buttons can copy, share, go fullscreen, print, control
-media, and open and close `<details>` elements without script:
+media, open and close `<details>` and openable elements, show pickers, and step numbers and dates without script:
 
 ```html
 <pre id="install">npm install html-additions</pre>
@@ -16,6 +16,9 @@ media, and open and close `<details>` elements without script:
 
 <details id="faq-1"><summary>Is it free?</summary>Yes.</details>
 <button commandfor="faq-1" command="toggle">Show the answer</button>
+
+<input id="qty" type="number" value="1" min="1">
+<button commandfor="qty" command="step-up">+</button>
 ```
 
 | Keywords | Target | What they do |
@@ -26,13 +29,18 @@ media, and open and close `<details>` elements without script:
 | `print` | Any element, or none | Prints the page, or an `<iframe>`'s document. |
 | `play-pause`, `play`, `pause`, `mute` | `<video>`, `<audio>` | Plays, pauses, mutes, and unmutes. |
 | `toggle`, `open`, `close` | `<details>` | Opens and closes it. `close` still closes dialogs too. |
+| `show-picker` | `<input>`, `<select>` | Shows the control's picker, such as a calendar or the file dialog, as `showPicker()` does. |
+| `step-up`, `step-down` | `<input>` with steps, such as numbers, ranges, dates, and times | Moves the value by one step, or by the number of steps in the button's `value`, and fires `input` and `change`. |
+| `toggle-openable`, `open-openable`, `close-openable` | Elements with an `openable` attribute | Opens and closes the element in place. |
 
 - The commands are the ones the Open UI community group lists for future commands. Three have shorter names here:
   `copy`, `fullscreen`, and `mute` for Open UI's `copy-text`, `toggle-fullscreen`, and `toggle-muted`.
 - `<button command="print">` and `<button command="share">` need no `commandfor`: they act on the page.
 - After a successful copy, a `copied` event fires at the button and bubbles, so a page can show "Copied".
 - Whether the `<details>` commands should name the element (`toggle-details`) is an open issue.
-- Sharing a file, copying rich text, and pickers and steppers are sketched in the spec's "For later" section.
+- The `openable` attribute comes from an early [Open UI draft](https://open-ui.org/components/openable.explainer) that
+  no browser has. The spec defines only what the three commands need, and follows the draft if it changes.
+- Sharing a file and copying rich text are sketched in the spec's "For later" section.
 - Each command fires the `command` event first, which the page can cancel.
 - Each command needs the same user activation as the script it replaces, so `button.click()` from script can't copy
   or go fullscreen.
@@ -48,7 +56,7 @@ media, and open and close `<details>` elements without script:
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 13 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 16 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 15 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 17 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

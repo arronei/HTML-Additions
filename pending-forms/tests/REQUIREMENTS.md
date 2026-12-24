@@ -10,10 +10,10 @@ today, and a row that an open issue could change says so. IDs from PF-91 on were
 How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input), **manual** (a person, with a page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 98 requirements. **80 covered**, **0 proxy**, **15 partly** (the user's Stop button, `beforeunload`, `mailto:`, the message, the computer's clock, and what assistive
+Summary: 99 requirements. **81 covered**, **0 proxy**, **15 partly** (the user's Stop button, `beforeunload`, `mailto:`, the message, the computer's clock, and what assistive
 technology is told need a person), **0 gaps**, **3 untestable** (advice and requirements for authors, and another proposal).
 
-Before this work there were 28 subtests in 4 files, none of which passed in a browser without the feature. Now there are 192 in 17 files, and
+Before this work there were 28 subtests in 4 files, none of which passed in a browser without the feature. Now there are 193 in 17 files, and
 still none does.
 
 How the tests tell that a navigation is over: except in the older subtests, no time is guessed. In `*.https.html` files a service worker
@@ -57,6 +57,7 @@ Subtest names are quoted exactly. A `\n` in one is a line feed.
 | PF-28 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over: its navigable went away because the target frame was removed. | targets.https.html: "removing the target frame ends the submission" | automated | covered |
 | PF-93 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over: its navigable went away because the tab was closed. | targets-tab.https.html: "closing the tab ends the submission"; native demo | testdriver | covered (closed by script; the browser's own Close button is a step in the native demo) |
 | PF-29 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | If the target is a new tab, the form is submitting until the tab has the response. "The initial `about:blank` document of a new navigable doesn't count." | targets-tab.https.html: "a form that opens a new tab is submitting until the new tab has the response", "a form that opens a new tab is submitting for as long as the response takes", "a 204 response in another tab ends the submission" | testdriver | covered (whether the page may learn when the response came is an open issue: see ambiguity 3) |
+| PF-99 | [#submission-over](https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over) | Over as soon as the navigation begins, if its navigable is "hidden from the form": it shows another origin, and is neither the form's own or an ancestor, nor in an element of a same origin document. The page must not learn when it gets a new document. | targets-tab.https.html: "a form whose target is a tab that shows another origin stops submitting when the navigation begins"; targets.https.html, for a frame of another origin in the form's page, which isn't hidden | testdriver | covered (a frame nested in a frame of another origin follows the same rule, and has no subtest) |
 | PF-30 | [#patch-submit](https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit) | Step 1: a form that cannot navigate, is constructing its entry list, or is in a document sandboxed against forms returns before anything starts. | algorithm.html: "a form in a document sandboxed against submitting forms never starts submitting", "submissions that start inside submit and formdata are not counted"; fully-active.html: "a form whose document isn't fully active never starts submitting" | automated | covered |
 | PF-31 | [#patch-submit](https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit) | A submission inside the form's own `submit` event returns, except one from `submit()`. | algorithm.html: "submissions that start inside submit and formdata are not counted", "submit() in a submit listener that doesn't cancel leaves nothing behind" | automated | covered |
 | PF-32 | [#patch-submit](https://arronei.github.io/HTML-Additions/pending-forms/spec/#patch-submit) | The check for `singlesubmit` comes before user validity, constraint validation, and the `submit` event. The button's `click` event still fires. | singlesubmit.html: "the check comes before constraint validation", "a second press is ignored until the submission is over"; blocking.html: "an ignored submission fires no event, validates nothing, and moves no focus" | automated, testdriver | covered |
@@ -145,7 +146,7 @@ No existing subtest was renamed, and no assertion was changed, loosened, or remo
 
 ## Expected failures with the polyfill
 
-135 of 192 subtests pass with the polyfill, among them the 28 that were here before. 50 fail and are in [expected-failures.json](../polyfill/expected-failures.json). Another 7 depend
+136 of 193 subtests pass with the polyfill, among them the 28 that were here before. 50 fail and are in [expected-failures.json](../polyfill/expected-failures.json). Another 7 depend
 on timing, and are in [varying-results.json](../polyfill/varying-results.json), which the runner never writes.
 
 **Limit of script** (0). The [reference model](#mutation-check), which is a script, passes every subtest. For some responses the tests' own server tells it what a browser
@@ -201,7 +202,7 @@ polyfill already uses for new tabs. What really is impossible for a script, to k
 ## Mutation check
 
 The polyfill fails too many subtests to be a starting point, so the wrong implementations were made from a reference model instead: a separate script, outside this
-repository, that does what the tests can see of the spec and passes all 192 subtests. It isn't a whole implementation: it shows no message, tells assistive technology nothing, and tracks
+repository, that does what the tests can see of the spec and passes all 193 subtests. It isn't a whole implementation: it shows no message, tells assistive technology nothing, and tracks
 only the kinds of navigation that the tests start. Where a script can't know what a browser does, such as that a response is a
 download, the tests' server tells it. So the model shows that the tests can be passed and agree with each other, not that they are right, nor that a script could do all of this: a mistake that
 the model and the tests share goes unseen. The independent review found one (a second submission to another target ended the first), and both are fixed. Each row is one

@@ -47,7 +47,7 @@ with web-platform-tests' [pipes](https://web-platform-tests.org/writing-tests/se
 
 ## Expected failures with the polyfill
 
-135 of the 192 subtests pass with the polyfill, and 50 are in [expected-failures.json](../polyfill/expected-failures.json). The other 7 depend on timing, and
+136 of the 193 subtests pass with the polyfill, and 50 are in [expected-failures.json](../polyfill/expected-failures.json). The other 7 depend on timing, and
 are in [varying-results.json](../polyfill/varying-results.json). [REQUIREMENTS.md](REQUIREMENTS.md#expected-failures-with-the-polyfill) gives the reason for each.
 
 | Kind | Subtests | What fails |

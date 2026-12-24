@@ -73,4 +73,24 @@
     button.click();
     assert_equals(submits.length, 1, 'the form can be used again (#the-singlesubmit-attribute)');
   }, 'closing the tab ends the submission');
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const name = `pending-forms-other-${performance.now()}`;
+    const $ = fixture(t, `<button id="open">Open</button><form id="f" action="resources/server" target="${name}" singlesubmit>${to.field}<button id="b">Go</button></form>`);
+    let tab = null;
+    t.add_cleanup(() => tab?.close());
+    $('open').addEventListener('click', () => { tab = window.open(cross_origin('resources/next.html'), name); });
+    await test_driver.click($('open'));
+    assert_not_equals(tab, null, 'precondition: the tab opened');
+    const hidden = () => { try { return !tab.document; } catch { return true; } };
+    await eventually(hidden, 'the tab should show a page of another origin');
+    let during;
+    $('f').addEventListener('formdata', () => { during = $('f').submitting; });
+    await test_driver.click($('b'));
+    assert_true(during, 'the form is submitting when its entry list is constructed (#patch-submit)');
+    await to.request(); // It isn't answered.
+    await no_longer_submitting($('f'), 'the tab showed another origin when the navigation began, so the form must not tell when it gets its response (#submission-over)');
+    assert_submitting($('f').parentNode, [], 'while the tab still waits for the response');
+  }, 'a form whose target is a tab that shows another origin stops submitting when the navigation begins');
 </script>

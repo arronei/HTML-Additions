@@ -88,4 +88,251 @@
     assert_false($('#s').checked);
     assert_array_equals(events, []);
   }, 'a disabled switch does nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<p id="p"><switch id="s"></switch></p>');
+    const seen = [];
+    $('#p').addEventListener('click', () => seen.push([$('#s').checked, $('#s').matches(':checked'), $('#s').hasAttribute('checked')].join()), true);
+    await test_driver.click($('#s'));
+    await test_driver.click($('#s'));
+    assert_array_equals(seen, ['true,true,false', 'false,false,false'],
+      'the state changes before the click event fires, so the first listener on the path should see the new state, and the attribute should not change (#activation)');
+  }, 'a click listener sees the new state');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch><switch id="d"></switch>');
+    const cancel = (event) => event.preventDefault();
+    $('#s').addEventListener('click', cancel);
+    await test_driver.click($('#s'));
+    assert_switch($('#s'));
+    assert_false($('#s').checked, 'canceling the click should put the checkedness back (#activation)');
+    $('#s').setAttribute('checked', '');
+    await Promise.resolve();
+    assert_true($('#s').checked, 'and the dirty checkedness flag, which was false, so the state should still follow the attribute (#activation)');
+
+    $('#d').checked = false;
+    $('#d').addEventListener('click', cancel);
+    $('#d').click();
+    $('#d').setAttribute('checked', '');
+    await Promise.resolve();
+    assert_false($('#d').checked, 'a flag that was true before the click should be true after it (#activation)');
+  }, 'canceling the click puts the dirty flag back too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch>');
+    let during;
+    $('#s').addEventListener('click', (event) => {
+      $('#s').checked = false;
+      $('#s').checked = true;
+      during = $('#s').checked;
+      event.preventDefault();
+    });
+    $('#s').click();
+    assert_true(during, 'precondition: the listener sets the state (#idl)');
+    assert_false($('#s').checked, 'canceling should set the state back to what it was before the click, whatever a listener did (#activation)');
+
+    $('#s').addEventListener('click', () => { $('#s').checked = false; }, { once: true });
+    $('#s').click();
+    assert_false($('#s').checked, 'also when a listener has already set it back: canceling restores the state and does not flip it (#activation)');
+  }, 'canceling the click goes back to the state from before it, whatever a listener set');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<p id="p"><switch id="s"></switch></p>');
+    const cancel = (event) => event.preventDefault();
+    for (const [name, target, capture] of [['a listener on window', window, false], ['a capturing listener on an ancestor', $('#p'), true]]) {
+      target.addEventListener('click', cancel, capture);
+      const events = recordEvents($('#s'), ['input', 'change']);
+      $('#s').click();
+      target.removeEventListener('click', cancel, capture);
+      assert_false($('#s').checked, `${name} can cancel the click (#activation)`);
+      assert_array_equals(events, [], `and then no input or change should fire (#activation): ${name}`);
+    }
+    $('#s').click();
+    assert_true($('#s').checked, 'precondition: a click that is not canceled should turn the switch on (#activation)');
+  }, 'the click can be canceled anywhere on its path');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch>');
+    const events = recordEvents($('#s'));
+    $('#s').addEventListener('click', () => { $('#s').checked = false; }, { once: true });
+    $('#s').click();
+    assert_false($('#s').checked, 'what a click listener sets should stay (#activation)');
+    assert_array_equals(events, ['click s true', 'input s false', 'change s false'], 'and input and change should still fire, because the activation behavior only fires them (#activation)');
+  }, 'a click listener can change the state, and input and change still fire');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<p id="p"><switch id="s"></switch></p>');
+    const seen = [];
+    for (const type of ['input', 'change']) {
+      $('#p').addEventListener(type, (event) => seen.push([type, event.constructor.name, event.bubbles, event.composed, event.cancelable, event.target.id].join(' ')));
+    }
+    $('#s').click();
+    assert_array_equals(seen, ['input Event true true false s', 'change Event true false false s'],
+      'input should bubble and be composed, and change should bubble and not be composed; both are plain events that can\'t be canceled (#activation)');
+  }, 'what kind of events input and change are');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch>');
+    const seen = [];
+    for (const type of ['click', 'input', 'change']) $('#s').addEventListener(type, (event) => seen.push(`${type} ${event.isTrusted}`));
+    await test_driver.click($('#s'));
+    await test_driver.send_keys($('#s'), ' ');
+    assert_array_equals(seen, ['click true', 'input true', 'change true', 'click true', 'input true', 'change true'],
+      'the user agent fires input and change ("Fire an event"), and the click of a key press, so they should be trusted (#activation)');
+  }, 'the events of a click and of Space are trusted');
+
+  promise_test(async (t) => {
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).innerHTML = '<switch id="s"></switch>';
+    document.body.append(host);
+    t.add_cleanup(() => host.remove());
+    await Promise.resolve();
+    const el = host.shadowRoot.querySelector('switch');
+    assert_switch(el);
+    const outside = [];
+    for (const type of ['input', 'change']) host.addEventListener(type, () => outside.push(type));
+    const inside = recordEvents(el, ['input', 'change']);
+    el.click();
+    assert_true(el.checked, 'a switch in a shadow tree should work (#activation)');
+    assert_array_equals(inside, ['input s true', 'change s true'], 'and fire both events (#activation)');
+    assert_array_equals(outside, ['input'], 'and only input, which is composed, should reach the host (#activation)');
+  }, 'a switch in a shadow tree');
+
+  test((t) => {
+    const el = document.createElement('switch');
+    el.id = 's';
+    assert_switch(el);
+    const events = recordEvents(el);
+    el.click();
+    assert_true(el.checked, 'the state changes before the activation behavior checks that the switch is connected (#activation)');
+    assert_array_equals(events, ['click s true'], '"If element is not connected, then return": input and change should not fire (#activation)');
+    el.addEventListener('click', (event) => event.preventDefault());
+    el.click();
+    assert_true(el.checked, 'canceling the click should put the state back there too (#activation)');
+  }, 'a click on a switch that is not connected changes the state and fires no input or change');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="a"></switch><switch id="b"></switch>');
+    const [a, b] = [$('#a'), $('#b')];
+    const events = [recordEvents(a), recordEvents(b)];
+    a.addEventListener('click', () => a.remove());
+    a.click();
+    assert_true(a.checked, 'a switch that a click listener removes should keep its new state (#activation)');
+    assert_array_equals(events[0], ['click a true'], 'and not fire input or change, because it is not connected when the activation behavior runs (#activation)');
+    b.addEventListener('input', () => b.remove());
+    b.click();
+    assert_array_equals(events[1], ['click b true', 'input b true', 'change b true'], 'one that an input listener removes should still fire change: only step 1 checks (#activation)');
+  }, 'a switch that a listener removes');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch>');
+    $('#s').dispatchEvent(new MouseEvent('click'));
+    assert_true($('#s').checked, 'a click MouseEvent from script should activate the switch (#activation; DOM, dispatch)');
+    $('#s').dispatchEvent(new Event('click', { bubbles: true }));
+    assert_true($('#s').checked, 'a click event that is not a MouseEvent should not (#activation; DOM, dispatch)');
+    $('#s').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    $('#s').dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    assert_true($('#s').checked, 'and neither should mousedown and mouseup (#activation)');
+  }, 'which events from script activate a switch');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch><switch id="other"></switch>');
+    const events = recordEvents($('#s'));
+    const during = [];
+    $('#s').addEventListener('keyup', () => during.push($('#s').checked, events.length));
+    $('#s').focus();
+    await new test_driver.Actions().keyDown(' ').pause(50, 'key').keyUp(' ').send();
+    assert_array_equals(during, [false, 0], 'until Space is released, nothing should have changed (#activation)');
+    assert_true($('#s').checked, 'Space should activate the switch "when the key is released" (#activation)');
+    assert_array_equals(events, ['click s true', 'input s true', 'change s true'], 'with one click, one input, and one change (#activation)');
+  }, 'Space works when the key is released');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input name="a"><input name="b"><switch id="s"></switch><input type="image" id="i" alt="Go"><button id="b2">Go</button></form>');
+    const submitters = [];
+    $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitters.push(event.submitter?.id ?? null); });
+    await test_driver.send_keys($('#s'), '\uE007');
+    assert_switch($('#s'));
+    assert_array_equals(submitters, ['i'], 'Enter should press the default button, the first submit button in the form, which here is an image button (#activation; HTML, implicit submission)');
+    assert_false($('#s').checked, 'and the state should stay (#activation)');
+  }, 'Enter presses the default button of the form');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><switch id="s"></switch><input type="checkbox" id="c"><button disabled id="b1">Go</button><button id="b2">Go</button></form>');
+    const submitters = [];
+    $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitters.push(event.submitter?.id ?? null); });
+    const enter = async (id) => { submitters.length = 0; await test_driver.send_keys($(id), '\uE007'); return submitters.join(); };
+    assert_switch($('#s'));
+    assert_equals(await enter('#s'), await enter('#c'), 'Enter should do "what it does on a checkbox" when the first submit button is disabled: HTML says nothing (#activation; HTML, "implicitly submit")');
+    $('#b1').disabled = false;
+    assert_equals(await enter('#s'), 'b1', 'and press the button when it is enabled (#activation)');
+  }, 'Enter does what it does on a checkbox when the default button is disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><switch id="s"></switch></form><form id="g"><input id="i"><switch id="t"></switch></form><form id="h"></form><switch form="h" id="u"></switch><button form="h" id="b">Go</button><switch id="none"></switch>');
+    const submitted = [];
+    for (const id of ['f', 'g', 'h']) $(`#${id}`).addEventListener('submit', (event) => { event.preventDefault(); submitted.push(id); });
+    assert_switch($('#s'));
+    await test_driver.send_keys($('#u'), '\uE007');
+    assert_array_equals(submitted, ['h'], 'precondition: Enter should submit the form owner, also one the form attribute names (#activation)');
+    for (const id of ['s', 't', 'none']) await test_driver.send_keys($(`#${id}`), '\uE007');
+    assert_array_equals(submitted, ['h'], 'a form with no submit button is submitted only from its one text field, and not from a switch, as on a checkbox (#activation; HTML, "implicitly submit")');
+    assert_array_equals(['s', 't', 'u', 'none'].map((id) => $(`#${id}`).checked), [false, false, false, false], 'and Enter should never change the state (#activation)');
+  }, 'Enter does nothing in a form with no submit button, or with no form');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><input id="i"><switch checked name="s" value="1" id="s"></switch></form>');
+    const submitted = [];
+    $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitted.push(submission($('#f'))); });
+    await test_driver.send_keys($('#i'), '\uE007');
+    assert_array_equals(submitted, ['s=1'], 'a switch is not a field that blocks implicit submission, so Enter in the one text field should submit the form, with the switch (#forms; HTML, implicit submission)');
+  }, "a switch doesn't block implicit submission from a text field");
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<fieldset disabled id="fs"><switch id="s"></switch></fieldset><label for="s" id="l">Wi-Fi</label>`);
+    const events = recordEvents($('#s'));
+    await test_driver.click($('#s'));
+    await test_driver.click($('#l'));
+    $('#s').click();
+    $('#l').click();
+    $('#s').focus();
+    assert_switch($('#s'));
+    assert_not_equals(document.activeElement, $('#s'), 'a switch in a disabled fieldset is not focusable (#activation)');
+    assert_false($('#s').checked, 'and the user can\'t change it, on the switch or its label (#state)');
+    assert_array_equals(events, [], 'and no events should fire (#state)');
+    $('#fs').disabled = false;
+    await Promise.resolve();
+    await test_driver.click($('#s'));
+    assert_true($('#s').checked, 'when the fieldset is enabled, a click should turn it on (#activation)');
+  }, 'the user can not change a switch in a disabled fieldset');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<button id="b">Before</button><switch id="a"></switch><input type="checkbox" id="box"><switch disabled id="d"></switch><switch id="c"></switch>');
+    $('#b').focus();
+    const order = [];
+    for (let i = 0; i < 3; i++) {
+      await new test_driver.Actions().keyDown('\uE004').keyUp('\uE004').send();
+      order.push(document.activeElement.id);
+    }
+    assert_switch($('#a'));
+    assert_implements_optional(order.includes('box'), 'this browser, or its settings, lets Tab reach a checkbox');
+    assert_array_equals(order, ['a', 'box', 'c'], 'Tab should reach every switch that is not disabled (#activation)');
+    assert_true($('#c').matches(':focus-visible'), 'with a focus ring from the keyboard, as on other controls (#activation)');
+  }, 'Tab reaches a switch, and skips a disabled one');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<label id="l"><switch id="s"></switch> I read <a href="#terms" id="a">the terms</a><button type="button" id="b">More</button></label>
+      <label id="two"><switch id="first"></switch><switch id="second"></switch>Two</label>`);
+    t.add_cleanup(() => history.replaceState(null, '', location.href.replace(/#.*/, '')));
+    $('#a').click();
+    $('#b').click();
+    assert_switch($('#s'));
+    assert_false($('#s').checked, 'a click on a link or a button inside the label is for that, and not for the switch (#labels; HTML, label)');
+    $('#l').click();
+    assert_true($('#s').checked, 'a click on the label should activate the switch (#labels)');
+    await test_driver.click($('#second'));
+    assert_array_equals([$('#first').checked, $('#second').checked], [false, true], 'a switch is interactive content, so a click on a second one in the label is for that one (#labels)');
+    $('#two').click();
+    assert_true($('#first').checked, 'and the label is for the first (#labels)');
+  }, 'a click on interactive content in a label is not for the switch');
 </script>

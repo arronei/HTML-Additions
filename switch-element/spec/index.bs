@@ -76,7 +76,7 @@ spec: css-forms-1; urlPrefix: https://drafts.csswg.org/css-forms-1/
 *This section is non-normative.*
 
 A switch turns one thing on or off, and the change takes effect at once. Phones, desktops, and
-settings pages are full of them. HTML has none, so pages build their own from a checkbox, a button,
+settings pages are full of them. HTML has no element for them, so pages build their own from a checkbox, a button,
 or a <code>div</code>, and each one behaves a little differently: some can't be dragged, some say
 "checkbox" to a screen reader, and some say nothing.
 
@@ -142,10 +142,10 @@ switch element explainer</a>, written by
 <a href="https://github.com/gfellerph">gfellerph</a>, and covers each of its anatomy pictures and edge
 cases. The figures here are new drawings.
 
-Open UI no longer pursues that explainer. As of December 2026, its community group supports
-<a href="https://github.com/whatwg/html/pull/9546">WHATWG pull request 9546</a>, which adds a
-<code>switch</code> attribute to checkboxes. Safari has shipped the attribute since version 17.4, and
-Chromium is prototyping it. The attribute has one great advantage: a browser that doesn't know it
+Open UI no longer pursues that explainer. Its community group supports
+<a href="https://html.spec.whatwg.org/multipage/input.html#attr-input-switch">the <code>switch</code>
+attribute on checkboxes</a>, which is in the HTML Standard as of December 2026. Safari has shipped the
+attribute since version 17.4, and Chromium is prototyping it. The attribute has one great advantage: a browser that doesn't know it
 shows a checkbox that works.
 
 An <{input}> can't have content, though, and that is what this specification is for. Of the 44 design
@@ -221,6 +221,9 @@ the old one back:
     before the [=legacy-pre-activation behavior=] ran.
 </div>
 
+Note: On a [=checkbox=], HTML puts back only the [=switch/checkedness=] and leaves the dirty flag
+true. Here a canceled <code>click</code> leaves no trace.
+
 <div algorithm="switch activation">
     The [=activation behavior=] of a <{switch}> element |element| is:
 
@@ -236,7 +239,8 @@ the old one back:
 No events fire when script changes the state.
 
 With the keyboard, <kbd>Space</kbd> activates a <{switch}> when the key is released. <kbd>Enter</kbd>
-does what it does on a [=checkbox=]: it asks for [=implicit submission=] of the form, if there is one.
+does what it does on a [=checkbox=]: it asks for [=implicit submission=] of the form, if there is one. In a form
+with no submit button, that does nothing.
 
 <div class=example id=example-change>
     A page that saves a setting listens for <code>change</code>, and turns the switch back if saving
@@ -253,12 +257,16 @@ does what it does on a [=checkbox=]: it asks for [=implicit submission=] of the 
 
 <h3 id=dragging>Dragging</h3>
 
-The user can also drag the thumb. A <dfn>drag</dfn> starts when the primary pointer is pressed
-anywhere on a <{switch}> that isn't [=disabled=], and then moves along the inline axis farther than a
+The user can also drag the thumb. A <dfn>drag</dfn> starts when the primary pointer is pressed,
+with its main button if it has buttons, anywhere on a <{switch}> that isn't [=disabled=], and then moves along the inline axis farther than a
 small distance the user agent chooses. During a [=drag=]:
 
-* The [=thumb position=] follows the pointer. It starts from where it was, changes by the distance
-    moved divided by the distance the thumb can travel, and stays between 0 and 1.
+* The [=thumb position=] follows the pointer. It starts from where it was when the pointer
+    was pressed, changes by the distance moved along the inline axis since then, divided by the
+    distance the thumb can travel, and stays between 0 and 1. The distance the thumb can travel is the
+    distance between where it is drawn at 0 and at 1, whatever the page's style, so the thumb stays
+    under the pointer. If that distance is 0, a [=drag=] doesn't start. Whether the thumb moves before
+    or after the page gets the pointer event is up to the user agent.
 * The [=switch/checkedness=] doesn't change, and no <code>input</code> or <code>change</code> events
     fire.
 
@@ -266,11 +274,22 @@ When the pointer is released, the thumb's side decides:
 
 * If the [=thumb position=] is at least 0.5 and the switch is [=switch/off=], or less than 0.5 and
     the switch is [=switch/on=], the user agent fires a <code>click</code> event at the <{switch}>,
-    which changes the state as described in [[#activation]].
+    which changes the state as described in [[#activation]]. It is the same event as for a press that
+    doesn't move, and there is only one, wherever the pointer is released.
 * Otherwise the state stays as it is, and no <code>click</code> event fires.
 
 Either way the drag is over, and the thumb moves on from where it was released to where the state
 puts it. If the pointer is canceled, the state stays as it is.
+
+A [=drag=] lasts until the pointer is released or canceled, also when the pointer leaves the
+<{switch}>. If the <{switch}> becomes [=disabled=], is removed from the document, or has its
+[=switch/checkedness=] changed in any way, such as by script, a form reset, or the
+keyboard, during a [=drag=], the drag ends as if the
+pointer had been canceled, and the release fires no <code>click</code> event. The thumb moves to where
+the state puts it.
+
+Pressing the pointer on a <{switch}> that isn't [=disabled=] doesn't start a drag-and-drop operation,
+also when the switch is inside a <code>draggable</code> element.
 
 Note: However the user changes a switch, the page gets one <code>click</code>, one
 <code>input</code>, and one <code>change</code>, and canceling the <code>click</code> refuses the
@@ -389,7 +408,8 @@ content of a <{switch}>'s parts. All of them are optional.
 </table>
 
 If a <{switch}> has more than one child of the same kind, the first is used. Its other children,
-and any text directly inside it, are not rendered.
+and any text directly inside it, are not rendered. In a <{thumb}>, too, only the first <{on}> and the
+first <{off}> are used.
 
 If there is no <{thumb}> element, the user agent draws a thumb, as the <code>::slider-thumb</code>
 pseudo-element from [[!css-forms-1]]. If there is an element, that is the thumb, and
@@ -497,7 +517,9 @@ declaration and without the transition.
 
 The property is inherited, so the parts of the switch have it too. The
 <dfn function>switch-position()</dfn> functional notation reads it in other properties. It takes no arguments and represents the computed value of <a property>switch-position</a> on the element, as a <a type>&lt;number></a>. In
-<a property>switch-position</a> itself, it makes the declaration invalid at computed-value time.
+<a property>switch-position</a> itself, it makes the declaration invalid at computed-value time. It is
+valid wherever a <a type>&lt;number></a> is valid in the value of a property, and nowhere else. An
+unregistered custom property keeps it as written.
 
 Note: This property only moves things. Setting it doesn't turn a switch on.
 
@@ -634,7 +656,7 @@ The user agent is expected to apply rules like these. The colors and sizes can f
     switch {
       display: inline-grid;
       grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-      align-items: center;
+      isolation: isolate;
       box-sizing: border-box;
       min-inline-size: 3.4em;
       max-inline-size: 100%;
@@ -666,6 +688,7 @@ The user agent is expected to apply rules like these. The colors and sizes can f
     /* The sides leave room for the thumb. */
     switch > on:not(on ~ *), switch > off:not(off ~ *) {
       display: block;
+      align-content: center;
       min-inline-size: 0;
       overflow: clip;
       text-overflow: ellipsis;
@@ -676,8 +699,9 @@ The user agent is expected to apply rules like these. The colors and sizes can f
     switch > thumb:not(thumb ~ *), switch::slider-thumb {
       display: grid;
       place-content: center;
+      align-self: center;
       box-sizing: border-box;
-      position: relative;
+      z-index: 1;
       inline-size: 1.5em;
       block-size: 1.5em;
       border-radius: 1em;
@@ -685,6 +709,7 @@ The user agent is expected to apply rules like these. The colors and sizes can f
       background-color: currentColor;
     }
     switch > thumb > on, switch > thumb > off { grid-area: 1 / 1; }
+    switch > thumb > on ~ on, switch > thumb > off ~ off { display: none; }
     switch > thumb > on { opacity: switch-position(); color: AccentColor; }
     switch > thumb > off { opacity: calc(1 - switch-position()); color: Canvas; }
 
@@ -781,7 +806,7 @@ Saving a setting can take a moment, and it can fail. Today the page handles that
 
 <h3 id=alt-attribute>An attribute on checkboxes</h3>
 
-<code>&lt;input type=checkbox switch></code> is the design that standards groups are working on. It
+<code>&lt;input type=checkbox switch></code> is the design in the HTML Standard. It
 works in every browser, at least as a checkbox, and it needs no new form control. It could take the
 words for the two sides from two more attributes. But an attribute holds only text, so there would be
 no icons, no language or direction of their own for the words, and no elements for a style sheet to
@@ -855,8 +880,8 @@ Issue: <strong>Older browsers.</strong> A browser that doesn't know <{switch}> s
 "Off" next to each other, and nothing for an empty switch. Is a polyfill enough, or should the element
 have fallback content, as in [[#alt-wrapper]]?
 
-Issue: <strong>Two ways to a switch.</strong> If the attribute on checkboxes becomes part of HTML, is
-the content worth a second one? Could <{on}>, <{off}>, and <{thumb}> be added to that design in some
+Issue: <strong>Two ways to a switch.</strong> HTML now has the attribute on checkboxes. Is the
+content worth a second one? Could <{on}>, <{off}>, and <{thumb}> be added to that design in some
 other way?
 
 Issue: <strong>The size of the thumb.</strong> The padding of the sides, and the distance the thumb

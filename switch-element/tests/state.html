@@ -60,4 +60,158 @@
     $('#s').click();
     assert_true($('#s').cloneNode(true).checked);
   }, 'a clone has the same state');
+
+  // The subtests below also check that changes take effect at once, with no microtask in between.
+
+  test(() => {
+    const el = document.createElement('switch');
+    assert_switch(el);
+    assert_false(el.checked, 'a switch should start off (#state)');
+    el.toggleAttribute('checked');
+    assert_true(el.checked, 'while the dirty checkedness flag is false, adding the attribute should turn it on, at once (#state)');
+    el.removeAttribute('checked');
+    assert_false(el.checked, 'and removing it should turn it off (#state)');
+    el.defaultChecked = true;
+    assert_true(el.checked, 'also through defaultChecked (#state, #idl)');
+    el.setAttribute('checked', 'false');
+    assert_true(el.checked, 'the value of a boolean attribute should not matter (#state)');
+  }, 'the state follows the attribute at once');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="idl"></switch><switch id="same" checked></switch><switch id="user"></switch>');
+    $('#idl').checked = true;
+    $('#same').checked = true;
+    await test_driver.click($('#user'));
+    assert_true($('#user').checked, 'precondition: a click should turn the switch on (#activation)');
+    for (const id of ['idl', 'same', 'user']) {
+      const el = $(`#${id}`);
+      el.setAttribute('checked', '');
+      el.removeAttribute('checked');
+      await Promise.resolve();
+      assert_true(el.checked, `the dirty checkedness flag is true, so the attribute should no longer affect the state (#state): ${
+        { idl: 'set with checked', same: 'set with checked to the state it had', user: 'clicked' }[id]}`);
+    }
+  }, 'a change by the user or through checked makes the state dirty');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch checked id="s"></switch>');
+    $('#s').checked = false;
+    assert_false($('#s').checked, 'precondition: the switch should be off (#idl)');
+    assert_false($('#s').matches(':checked'), ':checked goes by the state (#state)');
+    assert_true($('#s').matches(':default'), ':default goes by the attribute, so it should still match (#state)');
+    $('#s').defaultChecked = false;
+    $('#s').checked = true;
+    assert_true($('#s').matches(':checked'), ':checked goes by the state (#state)');
+    assert_false($('#s').matches(':default'), 'and :default by the attribute (#state)');
+  }, ':checked goes by the state and :default by the attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch checked id="s"></switch>');
+    for (const checked of [true, false]) {
+      $('#s').checked = checked;
+      assert_equals($('#s').matches(':checked'), checked, 'precondition: :checked should follow the state (#state)');
+      $('#s').indeterminate = true;
+      $('#s').setAttribute('indeterminate', '');
+      assert_false($('#s').matches(':indeterminate'), 'a switch has no third state, so :indeterminate should never match (#state)');
+      assert_equals($('#s').checked, checked, 'and what the page writes should change nothing (#state)');
+    }
+  }, 'a switch is never indeterminate');
+
+  test(() => {
+    const el = document.createElement('switch');
+    assert_switch(el);
+    el.checked = true;
+    const dirty = el.cloneNode();
+    assert_true(dirty.checked, 'a clone should copy the checkedness (#state)');
+    dirty.setAttribute('checked', '');
+    dirty.removeAttribute('checked');
+    assert_true(dirty.checked, 'and the dirty checkedness flag, so the attribute should not affect the clone either (#state)');
+    dirty.checked = false;
+    assert_true(el.checked, 'the clone and the original should be independent (#state)');
+
+    const clean = document.createElement('switch').cloneNode();
+    clean.setAttribute('checked', '');
+    assert_true(clean.checked, 'the clone of a switch whose state is not dirty should still follow the attribute (#state)');
+  }, 'a clone copies the state and the dirty flag');
+
+  test(() => {
+    const holder = document.createElement('div');
+    holder.innerHTML = '<p><switch checked id="a"></switch><switch id="b"></switch></p>';
+    const [a, b] = holder.querySelectorAll('switch');
+    assert_switch(a);
+    a.checked = false;
+    b.checked = true;
+    for (const [name, copy] of [['cloneNode(true) of an ancestor', holder.cloneNode(true)], ['importNode()', document.importNode(holder, true)]]) {
+      assert_array_equals([...copy.querySelectorAll('switch')].map((el) => el.checked), [false, true], `${name} should copy the state of the switches inside (#state)`);
+    }
+    const range = document.createRange();
+    range.selectNodeContents(holder);
+    assert_array_equals([...range.cloneContents().querySelectorAll('switch')].map((el) => el.checked), [false, true], 'and so should cloneContents() (#state)');
+  }, 'cloning an ancestor copies the state too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch id="s"></switch><p></p>');
+    $('#s').checked = true;
+    $('p').append($('#s'));
+    assert_true($('#s').checked, 'a switch that is moved should keep its state (#state)');
+    $('#s').removeAttribute('checked');
+    const el = $('#s');
+    el.remove();
+    assert_true(el.checked, 'and so should one that is removed (#state)');
+    assert_true(el.matches(':checked'), 'and match :checked outside the document (#state)');
+  }, 'moving or removing a switch keeps its state');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `
+      <fieldset disabled id="f"><legend><switch id="legend"></switch></legend><legend><switch id="second"></switch></legend><div><switch id="deep"></switch></div>
+        <fieldset><legend><switch id="inner"></switch></legend></fieldset></fieldset><switch id="own"></switch>`);
+    assert_switch($('#own'));
+    const disabled = () => ['legend', 'second', 'deep', 'inner', 'own'].filter((id) => {
+      assert_not_equals($(`#${id}`).matches(':disabled'), $(`#${id}`).matches(':enabled'), `exactly one of :disabled and :enabled should match (#state): ${id}`);
+      return $(`#${id}`).matches(':disabled');
+    }).join();
+    assert_equals(disabled(), 'second,deep,inner', 'a switch in a disabled fieldset is disabled, except in its first legend (#state)');
+    assert_false($('#deep').disabled, 'the disabled IDL attribute only reflects the attribute (#idl)');
+    $('#f').disabled = false;
+    $('#own').disabled = true;
+    await Promise.resolve();
+    assert_equals(disabled(), 'own', 'and the state follows the fieldset and the attribute (#state)');
+  }, 'which switches are disabled');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<switch disabled id="s"></switch>');
+    $('#s').checked = true;
+    assert_true($('#s').checked, 'script can still change a disabled switch (#idl)');
+    assert_true($('#s').matches(':checked:disabled'), 'and both pseudo-classes should match (#state)');
+  }, 'script can change a disabled switch');
+
+  promise_test(async (t) => {
+    // "should": a browser that brings back a checkbox brings back a switch.
+    const frame = document.createElement('iframe');
+    t.add_cleanup(() => frame.remove());
+    const shown = (name) => t.step_wait(() => {
+      try {
+        return frame.contentWindow.location.pathname.endsWith(name) && frame.contentDocument.readyState === 'complete';
+      } catch {
+        return false; // Between documents.
+      }
+    }, `the frame should show ${name}`);
+    frame.src = `resources/restore-form.html${location.search}`;
+    document.body.append(frame);
+    await shown('/restore-form.html');
+    await Promise.resolve();
+    const $ = (id) => frame.contentDocument.getElementById(id);
+    assert_true($('on') instanceof frame.contentWindow.HTMLSwitchElement, 'precondition: a <switch> should be an HTMLSwitchElement (#idl)');
+    for (const id of ['on', 'off', 'checkbox']) $(id).click();
+    assert_array_equals(['on', 'off', 'checkbox'].map((id) => $(id).checked), [true, false, true], 'precondition: a click changes each of them (#activation)');
+    $('leave').submit();
+    await shown('/blank.html');
+    frame.contentWindow.history.back();
+    await shown('/restore-form.html');
+    // Restoring form control state can take a moment after the load event.
+    await new Promise((resolve) => { t.step_timeout(resolve, 200); });
+    assert_implements_optional($('checkbox').checked, 'this browser restores the state of a checkbox when the user goes back');
+    assert_true($('on').checked, 'a switch that the user turned on should be on again (#state)');
+    assert_false($('off').checked, 'and one that the user turned off should be off again (#state)');
+  }, 'a browser that restores a checkbox restores a switch');
 </script>

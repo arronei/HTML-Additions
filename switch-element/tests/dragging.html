@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>Switch element: dragging</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/switch-element/spec/#dragging">
+<meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
@@ -68,4 +69,315 @@
     await drag($('#s'), [40, 0], [120, 0]);
     assert_false($('#s').checked);
   }, 'a disabled switch can not be dragged');
+
+  // The subtests below use `sized` and `dragAndWatch()` from resources/switch.js: the thumb travels exactly 200px.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const events = recordAllEvents(t);
+    const during = await dragAndWatch($('#s'), [[-40, 0], [60, 0], [100, 0]], { from: [-90, 0],
+      sample: () => [$('#s').checked, $('#s').matches(':checked'), events.length, place($('#s')) > 0.2].join() });
+    assert_array_equals(during, Array(3).fill('false,false,0,true'),
+      'while the thumb follows the pointer, the state should stay as it was, and no click, input, or change should fire (#dragging)');
+    assert_array_equals(events, ['click s', 'input s', 'change s'], 'the release should fire one click, one input, and one change, in that order (#dragging, #activation)');
+    assert_true($('#s').checked, 'and turn the switch on (#dragging)');
+  }, 'the state and the events wait for the release');
+
+  // What a page can see of a click.
+  const describe = (event) => ({ interface: event.constructor.name, isTrusted: event.isTrusted, target: event.target.id, bubbles: event.bubbles,
+    cancelable: event.cancelable, composed: event.composed, detail: event.detail, button: event.button, pointerType: event.pointerType });
+  for (const [where, end] of [['inside', [60, 0]], ['outside', [60, 150]]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+      const clicks = [];
+      const listener = (event) => clicks.push(describe(event));
+      addEventListener('click', listener, true);
+      t.add_cleanup(() => removeEventListener('click', listener, true));
+      await dragAndWatch($('#s'), [[0, 0], end], { from: [-90, 0] });
+      assert_true($('#s').checked, 'precondition: the drag should turn the switch on (#dragging)');
+      assert_equals(clicks.length, 1, `released ${where} the switch, there should be exactly one click in the whole page (#dragging)`);
+      await new test_driver.Actions().pointerMove(0, 0, { origin: $('#s') }).pointerDown().pointerUp().send();
+      assert_equals(clicks.length, 2, 'precondition: a press should fire a click too (#activation)');
+      assert_object_equals(clicks[0], clicks[1], 'the click after a drag "is the same event as for a press that doesn\'t move" (#dragging)');
+    }, `a drag released ${where} the switch fires one click, the same as a press does`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const events = recordAllEvents(t);
+    const places = await dragAndWatch($('#s'), [[0, 0], [60, 0], [60, 180]], { from: [-90, 0], sample: () => place($('#s')) });
+    assert_equals(places.length, 3, 'precondition: the pointer should have rested at every point');
+    assert_approx_equals(places[2], 0.75, 0.011, 'a drag lasts "also when the pointer leaves the switch", so the thumb should still follow the pointer (#dragging)');
+    assert_true($('#s').checked, 'released below the switch at 0.75, it should be on (#dragging)');
+    assert_array_equals(events, ['click s', 'input s', 'change s'], 'with one click, at the switch and nowhere else (#dragging)');
+  }, 'a drag goes on when the pointer leaves the switch');
+
+  for (const [where, end] of [['inside', [-60, 0]], ['outside', [-60, 150]]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+      const events = recordAllEvents(t);
+      const places = await dragAndWatch($('#s'), [[60, 0], end], { from: [-90, 0], sample: () => place($('#s')) });
+      assert_approx_equals(places[0], 0.75, 0.011, 'precondition: the thumb should follow the pointer (#dragging)');
+      assert_false($('#s').checked, 'released at 0.15, the switch should stay off (#dragging)');
+      assert_array_equals(events, [], `and no click should fire anywhere, although the pointer was pressed on the switch and released ${where} it (#dragging)`);
+      assert_equals(place($('#s')), 0, 'the thumb should be back where the state puts it (#dragging)');
+    }, `a drag back to the start, released ${where} the switch, fires no click anywhere`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const [during] = await dragAndWatch($('#s'), [[0, 150]], { sample: () => place($('#s')) });
+    assert_switch($('#s'));
+    assert_equals(during, 0, 'movement across the inline axis is not a drag, so the thumb should stay (#dragging)');
+    assert_false($('#s').checked, 'and a press that is released outside the switch is not a click on it (#activation)');
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('#s') }).pointerDown().pointerUp().send();
+    assert_true($('#s').checked, 'a press that is released on the switch is (#activation)');
+
+    // Released inside the switch, the same movement is a click, which a drag that ends where it began would not be.
+    const tall = await fixture(t, `${sized}<switch id="tall" style="block-size: 120px"><thumb></thumb></switch>`);
+    const [inside] = await dragAndWatch(tall('#tall'), [[0, 40]], { from: [0, -40], sample: () => place(tall('#tall')) });
+    assert_equals(inside, 0, 'the thumb should stay when the pointer moves across a tall switch (#dragging)');
+    assert_true(tall('#tall').checked, 'and the release inside it is a click, because there was no drag (#dragging)');
+  }, 'movement across the inline axis is not a drag');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<p id="p">Start here</p><switch id="s"><thumb></thumb></switch>`);
+    const events = recordEvents($('#s'));
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('#p') }).pointerDown()
+      .pointerMove(-80, 0, { origin: $('#s') }).pointerMove(80, 0, { origin: $('#s') }).pointerUp().send();
+    assert_switch($('#s'));
+    assert_false($('#s').checked, 'a drag starts when the pointer is pressed on the switch, not when it comes over it (#dragging)');
+    assert_array_equals(events, [], 'so nothing should fire (#dragging)');
+    await dragAndWatch($('#s'), [[0, 0], [60, 0]], { from: [-90, 0] });
+    assert_true($('#s').checked, 'a press on the switch that moves as far turns it on (#dragging)');
+  }, 'a press that starts elsewhere is not a drag');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<label id="l">Wi-Fi <switch id="s"><on><b id="b">On</b></on><thumb><off>x</off></thumb></switch></label>`);
+    for (const [from, name] of [[-100, 'the thumb'], [0, 'the middle'], [100, 'the far end']]) {
+      $('#s').checked = false;
+      const events = recordEvents($('#s'));
+      await dragAndWatch($('#s'), [[from + 60, 0], [from + 150, 0]], { from: [from, 0] });
+      assert_true($('#s').checked, `pressed on ${name}, 150px should turn the switch on: a drag can start anywhere on it (#dragging)`);
+      assert_array_equals(events, ['click s true', 'input s true', 'change s true'], `once, also inside a label (#dragging, #labels): ${name}`);
+    }
+  }, 'a drag can start anywhere on the switch, also inside a label');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const events = recordEvents($('#s'), ['click']);
+    await dragAndWatch($('#s'), [[0, 0], [60, 0]], { from: [-90, 0] });
+    assert_array_equals(events, ['click s true'], 'the drag should turn the switch on (#dragging)');
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('#s') }).pointerDown().pointerUp().send();
+    assert_array_equals(events, ['click s true', 'click s false'], 'and the next press should turn it off as usual (#activation)');
+    await dragAndWatch($('#s'), [[60, 0], [-60, 0]], { from: [-90, 0] });
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('#s') }).pointerDown().pointerUp().send();
+    assert_array_equals(events.slice(2), ['click s true'], 'also after a drag that changed nothing (#activation)');
+  }, 'a press right after a drag works as usual');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const events = recordEvents($('#s'));
+    $('#s').addEventListener('click', (event) => event.preventDefault());
+    const places = await dragAndWatch($('#s'), [[0, 0], [60, 0]], { from: [-90, 0], sample: () => place($('#s')) });
+    assert_approx_equals(places[1], 0.75, 0.011, 'precondition: the thumb should follow the pointer (#dragging)');
+    assert_array_equals(events, ['click s true'], 'the click should fire with the new state, and canceling it should stop input and change (#activation)');
+    assert_false($('#s').checked, 'canceling the click should refuse the change (#dragging)');
+    assert_equals(place($('#s')), 0, 'and the thumb should go back (#dragging)');
+  }, 'canceling the click after a drag puts the thumb and the state back');
+
+  // What happens to a drag when something else happens to the switch. `act` runs while the thumb is at 0.5, and the pointer then goes on to `last`,
+  // on the side where a drag that hadn't ended would click. `on` is the state afterward, and `fires` what `act` itself fires.
+  const form = (attributes) => `${sized}<form><fieldset style="border: 0; padding: 0; margin: 0"><switch ${attributes} id="s"><thumb></thumb></switch></fieldset></form>`;
+  const [towardOn, towardOff, towardOffOutside] = [[60, 0], [-60, 0], [-60, 150]];
+  const endings = [
+    { name: 'the switch is disabled', act: ($) => { $('#s').disabled = true; }, undo: ($) => { $('#s').disabled = false; } },
+    { name: 'a fieldset around the switch is disabled', act: ($) => { $('fieldset').disabled = true; }, undo: ($) => { $('fieldset').disabled = false; } },
+    { name: 'the switch is removed', act: ($) => { $('#s').remove(); }, removed: true },
+    { name: 'the switch is removed and put back at once', act: ($) => { const s = $('#s'); s.remove(); $('fieldset').append(s); } },
+    { name: 'script turns the switch on', act: ($) => { $('#s').checked = true; }, last: towardOff, on: true },
+    { name: 'script turns the switch on and off again at once', act: ($) => { $('#s').checked = true; $('#s').checked = false; } },
+    { name: 'script adds the checked attribute, which turns the switch on', act: ($) => { $('#s').setAttribute('checked', ''); }, last: towardOff, on: true },
+    { name: 'script clicks the switch', act: ($) => { $('#s').click(); }, last: towardOff, on: true, fires: ['click s', 'input s', 'change s'] },
+    { name: 'a form reset turns the switch on', start: ($) => { $('#s').defaultChecked = true; $('#s').checked = false; }, act: ($) => { $('form').reset(); }, last: towardOffOutside, on: true },
+  ];
+  for (const { name, start, act, undo, removed = false, last = towardOn, on = false, fires = [] } of endings) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, form(''));
+      const el = $('#s');
+      start?.($);
+      await Promise.resolve();
+      const events = recordAllEvents(t);
+      for (const type of ['click', 'input', 'change']) { // Which don't reach the window while the switch is out of the document.
+        el.addEventListener(type, () => { if (!el.isConnected) events.push(`${type} at the removed switch`); });
+      }
+      const seen = [];
+      const places = await dragAndWatch(el, [[-40, 0], [10, 0], last], { from: [-90, 0], sample: () => place(el),
+        arrived: [undefined, () => { seen.push(place(el)); act($); }] });
+      assert_approx_equals(places[0], 0.25, 0.011, 'precondition: the thumb should follow the pointer (#dragging)');
+      assert_approx_equals(seen[0], 0.5, 0.011, 'precondition: also right before the drag ends (#dragging)');
+      if (!removed) {
+        assert_equals(places[1], +on, `when ${name}, the drag should end at once, and the thumb move to where the state puts it (#dragging)`);
+        assert_equals(places[2], +on, 'and it should not follow the pointer any more (#dragging)');
+      }
+      assert_equals(el.checked, on, 'the release should change nothing, as if the pointer had been canceled (#dragging)');
+      assert_array_equals(events, fires, '"the release fires no click event", at the switch or anywhere else (#dragging)');
+      undo?.($);
+      if (removed) $('fieldset').append(el);
+      await Promise.resolve();
+      assert_equals(place(el), +on, 'the thumb should be where the state puts it (#the-thumb-position)');
+      await new test_driver.Actions().pointerMove(0, 0, { origin: el }).pointerDown().pointerUp().send();
+      assert_equals(el.checked, !on, 'and the next press should work as usual (#activation)');
+    }, `a drag ends when ${name}`);
+  }
+
+  for (const [name, dirty, act] of [
+    ['script sets checked to the state the switch has', false, ($) => { $('#s').checked = false; }],
+    ['a form reset leaves the state as it is', false, ($) => { $('form').reset(); }],
+    ['script adds the checked attribute, and the state is dirty', true, ($) => { $('#s').setAttribute('checked', ''); }],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, form(''));
+      if (dirty) $('#s').checked = false;
+      const events = recordAllEvents(t);
+      const places = await dragAndWatch($('#s'), [[-40, 0], [10, 0], [60, 0]], { from: [-90, 0], sample: () => place($('#s')),
+        arrived: [undefined, () => act($)] });
+      assert_places(places, [0.25, 0.5, 0.75], `a drag ends when the checkedness is changed, and it isn't when ${name}, so the thumb should still follow the pointer (#dragging)`);
+      assert_true($('#s').checked, 'and the release at 0.75 should turn the switch on (#dragging)');
+      assert_array_equals(events, ['click s', 'input s', 'change s'], 'with one click, one input, and one change (#dragging)');
+    }, `a drag goes on when ${name}`);
+  }
+
+  for (const [name, button] of [['middle', 1], ['right', 2]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+      const events = recordAllEvents(t);
+      const pressed = [];
+      $('#s').addEventListener('pointerdown', (event) => pressed.push(event.button));
+      const noMenu = (event) => event.preventDefault();
+      addEventListener('contextmenu', noMenu);
+      t.add_cleanup(() => removeEventListener('contextmenu', noMenu));
+      const other = await dragAndWatch($('#s'), [[-40, 0], [60, 0]], { from: [-90, 0], button, sample: () => place($('#s')) });
+      assert_array_equals(pressed, [button], `precondition: the ${name} button should be pressed on the switch`);
+      assert_array_equals(other, [0, 0], 'a drag starts when the pointer is pressed "with its main button", so the thumb should stay (#dragging)');
+      assert_switch($('#s'));
+      assert_false($('#s').checked, 'and so should the state (#dragging)');
+      assert_array_equals(events, [], 'with no click, input, or change (#dragging)');
+      const main = await dragAndWatch($('#s'), [[-40, 0], [60, 0]], { from: [-90, 0], sample: () => place($('#s')) });
+      assert_places(main, [0.25, 0.75], 'with the main button, the thumb should follow the same movement (#dragging)');
+      assert_true($('#s').checked, 'and the switch go on (#dragging)');
+    }, `the ${name} button doesn't drag the thumb`);
+  }
+
+  // The pointer is pressed on the thumb each time. In all but the first, something else than an ancestor's `draggable` could be dragged.
+  const picture = 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2230%22 height=%2210%22><rect width=%2230%22 height=%2210%22/></svg>';
+  for (const [name, html, select] of [
+    ['in a draggable element', '<div draggable="true"><b id="text">Drag this text</b><br><switch id="s"><thumb></thumb></switch></div>'],
+    ['that is draggable itself', '<switch draggable="true" id="s"><thumb></thumb></switch>'],
+    ['with a picture in its thumb', `<switch id="s"><thumb><img src="${picture}" width="30" height="10" alt=""></thumb></switch>`],
+    ['in selected text', '<p id="p">Selected <switch id="s"><thumb></thumb></switch> text</p>', '#p'],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, sized + html);
+      if (select) getSelection().selectAllChildren($(select));
+      t.add_cleanup(() => getSelection().removeAllRanges());
+      const started = [];
+      const listener = (event) => { started.push(event.target.id || event.target.nodeName); event.preventDefault(); };
+      addEventListener('dragstart', listener, true);
+      t.add_cleanup(() => removeEventListener('dragstart', listener, true));
+      const events = recordAllEvents(t);
+      const places = await dragAndWatch($('#s'), [[-90, 0], [-50, 0], [50, 0]], { from: [-100, 0], sample: () => place($('#s')) });
+      assert_array_equals(started, [], 'pressing the pointer on a switch "doesn\'t start a drag-and-drop operation" (#dragging)');
+      assert_places(places.slice(1), [0.25, 0.75], 'so the thumb should follow the pointer (#dragging)');
+      assert_true($('#s').checked, 'and the switch should go on (#dragging)');
+      assert_array_equals(events, ['click s', 'input s', 'change s'], 'with one click, one input, and one change (#dragging)');
+      if (!$('#text')) return;
+      await dragAndWatch($('#text'), [[10, 0], [30, 0]], { from: [-20, 0] });
+      assert_equals(started.length, 1, "beside the switch, the ancestor's drag and drop should still work (HTML, draggable)");
+    }, `dragging the thumb of a switch ${name} doesn't start a drag and drop`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch disabled id="s"><thumb></thumb></switch><switch id="e"><thumb></thumb></switch>
+      <fieldset disabled style="border: 0; padding: 0; margin: 0"><switch id="f"><thumb></thumb></switch></fieldset>`);
+    const sample = (id) => () => place($(id));
+    const [events, inFieldset] = [recordEvents($('#s')), recordEvents($('#f'))];
+    const still = await dragAndWatch($('#s'), [[0, 0], [60, 0]], { from: [-90, 0], sample: sample('#s') });
+    still.push(...await dragAndWatch($('#f'), [[0, 0], [60, 0]], { from: [-90, 0], sample: sample('#f') }));
+    const moving = await dragAndWatch($('#e'), [[0, 0], [60, 0]], { from: [-90, 0], sample: sample('#e') });
+    assert_places(moving, [0.45, 0.75], 'precondition: the thumb of an enabled switch should follow the pointer (#dragging)');
+    assert_array_equals(still, [0, 0, 0, 0], 'the thumb of a disabled switch, or of one in a disabled fieldset, should not (#dragging)');
+    assert_false($('#s').checked || $('#f').checked, 'and the state should stay (#dragging)');
+    assert_array_equals([...events, ...inFieldset], [], 'with no events (#dragging)');
+  }, "the thumb of a disabled switch doesn't follow the pointer");
+
+  // The page scrolls both ways in these, so a finger that the switch doesn't claim scrolls it.
+  const scroller = '<style>.room { block-size: 3000px; inline-size: 3000px; }</style>';
+  const scrollsBack = (t) => t.add_cleanup(() => scrollTo(0, 0));
+  for (const [name, style, [x, y]] of [['horizontal', '', [1, 0]], ['vertical', 'writing-mode: vertical-rl', [0, 1]]]) {
+    promise_test(async (t) => {
+      scrollsBack(t);
+      const $ = await fixture(t, `${sized}${scroller}<switch id="s" style="${style}"><thumb></thumb></switch><div class="room"></div>`);
+      const events = recordEvents($('#s'));
+      const at = (distance) => [x * distance, y * distance];
+      const places = await dragAndWatch($('#s'), [at(-40), at(10), at(60)], { from: at(-90), touch: true, sample: () => place($('#s')) });
+      assert_places(places, [0.25, 0.5, 0.75], 'the thumb should follow the finger (#dragging)');
+      assert_true($('#s').checked, 'the release at 0.75 should turn the switch on (#dragging)');
+      assert_array_equals(events, ['click s true', 'input s true', 'change s true'], 'with one click, one input, and one change (#dragging)');
+      assert_array_equals([scrollX, scrollY], [0, 0], 'and the page should not scroll, because the switch claims movement along its inline axis (#default-style-sheet)');
+      await dragAndWatch($('#s'), [at(-10), at(-60)], { from: at(90), touch: true });
+      assert_false($('#s').checked, 'and a finger that moves back should turn it off (#dragging)');
+    }, `a finger can drag a ${name} switch`);
+  }
+
+  promise_test(async (t) => {
+    scrollsBack(t);
+    const $ = await fixture(t, `${sized}${scroller}<div style="block-size: 250px"></div><switch id="s"><thumb></thumb></switch><div class="room"></div>`);
+    const events = recordEvents($('#s'));
+    await dragAndWatch($('#s'), [[0, -40], [0, -80], [0, -120]], { touch: true });
+    assert_switch($('#s'));
+    assert_false($('#s').checked, 'a finger that moves across the inline axis neither drags the thumb nor clicks (#dragging)');
+    assert_array_equals(events, [], 'so no events should fire (#dragging)');
+    assert_greater_than(scrollY, 0, 'and the page should scroll, because the switch claims only movement along its inline axis (#default-style-sheet)');
+    scrollTo(0, 0);
+    await dragAndWatch($('#s'), [[-40, 0], [60, 0]], { from: [-90, 0], touch: true });
+    assert_true($('#s').checked, 'a finger that moves along it should turn the switch on (#dragging)');
+  }, 'a finger that moves across the switch scrolls the page');
+
+  promise_test(async (t) => {
+    scrollsBack(t);
+    // The page gives the movement back to the browser, which takes the finger for scrolling and cancels the pointer.
+    const $ = await fixture(t, `${sized}${scroller}<style>#s { touch-action: auto; }</style><switch checked id="s"><thumb></thumb></switch><div class="room"></div>`);
+    const events = recordEvents($('#s'));
+    let canceled = 0;
+    $('#s').addEventListener('pointercancel', () => canceled++);
+    await dragAndWatch($('#s'), [[60, 0], [20, 0], [-20, 0], [-80, 0]], { from: [90, 0], touch: true });
+    assert_switch($('#s'));
+    assert_implements_optional(canceled === 1, 'precondition: scrolling the page cancels the pointer');
+    assert_true($('#s').checked, '"If the pointer is canceled, the state stays as it is" (#dragging)');
+    assert_array_equals(events, [], 'and no events should fire (#dragging)');
+    assert_equals(place($('#s')), 1, 'and the thumb should be where the state puts it (#dragging)');
+    scrollTo(0, 0);
+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('#s') }).pointerDown().pointerUp().send();
+    assert_false($('#s').checked, 'the next press should work as usual (#activation)');
+  }, 'when the pointer is canceled, the state stays as it is');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    assert_switch($('#s'));
+    const events = recordAllEvents(t);
+    let before = null, after = null;
+    $('#s').addEventListener('keydown', () => { before = place($('#s')); });
+    // The next movement after Space, then a rendering update.
+    $('#s').addEventListener('keyup', () => addEventListener('pointermove', () => rendered().then(() => { after = place($('#s')); }), { once: true }));
+    await new test_driver.Actions().addKeyboard('keys').addPointer('mouse', 'mouse')
+      .pointerMove(-60, 0, { origin: $('#s') }).pointerDown().pointerMove(-10, 0, { origin: $('#s') }).pause(100, 'pointer')
+      .addTick().keyDown(' ').addTick().keyUp(' ').addTick()
+      .pointerMove(0, 0, { origin: $('#s') }).pause(150, 'pointer').pointerUp().send();
+    await rendered();
+    assert_approx_equals(before, 0.25, 0.011, 'precondition: the drag had started when Space was pressed (#dragging)');
+    assert_equals(after, 1, 'a drag ends when the checkedness is changed in any way, such as by the keyboard, so the thumb should be where the state puts it (#dragging)');
+    assert_true($('#s').checked, 'Space turned the switch on, and the release should not turn it off (#dragging)');
+    assert_array_equals(events, ['click s', 'input s', 'change s'], 'the events of Space only: the release should fire no click (#dragging)');
+  }, 'a drag ends when the user presses Space');
 </script>

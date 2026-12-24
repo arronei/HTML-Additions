@@ -1,0 +1,209 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Switch element: the thumb position during a drag</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/switch-element/spec/#dragging">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/switch-element/spec/#the-thumb-position">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/switch.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The switches here are 240px long with a 40px thumb, so the thumb travels 200px: see `sized` in resources/switch.js.
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const places = await dragAndWatch($('#s'), [[-40, 0], [10, 0], [60, 0], [60, 60], [10, 0]], { from: [-90, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.25, 0.5, 0.75, 0.75, 0.5], 'the thumb position should be where it was plus the distance moved along the inline axis divided by the 200px that the thumb travels (#dragging)');
+  }, 'the thumb position changes by the distance moved, divided by the distance the thumb travels');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s"><thumb></thumb></switch>`);
+    const places = await dragAndWatch($('#s'), [[-20, 0], [230, 0], [30, 0], [-130, 0], [-20, 0]], { from: [-70, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.25, 1, 0.5, 0, 0.25], 'the thumb position should stay between 0 and 1, and still count from where the pointer was pressed (#dragging)');
+    assert_false($('#s').checked, 'released at 0.25, the switch should stay off (#dragging)');
+  }, 'the thumb position stays between 0 and 1');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch checked id="s"><thumb></thumb></switch>`);
+    const places = await dragAndWatch($('#s'), [[40, 0], [-10, 0]], { from: [90, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.75, 0.5], 'the thumb of a switch that is on should start from 1 (#dragging)');
+  }, 'a drag of a switch that is on starts from 1');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s { switch-position: 0.25; }</style><switch id="s"><thumb></thumb></switch>`);
+    assert_approx_equals(place($('#s')), 0.25, 0.001, 'precondition: the page puts the thumb at 0.25 (#the-thumb-position)');
+    const places = await dragAndWatch($('#s'), [[-40, 0], [20, 0]], { from: [-90, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.5, 0.8], 'the thumb position "starts from where it was", and not from the state (#dragging)');
+    assert_true($('#s').checked, 'released at 0.8, the switch should be on (#dragging)');
+  }, "a drag starts from the thumb position that the page's own style gives");
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s { transition: switch-position 1000s linear; }</style><switch id="s"><thumb></thumb></switch>`);
+    place($('#s'));
+    $('#s').checked = true;
+    assert_less_than(place($('#s')), 0.1, 'precondition: the thumb should have only started to move (#the-thumb-position)');
+    const events = recordAllEvents(t);
+    const places = await dragAndWatch($('#s'), [[-30, 0], [-10, 0]], { from: [-90, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.3, 0.4], 'a drag that starts while the thumb is moving should start from where it is then (#dragging)');
+    assert_false($('#s').checked, 'released at 0.4, a switch that is on should go off (#dragging)');
+    assert_array_equals(events, ['click s', 'input s', 'change s'], 'with one click, one input, and one change (#dragging)');
+  }, 'a drag can start while the thumb is still moving');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s { transition: switch-position 6s linear; }</style><switch id="s"><thumb></thumb></switch>`);
+    let pressed;
+    $('#s').addEventListener('pointerdown', () => { pressed = place($('#s')); });
+    place($('#s'));
+    $('#s').checked = true;
+    const [at] = await dragAndWatch($('#s'), [[-30, 0]], { from: [-90, 0], hold: 800, sample: () => place($('#s')) });
+    assert_less_than(pressed, 0.4, 'precondition: the thumb should have only started to move when the pointer was pressed (#the-thumb-position)');
+    assert_approx_equals(at, pressed + 0.3, 0.04, 'the thumb position "starts from where it was when the pointer was pressed", and not from where the thumb is by the time the pointer moves (#dragging)');
+  }, 'a drag starts from where the thumb was when the pointer was pressed');
+
+  for (const [checked, distance, expected] of [[false, 100, true], [false, 98, false], [true, -100, true], [true, -102, false]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<switch ${checked ? 'checked' : ''} id="s"><thumb></thumb></switch>`);
+      const events = recordAllEvents(t);
+      const from = [checked ? 60 : -60, 0];
+      const places = await dragAndWatch($('#s'), [[from[0] + distance / 2, 0], [from[0] + distance, 0]], { from, sample: () => place($('#s')) });
+      assert_approx_equals(places[1], (checked ? 1 : 0) + distance / 200, 0.001, 'precondition: the thumb should be where the pointer took it (#dragging)');
+      assert_equals($('#s').checked, expected, 'at least 0.5 is on, and less than 0.5 is off (#dragging)');
+      assert_array_equals(events, checked === expected ? [] : ['click s', 'input s', 'change s'], 'the events of a change, or none (#dragging)');
+    }, `${checked ? 'on' : 'off'}, and released at ${(checked ? 1 : 0) + distance / 200}: ${expected ? 'on' : 'off'}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>
+      #s > on { opacity: switch-position(); } #s > off { opacity: calc(1 - switch-position()); } #s b { margin-left: calc(switch-position() * 100px); }
+      </style><switch id="s"><on>On</on><off>Off</off><thumb><on><b>1</b></on></thumb></switch>`);
+    const start = $('#s > thumb').getBoundingClientRect().left;
+    const [seen] = await dragAndWatch($('#s'), [[-30, 0]], { from: [-80, 0], sample: () => [
+      parseFloat(getComputedStyle($('#s > on')).opacity), parseFloat(getComputedStyle($('#s > off')).opacity),
+      parseFloat(getComputedStyle($('b')).marginLeft) / 100, ($('#s > thumb').getBoundingClientRect().left - start) / 200] });
+    assert_places(seen, [0.25, 0.75, 0.25, 0.25], 'the on side, the off side, the content of the thumb, and the box of the thumb should follow the drag (#the-thumb-position)');
+  }, 'every part of the switch follows a drag');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s { switch-position: 0 !important; }</style><switch id="s"><thumb></thumb></switch>`);
+    const places = await dragAndWatch($('#s'), [[-40, 0], [40, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.2, 0.6], 'during a drag the user agent overrides switch-position "above every declaration", also an important one (#the-thumb-position)');
+    assert_true($('#s').checked, 'released at 0.6, the switch should be on (#dragging)');
+    assert_equals(place($('#s')), 0, "after the drag, the page's declaration should apply again (#the-thumb-position)");
+  }, 'a drag overrides an important declaration');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<switch id="s" style="switch-position: 0.1 !important"><thumb></thumb></switch>`);
+    assert_approx_equals(place($('#s')), 0.1, 0.001, 'precondition: the style attribute puts the thumb at 0.1 (#the-thumb-position)');
+    const places = await dragAndWatch($('#s'), [[-40, 0], [40, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.3, 0.7], 'during a drag the user agent overrides switch-position "above every declaration" (#the-thumb-position)');
+    assert_approx_equals(place($('#s')), 0.1, 0.001, 'after the drag, the style attribute should apply again (#the-thumb-position)');
+    assert_equals($('#s').getAttribute('style'), 'switch-position: 0.1 !important', 'and be as it was (#the-thumb-position)');
+  }, 'a drag overrides an important declaration in the style attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s { transition: switch-position 1000s linear !important; }</style><switch id="s"><thumb></thumb></switch>`);
+    const places = await dragAndWatch($('#s'), [[-30, 0], [70, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.25, 0.75], 'the override is "without the transition", so the thumb should be where the pointer is at once (#the-thumb-position)');
+  }, 'during a drag there is no transition');
+
+  for (const [name, x, expected] of [['that turns the switch on', 70, 1], ['that changes nothing', -30, 0]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<style>#s { transition: switch-position 1000s linear; }</style><switch id="s"><thumb></thumb></switch>`);
+      const places = await dragAndWatch($('#s'), [[-50, 0], [x, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+      const released = (x + 80) / 200;
+      assert_approx_equals(places[1], released, 0.011, 'precondition: the thumb should be where the pointer took it (#dragging)');
+      assert_equals($('#s').checked, expected === 1, 'the state after the drag (#dragging)');
+      assert_approx_equals(place($('#s')), released, 0.05, 'the thumb should move on "from where it was released", with the transition (#dragging)');
+      const transitions = $('#s').getAnimations();
+      assert_equals(transitions.length, 1, 'one transition should be running, of switch-position (#the-thumb-position)');
+      transitions[0].finish();
+      assert_approx_equals(place($('#s')), expected, 0.001, 'to where the state puts it (#dragging)');
+    }, `after a drag ${name}, the thumb moves on from where it was released`);
+  }
+
+  // Which way the pointer has to move for on, in [x, y].
+  const directions = [
+    ['horizontal-tb', 'ltr', [1, 0]], ['horizontal-tb', 'rtl', [-1, 0]], ['vertical-rl', 'ltr', [0, 1]], ['vertical-rl', 'rtl', [0, -1]],
+    ['vertical-lr', 'ltr', [0, 1]], ['vertical-lr', 'rtl', [0, -1]], ['sideways-rl', 'ltr', [0, 1]], ['sideways-rl', 'rtl', [0, -1]],
+    ['sideways-lr', 'ltr', [0, -1]], ['sideways-lr', 'rtl', [0, 1]],
+  ];
+  for (const [mode, direction, [x, y]] of directions) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<switch dir="${direction}" style="writing-mode: ${mode}" id="s"><thumb></thumb></switch>`);
+      const at = (distance) => [x * distance, y * distance];
+      const places = await dragAndWatch($('#s'), [at(-40), at(60)], { from: at(-90), sample: () => place($('#s')) });
+      assert_places(places, [0.25, 0.75], 'the thumb should follow the pointer toward the end of the line (#dragging, #edge-direction)');
+      assert_true($('#s').checked, 'released at 0.75, the switch should be on (#dragging)');
+      const back = await dragAndWatch($('#s'), [at(40), at(-60)], { from: at(90), sample: () => place($('#s')) });
+      assert_places(back, [0.75, 0.25], 'and back toward the start of the line (#dragging, #edge-direction)');
+      assert_false($('#s').checked, 'released at 0.25, it should be off (#dragging)');
+    }, `the thumb follows the pointer in ${mode} ${direction}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>
+      #s { padding-inline: 15px; border: solid; border-width: 0 10px 0 20px; }
+      #s > thumb { margin-inline-start: calc(switch-position() * (100% - 40px)); }</style><switch id="s"><thumb></thumb></switch>`);
+    // 240px, without 30px of border and 30px of padding, leaves 180px, and the thumb takes 40px of that.
+    const places = await dragAndWatch($('#s'), [[-45, 0], [25, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.25, 0.75], 'the thumb travels 140px inside the border and the padding, and should follow the pointer (#dragging)');
+  }, "the distance the thumb travels doesn't include padding and border");
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s > thumb { inline-size: 20px; margin-inline-start: calc(20px + switch-position() * 160px); }</style>
+      <switch id="s"><thumb></thumb></switch>`);
+    const start = $('thumb').getBoundingClientRect().left;
+    const moved = await dragAndWatch($('#s'), [[-40, 0], [40, 0]], { from: [-80, 0], sample: () => $('thumb').getBoundingClientRect().left - start });
+    assert_equals(moved.length, 2, 'precondition: the pointer should have rested at both points');
+    assert_approx_equals(moved[0], 40, 2, "the page's style makes the thumb travel 160px, so 40px of movement is 0.25, and the thumb stays under the pointer (#dragging)");
+    assert_approx_equals(moved[1], 120, 2, 'and 120px is 0.75 (#dragging)');
+  }, "the thumb stays under the pointer when the page's style changes how far it travels");
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s > thumb { margin: 0; translate: calc(10px + switch-position() * 160px) 0; }</style><switch id="s"><thumb></thumb></switch>`);
+    const start = $('thumb').getBoundingClientRect().left;
+    const moved = await dragAndWatch($('#s'), [[-50, 0], [30, 0]], { from: [-90, 0], sample: () => $('thumb').getBoundingClientRect().left - start });
+    assert_equals(moved.length, 2, 'precondition: the pointer should have rested at both points');
+    assert_approx_equals(moved[0], 40, 2, 'the travel is "the distance between where it is drawn at 0 and at 1, whatever the page\'s style", here with translate, so the thumb should stay under the pointer (#dragging)');
+    assert_approx_equals(moved[1], 120, 2, 'also farther along (#dragging)');
+    assert_true($('#s').checked, 'and 120px of 160px should turn the switch on (#dragging)');
+  }, 'the thumb stays under the pointer when the page moves it with translate');
+
+  for (const style of ['scale: 2; transform-origin: 0 0', 'zoom: 2']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, `${sized}<div style="inline-size: 300px; ${style}"><switch id="s"><thumb></thumb></switch></div>`);
+      const { width } = $('#s').getBoundingClientRect();
+      assert_approx_equals(width, 480, 1, 'precondition: the switch should be drawn at twice its size');
+      const start = $('thumb').getBoundingClientRect().left;
+      const moved = await dragAndWatch($('#s'), [[-100, 0], [100, 0]], { from: [-200, 0], sample: () => $('thumb').getBoundingClientRect().left - start });
+      assert_equals(moved.length, 2, 'precondition: the pointer should have rested at both points');
+      assert_approx_equals(moved[0], 100, 3, 'the thumb is drawn 400px farther at 1 than at 0, so 100px of movement is 0.25, and the thumb stays under the pointer (#dragging)');
+      assert_approx_equals(moved[1], 300, 3, 'and 300px is 0.75 (#dragging)');
+      assert_true($('#s').checked, 'so the switch should go on (#dragging)');
+    }, `the thumb stays under the pointer in a switch that is drawn larger, with ${style.split(':')[0]}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>switch::slider-thumb { box-sizing: border-box; inline-size: 40px; margin-inline: calc(switch-position() * 200px) 0; }</style>
+      <switch id="s"></switch>`);
+    const places = await dragAndWatch($('#s'), [[-30, 0], [70, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+    assert_places(places, [0.25, 0.75], 'a thumb that the user agent draws should follow the pointer as an element does (#dragging, #parts)');
+    assert_true($('#s').checked, 'released at 0.75, the switch should be on (#dragging)');
+  }, 'a switch with no thumb element can be dragged too');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${sized}<style>#s > thumb { margin: 0; }</style><switch id="s"><thumb></thumb></switch>`);
+    assert_switch($('#s'));
+    const events = recordEvents($('#s'));
+    const places = await dragAndWatch($('#s'), [[-40, 0], [60, 0]], { from: [-80, 0], sample: () => place($('#s')) });
+    assert_places(places, [0, 0], 'the thumb is drawn in the same place at 0 and at 1, so a drag should not start (#dragging)');
+    assert_true($('#s').checked, 'with no drag, a press and a release on the switch is a click (#activation)');
+    assert_array_equals(events, ['click s true', 'input s true', 'change s true'], 'one click, as for any press (#activation)');
+  }, "a switch whose thumb doesn't travel can be clicked but not dragged");
+</script>

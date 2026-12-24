@@ -80,4 +80,118 @@
     el.setCustomValidity('');
     assert_true($('#f').checkValidity());
   }, 'custom validity');
+
+  test(() => {
+    for (const name of ['HTMLSwitchElement', 'HTMLSwitchSideElement', 'HTMLSwitchThumbElement']) {
+      const { value, enumerable, writable, configurable } = Object.getOwnPropertyDescriptor(window, name) ?? {};
+      assert_equals(typeof value, 'function', `${name} should be exposed on Window (#idl, #parts)`);
+      assert_array_equals([enumerable, writable, configurable], [false, true, true], `${name} is an interface object (Web IDL)`);
+      assert_equals(value.name, name, `${name}.name`);
+      assert_equals(Object.getPrototypeOf(value), HTMLElement, `${name} should inherit from HTMLElement (#idl, #parts)`);
+      assert_equals(value.prototype[Symbol.toStringTag], name, `${name} should be the class string (Web IDL)`);
+      assert_throws_js(TypeError, () => new value(), `new ${name}() should throw: it has [HTMLConstructor], and nothing is defined for it (#idl, #parts; HTML, [HTMLConstructor])`);
+      assert_throws_js(TypeError, () => value(), `and so should ${name}() (Web IDL)`);
+    }
+    assert_equals(document.createElement('switch').constructor, HTMLSwitchElement, 'precondition: createElement() should still work (#idl)');
+  }, 'the interface objects, whose constructors throw when called directly');
+
+  test(() => {
+    for (const [name, isMethod, isReadOnly] of [
+      ['checked'], ['defaultChecked'], ['disabled'], ['name'], ['value'], ['form', false, true], ['type', false, true], ['willValidate', false, true],
+      ['validity', false, true], ['validationMessage', false, true], ['labels', false, true],
+      ['checkValidity', true], ['reportValidity', true], ['setCustomValidity', true],
+    ]) {
+      const member = Object.getOwnPropertyDescriptor(HTMLSwitchElement.prototype, name);
+      assert_true(member !== undefined, `HTMLSwitchElement should have its own ${name} (#idl)`);
+      assert_true(member.enumerable, `${name} should be enumerable (Web IDL)`);
+      if (isMethod) assert_equals(typeof member.value, 'function', `${name} is a method (#idl)`);
+      else assert_equals(typeof member.set, isReadOnly ? 'undefined' : 'function', `${name} is ${isReadOnly ? 'read-only' : 'read-write'} (#idl)`);
+    }
+    for (const name of ['HTMLSwitchSideElement', 'HTMLSwitchThumbElement']) {
+      assert_array_equals(Object.getOwnPropertyNames(window[name].prototype), ['constructor'], `${name} should have no members of its own (#parts)`);
+    }
+    for (const name of ['required', 'indeterminate', 'defaultValue', 'readOnly']) {
+      assert_false(name in HTMLSwitchElement.prototype, `there is no ${name} (#idl)`);
+    }
+  }, 'the members of the interfaces');
+
+  test(() => {
+    const el = document.createElement('switch');
+    assert_switch(el);
+    for (const [idl, content] of [['defaultChecked', 'checked'], ['disabled', 'disabled']]) {
+      el.setAttribute(content, 'false');
+      assert_equals(el[idl], true, `${idl} should be true for any value of the attribute (#idl)`);
+      el[idl] = 0;
+      assert_false(el.hasAttribute(content), `${idl} should convert what it is set to into a boolean (Web IDL)`);
+    }
+    el.checked = 'yes';
+    assert_equals(el.checked, true, 'checked should convert to a boolean too (Web IDL)');
+    assert_false(el.hasAttribute('checked'), 'and not change the attribute (#idl)');
+    el.name = null;
+    assert_equals(el.getAttribute('name'), 'null', 'name should convert to a string (Web IDL)');
+    el.value = 5;
+    assert_equals(el.value, '5', 'and so should value (Web IDL)');
+    el.setAttribute('value', '');
+    assert_equals(el.value, '', 'an empty value attribute is not a missing one (#idl)');
+    el.removeAttribute('value');
+    assert_equals(el.value, 'on', 'without the attribute, value should be "on" (#idl)');
+    el.setAttribute('type', 'checkbox');
+    assert_equals(el.type, 'switch', 'type should always be "switch" (#idl)');
+  }, 'the attributes convert what they are set to');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<label for="s" id="l1">One</label><switch id="s"></switch><switch id="none"></switch>');
+    const { labels } = $('#s');
+    assert_true(labels instanceof NodeList, 'labels should be a NodeList (#idl)');
+    assert_equals($('#none').labels.length, 0, 'which is empty without a label (#idl)');
+    const label = document.createElement('label');
+    label.htmlFor = 's';
+    $('#s').after(label);
+    assert_equals(labels.length, 2, 'the list should be live (#idl; HTML, labels)');
+    assert_equals($('#s').labels, labels, 'and the same object every time (#idl; HTML, labels)');
+    assert_equals(label.control, $('#s'), 'label.control should be the switch, which is labelable (#labels)');
+    assert_equals($('#l1').control, $('#s'), 'for each label (#labels)');
+  }, 'labels is a live NodeList');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><switch id="s"></switch></form>');
+    const el = $('#s');
+    assert_switch(el);
+    assert_true(el.validity instanceof ValidityState, 'validity should be a ValidityState (#idl)');
+    assert_equals(el.validationMessage, '', 'with no error, validationMessage should be empty (#idl)');
+    el.setCustomValidity('No');
+    el.disabled = true;
+    assert_equals(el.validationMessage, '', 'and also on a disabled switch, which is barred from constraint validation (#idl; HTML, validationMessage)');
+    assert_throws_js(TypeError, () => el.setCustomValidity(), 'setCustomValidity() needs an argument (#idl)');
+  }, 'the validation members');
+
+  test(() => {
+    const log = [];
+    class SwitchTest extends HTMLSwitchElement {
+      static observedAttributes = ['checked', 'disabled', 'name', 'value'];
+      attributeChangedCallback(name, before, after) { log.push(`${name} ${before}→${after}`); }
+    }
+    customElements.define('switch-test', SwitchTest, { extends: 'switch' });
+    const el = document.createElement('switch', { is: 'switch-test' });
+    assert_switch(el);
+    assert_implements_optional(el instanceof SwitchTest, 'customized built-in elements');
+    const after = (action) => { log.length = 0; action(); return log.join(); };
+    assert_equals(after(() => { el.defaultChecked = true; }), 'checked null→', 'defaultChecked runs reactions before it returns ([CEReactions], #idl)');
+    assert_equals(after(() => { el.disabled = true; }), 'disabled null→', 'disabled too ([CEReactions], #idl)');
+    assert_equals(after(() => { el.name = 'a'; }), 'name null→a', 'name too ([CEReactions], #idl)');
+    assert_equals(after(() => { el.value = 'b'; }), 'value null→b', 'value too ([CEReactions], #idl)');
+    assert_true(new SwitchTest() instanceof HTMLSwitchElement, 'and new works for a class that is defined for a switch ([HTMLConstructor], #idl)');
+  }, 'the setters run custom element reactions, and a defined class can be constructed');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<svg id="svg" width="100" height="50"><switch id="v"><g id="g"><rect id="r" width="100" height="50"></rect></g></switch></svg><switch id="s"></switch>`);
+    assert_switch($('#s'));
+    assert_equals($('#v').namespaceURI, 'http://www.w3.org/2000/svg', 'precondition: the parser makes an SVG element');
+    assert_true($('#v') instanceof SVGSwitchElement, "SVG's switch element should keep its interface (#html-changes)");
+    assert_false($('#v') instanceof HTMLSwitchElement, 'and not get this one (#html-changes)');
+    assert_equals(getComputedStyle($('#g')).display, 'inline', "the rules for an HTML switch's children should not reach its children (#html-changes, #default-style-sheet)");
+    assert_equals($('#r').getBoundingClientRect().width, 100, 'which should still be drawn (#html-changes)');
+    $('#v').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assert_equals($('#v').checked, undefined, 'and a click should not make it a control (#html-changes)');
+  }, "SVG's switch element stays as it is");
 </script>

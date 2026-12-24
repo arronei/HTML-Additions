@@ -9,6 +9,7 @@
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/switch.js"></script>
 <body>
+<table id="table"><form id="f1"><tr><td><switch name="s" checked id="s1"></switch><input name="i" id="i1"></td></tr></form></table>
 <script>
   'use strict';
 
@@ -50,4 +51,124 @@
     await Promise.resolve();
     assert_true($('#s').checked);
   }, 'after a reset, the state follows the attribute again');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><switch name="" checked></switch><switch checked></switch><switch name="off"></switch>
+      <datalist><switch name="datalist" checked id="d"></switch></datalist><fieldset disabled><legend><switch name="legend" checked></switch></legend><switch name="fieldset" checked></switch></fieldset>
+      <switch name="empty" value="" checked></switch><switch name="on" checked></switch></form>`);
+    assert_switch($('#d'));
+    assert_equals(submission($('#f')), 'legend=on&empty=&on=on',
+      'a switch with no name or an empty one, one that is off or disabled, and one in a datalist should be skipped; an empty value attribute is an empty value, and none is "on" (#forms)');
+  }, 'which switches are submitted, and with what value');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><switch name="s" id="s"></switch></form>');
+    $('#s').setAttribute('checked', '');
+    $('#s').checked = false;
+    assert_equals(submission($('#f')), '', 'the state counts, and not the attribute: off (#forms)');
+    $('#s').removeAttribute('checked');
+    $('#s').checked = true;
+    assert_equals(submission($('#f')), 's=on', 'and on (#forms)');
+  }, 'the state is submitted, not the attribute');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f" action="resources/blank.html" target="switch-submission"><switch name="wifi" checked></switch><switch name="sound"></switch><input name="q" value="1"><switch name="theme" value="dark" checked></switch>
+      <button id="b" name="go" value="1">Save</button></form><iframe name="switch-submission" id="frame"></iframe>`);
+    const loaded = new Promise((resolve) => {
+      $('#frame').addEventListener('load', () => { if ($('#frame').contentWindow.location.href !== 'about:blank') resolve(); });
+    });
+    $('#b').click();
+    await loaded;
+    assert_equals($('#frame').contentWindow.location.search, '?wifi=on&q=1&theme=dark&go=1', 'a real submission should have the switches that are on, in tree order with the other controls (#forms)');
+  }, 'a real submission has the switches in tree order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><switch name="in" id="in"></switch></form><form id="g"></form>
+      <switch name="by-id" form="f" checked id="by-id"></switch><form id="outer"><switch name="other" form="g" checked id="other"></switch><switch name="nowhere" form="missing" checked id="nowhere"></switch></form>`);
+    assert_switch($('#in'));
+    assert_array_equals(['#in', '#by-id', '#other', '#nowhere'].map((id) => $(id).form?.id ?? null), ['f', 'f', 'g', null],
+      'the form owner is the form that the form attribute names, if there is an attribute, and otherwise the nearest ancestor (#forms)');
+    assert_equals(submission($('#f')), 'by-id=on', 'and the switch is submitted with it (#forms)');
+    assert_equals(submission($('#g')), 'other=on', 'also from inside another form (#forms)');
+    assert_equals(submission($('#outer')), '', 'which does not submit it (#forms)');
+    $('#other').removeAttribute('form');
+    await Promise.resolve();
+    assert_equals($('#other').form, $('#outer'), 'without the attribute it is the ancestor (#forms)');
+    $('#by-id').setAttribute('form', 'g');
+    assert_equals($('#by-id').form, $('#g'), 'and a change of the attribute counts (#forms)');
+    assert_throws_js(TypeError, () => { $('#in').form = null; }, 'form is read-only (#idl)');
+  }, 'the form owner');
+
+  promise_test(async (t) => {
+    // In a table the parser closes the form element at once, so the controls end up outside it. The markup is at the top of this page.
+    const $ = (id) => document.getElementById(id);
+    t.add_cleanup(() => $('table').remove());
+    await Promise.resolve();
+    assert_switch($('s1'));
+    assert_false($('f1').contains($('s1')), 'precondition: the parser puts the switch outside the form element');
+    assert_equals($('i1').form, $('f1'), 'precondition: the parser gives an input there the form as its owner');
+    assert_equals($('s1').form, $('f1'), 'a switch is a form-associated element, so the parser should do the same for it (#the-switch-element; HTML, "create an element for the token")');
+    assert_equals(submission($('f1')), 's=on&i=', 'and it should be submitted with the form (#forms)');
+  }, 'the parser sets the form owner');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<form id="f"><input name="a" id="a"><switch name="s" id="s"></switch><button name="b" id="b"></button><switch id="n"></switch></form><switch name="s" form="f" id="o"></switch><fieldset id="fs"><switch id="in"></switch></fieldset>`);
+    assert_switch($('#s'));
+    assert_array_equals([...$('#f').elements].map((el) => el.id), ['a', 's', 'b', 'n', 'o'], 'a switch is a listed element, so form.elements should have it, in tree order (#the-switch-element)');
+    assert_equals($('#f').length, 5, 'and form.length count it (#the-switch-element)');
+    assert_equals($('#f').elements.namedItem('n'), $('#n'), 'by its ID (#the-switch-element)');
+    assert_array_equals([...$('#f').elements.namedItem('s')].map((el) => el.id), ['s', 'o'], 'or by its name, which two have here (#the-switch-element)');
+    assert_equals($('#f').n, $('#n'), 'and as a property of the form (#the-switch-element)');
+    assert_array_equals([...$('#fs').elements].map((el) => el.id), ['in'], 'and fieldset.elements should have it too (#the-switch-element)');
+  }, 'a switch is a listed element');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><switch checked id="a"></switch><switch id="b"></switch><switch disabled checked id="d"></switch></form><switch checked form="f" id="o"></switch><switch id="other"></switch>');
+    for (const id of ['a', 'b', 'd', 'o', 'other']) $(`#${id}`).checked = !$(`#${id}`).checked;
+    const state = () => ['a', 'b', 'd', 'o', 'other'].map((id) => +$(`#${id}`).checked).join('');
+    assert_equals(state(), '01001', 'precondition: every switch was changed (#idl)');
+    const during = [];
+    const cancel = (event) => { during.push(state()); event.preventDefault(); };
+    $('#f').addEventListener('reset', cancel);
+    $('#f').reset();
+    assert_equals(state(), '01001', 'a reset that is canceled should change nothing (#forms)');
+    $('#f').removeEventListener('reset', cancel);
+    $('#f').reset();
+    assert_array_equals(during, ['01001'], 'the reset event fires before anything is reset (HTML, reset a form)');
+    assert_equals(state(), '10111', 'reset() should set each switch of the form back to its checked attribute before it returns, also a disabled one and one with a form attribute, and leave others alone (#forms)');
+    $('#a').removeAttribute('checked');
+    await Promise.resolve();
+    assert_false($('#a').checked, 'and set the dirty checkedness flag to false, so the state follows the attribute again (#forms)');
+  }, 'which switches a reset resets, and when');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<form id="f"><fieldset id="fs"><switch id="s"></switch></fieldset><datalist><switch id="d"></switch></datalist></form>');
+    const el = $('#s');
+    assert_switch(el);
+    assert_false('required' in el, 'there is no required attribute (#forms)');
+    el.setAttribute('required', '');
+    assert_true(el.willValidate, 'a switch takes part in constraint validation (#forms)');
+    assert_true(el.checkValidity(), 'but has no constraints of its own: off is as good an answer as on, also with a required attribute (#forms)');
+    assert_true(el.matches(':valid'), 'so :valid should match (#forms; HTML, :valid)');
+    el.setCustomValidity('No');
+    assert_true(el.matches(':invalid'), 'and :invalid with a custom error (#forms)');
+    const invalid = [];
+    $('#f').addEventListener('invalid', (event) => { event.preventDefault(); invalid.push(event.target.id); }, true);
+    assert_false(el.checkValidity(), 'checkValidity() should return false then (#idl)');
+    assert_false(el.reportValidity(), 'and so should reportValidity() (#idl)');
+    assert_false($('#f').reportValidity(), 'and that of the form (#idl)');
+    assert_array_equals(invalid, ['s', 's', 's'], 'each fires invalid at the switch (#idl)');
+    el.checked = true;
+    assert_false(el.checkValidity(), 'changing the state should not clear the error (#forms)');
+    let submitted = 0;
+    $('#f').addEventListener('submit', (event) => { event.preventDefault(); submitted++; });
+    $('#f').requestSubmit();
+    assert_equals(submitted, 0, 'the error should block submission (#forms)');
+    el.disabled = true;
+    assert_false(el.willValidate, 'a disabled switch is barred from constraint validation (HTML, disabled)');
+    assert_true(el.checkValidity(), 'so it should not fail (HTML, disabled)');
+    assert_false($('#d').willValidate, 'and so is one in a datalist (HTML, datalist)');
+    $('#f').requestSubmit();
+    assert_equals(submitted, 1, 'and the form can be submitted (HTML, disabled)');
+  }, 'constraint validation');
 </script>

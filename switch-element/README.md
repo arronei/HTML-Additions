@@ -34,7 +34,8 @@ A `<switch>` element for a setting that is either on or off and takes effect at 
 
 This is [Open UI's switch element explainer](https://open-ui.org/components/switch.explainer/) written out as a spec, with
 all its anatomy pictures and edge cases. Open UI now supports
-[`<input type="checkbox" switch>`](https://github.com/whatwg/html/pull/9546) instead, which Safari has shipped since 17.4.
+[`<input type="checkbox" switch>`](https://html.spec.whatwg.org/multipage/input.html#attr-input-switch) instead, which is now in the HTML
+Standard and which Safari has shipped since 17.4.
 That one works as a checkbox in older browsers but can't have content. The spec says how the two
 [relate](spec/index.html#upstream).
 
@@ -43,8 +44,14 @@ For a button that stays pressed, such as Bold or Mute, see [Toggle buttons](../t
 | Folder | Contents |
 | --- | --- |
 | [spec/](spec/) | The specification. [index.bs](spec/index.bs) is the Bikeshed source, and [index.html](spec/index.html) is the rendered spec. |
-| [polyfill/](polyfill/) | A JavaScript implementation, with a [demo](polyfill/demo.html) and its own tests. |
-| [tests/](tests/) | Conformance tests in web-platform-tests format. |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/): checks the browser's own implementation, with a pass or fail for each behavior and checks by eye for what script can't see. |
+| [polyfill/](polyfill/) | A JavaScript implementation, with the [polyfill demo](polyfill/demo.html) and its own tests. |
+| [tests/](tests/) | Conformance tests in web-platform-tests format, and [REQUIREMENTS.md](tests/REQUIREMENTS.md), which maps each requirement in the spec to its tests. |
+
+| Demo | Use it to |
+| --- | --- |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 24 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 16 checks by eye are disabled. |
+| [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:
 

@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch element: native implementation demo</title>
+<!-- This page tests the browser's own implementation. It must never load the polyfill. -->
+<link rel="stylesheet" href="../../resources/native-demo.css">
+<script src="../../resources/native-demo.js"
+        data-feature="the switch element (&lt;switch&gt;)"
+        data-native="typeof HTMLSwitchElement === 'function' &amp;&amp; document.createElement('switch') instanceof HTMLSwitchElement"
+        data-flag="Enable HTML Additions"
+        data-polyfill-demo="../polyfill/demo.html"></script>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+  body { max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  button { font: inherit; }
+  code, output { font-family: ui-monospace, monospace; }
+  h2 { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid light-dark(#d1d9e0, #3d444d); }
+  .spec { color: light-dark(#59636e, #9198a1); }
+  .example { padding: 0.75rem 1rem; border: 1px solid light-dark(#d1d9e0, #3d444d); border-radius: 0.375rem; }
+  .example > :first-child { margin-top: 0; }
+  .example > :last-child { margin-bottom: 0; }
+  output { display: block; white-space: pre-wrap; }
+  .row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; margin: 0; }
+  .big { font-size: 1.5rem; }
+  /* Fixtures for the automated checks: rendered, but not seen. */
+  .scratch { position: fixed; top: 0; left: 0; opacity: 0; pointer-events: none; font-size: 20px; }
+  .scratch switch { transition: none; }
+  .scratch .follows { scroll-margin-top: calc(switch-position() * 100px); }
+  .scratch .quarter { switch-position: 0.25; }
+  .scratch .over { switch-position: 7; }
+  .scratch .cycle { switch-position: calc(1 - switch-position()); }
+  .scratch .half { switch-position: 0.5; }
+  .scratch switch.long-thumb::slider-thumb { inline-size: 200px; }
+  .scratch .high { block-size: 60px; border: 0; padding: 0; }
+  .box { padding: 0.75rem 1rem; border: 1px dashed; border-radius: 0.375rem; }
+  .slow { transition: switch-position 1.5s linear; }
+  /* The sliding track of #example-sliding, with a gap around the track. */
+  .sliding { background: none; border-color: GrayText; padding: 3px; overflow-clip-margin: content-box; }
+  .sliding > on, .sliding > off { border-radius: 1em; color: #fff; }
+  .sliding > on { opacity: calc(switch-position() * 100); background: #1a7f37;
+    margin-inline: calc((switch-position() - 1) * (100% - 1.5em)) calc((1 - switch-position()) * (100% - 1.5em)); }
+  .sliding > off { opacity: calc((1 - switch-position()) * 100); background: #59636e;
+    margin-inline: calc(switch-position() * (100% - 1.5em)) calc(switch-position() * (1.5em - 100%)); }
+  .sliding > thumb { background: #eee; }
+  switch.square { border-radius: 0; }
+  switch.square::slider-thumb { border-radius: 0; background: hotpink; }
+</style>
+
+<div id="native-demo-banner"></div>
+
+<header>
+  <h1>Switch element: native implementation demo</h1>
+  <p>
+    This page checks the browser’s own implementation of <code>&lt;switch&gt;</code> against the
+    <a href="../spec/index.html">Switch Element spec</a>. It loads <strong>no polyfill</strong>. In a browser without the
+    feature, every check of the feature reads <strong>NOT SUPPORTED</strong>, the checks of behavior the feature must not
+    change read <strong>UNCHANGED</strong>, and the checks by eye are disabled. To see the behavior in any browser, use the
+    <a href="../polyfill/demo.html">polyfill demo</a>.
+  </p>
+  <p>
+    Rows marked <strong>PASS</strong>, <strong>FAIL</strong>, <strong>NOT SUPPORTED</strong>, or
+    <strong>UNCHANGED</strong> are checked by script when the page loads, on switches of their own, so using the examples
+    doesn’t change them; <strong>Run the checks again</strong> repeats them. A row that reads
+    <strong>PASSES WITHOUT THE FEATURE</strong> is a broken check. Rows marked <strong>CHECK BY EYE</strong> are for you:
+    script can’t press keys, move the pointer, or see what is drawn. Follow the instruction, compare with the reference, and
+    press Pass or Fail. Each row links to the part of the spec it checks.
+  </p>
+</header>
+
+<main id="main">
+  <section aria-labelledby="state-heading">
+    <h2 id="state-heading">On and off</h2>
+    <p class="spec">A switch is on or off. The <code>checked</code> attribute is where it starts, and <code>switch.checked</code> and
+      <code>:checked</code> are where it is now, as on a checkbox.</p>
+    <div class="example">
+      <form id="settings" action="#">
+        <p class="row"><label id="wifi-label"><switch name="wifi" checked id="wifi"></switch> Wi-Fi</label>
+          <label><switch name="theme" value="dark" id="theme"><on>On</on><off>Off</off></switch> Dark theme</label>
+          <label><switch name="updates" checked disabled></switch> Updates</label>
+          <button>Send</button> <button type="reset">Reset</button></p>
+      </form>
+      <output id="settings-state" aria-live="polite"></output>
+      <output id="settings-events"></output>
+    </div>
+    <div id="state-checks"></div>
+  </section>
+
+  <section aria-labelledby="activation-heading">
+    <h2 id="activation-heading">Clicks and keys</h2>
+    <p class="spec">A click changes the state, then fires <code>click</code>, <code>input</code>, and <code>change</code>. Canceling the
+      click puts the state back. Space does the same as a click, and Enter presses the form’s submit button.</p>
+    <div id="activation-checks"></div>
+  </section>
+
+  <section aria-labelledby="dragging-heading">
+    <h2 id="dragging-heading">Dragging</h2>
+    <p class="spec">The thumb follows the pointer. When it is let go, the side it is on decides, and a change is one ordinary click.</p>
+    <div id="dragging-checks"></div>
+  </section>
+
+  <section aria-labelledby="forms-heading">
+    <h2 id="forms-heading">Forms and labels</h2>
+    <p class="spec">A switch that is on submits <code>name=value</code>, or <code>name=on</code>, and one that is off submits nothing. Reset goes
+      back to the attribute. There is no <code>required</code>.</p>
+    <div id="forms-checks"></div>
+  </section>
+
+  <section aria-labelledby="parts-heading">
+    <h2 id="parts-heading">The parts</h2>
+    <p class="spec"><code>&lt;on&gt;</code>, <code>&lt;off&gt;</code>, and <code>&lt;thumb&gt;</code> hold the content. The first of each kind is used, and
+      nothing else in a switch is shown. Without a <code>&lt;thumb&gt;</code>, the browser draws one, <code>::slider-thumb</code>.</p>
+    <div id="parts-checks"></div>
+  </section>
+
+  <section aria-labelledby="rendering-heading">
+    <h2 id="rendering-heading">Size, direction, and movement</h2>
+    <p class="spec">A switch has the same size on and off, is never wider than its place, and is on at the end of the line. Everything that moves
+      follows one property, <code>switch-position</code>, from 0 to 1.</p>
+    <div id="rendering-checks"></div>
+  </section>
+
+  <section aria-labelledby="a11y-heading">
+    <h2 id="a11y-heading">Assistive technology</h2>
+    <p class="spec">The role is <code>switch</code>, with a state of true or false. The name comes from the label, and never from the words on the switch.</p>
+    <div id="a11y-checks"></div>
+  </section>
+</main>
+
+<script>
+  'use strict';
+  const D = NativeDemo;
+  const spec = (anchor) => `../spec/index.html#${anchor}`;
+  const $ = (id) => document.getElementById(id);
+
+  // The first example: what the form would send now, and the events it heard.
+  const settings = $('settings');
+  const shown = () => {
+    $('settings-state').value = `the form would submit: ${String(new URLSearchParams(new FormData(settings))) || '(nothing)'}`;
+  };
+  const log = [];
+  for (const type of ['click', 'input', 'change']) {
+    settings.addEventListener(type, (event) => {
+      const el = event.target.closest('switch');
+      if (!el) return;
+      log.push(`${type} at ${el.getAttribute('name')}${event.isTrusted ? '' : ' (untrusted)'}`);
+      $('settings-events').value = `events: ${log.slice(-6).join(', ')}`;
+      shown();
+    });
+  }
+  settings.addEventListener('submit', (event) => {
+    event.preventDefault();
+    $('settings-events').value = `sent: ?${new URLSearchParams(new FormData(settings))}`;
+  });
+  settings.addEventListener('reset', () => setTimeout(shown));
+  shown();
+  $('settings-events').value = 'events: (none yet)';
+
+  // Each automated check builds its own controls in a box at the end of the page, and removes them when it is done. It waits
+  // a microtask first, as the conformance tests do.
+  async function scratch(html, fn, tag = 'div') {
+    const box = document.createElement(tag);
+    box.className = 'scratch';
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = html;
+    document.body.append(box);
+    await Promise.resolve();
+    try {
+      return await fn((id) => box.querySelector(`#${id}`), box);
+    } finally {
+      box.remove();
+    }
+  }
+  const S = (attributes = '', content = '') => `<switch id="x" ${attributes}>${content}</switch>`;
+  const rect = (el) => el.getBoundingClientRect();
+  const record = (el) => { const events = []; for (const type of ['click', 'input', 'change']) el.addEventListener(type, () => events.push(`${type} ${el.checked}`)); return events; };
+  const place = (el) => Math.round(parseFloat(getComputedStyle(el).scrollMarginTop)) / 100;
+  const isOne = (el) => `a switch: ${el instanceof HTMLSwitchElement}`;
+
+  // What the checks by eye need: the element works here.
+  const works = () => {
+    const el = document.createElement('switch');
+    el.hidden = true;
+    document.body.append(el);
+    el.click();
+    el.remove();
+    return el.checked === true || `A click on a new <switch> leaves checked as ${el.checked}, not true.`;
+  };
+
+  // A switch drawn with plain HTML and CSS, for the references.
+  function drawn({ on = false, words = '', dir = 'ltr', vertical = false, width = 3.4, disabled = false } = {}) {
+    const end = on !== (dir === 'rtl');
+    const [w, h] = vertical ? [1.875, width] : [width, 1.875];
+    const thumb = vertical ? `left:0.125em;${end ? 'bottom' : 'top'}:0.125em` : `top:0.125em;${end ? 'right' : 'left'}:0.125em`;
+    const text = `position:absolute;top:0;line-height:1.75em;${end ? 'left:0;right:1.5em' : 'left:1.5em;right:0'};text-align:center`;
+    return `<span style="display:inline-block;position:relative;box-sizing:border-box;width:${w}em;height:${h}em;border:1px solid ${on ? '#0b57d0' : '#777'};border-radius:1em;` +
+      `margin:0.25em;font-size:1.2rem;background:${on ? '#0b57d0' : '#fff'};color:${on ? '#fff' : '#555'};${disabled ? 'opacity:0.5;' : ''}vertical-align:middle">` +
+      `<span style="${text}">${words}</span><span style="position:absolute;${thumb};width:1.5em;height:1.5em;border-radius:1em;background:currentColor"></span></span>`;
+  }
+
+  // On and off.
+  D.check('The elements have their interfaces, and new HTMLSwitchElement() throws', spec('idl'), () => {
+    const kind = (tag) => document.createElement(tag).constructor.name;
+    let threw = 'no error';
+    try { new HTMLSwitchElement(); } catch (error) { threw = error.name; }
+    return D.same('switch: HTMLSwitchElement, on and off: HTMLSwitchSideElement, HTMLSwitchSideElement, thumb: HTMLSwitchThumbElement; new: TypeError',
+      `switch: ${kind('switch')}, on and off: ${kind('on')}, ${kind('off')}, thumb: ${kind('thumb')}; new: ${threw}`);
+  }, { in: '#state-checks' });
+  D.check('The checked attribute is only the start: a change makes the state its own', spec('state'), () => scratch(S(), async (x) => {
+    const el = x('x');
+    const got = [];
+    el.setAttribute('checked', ''); await null; got.push(`attribute added: ${el.checked}`);
+    el.checked = false; got.push(`set to false: ${el.checked}, attribute still there: ${el.hasAttribute('checked')}`);
+    el.removeAttribute('checked'); el.setAttribute('checked', ''); await null; got.push(`attribute added again: ${el.checked}`);
+    return D.same('attribute added: true; set to false: false, attribute still there: true; attribute added again: false', got.join('; '));
+  }), { in: '#state-checks' });
+  D.check(':checked, :default, :disabled, :enabled, and :indeterminate', spec('state'), () => scratch(S('checked') + '<fieldset disabled><switch id="y"></switch></fieldset>', (x) => {
+    const matching = (el) => [':checked', ':default', ':disabled', ':enabled', ':indeterminate'].filter((s) => el.matches(s)).join(' ');
+    const before = matching(x('x'));
+    x('x').checked = false;
+    return D.same('on: :checked :default :enabled; turned off: :default :enabled; in a disabled fieldset: :disabled',
+      `on: ${before}; turned off: ${matching(x('x'))}; in a disabled fieldset: ${matching(x('y'))}`);
+  }), { in: '#state-checks' });
+  D.check('A clone keeps the state, and doesn’t follow the attribute either', spec('state'), () => scratch(S(), async (x) => {
+    x('x').checked = true;
+    const copy = x('x').cloneNode();
+    const first = copy.checked;
+    copy.setAttribute('checked', ''); copy.removeAttribute('checked'); await null;
+    return D.same('clone: true; after its attribute came and went: true', `clone: ${first}; after its attribute came and went: ${copy.checked}`);
+  }), { in: '#state-checks' });
+  D.look('On and off look different, also without the color', spec('telling-apart'), {
+    in: '#state-checks',
+    precondition: works,
+    live: '<p class="row big"><switch aria-label="Off"></switch><switch checked aria-label="On"></switch><switch checked disabled aria-label="On and disabled"></switch>' +
+      '<span style="filter: grayscale(1)"><switch aria-label="Off, gray"></switch> <switch checked aria-label="On, gray"></switch></span></p>',
+    instruction: '<p>Off, on, on but disabled, and then off and on again with no color. Each pair is easy to tell apart, and the thumb is at the left when off ' +
+      'and at the right when on. The browser picks its own sizes and colors.</p>',
+    reference: drawn() + drawn({ on: true }) + drawn({ on: true, disabled: true }),
+    referenceCaption: 'Reference: the first three, in one possible look',
+  });
+
+  // Clicks and keys.
+  D.check('A click changes the state first, then fires click, input, and change', spec('activation'), () => scratch(S(), (x) => {
+    const events = record(x('x'));
+    x('x').click();
+    return D.same('click true, input true, change true', events.join(', '));
+  }), { in: '#activation-checks' });
+  D.check('Canceling the click puts the state back, and fires no input or change', spec('activation'), () => scratch(S(), async (x) => {
+    const el = x('x');
+    const events = record(el);
+    el.addEventListener('click', (event) => event.preventDefault());
+    el.click();
+    const after = el.checked;
+    el.setAttribute('checked', ''); await null;
+    return D.same('click true; then off: true; still follows the attribute: true', `${events.join(', ')}; then off: ${after === false}; still follows the attribute: ${el.checked}`);
+  }), { in: '#activation-checks' });
+  D.check('stopPropagation() doesn’t stop input and change', spec('activation'), () => scratch(S(), (x) => {
+    const events = record(x('x'));
+    x('x').addEventListener('click', (event) => event.stopPropagation());
+    x('x').click();
+    return D.same('click true, input true, change true', events.join(', '));
+  }), { in: '#activation-checks' });
+  D.check('Setting checked fires nothing', spec('activation'), () => scratch(S(), (x) => {
+    const events = record(x('x'));
+    x('x').checked = true;
+    return D.same('checked: true; events: none', `checked: ${x('x').checked && x('x').matches(':checked')}; events: ${events.join(', ') || 'none'}`);
+  }), { in: '#activation-checks' });
+  D.check('A switch that isn’t in the document changes, and fires only click', spec('activation'), () => {
+    const el = document.createElement('switch');
+    const events = record(el);
+    el.click();
+    return D.same('checked: true; click true', `checked: ${el.checked}; ${events.join(', ')}`);
+  }, { in: '#activation-checks' });
+  D.check('A disabled switch ignores clicks and can’t be focused, and an enabled one can', spec('activation'), () => scratch(S('disabled') + '<switch id="y"></switch>', (x) => {
+    const focus = (el) => { el.focus({ preventScroll: true }); return document.activeElement === el; };
+    x('x').click(); x('y').click();
+    return D.same('disabled: off, focused false; enabled: on, focused true',
+      `disabled: ${x('x').checked === false ? 'off' : 'not off'}, focused ${focus(x('x'))}; enabled: ${x('y').checked ? 'on' : 'not on'}, focused ${focus(x('y'))}`);
+  }), { in: '#activation-checks' });
+  D.look('A click, a click on the label, and Space each change it once', spec('activation'), {
+    in: '#activation-checks',
+    precondition: works,
+    instruction: '<p>In the first example, click the Wi-Fi switch: it goes off, and <code>click at wifi, input at wifi, change at wifi</code> are listed, with no ' +
+      '“(untrusted)”. Click the words “Wi-Fi”: on again. Press Tab until the switch has a focus ring, hold <kbd>Space</kbd> down: nothing yet. Let go: off. “Updates” ' +
+      'is disabled, so clicks do nothing and Tab skips it.</p>',
+  });
+  D.look('Enter presses the submit button and leaves the switch alone', spec('activation'), {
+    in: '#activation-checks',
+    precondition: works,
+    instruction: '<p>In the first example, move to a switch with Tab and press <kbd>Enter</kbd>: the page says <code>sent: ?…</code>, and the switch keeps its state.</p>',
+  });
+
+  // Dragging.
+  D.look('The thumb follows the pointer, and the side it is let go on decides', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<p class="row big"><switch id="drag" aria-label="Drag me"><on>On</on><off>Off</off></switch></p><output id="drag-events">off; no events</output>',
+    instruction: '<p>Press on the switch and move slowly to the right: the thumb stays under the pointer, the color and the words follow, and the text stays ' +
+      '<code>off; no events</code>. Let go past the middle: <code>on</code>, with one <code>click</code>, <code>input</code>, and <code>change</code>, and no “(untrusted)”. Drag it back and let go ' +
+      '<strong>outside</strong> the switch: off, with one of each. Drag it to the right and back to the start: nothing more is listed.</p>',
+  });
+  D.look('Canceling the click refuses a drag, and the thumb goes back', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<p class="row big"><switch id="refuses" aria-label="This page cancels the click"></switch></p>',
+    instruction: '<p>This page cancels the <code>click</code> of this switch. Drag the thumb to the end and let go: it moves back, and the switch stays off.</p>',
+  });
+  D.look('A drag ends when the switch is disabled', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<p class="row big"><switch id="disables" aria-label="Disabled in the middle of a drag"></switch></p>',
+    instruction: '<p>This page disables this switch when the thumb passes the middle, and enables it again a second later. Drag the thumb to the right and hold: it goes back to the start by itself and ' +
+      'doesn’t follow the pointer any more. Let go: the switch is off.</p>',
+  });
+  D.look('A drag ends when script changes the state', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<p class="row big"><switch id="changes" aria-label="Turned on in the middle of a drag"></switch><button type="button" id="changes-reset">Turn it off</button></p><output id="changes-events">off; no events</output>',
+    instruction: '<p>This page turns this switch on when the pointer passes the middle. Drag the thumb slowly to the right: past the middle, it moves to the right end by itself. Keep holding, and move back to the left: the thumb ' +
+      'stays at the right. Let go there: the switch is still on, and the text says <code>on; no events</code>.</p>',
+  });
+  D.look('Only the main button drags, and a switch in a draggable box doesn’t drag the box', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<div class="box" draggable="true" id="box"><p class="row"><span>A draggable box.</span><span class="big"><switch id="boxed" aria-label="In a draggable box"></switch></span></p></div>',
+    instruction: '<p>Drag the thumb from one end to the other: it follows the pointer, the switch goes on, and the box isn’t picked up. Press the right or the middle mouse button on the switch and move: the thumb stays. ' +
+      'Then drag the box by its words: that still picks up the box.</p>',
+  });
+  D.look('On a touch screen, a finger drags along the switch and scrolls across it', spec('dragging'), {
+    in: '#dragging-checks',
+    precondition: works,
+    live: '<div style="display: flex; gap: 2rem; align-items: center" class="big"><switch aria-label="Horizontal"></switch><switch style="writing-mode: vertical-rl" aria-label="Vertical"></switch></div>',
+    instruction: '<p>This needs a touch screen, or touch emulation in DevTools. Slide a finger along each switch: the thumb follows, and the page doesn’t scroll, also not for the vertical one. Put a finger on the ' +
+      'first and swipe up: the page scrolls, and the switch keeps its state.</p>',
+  });
+
+  // Forms and labels.
+  D.check('Only switches that are on are submitted, in tree order', spec('forms'),
+    () => scratch('<input name="a" value="1"><switch name="b" checked></switch><switch name="c"></switch><input name="d" value="2"><switch name="e" value="dark" checked></switch><switch name="f" checked disabled></switch><switch checked></switch>',
+      (x, form) => D.same('a=1&b=on&d=2&e=dark', new URLSearchParams(new FormData(form)).toString()), 'form'), { in: '#forms-checks' });
+  D.check('A switch is in form.elements, and has a form owner and labels', spec('the-switch-element'),
+    () => scratch(`<label id="l">Name ${S('name="n"')}</label>`, (x, form) =>
+      D.same('elements: 1, by name: true; form: true; labels: 1; label.control: true',
+        `elements: ${form.elements.length}, by name: ${form.elements.n === x('x')}; form: ${x('x').form === form}; labels: ${x('x').labels?.length}; label.control: ${x('l').control === x('x')}`), 'form'), { in: '#forms-checks' });
+  D.check('Reset goes back to the attribute', spec('forms'), () => scratch(S('checked') + '<switch id="y"></switch>', (x, form) => {
+    x('x').checked = false; x('y').checked = true;
+    const before = `${x('x').checked}, ${x('y').checked}`;
+    form.reset();
+    return D.same('false, true; after the reset: true, false', `${before}; after the reset: ${x('x').checked}, ${x('y').checked}`);
+  }, 'form'), { in: '#forms-checks' });
+  D.check('A custom error blocks the form, and required does nothing', spec('forms'), () => scratch(S('required'), (x, form) => {
+    const el = x('x');
+    const got = [`required and off: ${el.checkValidity()}`];
+    el.setCustomValidity('Not available'); got.push(`custom error: ${el.checkValidity()}, ${form.checkValidity()}, "${el.validationMessage}"`);
+    el.setCustomValidity(''); got.push(`cleared: ${form.checkValidity()}`);
+    return D.same('required and off: true; custom error: false, false, "Not available"; cleared: true', got.join('; '));
+  }, 'form'), { in: '#forms-checks' });
+  D.check('A checkbox still works as before', spec('html-changes'), () => scratch('<input type="checkbox" name="c" id="x"><label id="l" for="x">Label</label>', (x, form) => {
+    x('l').click();
+    return D.same('checked: true, submits c=on', `checked: ${x('x').checked}, submits ${new URLSearchParams(new FormData(form))}`);
+  }, 'form'), { in: '#forms-checks', unchanged: true });
+
+  // The parts.
+  D.check('Only the first of each part is shown, and nothing else', spec('parts'), () =>
+    scratch(S('', 'text<on id="a">1</on><off id="b">2</off><on id="c">3</on><p id="d">4</p><thumb id="e"></thumb><thumb id="f"></thumb>'), (x) => {
+      const range = document.createRange();
+      const text = [...x('x').childNodes].find((node) => node.nodeType === 3);
+      if (text) range.selectNode(text);
+      return D.same('shown: a b e; the text: not shown',
+        `shown: ${['a', 'b', 'c', 'd', 'e', 'f'].filter((id) => x(id).getClientRects().length).join(' ')}; the text: ${text && range.getClientRects().length ? 'shown' : 'not shown'}`);
+    }), { in: '#parts-checks' });
+  D.check('In a thumb, too, only the first on and the first off are used', spec('parts'), () =>
+    scratch(S('', '<thumb><on id="a">1</on><on id="b">2</on><off id="c">3</off><off id="d">4</off></thumb>'), (x) =>
+      D.same('shown: a c', `shown: ${['a', 'b', 'c', 'd'].filter((id) => x(id).getClientRects().length).join(' ')}`)), { in: '#parts-checks' });
+  D.check('Both sides are as large as the whole switch', spec('anatomy'), () =>
+    scratch('<switch id="x" class="high"><on id="on">On</on><off id="off">A longer side</off></switch>', (x) => {
+      const covers = (side) => ['left', 'right', 'top', 'bottom'].every((edge) => Math.abs(rect(x(side))[edge] - rect(x('x'))[edge]) < 1);
+      return D.same('a switch: true; on: true; off: true', `${isOne(x('x'))}; on: ${covers('on')}; off: ${covers('off')}`);
+    }), { in: '#parts-checks' });
+  D.check('::slider-thumb is there only without a thumb element', spec('parts'),
+    () => scratch('<switch id="x" class="long-thumb"></switch><switch id="y" class="long-thumb"><thumb></thumb></switch>', (x) => D.same(
+      'with ::slider-thumb { inline-size: 200px }, a switch is 200px or longer: true; with a <thumb>: false',
+      `with ::slider-thumb { inline-size: 200px }, a switch is 200px or longer: ${rect(x('x')).width >= 200}; with a <thumb>: ${rect(x('y')).width >= 200}`)), { in: '#parts-checks' });
+  D.look('Words on the track, and marks in the thumb', spec('parts'), {
+    in: '#parts-checks',
+    precondition: works,
+    live: '<p class="row big"><switch aria-label="Off"><on>On</on><off>Off</off></switch><switch checked aria-label="On"><on>On</on><off>Off</off></switch>' +
+      '<switch checked aria-label="Check mark"><thumb><on>✓</on><off>✗</off></thumb></switch></p>',
+    instruction: '<p>The first says “Off” beside a thumb at the left. The second says “On” beside a thumb at the right. The third has a check mark in its thumb: click it, and it has a cross.</p>',
+    reference: drawn({ words: 'Off', width: 4 }) + drawn({ on: true, words: 'On', width: 4 }),
+    referenceCaption: 'Reference: the first two',
+  });
+  D.look('A page can restyle every part', spec('rendering'), {
+    in: '#parts-checks',
+    precondition: () => (CSS.supports('selector(::slider-thumb)') ? works() : '::slider-thumb doesn’t parse here.'),
+    live: '<p class="row big"><switch class="square" checked aria-label="Square"></switch>' +
+      '<switch class="sliding" aria-label="Sliding track"><on>ON</on><off>OFF</off><thumb></thumb></switch></p>',
+    instruction: '<p>The first is a rectangle with a hot pink square for a thumb. Click the second: this page slides its track, so the green side with “ON” comes in from the left with the thumb as the gray one with “OFF” leaves at the right, ' +
+      'and nothing shows outside the switch.</p>',
+  });
+
+  // Size, direction, and movement.
+  D.check('The same size on and off, and as long as the longer side needs', spec('edge-side-widths'),
+    () => scratch(S('', '<on>On</on><off id="off"><b id="word">Of course people will do this</b></off>'), (x) => {
+      const off = rect(x('x')).width;
+      x('x').checked = true;
+      return D.same('a switch: true; the same: true; longer than the words: true', `${isOne(x('x'))}; the same: ${off === rect(x('x')).width && x('x').checked}; longer than the words: ${off > rect(x('word')).width}`);
+    }), { in: '#rendering-checks' });
+  D.check('Never wider than its place, on one line', spec('edge-side-widths'),
+    () => scratch('<div style="width: 120px"><switch id="x"><on>On</on><off>Of course people will do this</off></switch></div><switch id="y"><on>On</on><off>Off</off></switch>', (x) =>
+      D.same('a switch: true; at most 120px wide: true; as high as another: true',
+        `${isOne(x('x'))}; at most 120px wide: ${rect(x('x')).width <= 120.5}; as high as another: ${Math.abs(rect(x('x')).height - rect(x('y')).height) < 0.5}`)), { in: '#rendering-checks' });
+  D.check('On is at the end of the line', spec('edge-direction'), () => {
+    const cases = [['horizontal-tb', 'ltr'], ['horizontal-tb', 'rtl'], ['vertical-rl', 'ltr'], ['vertical-rl', 'rtl'], ['sideways-lr', 'ltr'], ['sideways-lr', 'rtl']];
+    return scratch(cases.map(([mode, dir], i) => `<switch checked id="d${i}" dir="${dir}" style="writing-mode: ${mode}"><thumb></thumb></switch>`).join(''), (x) => {
+      const at = cases.map(([mode], i) => {
+        const [s, t] = [rect(x(`d${i}`)), rect(x(`d${i}`).firstChild)];
+        const sides = mode === 'horizontal-tb' ? ['left', 'right'] : ['top', 'bottom'];
+        const [a, b] = sides.map((side) => Math.abs(s[side] - t[side]));
+        return Math.abs(a - b) < 2 ? 'nowhere' : a < b ? sides[0] : sides[1];
+      });
+      return D.same('right, left, bottom, top, top, bottom', at.join(', '));
+    });
+  }, { in: '#rendering-checks' });
+  D.check('switch-position: 0 or 1 from the state, clamped, inherited, and read by switch-position()', spec('the-thumb-position'),
+    () => scratch('<switch id="a" class="follows"></switch><switch checked id="b" class="follows"></switch><div class="quarter"><p id="c" class="follows"></p><p id="d" class="follows cycle"></p></div><p id="e" class="follows over"></p>', (x) =>
+      D.same('off 0, on 1, inherited 0.25, of itself 0.25, set to 7: 1', `off ${place(x('a'))}, on ${place(x('b'))}, inherited ${place(x('c'))}, of itself ${place(x('d'))}, set to 7: ${place(x('e'))}`)),
+    { in: '#rendering-checks' });
+  D.check('switch-position() is valid wherever a number is', spec('the-thumb-position'), () => {
+    const cases = [['line-height', 'switch-position()'], ['flex-grow', 'switch-position()'], ['transform', 'scale(switch-position())'], ['width', 'switch-position()']];
+    return D.same('line-height: true, flex-grow: true, transform: true, width: false', cases.map(([property, value]) => `${property}: ${CSS.supports(property, value)}`).join(', '));
+  }, { in: '#rendering-checks' });
+  D.check('Setting switch-position moves the thumb, and doesn’t turn the switch on', spec('the-thumb-position'), () => scratch(S('', '<thumb id="t"></thumb>'), (x) => {
+    const left = () => rect(x('t')).left - rect(x('x')).left;
+    const off = left();
+    x('x').checked = true; const on = left();
+    x('x').checked = false; x('x').classList.add('half');
+    const half = left();
+    return D.same('moves: true; half-way: true; checked: false', `moves: ${on > off + 2}; half-way: ${Math.abs(half - (on + off) / 2) < 1}; checked: ${x('x').checked}`);
+  }), { in: '#rendering-checks' });
+  D.check('SVG’s switch element is as before', spec('html-changes'), () => scratch('<svg width="40" height="20"><switch id="x"><g id="g"><rect width="40" height="20"></rect></g></switch></svg>', (x) =>
+    D.same('SVGSwitchElement, its child is 40px wide', `${x('x').constructor.name}, its child is ${rect(x('g')).width}px wide`)), { in: '#rendering-checks', unchanged: true });
+  D.look('The thumb, the color, and the words move in step', spec('example-speed'), {
+    in: '#rendering-checks',
+    precondition: () => (CSS.supports('switch-position', '0.5') ? works() : 'The switch-position property isn’t supported here.'),
+    live: '<p class="row big"><switch class="slow" aria-label="Slow"><on>On</on><off>Off</off></switch><switch aria-label="Default speed"><on>On</on><off>Off</off></switch></p>',
+    instruction: '<p>Click the first: over a second and a half, the thumb slides, the track changes color, “Off” fades out, and “On” fades in, together. The second does the same faster. Then ask for reduced motion (in the system’s ' +
+      'settings, or DevTools: Rendering, Emulate prefers-reduced-motion): the second changes at once.</p>',
+  });
+  D.look('Long text ends in an ellipsis, and short text is centered', spec('edge-side-widths'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<div style="width: 11rem" class="big"><switch checked aria-label="Long text"><on>Of course people will do this</on><off>Off</off></switch></div>',
+    instruction: '<p>The text ends in “…” before the thumb. Click the switch: “Off” is in the middle of the space beside the thumb, and the switch is as long as before.</p>',
+  });
+  D.look('Right to left, and vertical', spec('edge-direction'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<div class="big" style="display: flex; gap: 1.5rem; align-items: start"><switch checked dir="rtl" aria-label="Right to left"></switch><switch checked style="writing-mode: vertical-rl" aria-label="Vertical"></switch></div>',
+    instruction: '<p>Both are on: the thumb is at the left of the first and at the bottom of the second. Drag each to the other end: the thumb follows, and the switch goes off.</p>',
+    reference: `<span style="display:flex;align-items:start">${drawn({ on: true, dir: 'rtl' })}${drawn({ on: true, vertical: true })}</span>`,
+  });
+  D.look('On and off differ in forced colors, and in print', spec('telling-apart'), {
+    in: '#rendering-checks',
+    precondition: works,
+    live: '<p class="row big"><switch aria-label="Off"><on>On</on><off>Off</off></switch><switch checked aria-label="On"><on>On</on><off>Off</off></switch></p>',
+    instruction: '<p>Turn on forced colors (a Windows contrast theme, or DevTools: Rendering, Emulate CSS media feature forced-colors). The two look different by more than a color, and the words can be read. The same goes for the ' +
+      'print preview, with background graphics off.</p>',
+  });
+
+  // Assistive technology.
+  D.look('The role, the state, and the name', spec('accessibility'), {
+    in: '#a11y-checks',
+    precondition: works,
+    live: '<p class="row"><label><switch checked aria-checked="false"><on>An</on><off>Aus</off></switch> Notifications</label></p>',
+    instruction: '<p>Open the accessibility inspector (Chrome DevTools: Elements, Accessibility) or use a screen reader. This is a <code>switch</code> named “Notifications” that is checked, although it has <code>aria-checked="false"</code>. ' +
+      '“An” and “Aus” are not in the name and are not read. Press Space on it: “off” is announced once.</p>',
+    reference: '<pre style="margin:0">switch "Notifications"\n  checked: true</pre>',
+  });
+
+  // The switches of the checks by eye. The rows are added to the page at DOMContentLoaded, by listeners registered before
+  // this one.
+  document.addEventListener('DOMContentLoaded', () => {
+    const events = [];
+    for (const type of ['click', 'input', 'change']) {
+      $('drag').addEventListener(type, (event) => {
+        events.push(event.isTrusted ? type : `${type} (untrusted)`);
+        $('drag-events').value = `${$('drag').checked ? 'on' : 'off'}; ${events.slice(-6).join(', ')}`;
+      });
+    }
+    $('refuses').addEventListener('click', (event) => event.preventDefault());
+    $('disables').addEventListener('pointermove', (event) => {
+      const el = $('disables');
+      const { left, width } = rect(el);
+      if (!event.buttons || el.disabled || event.clientX < left + width * 0.55) return;
+      el.disabled = true;
+      setTimeout(() => { el.disabled = false; }, 1000);
+    });
+    const changes = $('changes');
+    const heard = [];
+    const say = () => { $('changes-events').value = `${changes.checked ? 'on' : 'off'}; ${heard.slice(-6).join(', ') || 'no events'}`; };
+    for (const type of ['click', 'input', 'change']) changes.addEventListener(type, () => { heard.push(type); say(); });
+    changes.addEventListener('pointermove', (event) => {
+      const { left, width } = rect(changes);
+      if (!event.buttons || changes.checked || event.clientX < left + width * 0.55) return;
+      changes.checked = true;
+      say();
+    });
+    $('changes-reset').addEventListener('click', () => { heard.length = 0; changes.checked = false; say(); });
+  });
+</script>
+</html>

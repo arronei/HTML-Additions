@@ -1,4 +1,4 @@
-From cc62721fd4695c0f9b580b06a0c7c494c001c1fd Mon Sep 17 00:00:00 2001
+From 851e7c61798dbfbc89caf8bdcab0938852e1b8f7 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:26:54 -0800
 Subject: [PATCH] [Project Incubator] Range inputs with two thumbs, <input
@@ -26,13 +26,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/slider_thumb_element.cc   |  40 +++
  .../core/html/forms/slider_thumb_element.h    |  15 +
  .../renderer/modules/accessibility/BUILD.gn   |   2 +
+ .../modules/accessibility/ax_node_object.cc   |  49 ++-
+ .../modules/accessibility/ax_node_object.h    |   7 +
  .../modules/accessibility/ax_object.cc        |  12 +
  .../modules/accessibility/ax_object.h         |   2 +
  .../accessibility/ax_object_cache_impl.cc     |  76 +++++
  .../accessibility/ax_object_cache_impl.h      |   5 +
- .../modules/accessibility/ax_slider.cc        |  44 +++
- .../modules/accessibility/ax_slider.h         |  10 +-
- .../modules/accessibility/ax_slider_thumb.cc  | 290 +++++++++++++++++
+ .../modules/accessibility/ax_slider_thumb.cc  | 291 +++++++++++++++++
  .../modules/accessibility/ax_slider_thumb.h   |  82 +++++
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/range-multiple/README.md     |  65 ++++
@@ -51,7 +51,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/range-multiple/styling.html  |  86 +++++
  .../wpt_internal/range-multiple/value.html    | 212 ++++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 38 files changed, 3187 insertions(+), 9 deletions(-)
+ 38 files changed, 3189 insertions(+), 10 deletions(-)
  create mode 100644 third_party/blink/renderer/modules/accessibility/ax_slider_thumb.cc
  create mode 100644 third_party/blink/renderer/modules/accessibility/ax_slider_thumb.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/README.md
@@ -71,10 +71,10 @@ Not upstreamed: an experiment published by Project Incubator.
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/value.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index bc5abb7d696d5..1899818be57dd 100644
+index a306559577d2c..0ba67e04fdbd6 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
-@@ -5356,6 +5356,9 @@ const FeatureEntry kFeatureEntries[] = {
+@@ -5378,6 +5378,9 @@ const FeatureEntry kFeatureEntries[] = {
       flag_descriptions::kExperimentalWebPlatformFeaturesName,
       flag_descriptions::kExperimentalWebPlatformFeaturesDescription, kOsAll,
       SINGLE_VALUE_TYPE(switches::kEnableExperimentalWebPlatformFeatures)},
@@ -85,10 +85,10 @@ index bc5abb7d696d5..1899818be57dd 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index 2e968a27a727d..48603fbc58d1e 100644
+index cedf4a6153944..8e339001501bf 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4197,6 +4197,13 @@
+@@ -4158,6 +4158,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -103,10 +103,10 @@ index 2e968a27a727d..48603fbc58d1e 100644
      "name": "enable-http-headers-injection",
      "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 9d7bff4c1477c..fe9c881d4f9b3 100644
+index 47919e80f5d33..393be8af0f3fd 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
-@@ -2649,6 +2649,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
+@@ -2684,6 +2684,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
  inline constexpr char kExperimentalWebPlatformFeaturesDescription[] =
      "Enables experimental Web Platform features that are in development.";
  
@@ -137,7 +137,7 @@ index 4bb7db336a1d7..3d3c7cd7c5208 100644
          Please enter a valid value. The field is incomplete or has an invalid date.
        </message>
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index bd4e89cd4c321..1162409774837 100644
+index 33f5d0b637b86..af2efa9816c43 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -39,6 +39,7 @@
@@ -208,7 +208,7 @@ index bd4e89cd4c321..1162409774837 100644
  void HTMLInputElement::blur() {
    input_type_view_->Blur();
  }
-@@ -1551,11 +1591,85 @@ void HTMLInputElement::setValueAsNumber(double new_value,
+@@ -1562,11 +1602,85 @@ void HTMLInputElement::setValueAsNumber(double new_value,
  Decimal HTMLInputElement::RatioValue() const {
    DCHECK_EQ(FormControlType(), FormControlType::kInputRange);
    const StepRange step_range(CreateStepRange(kRejectAny));
@@ -296,7 +296,7 @@ index bd4e89cd4c321..1162409774837 100644
    // File upload controls will never use this.
    DCHECK_NE(FormControlType(), FormControlType::kInputFile);
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index fde816b895617..9c4501d1d7937 100644
+index 7e133858c627a..6bc3627da4973 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -29,6 +29,7 @@
@@ -319,7 +319,7 @@ index fde816b895617..9c4501d1d7937 100644
    // stepUp()/stepDown() for user-interaction.
    bool IsSteppable() const;
  
-@@ -207,6 +213,22 @@ class CORE_EXPORT HTMLInputElement
+@@ -209,6 +215,22 @@ class CORE_EXPORT HTMLInputElement
        ExceptionState&,
        TextFieldEventBehavior = TextFieldEventBehavior::kDispatchNoEvent);
  
@@ -342,7 +342,7 @@ index fde816b895617..9c4501d1d7937 100644
    // For type=range, returns a ratio of the current value in the range between
    // min and max.  i.e. (value - min) / (max - min)
    // For other types, this function fails with DCHECK().
-@@ -447,6 +469,10 @@ class CORE_EXPORT HTMLInputElement
+@@ -450,6 +472,10 @@ class CORE_EXPORT HTMLInputElement
    bool SupportsBaseAppearanceInternal(BaseAppearanceValue) const override;
  
   private:
@@ -352,7 +352,7 @@ index fde816b895617..9c4501d1d7937 100644
 +
    enum AutoCompleteSetting { kUninitialized, kOn, kOff };
  
-   // Element:
+   void WillChangeForm() final;
 @@ -599,6 +625,8 @@ class CORE_EXPORT HTMLInputElement
    // also updated in HTMLInputElement::InsertedInto. See
    // HTMLSelectElement::WalkAncestorsForRelatedParts.
@@ -390,10 +390,10 @@ index aed36b56fff9a..96b4a64f243a5 100644
      readonly attribute boolean willValidate;
      readonly attribute ValidityState validity;
 diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
-index 3b227717c6e68..6b372d2036c8c 100644
+index 3c90e884da172..02217c3334244 100644
 --- a/third_party/blink/renderer/core/html/forms/input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/input_type.cc
-@@ -1172,6 +1172,16 @@ void InputType::StepUp(double n, ExceptionState& exception_state) {
+@@ -1165,6 +1165,16 @@ void InputType::StepUp(double n, ExceptionState& exception_state) {
                                        "This form element is not steppable.");
      return;
    }
@@ -410,7 +410,7 @@ index 3b227717c6e68..6b372d2036c8c 100644
  
    // 5. If applying the algorithm to convert a string to a number to the string
    // given by the element's value does not result in an error, then let value be
-@@ -1221,6 +1231,10 @@ void InputType::StepUpFromLayoutObject(int n) {
+@@ -1214,6 +1224,10 @@ void InputType::StepUpFromLayoutObject(int n) {
    DCHECK(IsSteppable());
    if (!IsSteppable())
      return;
@@ -864,7 +864,7 @@ index ffd8883001572..273dff29d6a60 100644
    bool tick_mark_values_dirty_;
    Vector<Decimal> tick_mark_values_;
 diff --git a/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc b/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc
-index ed43352704eab..b097ebf46804d 100644
+index 49f01558fe859..24a0ae089e23a 100644
 --- a/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/slider_thumb_element.cc
 @@ -31,6 +31,8 @@
@@ -928,7 +928,7 @@ index ed43352704eab..b097ebf46804d 100644
    if (value_string == input->Value())
      return;
  
-@@ -240,6 +272,14 @@ void SliderThumbElement::DefaultEventHandler(Event& event) {
+@@ -243,6 +275,14 @@ void SliderThumbElement::DefaultEventHandler(Event& event) {
    // MediaControlTimelineElement::defaultEventHandler() wants to handle these
    // mouse events.
    if (event_type == event_type_names::kMousedown && is_left_button) {
@@ -977,23 +977,131 @@ index 1b8a94364f82b..850faaada822c 100644
  
  inline Element& SliderThumbElement::CloneWithoutAttributesAndChildren(
 diff --git a/third_party/blink/renderer/modules/accessibility/BUILD.gn b/third_party/blink/renderer/modules/accessibility/BUILD.gn
-index 026159dbd2cc2..fa0180f85dbd9 100644
+index 51fac52482bdb..cc3dfb7167eb6 100644
 --- a/third_party/blink/renderer/modules/accessibility/BUILD.gn
 +++ b/third_party/blink/renderer/modules/accessibility/BUILD.gn
-@@ -43,6 +43,8 @@ blink_modules_sources("accessibility") {
+@@ -33,6 +33,8 @@ blink_modules_sources("accessibility") {
+     "ax_relation_cache.h",
+     "ax_selection.cc",
      "ax_selection.h",
-     "ax_slider.cc",
-     "ax_slider.h",
 +    "ax_slider_thumb.cc",
 +    "ax_slider_thumb.h",
-     "ax_validation_message.cc",
-     "ax_validation_message.h",
      "blink_ax_tree_source.cc",
+     "blink_ax_tree_source.h",
+     "inspector_accessibility_agent.cc",
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+index 22c269d932271..cb1b88aabaac2 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+@@ -2670,6 +2670,11 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
+       case FormControlType::kInputNumber:
+         return ax::mojom::blink::Role::kSpinButton;
+       case FormControlType::kInputRange:
++        // Project Incubator: a range with two thumbs is exposed as a group.
++        // https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
++        if (IsLayoutBackedMultipleRange()) {
++          return ax::mojom::blink::Role::kGroup;
++        }
+         return ax::mojom::blink::Role::kSlider;
+       case FormControlType::kInputSearch:
+         return ax::mojom::blink::Role::kSearchBox;
+@@ -3300,9 +3305,19 @@ bool AXNodeObject::IsLayoutBackedNativeSlider() const {
+          !GetNode()->IsMediaControlElement();
+ }
+ 
++bool AXNodeObject::IsLayoutBackedMultipleRange() const {
++  if (!IsLayoutBackedNativeSlider()) {
++    return false;
++  }
++  const auto* input = DynamicTo<HTMLInputElement>(GetNode());
++  return input && input->IsMultipleRange();
++}
++
+ bool AXNodeObject::IsSlider() const {
+   if (IsLayoutBackedNativeSlider()) {
+-    return true;
++    // Project Incubator: a range with two thumbs is a group, and its thumbs
++    // are the sliders.
++    return !IsLayoutBackedMultipleRange();
+   }
+   return RoleValue() == ax::mojom::blink::Role::kSlider;
+ }
+@@ -6774,7 +6789,11 @@ void AXNodeObject::AddChildren() {
+   base::AutoReset<bool> reentrancy_protector(&is_adding_children_, true);
+ #endif
+ 
+-  AddChildrenImpl();
++  if (IsLayoutBackedMultipleRange()) {
++    AddRangeThumbChildren();
++  } else {
++    AddChildrenImpl();
++  }
+   SetNeedsToUpdateChildren(false);
+ 
+ #if DCHECK_IS_ON()
+@@ -6786,6 +6805,24 @@ void AXNodeObject::AddChildren() {
+ #endif
+ }
+ 
++void AXNodeObject::AddRangeThumbChildren() {
++  DCHECK(children_.empty());
++  // The low thumb, then the high thumb. They have no node; see AXSliderThumb.
++  for (bool is_high : {false, true}) {
++    AXObject* thumb = AXObjectCache().CreateRangeThumb(this, is_high);
++    if (!thumb) {
++      continue;
++    }
++    if (!thumb->IsIncludedInTree()) {
++      // An ignored thumb (its range is hidden or inert) is dropped rather
++      // than kept outside the tree with no way back in.
++      AXObjectCache().Remove(thumb, /*notify_parent=*/false);
++      continue;
++    }
++    AddChild(thumb);
++  }
++}
++
+ // Add non-owned children that are backed with a DOM node.
+ void AXNodeObject::AddNodeChild(Node* node) {
+   if (!node)
+@@ -6989,6 +7026,14 @@ bool AXNodeObject::CanHaveChildren() const {
+     return false;
+   }
+ 
++  // Project Incubator: a range with two thumbs has its thumbs as children. A
++  // single range is a leaf; its shadow tree is never exposed, and
++  // AXObject::CanHaveChildren(Element&) stays false for every range, so that
++  // no shadow tree node of a multiple range gets an AXObject either.
++  if (IsLayoutBackedMultipleRange()) {
++    return true;
++  }
++
+   // Notes:
+   // * Native text fields expose any children they might have, complying
+   // with browser-side expectations that editable controls have children
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.h b/third_party/blink/renderer/modules/accessibility/ax_node_object.h
+index 20fcd49fced6a..13ddc1c37a948 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_node_object.h
++++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.h
+@@ -423,6 +423,13 @@ class MODULES_EXPORT AXNodeObject final : public AXObject {
+   // not media controls.
+   bool IsLayoutBackedNativeSlider() const;
+ 
++  // Project Incubator: a layout-backed range with two thumbs, <input
++  // type=range multiple>. It is a group with a slider child for each thumb,
++  // low then high, and nothing else.
++  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
++  bool IsLayoutBackedMultipleRange() const;
++  void AddRangeThumbChildren();
++
+   void AddNodeChildImpl(Node*);
+   void AddChildrenImpl();
+   void AddNodeChildren();
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.cc b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-index c36c7f95ba53c..7835f8007a7f2 100644
+index 11bd78581fae5..a66f7a0c08569 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-@@ -4873,6 +4873,11 @@ bool AXObject::ComputeCanSetFocusAttribute() {
+@@ -5013,6 +5013,11 @@ bool AXObject::ComputeCanSetFocusAttribute() {
    // as filler, or objects where the node is not an element, such as a text
    // node or an HTML comment.
    Element* elem = GetElement();
@@ -1005,7 +1113,7 @@ index c36c7f95ba53c..7835f8007a7f2 100644
    if (!elem)
      return false;
  
-@@ -7379,6 +7384,13 @@ bool AXObject::ShouldDestroyWhenDetachingFromParent() const {
+@@ -7553,6 +7558,13 @@ bool AXObject::ShouldDestroyWhenDetachingFromParent() const {
      return true;
    }
  
@@ -1020,31 +1128,31 @@ index c36c7f95ba53c..7835f8007a7f2 100644
    // destroyed when detached from it. They are kept when they are aria-owned,
    // because their owner adopts them, or when the image is still their natural
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.h b/third_party/blink/renderer/modules/accessibility/ax_object.h
-index 8650d36bd9ba3..654b9c87f3144 100644
+index 52711095289c4..b61a51ce8c3a4 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.h
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object.h
 @@ -362,6 +362,8 @@ class MODULES_EXPORT AXObject : public GarbageCollected<AXObject> {
-   virtual bool IsProgressIndicator() const;
+   virtual bool IsAXNodeObject() const;
+   virtual bool IsAXInlineTextBox() const;
    virtual bool IsSlider() const;
-   virtual bool IsValidationMessage() const;
 +  // Project Incubator: a thumb of a range with two thumbs, an AXSliderThumb.
 +  virtual bool IsRangeThumb() const { return false; }
  
    bool IsNodeObject() const { return is_node_object_; }
  
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
-index 5da51e2fc61dc..ed66ae48664e6 100644
+index 251cbf90ed5aa..d331b04c9a8bf 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc
-@@ -126,6 +126,7 @@
- #include "third_party/blink/renderer/modules/accessibility/ax_progress_indicator.h"
+@@ -125,6 +125,7 @@
+ #include "third_party/blink/renderer/modules/accessibility/ax_object.h"
+ #include "third_party/blink/renderer/modules/accessibility/ax_post_layout_callback_queue.h"
  #include "third_party/blink/renderer/modules/accessibility/ax_relation_cache.h"
- #include "third_party/blink/renderer/modules/accessibility/ax_slider.h"
 +#include "third_party/blink/renderer/modules/accessibility/ax_slider_thumb.h"
- #include "third_party/blink/renderer/modules/accessibility/ax_validation_message.h"
  #include "third_party/blink/renderer/platform/graphics/compositor_element_id.h"
  #include "third_party/blink/renderer/platform/graphics/dom_node_id.h"
-@@ -169,6 +170,31 @@ namespace {
+ #include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
+@@ -168,6 +169,31 @@ namespace {
  // Represents a missing AXId in the context of an AXInlineTextBox mapping.
  constexpr int kMissingAXId = 0;
  
@@ -1076,7 +1184,7 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
  // Number of extra off-screen nodes to serialize when the AXMode kOnScreenOnly
  // is on.
  constexpr int kNumExtraNodesToSerialize = 1;
-@@ -1239,6 +1265,11 @@ AXObject* AXObjectCacheImpl::FocusedObject() const {
+@@ -1281,6 +1307,11 @@ AXObject* AXObjectCacheImpl::FocusedObject() const {
      }
    }
  
@@ -1088,7 +1196,7 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
    return obj;
  }
  
-@@ -1248,6 +1279,10 @@ AXObject* AXObjectCacheImpl::EnsureFocusedObject() {
+@@ -1290,6 +1321,10 @@ AXObject* AXObjectCacheImpl::EnsureFocusedObject() {
  
    if (obj) {
      if (!obj->IsIgnored() && !obj->IsAriaHidden()) {
@@ -1099,7 +1207,7 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
        return obj;
      }
      // Only repair `aria-hidden` when the focused target is still focusable.
-@@ -5440,6 +5475,13 @@ void AXObjectCacheImpl::HandleAttributeChanged(const QualifiedName& attr_name,
+@@ -5536,6 +5571,13 @@ void AXObjectCacheImpl::HandleAttributeChanged(const QualifiedName& attr_name,
               attr_name == html_names::kMultipleAttr) {
      if (IsA<HTMLSelectElement>(element)) {
        DeferTreeUpdate(TreeUpdateReason::kRoleMaybeChangedOnSelect, element);
@@ -1113,7 +1221,7 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
      }
    } else if (attr_name == html_names::kContenteditableAttr &&
               AXObject::HasARIAOwns(element)) {
-@@ -5526,6 +5568,18 @@ void AXObjectCacheImpl::HandleAttributeChanged(const QualifiedName& attr_name,
+@@ -5622,6 +5664,18 @@ void AXObjectCacheImpl::HandleAttributeChanged(const QualifiedName& attr_name,
    }
  }
  
@@ -1132,7 +1240,7 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
  AXObject* AXObjectCacheImpl::GetOrCreateValidationMessageObject() {
    // New AXObjects cannot be created when the tree is frozen.
    AXObject* message_ax_object = nullptr;
-@@ -6303,6 +6357,16 @@ void AXObjectCacheImpl::MarkAXObjectDirtyWithCleanLayout(AXObject* obj) {
+@@ -6400,6 +6454,16 @@ void AXObjectCacheImpl::MarkAXObjectDirtyWithCleanLayout(AXObject* obj) {
    }
    MarkAXObjectDirtyWithCleanLayoutHelper(obj, active_event_from_,
                                           active_event_from_action_);
@@ -1149,7 +1257,7 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
    if (!obj->IsIncludedInTree()) {
      obj = obj->ParentObjectIncludedInTree();
    }
-@@ -7278,6 +7342,18 @@ void AXObjectCacheImpl::HandleValueChanged(Node* node) {
+@@ -7376,6 +7440,18 @@ void AXObjectCacheImpl::HandleValueChanged(Node* node) {
  
    PostNotification(node, ax::mojom::Event::kValueChanged);
  
@@ -1169,108 +1277,27 @@ index 5da51e2fc61dc..ed66ae48664e6 100644
    if (ax_object && ax_object->RoleValue() == ax::mojom::blink::Role::kSlider &&
        !ax_object->NeedsToUpdateChildren() &&
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h
-index 79b4123820c85..d23bc97b810c3 100644
+index a679d04a2962d..de93a4d4c07be 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h
-@@ -576,6 +576,11 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
+@@ -515,6 +515,11 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
    // For built-in HTML form validation messages.
    AXObject* ValidationMessageObjectIfInvalid();
  
 +  // Project Incubator: creates a slider for the low or high thumb of a range
-+  // with two thumbs, as a child of `parent`, the range's AXSlider. Returns
++  // with two thumbs, as a child of `parent`, the range's AXNodeObject. Returns
 +  // null while the tree is frozen.
 +  AXObject* CreateRangeThumb(AXObject* parent, bool is_high);
 +
    WebAXAutofillSuggestionAvailability GetAutofillSuggestionAvailability(
        AXID id) const;
    void SetAutofillSuggestionAvailability(
-diff --git a/third_party/blink/renderer/modules/accessibility/ax_slider.cc b/third_party/blink/renderer/modules/accessibility/ax_slider.cc
-index 5a2f2f6afb1ac..d9f2cd93943ff 100644
---- a/third_party/blink/renderer/modules/accessibility/ax_slider.cc
-+++ b/third_party/blink/renderer/modules/accessibility/ax_slider.cc
-@@ -40,9 +40,53 @@ AXSlider::AXSlider(LayoutObject* layout_object,
-     : AXNodeObject(layout_object, ax_object_cache) {}
- 
- ax::mojom::blink::Role AXSlider::NativeRoleIgnoringAria() const {
-+  // Project Incubator: a range with two thumbs is exposed as a group.
-+  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
-+  if (IsMultipleRange()) {
-+    return ax::mojom::blink::Role::kGroup;
-+  }
-   return ax::mojom::blink::Role::kSlider;
- }
- 
-+bool AXSlider::IsMultipleRange() const {
-+  const auto* input = DynamicTo<HTMLInputElement>(GetNode());
-+  return input && input->IsMultipleRange();
-+}
-+
-+bool AXSlider::CanHaveChildren() const {
-+  // A single range is a leaf; its shadow tree is never exposed, and
-+  // AXObject::CanHaveChildren(Element&) stays false for every range, so that
-+  // no shadow tree node of a multiple range gets an AXObject either.
-+  if (IsMultipleRange() && !IsDetached() &&
-+      !AXObjectCache().GetAXObjectChildAXTreeID(AXObjectID())) {
-+    return true;
-+  }
-+  return AXNodeObject::CanHaveChildren();
-+}
-+
-+void AXSlider::AddChildren() {
-+  if (!IsMultipleRange()) {
-+    AXNodeObject::AddChildren();
-+    return;
-+  }
-+  DCHECK(children_.empty());
-+  // The low thumb, then the high thumb. They have no node; see AXSliderThumb.
-+  for (bool is_high : {false, true}) {
-+    AXObject* thumb = AXObjectCache().CreateRangeThumb(this, is_high);
-+    if (!thumb) {
-+      continue;
-+    }
-+    if (!thumb->IsIncludedInTree()) {
-+      // An ignored thumb (its range is hidden or inert) is dropped rather
-+      // than kept outside the tree with no way back in.
-+      AXObjectCache().Remove(thumb, /*notify_parent=*/false);
-+      continue;
-+    }
-+    AddChild(thumb);
-+  }
-+  SetNeedsToUpdateChildren(false);
-+}
-+
- AccessibilityOrientation AXSlider::Orientation() const {
-   // Default to horizontal in the unknown case.
-   if (!GetLayoutObject()) {
-diff --git a/third_party/blink/renderer/modules/accessibility/ax_slider.h b/third_party/blink/renderer/modules/accessibility/ax_slider.h
-index d6c3d1cc045af..55a3d8022e9e6 100644
---- a/third_party/blink/renderer/modules/accessibility/ax_slider.h
-+++ b/third_party/blink/renderer/modules/accessibility/ax_slider.h
-@@ -49,9 +49,17 @@ class AXSlider : public AXNodeObject {
-   HTMLInputElement* GetInputElement() const;
- 
-   ax::mojom::blink::Role NativeRoleIgnoringAria() const final;
--  bool IsSlider() const final { return true; }
-+  // A range with two thumbs is a group, and its thumbs are the sliders.
-+  bool IsSlider() const final { return !IsMultipleRange(); }
-   bool IsControl() const final { return true; }
- 
-+  // Project Incubator: a range with two thumbs, <input type=range multiple>,
-+  // has a slider child for each thumb, low then high, and nothing else.
-+  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
-+  bool IsMultipleRange() const;
-+  bool CanHaveChildren() const final;
-+  void AddChildren() final;
-+
-   bool OnNativeSetValueAction(const String&) final;
-   AccessibilityOrientation Orientation() const final;
- };
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_slider_thumb.cc b/third_party/blink/renderer/modules/accessibility/ax_slider_thumb.cc
 new file mode 100644
-index 0000000000000..95a5787252ba7
+index 0000000000000..8dc2790526f3b
 --- /dev/null
 +++ b/third_party/blink/renderer/modules/accessibility/ax_slider_thumb.cc
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,291 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1352,7 +1379,8 @@ index 0000000000000..95a5787252ba7
 +    low = value;
 +  }
 +  input->SetMultipleRangeValuesForUser(low, high);
-+  // Fire the change event, as AXSlider::OnNativeSetValueAction() does.
++  // Fire the change event, as AXNodeObject::OnNativeSetValueAction() does for
++  // a slider.
 +  input->DispatchFormControlChangeEvent();
 +  // Dispatching an event could result in changes to the document, like this
 +  // AXObject becoming detached.
@@ -1563,7 +1591,7 @@ index 0000000000000..95a5787252ba7
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_slider_thumb.h b/third_party/blink/renderer/modules/accessibility/ax_slider_thumb.h
 new file mode 100644
-index 0000000000000..6770cf61f4c60
+index 0000000000000..2dde66874213e
 --- /dev/null
 +++ b/third_party/blink/renderer/modules/accessibility/ax_slider_thumb.h
 @@ -0,0 +1,82 @@
@@ -1584,9 +1612,9 @@ index 0000000000000..6770cf61f4c60
 +// Project Incubator: one thumb of a range with two thumbs, <input type=range
 +// multiple>, exposed as a slider inside the input's group. The thumbs aren't
 +// elements, so this object has no node: like an inline text box, it exists
-+// only as a child of its parent, the input's AXSlider, which creates the low
-+// and high thumbs when it adds its children, and it is destroyed when it is
-+// detached from that parent.
++// only as a child of its parent, the input's AXNodeObject, which creates the
++// low and high thumbs when it adds its children, and it is destroyed when it
++// is detached from that parent.
 +// https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y
 +class AXSliderThumb final : public AXObject {
 + public:
@@ -1650,10 +1678,10 @@ index 0000000000000..6770cf61f4c60
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_MODULES_ACCESSIBILITY_AX_SLIDER_THUMB_H_
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 89014c92ad338..2633e4880614c 100644
+index 90770fa9e1fa2..190c23ecc8e00 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-@@ -4090,6 +4090,13 @@
+@@ -4111,6 +4111,13 @@
        status: "experimental",
        base_feature: "none",
      },
@@ -1667,7 +1695,7 @@ index 89014c92ad338..2633e4880614c 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
-@@ -6022,6 +6029,13 @@
+@@ -6130,6 +6137,13 @@
        name: "RangeInputReversedRangeOverflow",
        status: "stable",
      },
@@ -3840,10 +3868,10 @@ index 0000000000000..944331f659300
 +  }, 'a multiple range whose type changes to text keeps both numbers');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 97a01b03286e6..339c4337a7270 100644
+index 275d25563a328..05a61187de221 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10957,6 +10957,7 @@ from previous Chrome versions.
+@@ -10984,6 +10984,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -3851,7 +3879,7 @@ index 97a01b03286e6..339c4337a7270 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22321,6 +22322,7 @@ from previous Chrome versions.
+@@ -22397,6 +22398,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

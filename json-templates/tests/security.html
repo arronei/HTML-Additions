@@ -251,6 +251,29 @@
   }, 'data can\'t widen its own list');
 
   security_test(async (t, render) => {
+    const names = ['ONCLICK', 'OnFocus', 'SRCDOC', 'SrcDoc', 'IS', 'NONCE', 'Nonce', 'HTTP-EQUIV', 'BINDATTRS', 'BindAttrs'];
+    const list = `${names.join(' ')} Data-OK`;
+    const value = { 'Data-OK': 'set', ...Object.fromEntries(names.map((name) => [name, 'window.top.ran.push("case")'])) };
+    const markup = ['<svg key="k"', '<svg><a key="k"', '<math><mi key="k"'].map((start) => `${start} bindattrs="${list}"></${start.match(/\w+(?= key)/)[0]}>`).join('');
+    const host = await render({ k: value }, markup);
+    const elements = [...host.querySelectorAll('[key=k]')];
+    assert_array_equals(elements.map((element) => element.localName), ['svg', 'a', 'mi'], 'precondition: the SVG and MathML elements are rendered');
+    for (const element of elements) {
+      assert_object_equals(attributes(element), { key: 'k', bindattrs: list, 'Data-OK': 'set' },
+        `${element.localName}: names keep their case here, and the guarded ones should be refused in any case ${GUARD}, step 4`);
+    }
+    const again = document.createElement('div');
+    t.add_cleanup(() => again.remove());
+    document.body.append(again);
+    again.innerHTML = host.innerHTML;
+    for (const element of again.querySelectorAll('[key=k]')) {
+      assert_equals(element.getAttribute('data-ok'), 'set', 'precondition: parsing the copy again as HTML lowercases the names');
+      element.dispatchEvent(new MouseEvent('click'));
+      element.dispatchEvent(new FocusEvent('focus'));
+    }
+  }, 'the guarded names are refused in any case on SVG and MathML elements, so none works when the page is parsed again');
+
+  security_test(async (t, render) => {
     const host = await render({ row: '<img src=x onerror="window.top.ran.push(1)">', tags: { '#text': '<script>window.top.ran.push(1)<\/script>' } },
       '<p key="row"></p><p key="tags"></p>');
     assert_array_equals([...host.children].map((p) => p.childElementCount), [0, 0], 'data should create no elements (#security-privacy: "Data can\'t create elements")');

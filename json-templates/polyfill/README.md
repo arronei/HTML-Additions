@@ -43,7 +43,7 @@ chrome --headless=new --virtual-time-budget=10000 --dump-dom json-templates/poly
 All 14 tests pass in Chrome. Without the script tag, all 14 fail.
 
 The [conformance tests](../tests/) run on the polyfill too, from the repository's root:
-`node tools/run-tests.mjs --polyfill json-templates`. 241 of 251 pass; the rest are listed
+`node tools/run-tests.mjs --polyfill json-templates`. 245 of 255 pass; the rest are listed
 [below](#where-the-polyfill-differs-from-the-spec).
 
 To check a browser's own implementation, open the [native demo (no polyfill)](../demo/). To try the polyfill demo, serve
@@ -95,7 +95,8 @@ gap** (possible, not done). [expected-failures.json](expected-failures.json) lis
    page has a policy that blocks inline script, a script in a copy runs only if it has the nonce of the polyfill's tag.
    One that the policy allows by its URL or its hash doesn't run, though the spec lets it. A policy with
    `'strict-dynamic'` that allows event handler attributes through `script-src-attr` goes unnoticed when the polyfill's
-   tag has no nonce.
+   tag has no nonce. Where the page enforces Trusted Types and its `trusted-types` directive limits policy names, it
+   must allow `json-templates-polyfill`, or templates that hold scripts don't render.
 8. **`bindAttrs`** is a stand-in class, because script can't make a `DOMTokenList` for a new attribute. It has the same
    members and `instanceof DOMTokenList` is true, but indexed access (`bindAttrs[0]`) isn't supported (polyfill gap);
    use `item(0)`.

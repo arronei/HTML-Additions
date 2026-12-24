@@ -265,9 +265,13 @@
   // §6.3 Scripts in the copies. This script inserts them, so 'strict-dynamic' would trust them. On a page with a
   // policy, one that doesn't carry the nonce is replaced by one that never runs: a script that innerHTML makes is inert.
   // TODO: arronei: script can't read the policy, so one that the policy allows by its URL or hash doesn't run either.
+  // Where the page enforces Trusted Types, the two strings below, which never hold data, need a policy of this script's own.
+  // TODO: arronei: a page whose trusted-types directive doesn't allow this policy's name can't render templates with scripts.
+  let own = { createHTML: String, createScript: String };
+  try { own = window.trustedTypes?.createPolicy('json-templates-polyfill', own) ?? own; } catch {}
   const policyBlocksInlineScript = () => { // Such a policy blocks event handler attributes too, and those can be tried.
     const probe = document.createElement('p');
-    probe.setAttribute('onclick', '0');
+    probe.setAttribute('onclick', own.createScript('0'));
     return probe.onclick === null;
   };
   function guardScripts(tree) {
@@ -276,7 +280,7 @@
       if (element.localName !== 'script') continue;
       if (requiredNonce === '' ? !policyBlocksInlineScript() : element.nonce === requiredNonce && !nonceMayBeStolen(element)) continue;
       const holder = document.createElement('template');
-      holder.innerHTML = element.namespaceURI === HTML_NAMESPACE ? '<script></script>' : '<svg><script></script></svg>';
+      holder.innerHTML = own.createHTML(element.namespaceURI === HTML_NAMESPACE ? '<script></script>' : '<svg><script></script></svg>');
       const inert = holder.content.querySelector('script');
       for (const attribute of element.attributes) inert.setAttributeNode(attribute.cloneNode());
       inert.append(...element.childNodes);
@@ -315,7 +319,8 @@
   function bindAttribute(element, name, value, allowed) {
     name = attributeName(element, name);
     if (!allowed.has(name)) return;
-    if (name.startsWith('on') || ['srcdoc', 'is', 'nonce', 'http-equiv', 'bindattrs'].includes(name)) return;
+    // Refused in any case: a name that keeps its case on an SVG element works once the page parses it again as HTML.
+    if (/^(?:on.*|srcdoc|is|nonce|http-equiv|bindattrs)$/is.test(name)) return;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg'
         && ['animate', 'animateMotion', 'animateTransform', 'set'].includes(element.localName)) return;
     // A base element changes where the page's scripts load from, and a pragma can send the page elsewhere.

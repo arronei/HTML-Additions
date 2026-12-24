@@ -184,6 +184,30 @@
     assert_equals(doc.defaultView.getComputedStyle(doc.querySelector('p b')).position, 'static', 'and text bound into one that lacks it should not');
   }, 'text bound into a style element applies only if the element has the nonce');
 
+  promise_test(async (t) => {
+    const list = 'onclick srcdoc src href xlink:href title style';
+    const doc = await frame(t, ["require-trusted-types-for 'script'"], '', `<template id="t"><a key="k" bindattrs="${list}">x</a><iframe key="k" bindattrs="${list}"></iframe>
+      <script key="k" type="text/plain" bindattrs="${list}"><\/script><svg><script key="k" type="text/plain" bindattrs="${list}"><\/script></svg></template><p template="t"></p>`);
+    const RULE = '(#binding-values, note: "Binding needs no Trusted Types check")';
+    assert_implements_optional('trustedTypes' in doc.defaultView, 'the browser has Trusted Types');
+    const log = [];
+    const record = (type) => (value) => { log.push(`${type} ${value}`); return value; };
+    doc.defaultView.trustedTypes.createPolicy('default', { createHTML: record('html'), createScript: record('script'), createScriptURL: record('url') });
+    doc.addEventListener('securitypolicyviolation', (event) => log.push(`violation ${event.violatedDirective}`));
+    doc.querySelector('template').data = [{ k: { onclick: 'void 0', srcdoc: 'x', src: '#s', href: '#h', 'xlink:href': '#x', title: 'set', style: 'color: red', '#text': 'text' } }];
+    const [link, frameCopy, script] = doc.querySelector('p').children;
+    assert_equals(link.title + link.getAttribute('href') + link.textContent, 'set#htext', `values that Trusted Types doesn't guard should bind as usual where it is enforced ${RULE}`);
+    assert_equals(frameCopy.title + frameCopy.getAttribute('src'), 'set#s', 'also on a frame');
+    assert_false(link.hasAttribute('onclick') || frameCopy.hasAttribute('srcdoc'), 'the ones it guards are refused');
+    for (const element of [script, doc.querySelector('p svg script')]) {
+      assert_array_equals([...element.getAttributeNames(), element.textContent], ['key', 'type', 'bindattrs', ''], 'and script elements take nothing');
+    }
+    await settle();
+    assert_array_equals(log, [], `binding should not run the default policy, or violate the page's ${RULE}`);
+    doc.createElement('div').innerHTML = 'control';
+    assert_array_equals(log, ['html control'], 'precondition: the page enforces Trusted Types');
+  }, 'binding needs no Trusted Types policy where the page enforces them');
+
   // Four scripts for a template's contents: from a URL and inline, without and with the nonce. Each logs its name.
   const log = (name) => `(window.ran ??= []).push('${name}')`;
   const url = (name) => `data:text/javascript,${encodeURIComponent(log(name)).replaceAll("'", '%27')}`;

@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with several thumbs, version 2: forms and disabling</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#form-association">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#disabled">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/rangegroup.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const FORM = `<form id="form">${PRICE.replace('<rangegroup', '<rangegroup name="price"')}</form>`;
+  const entries = (form) => new URLSearchParams(new FormData(form)).toString();
+
+  test((t) => {
+    const $ = fixture(t, FORM);
+    assert_equals($('group').form, $('form'), 'precondition: the group has a form owner (#form-association)');
+    assert_equals(entries($('form')), 'price-min=20&price-max=80', 'one entry for each input, and none for the group');
+  }, 'the inputs submit their own entries and the group submits nothing');
+
+  test((t) => {
+    const $ = fixture(t, FORM);
+    assert_equals($('form').elements.price, $('group'), 'form.elements finds the group by name (#form-association)');
+    assert_true([...$('form').elements].includes($('group')), 'the group is a listed element (#form-association)');
+  }, 'the group is in form.elements');
+
+  test((t) => {
+    const $ = fixture(t, `<form id="other"></form>${PRICE.replace('<rangegroup', '<rangegroup form="other"')}`);
+    assert_equals($('group').form, $('other'), 'the form attribute sets the group\'s form owner (#form-association)');
+    assert_equals($('from').form, null, 'and not the inputs\' (#form-association)');
+    assert_equals($('group').querySelector('legend').form, $('other'), 'a legend\'s form is its group\'s (#form-association)');
+  }, 'the form attribute sets the group\'s form owner only');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    $('group').values = [50, 60];
+    $('form').reset();
+    await settled();
+    assert_array_equals($('group').values, [20, 80], 'a reset restores each input\'s value attribute');
+  }, 'form reset restores the thumbs');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, FORM);
+    $('group').disabled = true;
+    await settled();
+    assert_true($('from').matches(':disabled') && $('to').matches(':disabled'), 'every thumb is disabled (#disabled)');
+    assert_equals(entries($('form')), '', 'and submits nothing (#disabled)');
+    assert_false($('from').disabled, 'the input\'s own disabled attribute isn\'t changed (#disabled)');
+    $('group').disabled = false;
+    await settled();
+    assert_equals(entries($('form')), 'price-min=20&price-max=80', 'enabling the group enables them again (#disabled)');
+  }, 'a disabled group disables its thumbs');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <rangegroup id="group" disabled>
+        <legend><input type="range" id="in-legend"></legend>
+        <legend><button id="in-second">x</button></legend>
+        <button id="button">x</button>
+        <rangegroup><input type="range" id="nested"></rangegroup>
+      </rangegroup>`);
+    await settled();
+    assert_true($('button').matches(':disabled'), 'other controls in the group are disabled (#disabled)');
+    assert_true($('nested').matches(':disabled'), 'so are those in a nested group (#disabled)');
+    assert_true($('in-second').matches(':disabled'), 'and those in a second legend (#disabled)');
+    assert_false($('in-legend').matches(':disabled'), 'those in the group legend aren\'t (#disabled)');
+  }, 'a disabled group disables every control in it outside its legend');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, PRICE);
+    assert_true($('group').matches(':enabled'), 'a group is :enabled (#disabled)');
+    $('from').disabled = true;
+    assert_true($('group').matches(':enabled'), 'also with one thumb disabled (#disabled)');
+    $('to').disabled = true;
+    assert_true($('group').matches(':disabled'), 'and :disabled when all are (#disabled)');
+    assert_false($('group').disabled, 'its attribute isn\'t changed (#disabled)');
+    $('from').remove();
+    $('to').remove();
+    assert_true($('group').matches(':enabled'), 'an empty group isn\'t disabled (#disabled)');
+    $('group').disabled = true;
+    assert_true($('group').matches(':disabled'), 'unless it has the attribute (#disabled)');
+  }, 'when the group matches :disabled and :enabled');
+</script>

@@ -1,0 +1,109 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with several thumbs, version 2: pointer</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#neighbor-limits">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#events">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/rangegroup.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // The track runs from the first thumb's center at the minimum to its center at the maximum, so the middle of the
+  // group is always the middle of the track. Points are given as a share of the group's width.
+  const BARE = (inputs, attributes = '') => `
+    <rangegroup id="group" style="width: 400px" ${attributes}>${inputs}</rangegroup>`;
+  const thumb = (id, value, more = '') => `<input type="range" id="${id}" value="${value}" ${more}>`;
+
+  async function drag(group, ...shares) {
+    await settled();
+    const rect = group.getBoundingClientRect();
+    const point = (share) => [Math.round(rect.left + rect.width * share), Math.round(rect.top + Math.min(rect.height / 2, 12))];
+    const actions = new test_driver.Actions().pointerMove(...point(shares[0])).pointerDown();
+    for (const share of shares.slice(1)) actions.pointerMove(...point(share));
+    await actions.pointerUp().send();
+  }
+  const near = (actual, expected, message) => assert_approx_equals(actual, expected, 4, message);
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 10) + thumb('b', 90)));
+    await drag($('group'), 0.3);
+    near($('group').values[0], 30, 'a press moves the nearest thumb there (#pointer)');
+    assert_equals($('group').values[1], 90, 'and no other (#pointer)');
+    assert_equals(document.activeElement, $('a'), 'and focuses it (#pointer)');
+    await drag($('group'), 0.7);
+    near($('group').values[1], 70, 'a press nearer the other thumb moves that one (#pointer)');
+    assert_equals(document.activeElement, $('b'), 'and focuses it (#pointer)');
+  }, 'a press moves and focuses the nearest thumb');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 60)));
+    await drag($('group'), 0.3, 0.5, 0.95);
+    assert_array_equals($('group').values, [60, 60], 'the dragged thumb stops at the other (#pointer, #neighbor-limits)');
+    assert_equals(document.activeElement, $('a'), 'the drag doesn\'t change thumbs (#pointer)');
+  }, 'a drag stops at the other thumb');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 50) + thumb('b', 50)));
+    await drag($('group'), 0.2);
+    near($('group').values[0], 20, 'a press before two thumbs that meet moves the first (#pointer)');
+    $('group').values = [50, 50];
+    await drag($('group'), 0.8);
+    near($('group').values[1], 80, 'a press after them moves the last (#pointer)');
+    assert_equals($('group').values[0], 50, 'and not the first (#pointer)');
+  }, 'where thumbs meet, the side of the press picks one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 50) + thumb('b', 50)));
+    await drag($('group'), 0.5, 0.6, 0.7);
+    near($('group').values[1], 70, 'dragging toward the end moves the last (#pointer)');
+    assert_equals($('group').values[0], 50, 'and leaves the first (#pointer)');
+    $('group').values = [50, 50];
+    await drag($('group'), 0.5, 0.4, 0.3);
+    near($('group').values[0], 30, 'dragging toward the start moves the first (#pointer)');
+    assert_equals($('group').values[1], 50, 'and leaves the last (#pointer)');
+  }, 'where thumbs meet, the direction of the drag picks one');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 40, 'disabled') + thumb('b', 90)));
+    await drag($('group'), 0.45);
+    assert_equals($('group').values[0], 40, 'a disabled thumb is never picked (#pointer)');
+    near($('group').values[1], 45, 'the nearest enabled one is (#pointer)');
+    await drag($('group'), 0.1);
+    assert_array_equals($('group').values, [40, 40], 'and it stops at the disabled one (#neighbor-limits)');
+  }, 'a press skips disabled thumbs');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 50)));
+    await settled();
+    const seen = [];
+    for (const type of ['input', 'change']) $('group').addEventListener(type, (event) => seen.push(`${type} ${event.target.id}`));
+    await drag($('group'), 0.505);
+    assert_array_equals($('group').values, [50], 'a press on a thumb doesn\'t move it (#pointer)');
+    assert_array_equals(seen, [], 'so no events fire (#events)');
+    await drag($('group'), 0.2);
+    assert_array_equals([...new Set(seen)], ['input a', 'change a'], 'a move fires input, then change, at the input (#events)');
+    assert_equals(seen.filter((entry) => entry === 'change a').length, 1, 'change fires once, on release (#events)');
+  }, 'a press on a thumb changes nothing, and a move fires input then change');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div dir="rtl">${BARE(thumb('a', 10) + thumb('b', 90))}</div>`);
+    await drag($('group'), 0.8);
+    near($('group').values[0], 20, 'the minimum is on the right (#rendering)');
+  }, 'the track runs from right to left in a right-to-left context');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 200, 'max="400"') + thumb('b', 900), 'max="1000"'));
+    await drag($('group'), 0.35);
+    near($('group').values[0] / 10, 35, 'a press maps to the group\'s limits, not the input\'s own (#rendering)');
+    await drag($('group'), 0.38, 0.6);
+    assert_equals($('group').values[0], 400, 'the thumb stops at its own maximum (#thumb-range)');
+  }, 'the track shows the group\'s limits, and a thumb stops at its own');
+</script>

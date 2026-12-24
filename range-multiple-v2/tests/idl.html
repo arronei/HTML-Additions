@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Range inputs with several thumbs, version 2: the interface</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#form-association">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/rangegroup.js"></script>
+<body>
+<script>
+  'use strict';
+
+  test((t) => {
+    const $ = fixture(t, PRICE);
+    assert_true($('group') instanceof HTMLRangeGroupElement, 'the parser creates an HTMLRangeGroupElement (#idl)');
+    assert_true(document.createElement('rangegroup') instanceof HTMLRangeGroupElement, 'createElement() does too (#idl)');
+    assert_equals($('group').type, 'rangegroup', 'type (#idl)');
+    assert_equals($('group').willValidate, false, 'willValidate (#idl)');
+  }, 'rangegroup has the HTMLRangeGroupElement interface');
+
+  test((t) => {
+    const $ = fixture(t, '<rangegroup id="group"></rangegroup>');
+    for (const [property, attribute] of [['name', 'name'], ['min', 'min'], ['max', 'max'], ['stepBetween', 'stepbetween']]) {
+      assert_equals($('group')[property], '', `${property} is empty without the attribute (#idl)`);
+      $('group')[property] = '7';
+      assert_equals($('group').getAttribute(attribute), '7', `setting ${property} sets ${attribute} (#idl)`);
+      $('group').setAttribute(attribute, 'x');
+      assert_equals($('group')[property], 'x', `${property} reflects ${attribute} as a string (#idl)`);
+    }
+    assert_equals($('group').disabled, false, 'disabled is false without the attribute (#idl)');
+    $('group').disabled = true;
+    assert_true($('group').hasAttribute('disabled'), 'setting disabled sets the attribute (#idl)');
+  }, 'the content attributes are reflected');
+
+  test((t) => {
+    const $ = fixture(t, PRICE);
+    const { inputs } = $('group');
+    assert_true(inputs instanceof HTMLCollection, 'inputs is an HTMLCollection (#idl)');
+    assert_equals(inputs, $('group').inputs, 'the same object each time (#idl)');
+    assert_equals(inputs.length, 2, 'one item for each thumb (#idl)');
+    assert_equals(inputs[1], $('to'), 'in tree order (#idl)');
+    assert_equals(inputs.namedItem('price-min'), $('from'), 'namedItem() finds a thumb by name (#idl)');
+    $('from').remove();
+    assert_equals(inputs.length, 1, 'it is live (#idl)');
+  }, 'inputs is a live collection of the thumbs');
+
+  test((t) => {
+    const $ = fixture(t, PRICE);
+    const { values } = $('group');
+    assert_array_equals(values, [20, 80], 'the numbers, in tree order (#idl)');
+    assert_true(Object.isFrozen(values), 'the array is frozen (#idl)');
+    assert_equals($('group').values, values, 'the same object while the numbers are the same (#idl)');
+    $('to').value = '100';
+    assert_not_equals($('group').values, values, 'a new one when they change (#idl)');
+    assert_array_equals($('group').values, [20, 100], 'with the new numbers (#idl)');
+  }, 'values reads the numbers as a cached frozen array');
+
+  test((t) => {
+    const $ = fixture(t, PRICE);
+    const seen = [];
+    $('group').addEventListener('input', () => seen.push('input'));
+    $('group').addEventListener('change', () => seen.push('change'));
+    $('group').values = [42, 900];
+    assert_array_equals($('group').values, [40, 200], 'each number is sanitized for its thumb (#idl)');
+    $('group').values = [60];
+    assert_array_equals($('group').values, [60, 200], 'a thumb with no item keeps its value (#idl)');
+    $('group').values = [100, 50, 10];
+    assert_array_equals($('group').values, [100, 50], 'extra items are ignored, and nothing is sorted (#idl, #out-of-order)');
+    assert_array_equals(seen, [], 'no events fire, as when value is set');
+    assert_throws_js(TypeError, () => { $('group').values = [NaN]; }, 'NaN isn\'t a double (#idl)');
+  }, 'values sets each thumb\'s value');
+
+  test((t) => {
+    const $ = fixture(t, '<rangegroup id="group"><legend>Stops</legend></rangegroup>');
+    assert_array_equals($('group').values, [], 'no numbers (#the-thumbs)');
+    assert_equals($('group').inputs.length, 0, 'no inputs (#the-thumbs)');
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.setAttribute('value', '30');
+    $('group').append(input);
+    assert_array_equals($('group').values, [30], 'appending an input adds a thumb (#the-thumbs)');
+  }, 'an empty group gains a thumb with its first input');
+</script>

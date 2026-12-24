@@ -1,0 +1,910 @@
+<pre class=metadata>
+Title: Range Inputs with Several Thumbs, Version 2
+Shortname: range-multiple-v2
+Level: none
+Status: LD
+ED: https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/
+Repository: arronei/HTML-Additions
+Editor: Arron Eicholz
+Abstract: This specification defines the <code>rangegroup</code> element, which draws the
+    <code>&lt;input type=range></code> elements inside it as thumbs on one shared track, so users can
+    pick a range of numbers, such as a price filter, without script. Each thumb stays an ordinary
+    input with its own name, label, value, and limits, so a browser without the element shows
+    separate working sliders that submit the same data. The element comes from Open UI's enhanced
+    range input explainer. This document writes its behavior out in full and adds answers to
+    questions the explainer leaves open: thumbs never pass each other, each thumb can be styled by
+    its state, and assistive technology is told how far each thumb can go. It is a second take on
+    <a href="../../range-multiple/spec/">Range Inputs with Two Thumbs</a>, which adds a
+    <code>multiple</code> attribute to one input instead.
+Markup Shorthands: markdown yes, css no
+Complain About: accidental-2119 no, missing-example-ids yes
+Assume Explicit For: yes
+</pre>
+
+<pre class=link-defaults>
+spec:html; type:element; text:input
+spec:html; type:element; text:form
+spec:html; type:element; text:fieldset
+spec:html; type:element; text:legend
+spec:html; type:element; text:label
+spec:html; type:element; text:datalist
+spec:html; type:element; text:output
+spec:html; type:element-attr; for:input; text:type
+spec:html; type:element-attr; for:input; text:name
+spec:html; type:element-attr; for:input; text:value
+spec:html; type:element-attr; for:input; text:min
+spec:html; type:element-attr; for:input; text:max
+spec:html; type:element-attr; for:input; text:step
+spec:html; type:element-attr; for:input; text:list
+spec:html; type:attribute; for:HTMLInputElement; text:value
+spec:html; type:method; for:HTMLInputElement; text:stepUp(n)
+spec:html; type:method; for:HTMLInputElement; text:stepDown(n)
+spec:html; type:interface; text:HTMLElement
+spec:html; type:interface; text:HTMLFormElement
+spec:html; type:dfn; text:reflect
+spec:dom; type:interface; text:HTMLCollection
+spec:dom; type:dfn; text:tree order
+spec:dom; type:dfn; for:tree; text:descendant
+spec:dom; type:dfn; for:tree; text:ancestor
+spec:dom; type:dfn; for:tree; text:child
+</pre>
+
+<pre class=anchors>
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
+    urlPrefix: input.html
+        type: dfn
+            text: Range; url: #range-state-(type=range)
+            text: value sanitization algorithm; url: #value-sanitization-algorithm
+            text: minimum; for: input; url: #concept-input-min
+            text: maximum; for: input; url: #concept-input-max
+            text: allowed value step; url: #concept-input-step
+            text: step base; url: #concept-input-min-zero
+            text: dirty value flag; url: #concept-input-value-dirty-flag
+    urlPrefix: form-control-infrastructure.html
+        type: dfn
+            text: value; for: form control; url: #concept-fe-value
+            text: disabled; for: form control; url: #concept-fe-disabled
+            text: form owner; url: #form-owner
+    urlPrefix: forms.html
+        type: dfn
+            text: listed; url: #category-listed
+            text: form-associated element; url: #form-associated-element
+            text: submittable; url: #category-submit
+    urlPrefix: common-microsyntaxes.html
+        type: dfn
+            text: valid floating-point number; url: #valid-floating-point-number
+            text: rules for parsing floating-point number values; url: #rules-for-parsing-floating-point-number-values
+            text: best representation of the number as a floating-point number; url: #best-representation-of-the-number-n-as-a-floating-point-number
+    urlPrefix: semantics-other.html
+        type: dfn
+            text: actually disabled; url: #concept-element-disabled
+    urlPrefix: dom.html
+        type: dfn
+            text: flow content; url: #flow-content-2
+            text: phrasing content; url: #phrasing-content-2
+            text: interactive content; url: #interactive-content-2
+spec: css-forms; urlPrefix: https://drafts.csswg.org/css-forms-1/
+    type: selector
+        text: ::slider-thumb; url: #selectordef-slider-thumb
+        text: ::slider-fill; url: #selectordef-slider-fill
+        text: ::slider-track; url: #selectordef-slider-track
+spec: wai-aria-practices; urlPrefix: https://www.w3.org/WAI/ARIA/apg/patterns/
+    type: dfn
+        text: multi-thumb slider pattern; url: slider-multithumb/
+</pre>
+
+<pre class=biblio>
+{
+  "css-forms": {
+    "title": "CSS Form Control Styling Level 1",
+    "href": "https://drafts.csswg.org/css-forms-1/",
+    "publisher": "W3C"
+  },
+  "open-ui-range": {
+    "title": "Enhanced Range Input (Explainer)",
+    "href": "https://open-ui.org/components/enhanced-range-input.explainer/",
+    "publisher": "Open UI Community Group"
+  },
+  "wai-aria-practices": {
+    "title": "ARIA Authoring Practices Guide",
+    "href": "https://www.w3.org/WAI/ARIA/apg/",
+    "publisher": "W3C"
+  }
+}
+</pre>
+
+
+<h2 id=intro>Introduction</h2>
+
+*This section is non-normative.*
+
+Filters often ask for a range: a price between two amounts, an age range, the years a film came out.
+HTML's range control has one thumb, so authors pair two range inputs and write script to keep them
+in order, or use a library slider that has to rebuild the keyboard support and accessibility a
+native control already has.
+
+The <{rangegroup}> element puts range inputs on one track.
+
+<div class=example id=example-intro-price>
+    <xmp highlight=html>
+    <form action="/search">
+      <rangegroup min="0" max="200">
+        <legend>Price</legend>
+        <label>From <input type="range" name="price-min" min="0" max="200" value="20"></label>
+        <label>To <input type="range" name="price-max" min="0" max="200" value="80"></label>
+      </rangegroup>
+      <button>Search</button>
+    </form>
+    </xmp>
+
+    The control shows one track with two thumbs, at 20 and 80, and the part between them highlighted.
+    The user drags the second thumb to 120, and submitting the form sends:
+
+    <pre>price-min=20&amp;price-max=120</pre>
+
+    A user agent without support shows two labeled sliders and sends the same two entries. The
+    <{input/min}> and <{input/max}> on each input are there for it. Where every user agent supports
+    the element, they can be left out, because a thumb takes its group's limits.
+</div>
+
+<h3 id=relationship>Relationship to Open UI and to version 1</h3>
+
+The element, its attributes, and the names of its pseudo-elements come from Open UI's enhanced range
+input explainer [[open-ui-range]]. The explainer describes the idea and records the group's
+decisions. This document turns the core of it into requirements that can be implemented and tested.
+Where the explainer has decided something, this document follows it. Where it leaves a question
+open, this document picks an answer, so that the answer can be tried:
+
+<table class=data>
+    <thead>
+        <tr><th>Question the explainer leaves open<th>Answer here
+    <tbody>
+        <tr><td>What happens when thumbs meet or overlap?<td>The user can't move a thumb past its
+            neighbor. See [[#neighbor-limits]].
+        <tr><td>Which thumb does a press on two thumbs in the same place move?<td>The side of the press, or
+            the direction of the drag, decides. See [[#pointer]].
+        <tr><td>How are segments numbered when thumbs cross?<td>By position. Because users can't cross
+            thumbs, the numbers don't change under the user's hand. See [[#segments]].
+        <tr><td>Can a thumb be styled while it is focused, hovered, pressed, or disabled?<td>Yes, with
+            the usual pseudo-classes after <code>::slider-thumb(n)</code>. See [[#thumb-states]].
+        <tr><td>Does a thumb's reported minimum and maximum follow its neighbors?<td>Yes. See [[#a11y]].
+        <tr><td>What if script or markup sets a value that breaks the order or the gap?<td>The value is
+            kept, and submitted, as it is. See [[#out-of-order]].
+</table>
+
+[[#later]] lists the parts of the explainer that are left out for now, and [[#alt-v1]] compares this
+shape with version 1.
+
+
+<h2 id=the-rangegroup-element>The <code>rangegroup</code> element</h2>
+
+<dl class=element>
+    <dt>[Categories](https://html.spec.whatwg.org/multipage/dom.html#concept-element-categories):
+    <dd>[=Flow content=].
+    <dd>[=listed|Listed=] [=form-associated element=].
+    <dd>[Palpable content](https://html.spec.whatwg.org/multipage/dom.html#palpable-content-2).
+    <dt>[Contexts in which this element can be used](https://html.spec.whatwg.org/multipage/dom.html#concept-element-contexts):
+    <dd>Where [=flow content=] is expected.
+    <dt>[Content model](https://html.spec.whatwg.org/multipage/dom.html#concept-element-content-model):
+    <dd>Optionally a <{legend}> element, followed by [=flow content=]. See [[#content-model]].
+    <dt>[Content attributes](https://html.spec.whatwg.org/multipage/dom.html#concept-element-attributes):
+    <dd>[Global attributes](https://html.spec.whatwg.org/multipage/dom.html#global-attributes)
+    <dd><{rangegroup/min}>: the start of the track
+    <dd><{rangegroup/max}>: the end of the track
+    <dd><{rangegroup/stepbetween}>: the least distance between neighboring thumbs
+    <dd><{rangegroup/list}>: a <{datalist}> of suggested values, shown as tick marks
+    <dd><{rangegroup/disabled}>: whether the group and the controls in it are disabled
+    <dd><{rangegroup/form}>: associates the element with a <{form}> element
+    <dd><{rangegroup/name}>: the element's name in the <code>form.elements</code> API
+    <dt>[DOM interface](https://html.spec.whatwg.org/multipage/dom.html#concept-element-dom):
+    <dd>{{HTMLRangeGroupElement}}
+</dl>
+
+The <dfn element export>rangegroup</dfn> element [represents](https://html.spec.whatwg.org/multipage/dom.html#represents)
+one slider. Its track runs from the group's minimum to its maximum, and each range input in it is a
+thumb on that track.
+
+The element is parsed as any other element HTML's parser has no rules for: this specification
+doesn't change the parser.
+
+<h3 id=the-thumbs>Thumbs</h3>
+
+An <{input}> element |input| is a <dfn export>thumb</dfn> of a <{rangegroup}> element |group| if
+|input|'s <{input/type}> attribute is in the [=Range=] state and |group| is |input|'s nearest
+<{rangegroup}> [=tree/ancestor=]. An input can be at any depth, such as inside a <{label}> or a
+<{div}>.
+
+The <dfn export>thumbs</dfn> of a <{rangegroup}> element are all its [=thumb|thumbs=] in
+[=tree order=]. A group can have any number of them:
+
+* A group with one thumb is a slider with one thumb.
+* A group with none shows an empty track. It isn't hidden or disabled, and it submits nothing.
+
+A thumb is still its own <{input}> element. Everything HTML says about a range input applies to it,
+except where this specification says otherwise.
+
+<h3 id=content-model>Content model</h3>
+
+A <{rangegroup}> element's content is optionally a <{legend}> element, followed by [=flow content=],
+with these restrictions on its [=tree/descendants=]:
+
+* There must be no <{rangegroup}> or <{form}> element.
+* There must be no [=interactive content=], and no element with a <code>tabindex</code> attribute,
+    except <{input}> elements in the [=Range=] state and their <{label}> elements.
+* The <{legend}> element's content must be [=phrasing content=] with no [=interactive content=].
+
+A <{legend}> element can be used as the first child of a <{rangegroup}> element, as it can in a
+<{fieldset}>. The first <{legend}> element that is a [=tree/child=] of the group is the
+<dfn export>group legend</dfn>, even if other elements come before it.
+
+These are requirements on authors. A user agent doesn't move, remove, or disable content that breaks
+them. Where groups are nested, [[#the-thumbs]] gives each input to the nearest one.
+
+
+<h2 id=numbers>The track and the values</h2>
+
+<h3 id=group-range>The group's minimum and maximum</h3>
+
+The <dfn element-attr for=rangegroup>min</dfn> and <dfn element-attr for=rangegroup>max</dfn>
+attributes set the two ends of the track. If specified, each must be a
+[=valid floating-point number=], and the maximum must not be less than the minimum.
+
+The <dfn export>group minimum</dfn> of a <{rangegroup}> element is the result of parsing its
+<{rangegroup/min}> attribute using the [=rules for parsing floating-point number values=], or 0 if
+the attribute is missing or parsing gives an error.
+
+The <dfn export>group maximum</dfn> is the result of parsing its <{rangegroup/max}> attribute the
+same way, or 100 if the attribute is missing or parsing gives an error. If that is less than the
+[=group minimum=], then the group maximum is the group minimum.
+
+<h3 id=thumb-range>A thumb's minimum and maximum</h3>
+
+A thumb can have limits of its own, inside its group's. They stop the thumb short of the ends of the
+track, and don't change the track.
+
+<div algorithm="thumb minimum and maximum">
+    The [=input/minimum=] and [=input/maximum=] of an <{input}> element |input| that is a [=thumb=]
+    of |group| are found by these steps, in place of the ones for the [=Range=] state:
+
+    1. Let |min| be the result of parsing |input|'s <{input/min}> attribute using the
+        [=rules for parsing floating-point number values=]. If the attribute is missing or parsing
+        gives an error, set |min| to |group|'s [=group minimum=].
+
+    1. Let |max| be the result of parsing |input|'s <{input/max}> attribute the same way. If the
+        attribute is missing or parsing gives an error, set |max| to |group|'s [=group maximum=].
+
+    1. If either of |min| and |max| is less than the [=group minimum=], set it to the group minimum.
+        If either is greater than the [=group maximum=], set it to the group maximum.
+
+    1. If |max| is less than |min|, set |max| to |min|.
+
+    1. The minimum is |min|, and the maximum is |max|.
+</div>
+
+If |input| has no <{input/min}> attribute that parses to a number, its [=step base=] is the
+[=group minimum=].
+
+Note: A missing limit is the group's, and not the 0 or 100 a range input has on its own. So leaving
+out <{input/min}> and <{input/max}> gives the same control as repeating the group's on every input.
+
+The [=allowed value step=] is each input's own, from its <{input/step}> attribute. Thumbs of one group
+can have different steps.
+
+<div class=example id=example-thumb-limits>
+    <xmp highlight=html>
+    <rangegroup min="0" max="100">
+      <legend>Playback</legend>
+      <label>Position <input type="range" name="position" max="70" value="30"></label>
+    </rangegroup>
+    </xmp>
+
+    The track runs from 0 to 100, and the thumb stops at 70: the part of a live video that hasn't
+    happened yet is visible and can't be reached. With <code>max="200"</code> on the input the thumb
+    would stop at 100, the end of the track.
+</div>
+
+<h3 id=sanitizing>When the limits change</h3>
+
+A thumb's [=form control/value=] is sanitized by the [=Range=] state's
+[=value sanitization algorithm=], and its underflow, overflow, and step mismatch rules, with the
+limits above.
+
+When an <{input}> element in the [=Range=] state becomes a [=thumb=] of a group, stops being one, or
+moves to another group, and when a <{rangegroup/min}> or <{rangegroup/max}> attribute of its group is
+set, changed, or removed, the user agent must run these steps:
+
+<div algorithm="update a thumb's value">
+    1. If the input's [=dirty value flag=] is false, set its [=form control/value=] to the value of its
+        <{input/value}> content attribute, or to the empty string if it has none.
+
+    1. Run the [=value sanitization algorithm=], and then the [=Range=] state's rules for underflow,
+        overflow, and step mismatch.
+</div>
+
+Note: The first step matters while a page loads. The parser sets an input's attributes before it puts
+the input in the group, when its maximum is still 100. Without this step,
+<code>&lt;input type=range value=750></code> in a group that goes to 1000 would be left at 100.
+
+A value that script set before the input was in the group was already clamped to the limits it had
+then, and stays so.
+
+As for any range input, a thumb with no <{input/value}> attribute starts halfway between its minimum
+and its maximum. Two thumbs without values start in the same place, so authors should give every
+thumb a value.
+
+<h3 id=neighbor-limits>Neighboring thumbs</h3>
+
+The <dfn element-attr for=rangegroup>stepbetween</dfn> attribute is the least distance a user can
+leave between two neighboring thumbs, in the same units as the values. If specified, it must be a
+[=valid floating-point number=] that isn't negative. The <dfn export>gap</dfn> of a <{rangegroup}>
+element is the result of parsing the attribute using the
+[=rules for parsing floating-point number values=], or 0 if the attribute is missing, parsing gives an
+error, or the result is negative.
+
+<div algorithm="find a thumb's limits">
+    The <dfn export>lower limit</dfn> and <dfn export>upper limit</dfn> of a [=thumb=] |input| of
+    |group| are found by these steps:
+
+    1. Let |lower| be |input|'s [=input/minimum=], and |upper| its [=input/maximum=].
+
+    1. If there is a thumb right before |input| in |group|'s [=thumbs=], and its value plus |group|'s
+        [=gap=] is greater than |lower|, set |lower| to that sum.
+
+    1. If there is a thumb right after |input| in |group|'s [=thumbs=], and its value minus |group|'s
+        [=gap=] is less than |upper|, set |upper| to that difference.
+
+    1. If |input| has an [=allowed value step=], round |lower| up, and |upper| down, to the nearest
+        number that is the [=step base=] plus an integral multiple of the step.
+
+    1. The lower limit is |lower|, and the upper limit is |upper|.
+</div>
+
+A thumb's value and limits use the numbers its neighbors have now, whether or not those neighbors
+are disabled. A disabled thumb doesn't move, so it blocks the thumbs on each side of it.
+
+When the user moves a thumb, with the keyboard, a pointer, or assistive technology, the user agent
+must [=move a thumb for the user|move it=] by this algorithm:
+
+<div algorithm>
+    To <dfn export>move a thumb for the user</dfn>, given a [=thumb=] |input| and the number |target|
+    it would move to with no neighbors:
+
+    1. Let |lower| and |upper| be |input|'s [=lower limit=] and [=upper limit=], and |current| its
+        value as a number.
+
+    1. If |lower| is greater than |upper|, then return.
+
+    1. Let |next| be |target|. If |next| is less than |lower|, set it to |lower|. If |next| is greater
+        than |upper|, set it to |upper|.
+
+    1. If |target| is greater than |current| and |next| is not, or |target| is less than |current| and
+        |next| is not, then return.
+
+    1. Set |input|'s [=form control/value=] to the
+        [=best representation of the number as a floating-point number|best representation=] of
+        |next| as a floating-point number, and set its [=dirty value flag=] to true.
+</div>
+
+So thumbs can meet, or come within the gap of each other, and can't pass. A move that would go too far
+goes as far as it can.
+
+<div class=example id=example-stepbetween>
+    <xmp highlight=html>
+    <rangegroup min="1" max="31" stepbetween="2">
+      <legend>Stay</legend>
+      <label>Check-in day <input type="range" name="from" value="3"></label>
+      <label>Check-out day <input type="range" name="to" value="10"></label>
+    </rangegroup>
+    </xmp>
+
+    The user presses <kbd>End</kbd> on the first thumb. It goes to 8, two before the other.
+</div>
+
+<h3 id=out-of-order>Values set by markup and script</h3>
+
+Neighbors limit only what the user does. A value from markup, a form reset, {{HTMLInputElement/value}},
+{{HTMLInputElement/stepUp(n)}}, or {{HTMLRangeGroupElement/values}} is limited by the thumb's own
+[=input/minimum=] and [=input/maximum=], and never by the other thumbs. No thumb moves because another
+one was set.
+
+A group can therefore hold values that are out of order, or closer than the [=gap=]. It is drawn as it
+is, with each thumb at its own value, and it submits those values. The user can move such a thumb only
+in a direction that takes it to where it is allowed to be.
+
+<div class=example id=example-out-of-order>
+    <xmp highlight=html>
+    <rangegroup>
+      <legend>Score</legend>
+      <label>Lowest <input type="range" name="low" value="80"></label>
+      <label>Highest <input type="range" name="high" value="20"></label>
+    </rangegroup>
+    </xmp>
+
+    The thumbs are drawn at 80 and 20, and the form sends <code>low=80&amp;high=20</code>, as it would
+    without support for <{rangegroup}>. The arrow keys can move the "Lowest" thumb down, which takes it
+    to 20 at once, and can't move it up.
+</div>
+
+Note: If a thumb's value were changed to fit its neighbors, then the result of setting several values
+would depend on the order they were set in, and a page would submit different data with and without
+support.
+
+
+<h2 id=idl>The IDL</h2>
+
+<xmp class=idl>
+[Exposed=Window]
+interface HTMLRangeGroupElement : HTMLElement {
+  [HTMLConstructor] constructor();
+
+  [CEReactions, Reflect] attribute boolean disabled;
+  readonly attribute HTMLFormElement? form;
+  [CEReactions, Reflect] attribute DOMString name;
+  [CEReactions, Reflect] attribute DOMString min;
+  [CEReactions, Reflect] attribute DOMString max;
+  [CEReactions, Reflect] attribute DOMString stepBetween;
+
+  readonly attribute DOMString type;
+  readonly attribute boolean willValidate;
+
+  [SameObject] readonly attribute HTMLCollection inputs;
+  attribute FrozenArray<double> values;
+};
+</xmp>
+
+The <dfn attribute for=HTMLRangeGroupElement>disabled</dfn>,
+<dfn attribute for=HTMLRangeGroupElement>name</dfn>,
+<dfn attribute for=HTMLRangeGroupElement>min</dfn>,
+<dfn attribute for=HTMLRangeGroupElement>max</dfn>, and
+<dfn attribute for=HTMLRangeGroupElement>stepBetween</dfn> attributes [=reflect=] the content
+attributes of the same name, in lowercase.
+
+The <dfn attribute for=HTMLRangeGroupElement>form</dfn> getter returns the element's [=form owner=], or
+null if it has none.
+
+The <dfn attribute for=HTMLRangeGroupElement>type</dfn> getter returns "<code>rangegroup</code>".
+
+The <dfn attribute for=HTMLRangeGroupElement>willValidate</dfn> getter returns false. The group has no
+value of its own to validate. Each input is validated as usual.
+
+The <dfn attribute for=HTMLRangeGroupElement>inputs</dfn> getter returns an {{HTMLCollection}} rooted
+at the element, whose filter matches the element's [=thumbs=].
+
+The <dfn attribute for=HTMLRangeGroupElement>values</dfn> getter steps are:
+
+1. Let |numbers| be the values of [=this=]'s [=thumbs=], in order, as numbers.
+
+1. If [=this=]'s <dfn>cached values</dfn> is a frozen array whose items equal |numbers|, then return
+    it.
+
+1. Set [=this=]'s [=cached values=] to a new frozen array of |numbers|, and return it.
+
+The {{HTMLRangeGroupElement/values}} setter steps are, for each of [=this=]'s [=thumbs=] that has an
+item at the same position in the given value: set the thumb's value to the
+[=best representation of the number as a floating-point number|best representation=] of that item as a
+floating-point number, as the {{HTMLInputElement/value}} setter would. Items with no thumb, and thumbs
+with no item, are ignored.
+
+<div class=example id=example-idl>
+    <xmp highlight=js>
+    const group = document.querySelector("rangegroup");  // the price filter
+
+    group.inputs.length;            // 2
+    group.values;                   // [20, 80]
+    group.values = [40, 120];       // moves both thumbs
+    group.inputs[1].stepUp(5);      // each thumb is an ordinary input
+    group.values;                   // [40, 125]
+
+    // Events come from the inputs and bubble, so one listener hears every thumb.
+    group.addEventListener("input", (event) => {
+      console.log(event.target.name, group.values);
+    });
+    </xmp>
+</div>
+
+Note: Script can test for support with <code>"HTMLRangeGroupElement" in window</code>.
+
+
+<h2 id=forms>Forms</h2>
+
+<h3 id=form-association>Form association</h3>
+
+A <{rangegroup}> element is associated with a form as a <{fieldset}> is. The
+<dfn element-attr for=rangegroup>form</dfn> attribute sets its [=form owner=], and the
+<dfn element-attr for=rangegroup>name</dfn> attribute names it in
+<code>form.elements</code>. Neither affects the inputs inside, which have their own.
+
+It is a [=listed=] element, so <code>form.elements</code> includes it. It isn't a [=submittable=]
+element, so it adds no entry of its own. Each input submits its own name and value.
+
+When a <{legend}> element's parent is a <{rangegroup}> element, its <code>form</code> IDL attribute
+returns the same as the group's.
+
+<h3 id=disabled>Disabling</h3>
+
+The <dfn element-attr for=rangegroup>disabled</dfn> attribute is a [boolean attribute](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attribute).
+
+In addition to the cases HTML defines, a form control is [=form control/disabled=] if it is a
+[=tree/descendant=] of a <{rangegroup}> element whose <{rangegroup/disabled}> attribute is specified
+and it is not a descendant of that element's [=group legend=]. That includes controls other than
+range inputs.
+
+A <{rangegroup}> element is [=form control/disabled=] if any of these is true:
+
+* Its <{rangegroup/disabled}> attribute is specified.
+* It would be disabled by a <{fieldset}> or another <{rangegroup}> element it is in, if it were any
+    other form control.
+* It has at least one [=thumb=], and all of them are disabled.
+
+A disabled <{rangegroup}> element is [=actually disabled=], so it matches <code>:disabled</code>.
+Otherwise it matches <code>:enabled</code>. The last case doesn't disable anything else in the group.
+
+A disabled thumb stays where it is, isn't focusable, and submits nothing, as for any disabled input.
+
+
+<h2 id=interaction>User interaction</h2>
+
+<h3 id=focus>Focus</h3>
+
+Each thumb that isn't disabled is a tab stop, in the order of the inputs. The focused element is the
+<{input}>. The group itself isn't focusable. Clicking an input's <{label}> focuses its thumb.
+
+<h3 id=keyboard>Keyboard</h3>
+
+A thumb responds to the same keys as any range input, such as the arrow keys, <kbd>Page Up</kbd>,
+<kbd>Page Down</kbd>, <kbd>Home</kbd>, and <kbd>End</kbd>. The number a key would take a range input
+with the thumb's [=input/minimum=], [=input/maximum=], and step to is the target, and the user agent
+[=move a thumb for the user|moves the thumb=] to it. So <kbd>Home</kbd> and <kbd>End</kbd> go to the
+[=lower limit=] and the [=upper limit=].
+
+<h3 id=pointer>Pointer</h3>
+
+When the user presses on the track, the user agent picks a thumb, focuses it, and
+[=move a thumb for the user|moves it=] to the number nearest to the pointer that the thumb's step
+allows. While the user drags, the thumb follows the pointer in the same way. A press on a thumb picks
+that thumb, and doesn't move it until the user drags.
+
+Disabled thumbs are never picked. Of the others, the user agent picks the thumb nearest to the press.
+If thumbs in different places are equally near, it picks the one that comes first. If the nearest
+thumbs are in the same place, it picks:
+
+* the first of them, if the press is before them on the track;
+* the last of them, if the press is after them;
+* if the press is on them, none until the user drags, and then the first if they drag toward the start
+    of the track, or the last if they drag toward the end.
+
+If every thumb is disabled, or there are none, a press does nothing.
+
+Note: The last rule keeps two thumbs that meet from getting stuck. At the end of the track, where only
+the first can move, dragging back picks it.
+
+A second finger doesn't pick a second thumb: a gesture with two fingers keeps its usual meaning, such
+as zooming.
+
+<h3 id=events>Events</h3>
+
+<code>input</code> and <code>change</code> events fire at the <{input}> element whose thumb the user
+moved, when they would for a range input on its own, and bubble through the group. Neither fires at
+the group itself, and neither fires when a key or a drag doesn't change the value.
+
+<h3 id=list-ticks>Suggestions</h3>
+
+The <dfn element-attr for=rangegroup>list</dfn> attribute, if specified, must be the ID of a
+<{datalist}> element in the same tree. Its suggestions apply to every thumb of the group, in place of
+any the inputs' own <{input/list}> attributes give. User agents may draw them as tick marks along the
+track and may snap thumbs to them, as they do for a range input.
+
+An input's own <{input/list}> attribute is there for user agents without support. In a group it does
+nothing if the group has a <{rangegroup/list}> attribute. If the group has none, the user agent may
+snap that one thumb to it, and draws no tick marks for it.
+
+
+<h2 id=rendering>Rendering and styling</h2>
+
+A <{rangegroup}> element is a block box by default. It contains its [=group legend=], if it has one;
+then the slider; and then the rest of its content in normal flow, such as labels. The
+slider is one track as wide as the group, with the group's thumbs on it.
+
+An <{input}> element that is a thumb is drawn as that thumb, and takes up no space of its own where it
+sits in the content. It is still [being rendered](https://html.spec.whatwg.org/multipage/rendering.html#being-rendered),
+so it can be focused. An input that isn't being rendered, because of <code>display: none</code> on it
+or on an ancestor inside the group, has no thumb drawn and can't be picked, though it still counts as
+one of the group's [=thumbs=] and still limits its neighbors.
+
+The [=group minimum=] is at the start of the track and the [=group maximum=] at its end, and a thumb sits
+in between in proportion to its value. If the two are equal, every thumb sits at the start. The track
+follows the group's writing mode and direction as a range input does, so in a right-to-left context the
+minimum is on the right.
+
+The default style sheet includes:
+
+<pre highlight=css>
+rangegroup { display: block; }
+</pre>
+
+<h3 id=pseudo-elements>Pseudo-elements</h3>
+
+These pseudo-elements match parts of a <{rangegroup}> element. They work without
+<code>appearance: base</code>, because the element has no older look to preserve.
+
+* <a selector>::slider-track</a> matches the track.
+* <dfn selector>::slider-thumb()</dfn> matches thumbs. <code>::slider-thumb(<var>n</var>)</code>
+    matches the thumb of the <var>n</var>th input, counting from 1 in the order of the group's
+    [=thumbs=], and <code>::slider-thumb(*)</code> matches them all. Its grammar is
+    <code>::slider-thumb( [ * | &lt;integer [1,∞]> ] )</code>. <a selector>::slider-thumb</a> with no
+    argument is the same as <code>::slider-thumb(*)</code>.
+* <dfn selector>::slider-segment()</dfn> matches the parts of the track that the thumbs divide it into.
+    It takes the same argument, and is described in [[#segments]].
+* <a selector>::slider-fill</a> matches the part of the track before the thumb in a group with one
+    thumb, as on a range input. In a group with any other number it matches nothing.
+
+On an <{input}> element that is a thumb, none of these match anything, because the group draws the
+thumb.
+
+<h3 id=segments>Segments</h3>
+
+A group with <var>n</var> thumbs drawn has <var>n</var> + 1 segments. They are numbered from 1 by position, from the
+start of the track: the first runs from the start to the thumb nearest to it, and the last from the
+thumb nearest the end to the end. A group with no thumbs has one segment, the whole track. Two thumbs
+in the same place have a segment of no length between them, which still counts.
+
+By default, the segments between the first thumb and the last are drawn as the selected part of the
+track. In a group with one thumb, the first segment is.
+
+<div class=example id=example-segments>
+    <xmp highlight=css>
+    /* The price filter: a teal range on a gray track */
+    rangegroup::slider-segment(*) { background: #ddd; }
+    rangegroup::slider-segment(2) { background: teal; }
+
+    rangegroup::slider-thumb(*) { background: white; border: 2px solid teal; }
+    </xmp>
+</div>
+
+<h3 id=thumb-states>The states of a thumb</h3>
+
+<code>:focus</code>, <code>:focus-visible</code>, <code>:hover</code>, <code>:active</code>,
+<code>:disabled</code>, and <code>:enabled</code> can follow <a selector>::slider-thumb</a>,
+<code>::slider-thumb(*)</code>, or <code>::slider-thumb(<var>n</var>)</code>, and then match only thumbs
+in that state:
+
+* <code>:focus</code>, <code>:focus-visible</code>, <code>:disabled</code>, and <code>:enabled</code>
+    match when the thumb's <{input}> element matches them.
+* <code>:hover</code> matches the thumb the pointer is over, and <code>:active</code> the thumb the user
+    is pressing or dragging.
+
+The user agent's focus indicator is drawn on the focused thumb, and not around the whole group.
+
+<div class=example id=example-thumb-states>
+    <xmp highlight=css>
+    rangegroup::slider-thumb(*):focus-visible { outline: 2px solid navy; outline-offset: 2px; }
+    rangegroup::slider-thumb(*):disabled { background: gray; }
+    rangegroup::slider-thumb(2):active { scale: 1.2; }
+    </xmp>
+
+    Without these, the first two rules would each need a <code>:has()</code> selector for every thumb,
+    such as <code>rangegroup:has(input:nth-of-type(1):disabled)::slider-thumb(1)</code>, which also
+    breaks when the inputs are wrapped in labels.
+</div>
+
+
+<h2 id=a11y>Accessibility considerations</h2>
+
+The element follows the [=multi-thumb slider pattern=] of the ARIA Authoring Practices
+[[wai-aria-practices]]:
+
+* The <{rangegroup}> element is exposed as a <code>group</code>. Its accessible name comes from
+    <code>aria-labelledby</code> or <code>aria-label</code> if it has one, and otherwise from its
+    [=group legend=]. A group with no thumbs is exposed too.
+* Each thumb is exposed as a <code>slider</code>, inside the group, named as any input is, usually by
+    its <{label}>. The group's name isn't added to it.
+* A slider's <code>aria-valuenow</code> is its value, its <code>aria-valuemin</code> is the thumb's
+    [=lower limit=], and its <code>aria-valuemax</code> is the thumb's [=upper limit=]. They follow the
+    neighbors as those move, and tell users how far each thumb can go. If the lower limit is greater than the upper
+    limit, or the value isn't between them, they are the thumb's own [=input/minimum=] and
+    [=input/maximum=] instead.
+* A disabled group and a disabled thumb are exposed as disabled.
+
+Every thumb is its own tab stop and takes the keys users know from a range input, so keyboard and screen
+reader users have nothing new to learn. Authors should label every input, because a name such as
+"Maximum price" is what tells two thumbs apart.
+
+
+<h2 id=security-privacy>Security and privacy considerations</h2>
+
+* This specification exposes no new information. The values are the ones the inputs already have.
+* Servers must not rely on the numbers being in order or a gap apart. [[#out-of-order]] allows other
+    values, user agents without support don't check, and clients that aren't browsers submit whatever
+    they like.
+
+
+<h2 id=changes-to-html>Changes to other specifications</h2>
+
+In the HTML Standard [[!HTML]]:
+
+1. Add the <{rangegroup}> element to the "Forms" section, to the [=listed=] elements, and to
+    the elements that can be [=actually disabled=].
+1. Add "as the first child of a <{rangegroup}> element" to the contexts in which <{legend}> can be used,
+    and the rule for its <code>form</code> IDL attribute in [[#form-association]].
+1. Add the descendant rule in [[#disabled]] to the definition of a [=form control/disabled=] form control.
+1. In the [=Range=] state, add the limits and step base in [[#thumb-range]], the steps in
+    [[#sanitizing]], and the behavior in [[#interaction]].
+1. Add the rendering in [[#rendering]] to the "Rendering" section.
+
+In CSS Form Control Styling [[css-forms]], add the pseudo-elements in [[#pseudo-elements]] and the states
+in [[#thumb-states]]. In HTML Accessibility API Mappings, map the element as [[#a11y]] describes.
+
+
+<h2 id=more-examples>More examples</h2>
+
+*This section is non-normative.*
+
+<div class=example id=example-one-thumb>
+    One thumb. The group adds a legend and a track to a range input, and the same selectors style it.
+
+    <xmp highlight=html>
+    <rangegroup>
+      <legend>Volume</legend>
+      <input type="range" name="volume" value="40" aria-label="Volume">
+    </rangegroup>
+    </xmp>
+</div>
+
+<div class=example id=example-budget>
+    Three thumbs that split a budget four ways. Each segment has its own color.
+
+    <xmp highlight=html>
+    <rangegroup id="budget" stepbetween="5">
+      <legend>Budget split, in percent</legend>
+      <label>End of rent <input type="range" name="rent" value="35"></label>
+      <label>End of food <input type="range" name="food" value="60"></label>
+      <label>End of travel <input type="range" name="travel" value="75"></label>
+    </rangegroup>
+    <style>
+      #budget::slider-segment(1) { background: #0b6e4f; }
+      #budget::slider-segment(2) { background: #c8553d; }
+      #budget::slider-segment(3) { background: #3d5a80; }
+      #budget::slider-segment(4) { background: #8d99ae; }
+    </style>
+    </xmp>
+</div>
+
+<div class=example id=example-output>
+    An <{output}> element shows the range as the user moves either thumb.
+
+    <xmp highlight=html>
+    <rangegroup id="years" min="1950" max="2025">
+      <legend>Year</legend>
+      <label>From <input type="range" id="from" min="1950" max="2025" value="1970"></label>
+      <label>To <input type="range" id="to" min="1950" max="2025" value="1999"></label>
+      <output for="from to" id="shown">1970 to 1999</output>
+    </rangegroup>
+    <script>
+      years.addEventListener("input", () => { shown.value = `${from.value} to ${to.value}`; });
+    </script>
+    </xmp>
+
+    The listener reads the inputs, so it works without support for <{rangegroup}> too.
+</div>
+
+<div class=example id=example-add-thumb>
+    Thumbs are elements, so adding one is adding an input.
+
+    <xmp highlight=js>
+    const stop = document.createElement("input");
+    stop.type = "range";
+    stop.name = "stop";
+    stop.setAttribute("value", "50");
+    stop.setAttribute("aria-label", "Color stop");
+    group.inputs[0].after(stop);   // between the first thumb and the second
+    </xmp>
+</div>
+
+
+<h2 id=alternate-proposals>Alternate proposals</h2>
+
+*This section is non-normative.*
+
+<h3 id=alt-v1>Version 1: <code>multiple</code> on one input</h3>
+
+[Range Inputs with Two Thumbs](../../range-multiple/spec/) gives one input two thumbs:
+
+<xmp highlight=html>
+<label>Price <input type="range" name="price" multiple min="0" max="200" value="20,80"></label>
+</xmp>
+
+<table class=data>
+    <thead>
+        <tr><th><th>Version 1<th>This version
+    <tbody>
+        <tr><th>Markup<td>One element and one attribute.<td>A wrapper, a legend, and an input and a label for each thumb.
+        <tr><th>Submission<td>One entry, <code>price=20,80</code>.<td>One entry for each thumb, under its own name.
+        <tr><th>Without support<td>One thumb and one number, where the server expects two.<td>A slider for each thumb, which submit the same entries.
+        <tr><th>Names of the thumbs<td>"Low" and "high", from the user agent.<td>The author's labels.
+        <tr><th>Number of thumbs<td>Two.<td>Any number.
+        <tr><th>Limits, step, and disabling<td>The same for both thumbs.<td>Each thumb can have its own.
+        <tr><th>Out of order<td>The value is always sorted.<td>The user can't cross the thumbs. Markup and script can.
+        <tr><th>New surface<td>One IDL attribute, one argument, and a pseudo-element's keywords.<td>A new element and its attributes.
+</table>
+
+Version 1 is shorter for the most common case. This version loses nothing in a user agent without
+support, and each end can be labeled and submitted on its own. HTML had <code>multiple</code> on range
+inputs until it was [taken out for lack of interest from implementers](https://github.com/whatwg/html/issues/1520),
+while work on <{rangegroup}> has [started in Chromium](http://www.mail-archive.com/blink-dev@chromium.org/msg17498.html).
+
+<h3 id=alt-methods><code>getRangeInput()</code> and <code>setRangeValue()</code></h3>
+
+The explainer has two more methods on the group. <code>group.getRangeInput(1)</code> is
+<code>group.inputs[1]</code>, and <code>group.setRangeValue(1, 80)</code> is
+<code>group.inputs[1].value = 80</code>, so they are left out. In their place
+{{HTMLRangeGroupElement/values}} can be set, which the explainer doesn't say it can.
+
+<h3 id=alt-crossing>Other rules for thumbs that meet</h3>
+
+* <strong>Let thumbs cross</strong>, which the explainer leans toward for a first version. "From" could
+    then end up above "To", every page would have to handle it, and the segments would change numbers
+    in the middle of a drag.
+* <strong>Push the neighbor along.</strong> One drag would change a value the user didn't touch, and
+    fire events at two inputs.
+* <strong>Swap roles</strong>, so the dragged thumb becomes the other one. Focus would have to jump
+    to another input in the middle of a drag.
+* <strong>An attribute to choose.</strong> No use has come up for a group whose thumbs may cross. One
+    could be added later.
+
+<h3 id=alt-clamp-script>Limiting values from script as well</h3>
+
+A value set by script or markup could be moved to fit its neighbors, or {{HTMLRangeGroupElement/values}}
+could sort. [[#out-of-order]] says why they aren't. A third way, making the input
+[invalid](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#suffering-from-a-custom-error)
+until the user fixes it, would stop a form from being submitted that works without support.
+
+<h3 id=alt-aria-bounds>Reporting a thumb's own limits</h3>
+
+Assistive technology could be told the [=input/minimum=] and [=input/maximum=] of each thumb, which don't
+change as its neighbors move. That is simpler, and matches the attributes. But a user who hears "20,
+minimum 0, maximum 200" and finds that the thumb won't go past 80 has been told something untrue. The ARIA
+practices use the moving limits.
+
+<h3 id=alt-default-value>Spreading out thumbs with no value</h3>
+
+Thumbs with no <{input/value}> attribute could start at the two ends, or evenly spaced, and not all in the
+middle. The values submitted would then differ between user agents with and without support.
+
+
+<h2 id=later>For later</h2>
+
+*This section is non-normative.*
+
+These parts of the explainer are left out of this version. Nothing here rules them out.
+
+* <strong>Dragging the part between two thumbs</strong>, which moves both and keeps their distance. The
+    explainer's working name for the attribute that turns it on is <code>interaction="range"</code>.
+    Its name, its keyboard equivalent, and whether it is the default are all undecided.
+* <strong>Tick mark pseudo-elements</strong>, <code>::slider-tick</code> and
+    <code>::slider-tick-label</code>.
+* <strong>Labels placed under their thumbs.</strong> See the issue below.
+* <strong>Arrow keys that go from one suggestion to the next</strong> when there is a
+    <{rangegroup/list}>. That would change range inputs on their own as well.
+* <strong>Scales that aren't linear</strong>, such as a logarithmic price.
+* <strong>A greatest distance between thumbs</strong>, and a different distance for each pair.
+* <strong><code>addThumb()</code> and <code>removeThumb()</code></strong>, which
+    [an example](#example-add-thumb) does with the DOM.
+* <strong><code>An+B</code> in <code>::slider-thumb()</code> and <code>::slider-segment()</code></strong>,
+    for groups whose number of thumbs isn't known.
+
+
+<h2 id=open-issues>Open issues</h2>
+
+Issue: <strong>Where the labels go.</strong> Here the labels follow the track in normal flow, and authors
+place them. The explainer wants each label centered under its own thumb by default, moving with it, by
+making the thumb the label's implicit anchor element. That looks better with two short labels far
+apart, and it isn't settled what happens when thumbs are close together. Should this document adopt it?
+
+Issue: <strong>Out of order values.</strong> Is it right that markup and script can leave thumbs out of
+order, when the user can't? The other choices are in [[#alt-clamp-script]].
+
+Issue: <strong>Hidden inputs.</strong> An input with <code>display: none</code> still limits its neighbors,
+though the user can't see why they stop. Should it not count as a thumb at all?
+
+Issue: <strong>The <code>list</code> IDL attribute.</strong> <code>input.list</code> returns the
+<{datalist}> element. Should the group have the same?

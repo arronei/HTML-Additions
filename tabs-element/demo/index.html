@@ -28,14 +28,13 @@
   /* The spec's styling example (#example-styling) and its scrolling strip (#example-strip-overflow), on tabs of their own so the
      other rows show the browser's default look. Without support the rules for the pseudo-elements are dropped. */
   .styled::tab-list { gap: 0.25rem; border-block-end: 2px solid #4a6cf7; }
-  .styled > tab > label { padding: 0.5rem 1rem; border-radius: 0.5rem 0.5rem 0 0; box-shadow: none; }
+  .styled > tab > label { padding: 0.5rem 1rem; border-radius: 0.5rem 0.5rem 0 0; border: 0; }
   .styled > tab:open > label { background: #4a6cf7; color: white; font-weight: bold; }
   .styled > tab > label:focus-visible { outline: 2px solid #e8710a; }
   .styled > tab::tab-panel { padding: 1rem; background: #4a6cf722; }
   .scrolling { max-width: 16rem; }
   .scrolling::tab-list { overflow-x: auto; }
   .scrolling > tab > label { flex: none; white-space: nowrap; }
-  .no-ring > tab > label:focus { outline: none; }
 </style>
 
 <div id="native-demo-banner"></div>
@@ -199,7 +198,7 @@
   function drawn(labels, open, text, { vertical = false, focus = null, disabled = [], dir = 'ltr', styled = false } = {}) {
     const line = styled ? '2px solid #4a6cf7' : '1px solid GrayText';
     const strip = labels.map((label, i) => `<span style="padding:${styled ? '0.5rem 1rem' : '0.25em 0.75em'};${disabled.includes(i) ? 'color:GrayText;' : ''}` +
-      `${i === open ? (styled ? 'background:#4a6cf7;color:white;font-weight:bold;' : `box-shadow:inset ${vertical ? (dir === 'rtl' ? '2px 0' : '-2px 0') : '0 -2px'} currentColor;`) : ''}` +
+      `${i === open ? (styled ? 'background:#4a6cf7;color:white;font-weight:bold;' : (vertical ? 'border-inline-end:2px solid;padding-inline-end:calc(0.75em - 2px);' : 'border-block-end:2px solid;padding-block-end:calc(0.25em - 2px);')) : ''}` +
       `${styled ? 'border-radius:0.5rem 0.5rem 0 0;' : ''}${i === focus ? 'outline:2px solid Highlight;' : ''}">${label}</span>`).join('');
     return `<div dir="${dir}" style="${vertical ? 'display:flex' : ''}"><div style="display:flex;${styled ? 'gap:0.25rem;' : ''}${vertical ? `flex-direction:column;border-inline-end:${line}` : `border-block-end:${line}`}">${strip}</div>` +
       `<div style="flex:1;padding:${styled ? '1rem;background:#4a6cf722' : '0.5em'};${focus === 'panel' ? 'outline:2px solid Highlight;outline-offset:-2px' : ''}"><p>${text}</p></div></div>`;
@@ -338,7 +337,8 @@
       '“Unsaved changes.” stays. Clicking “Shipping” doesn’t open it either.</p>',
     reference: drawn(['Billing', 'Shipping', 'Review'], 0, 'Unsaved changes.', { focus: 2 }),
   });
-  $('guarded')?.querySelector('tab').addEventListener('beforetoggle', (event) => event.preventDefault());
+  // The rows are put in the page when it has loaded.
+  addEventListener('load', () => $('guarded').querySelector('tab').addEventListener('beforetoggle', (event) => event.preventDefault()));
 
   // Focus and the panel.
   D.check('Script can focus the label of any tab, also a disabled one, and that opens nothing', spec('keyboard'), () => scratch(THREE(), (x) => {
@@ -368,12 +368,6 @@
       '<tab open><label>Reviews</label><p><a href="#focus-heading">The first link in Reviews</a></p></tab></tabs>',
     instruction: '<p>Click “Reviews” and press Left arrow twice, so the ring is on “Overview”. Press Tab once: the ring is on “The first link in Reviews”, without stopping on the “Reviews” label. ' +
       'Press Shift+Tab: the “Reviews” label.</p>',
-  });
-  D.look('The page can’t take the focus ring of a label away', spec('a11y'), {
-    in: '#focus-checks', precondition: works,
-    live: '<tabs class="no-ring"><tab><label>One</label><p>First.</p></tab><tab><label>Two</label><p>Second.</p></tab></tabs>',
-    instruction: '<p>This page sets <code>outline: none</code> on these labels when they have focus. Click “One” and press Right arrow: the spec says the browser must make sure that there is still ' +
-      'some sign that “Two” has focus.</p>',
   });
 
   // Links and find-in-page.
@@ -462,6 +456,25 @@
     x('d').open = true;
     return D.same('false, then true', `${before}, then ${x('d').matches(':open')}`);
   }), { in: '#rendering-checks', unchanged: true });
+  D.check('The hidden attribute hides the tabs element, a tab, and a label, also in vertical tabs', spec('layout'), () => scratch(THREE(), (x) => {
+    x('tabs').selectedIndex = 0;
+    const parts = { 'label 1': labelOf(x('t1')), 'panel 1': x('c1').firstChild, 'label 2': labelOf(x('t2')), 'panel 2': x('c2').firstChild };
+    const shown = () => Object.keys(parts).filter((name) => parts[name].checkVisibility()).join(', ') || 'nothing';
+    const got = ['horizontal', 'vertical'].map((orientation) => {
+      x('tabs').setAttribute('orientation', orientation);
+      return [shown(), ...[x('tabs'), x('t1'), labelOf(x('t1'))].map((element) => {
+        element.hidden = true;
+        const result = shown();
+        element.hidden = false;
+        return result;
+      })].join('; ');
+    });
+    const right = 'label 1, panel 1, label 2; nothing; label 2; panel 1, label 2';
+    return D.same(`Shown at first, then with each hidden: ${right}. Vertical: ${right}`, `Shown at first, then with each hidden: ${got.join('. Vertical: ')}`);
+  }), { in: '#rendering-checks' });
+  D.check('The end tag of a tab closes a paragraph that is open in it', spec('changes-to-html'),
+    () => scratch('<tabs id="tabs"><tab id="t1"><label>One</label><p>First</tab><tab id="t2"><label>Two</label><p>Second</tab></tabs>', (x) =>
+      D.same('2 tabs: t1 t2', `${x('tabs').tabs?.length} tabs: ${[...x('tabs').children].filter((child) => child.localName === 'tab').map((tab) => tab.id).join(' ')}`)), { in: '#rendering-checks' });
   D.look('The default look: a strip, the open tab marked without color, a disabled tab in gray', spec('layout'), {
     in: '#rendering-checks', precondition: works,
     live: '<tabs><tab><label>Overview</label><p>A tent.</p></tab><tab open><label>Specs</label><p>It weighs 1.2 kg.</p></tab><tab disabled><label>Reviews</label><p>None yet.</p></tab></tabs>',

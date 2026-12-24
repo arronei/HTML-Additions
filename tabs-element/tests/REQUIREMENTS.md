@@ -8,11 +8,11 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 **reftest** (a page in [reftests/](reftests/) compared with a reference), **manual** (a person, with a page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 93 requirements. **78 covered**, **0 covered by a proxy**, **12 partly** (the reason is in the row; 5 are manual only, 5 have a part that is
-manual, and 2 have a part that the spec leaves open), **0 gaps**, and **3 untestable** (requirements on authors, edits to other documents, and a statement
+Summary: 97 requirements. **82 covered**, **0 covered by a proxy**, **11 partly** (the reason is in the row; 3 are manual only, 6 have a part that is
+manual, and 2 have a part that the spec leaves open), **0 gaps**, and **4 untestable** (requirements on authors, edits to other documents, and a statement
 about the spec's own style sheet).
 
-The tests had 62 subtests in 7 files. Now there are 198 subtests in 14 files (196 in 12 testharness.js files and 2 reftests) and three manual tests with 15
+The tests had 62 subtests in 7 files. Now there are 210 subtests in 14 files (208 in 12 testharness.js files and 2 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
 
 Subtest names are quoted exactly; "…" shortens a long one.
@@ -73,12 +73,13 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-52 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Home and End move to the first and the last tab. | keyboard.html: "Home and End go to the first and last tab, disabled or not" | testdriver | covered |
 | TE-53 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Left and Right swap when the element's directionality is right-to-left. | keyboard.html: "in right-to-left tabs, the left and right arrow keys swap", "right to left: wrapping, Home, End, and vertical tabs", "the arrow keys swap with the directionality of the element, not with the CSS direction property", "dir="auto" can make the arrow keys swap" | testdriver | covered |
 | TE-54 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | The keys work while a tab label has focus, in its own `tabs` element. | keyboard.html: "the keys move only in the strip that has focus, and not from inside a panel"; focus.html: "the arrow keys do nothing while a panel stop has focus" | testdriver | covered |
+| TE-94 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Moving is the default action of `keydown`. With Ctrl, Alt, or Meta held down the keys keep their usual meaning. | keyboard.html: "canceling keydown stops the keys", "the keys do nothing to the tabs while Ctrl is held down" | testdriver | covered |
 | TE-55 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | The keys stop on disabled tabs without opening them. | keyboard.html: "the arrow keys stop on a disabled tab without opening it"; examples.html: "the example of a disabled tab and the keyboard" | testdriver | covered |
 | TE-56 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Focus moves first, then the tab is selected for the user, so a canceled switch leaves focus on the target's label. | keyboard.html: "an arrow key moves focus, then fires the events of the switch", "an arrow key whose switch is canceled moves focus and keeps the open tab"; examples.html: "the example of a canceled switch and focus" | testdriver | covered |
 | TE-57 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Enter and Space on a label run its activation behavior. | keyboard.html: "with activation="manual", Enter and Space open the focused tab", "Enter and Space open the focused tab in the Automatic state, and do nothing when it is open" | testdriver | covered |
 | TE-58 | [#leaving-the-strip](https://arronei.github.io/HTML-Additions/tabs-element/spec/#leaving-the-strip) | From the label of a tab that isn't open, Tab and Shift+Tab start from the selected tab's label. | keyboard.html: "Tab from a label before the open tab's goes straight into the open panel", "Tab from a label after the open tab's goes straight into the open panel", "Shift+Tab from a label after the open tab's goes before the tabs, not to the open tab's label", "Tab from a disabled tab's label goes straight into the open panel"; examples.html: "the example of leaving the tab strip" | testdriver | covered |
 | TE-59 | [#leaving-the-strip](https://arronei.github.io/HTML-Additions/tabs-element/spec/#leaving-the-strip) | No focus or blur events fire at that label for this. | focus.html: "leaving the strip from a closed tab's label fires no focus events at the open tab's label" | testdriver | covered |
-| TE-60 | [#panel-stop](https://arronei.github.io/HTML-Additions/tabs-element/spec/#panel-stop) | The selected tab is a panel stop if nothing in its panel content is in the Tab order. | keyboard.html: "a panel that holds something focusable is not a Tab stop", "only content in the tab order stops a panel being a Tab stop"; focus.html: the 14 subtests "a panel that holds … is a Tab stop" and "… is not a Tab stop" | testdriver | covered |
+| TE-60 | [#panel-stop](https://arronei.github.io/HTML-Additions/tabs-element/spec/#panel-stop) | The selected tab is a panel stop if nothing in its panel content is in the Tab order. | keyboard.html: "a panel that holds something focusable is not a Tab stop", "only content in the tab order stops a panel being a Tab stop"; focus.html: the 15 subtests "a panel that holds … is a Tab stop" and "… is not a Tab stop" | testdriver | covered |
 | TE-61 | [#panel-stop](https://arronei.github.io/HTML-Additions/tabs-element/spec/#panel-stop) | A panel stop is focusable, and comes right after the strip in the Tab order. | keyboard.html: "Shift+Tab goes back through a text-only panel and then the strip", "Tab from a label that isn't open goes to the open text-only panel"; focus.html: "script can focus a panel stop, which then matches :focus and :focus-visible"; revealing.html: "a link to a tab with nothing to focus in its panel focuses the panel"; examples.html: "the panel stop example" | testdriver | covered |
 | TE-62 | [#panel-stop](https://arronei.github.io/HTML-Additions/tabs-element/spec/#panel-stop) | Clicking in the panel doesn't focus it. | focus.html: "clicking in a panel stop does not focus it" | testdriver | covered |
 | TE-63 | [#panel-stop](https://arronei.github.io/HTML-Additions/tabs-element/spec/#panel-stop) | A focused panel stop matches `:focus` and `:focus-visible`, and the focus ring is around its `::tab-panel`. | focus.html: "script can focus a panel stop, which then matches :focus and :focus-visible"; manual/drawing-manual.html step 3 | automated, manual | partly: where the ring is drawn is manual, since a browser may draw any ring |
@@ -89,12 +90,14 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-68 | [#revealing](https://arronei.github.io/HTML-Additions/tabs-element/spec/#revealing) | A fragment link to an element in a closed tab opens it, and scrolls to the target. | revealing.html: "a link to an element in a closed tab opens the tab", "following a link opens the tab, then scrolls to the target", "a link into other hidden content in a closed tab opens both", "which links open a tab" | automated | covered |
 | TE-69 | [#revealing](https://arronei.github.io/HTML-Additions/tabs-element/spec/#revealing) | A link to the `tab` itself opens it, nested tabs all open, and a disabled tab opens. | revealing.html: "a link to a tab opens it", "a link into nested tabs opens each of them", "a link opens a disabled tab too, without a change event" | automated | covered |
 | TE-70 | [#revealing](https://arronei.github.io/HTML-Additions/tabs-element/spec/#revealing) | Loading a page with the fragment does the same. | revealing.html: "loading a page with a fragment that names an element in a closed tab opens the tab", "loading a page with a fragment that names a closed tab opens the tab" | automated | covered |
+| TE-97 | [#revealing](https://arronei.github.io/HTML-Additions/tabs-element/spec/#revealing) | The closed tabs around the target are collected before anything is revealed, and each opens if it is still closed. | revealing.html: "a closed tab around the target opens even if a beforematch listener moves the target out of it", "a link into other hidden content in a closed tab opens both" | automated | covered |
 | TE-71 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | `::tab-list` is a tree-abiding pseudo-element of `tabs`, generated as its first child box, with the labels' boxes in it in tree order. | pseudo-elements.html: "which selectors parse", "::tab-list is a box around the labels, above the panel", "the labels are the items of ::tab-list", "::tab-list comes before ::before"; rendering.html: "::tab-list and ::tab-panel are supported selectors" | automated | covered |
 | TE-72 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | A tab generates no box; its panel content is in its `::tab-panel`, after the strip. | pseudo-elements.html: "::tab-panel is one box around the open tab's content", "each tab's ::tab-panel can be styled apart", "display: none on a part hides what is in it"; rendering.html: "the content of a panel lays out as in one block" | automated | covered |
 | TE-73 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The labels stay in the DOM, in their tabs, and inherit from them. | pseudo-elements.html: "what the parts and the labels inherit"; rendering.html: "rendering changes nothing in the DOM" | automated | covered |
 | TE-74 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The suggested styles, or ones that look and behave alike: the row and the column, one block per panel, closed panels hidden and taking no space. | rendering.html: "a closed panel takes no space", "the blocks in a panel stack, in horizontal tabs", "the blocks in a panel stack, in vertical tabs", "the layout follows the orientation attribute as it changes", "the tab strip in right-to-left tabs"; pseudo-elements.html: "::tab-list in vertical tabs" | automated | covered |
 | TE-75 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | Closed panels keep `content-visibility: hidden`, so a page that sets `display` on `::tab-panel` doesn't show them. | pseudo-elements.html: "a page that sets display on ::tab-panel does not show the closed panels"; focus.html: "nothing in a closed panel can be focused" | testdriver | covered |
-| TE-76 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The suggested look of labels: arrow cursor, unselectable text, the mark on the open one, gray when disabled, and the strip's line. | rendering.html: "the styles of tab labels, which the page can override"; manual/drawing-manual.html steps 1 and 2 | automated, manual | partly: the mark, the line, and the gray are manual, since a browser may use its platform's style |
+| TE-76 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The suggested look of labels: arrow cursor, unselectable text, a mark on the open one that shows in forced colors and is on the panel's side, gray when disabled, and the strip's line. | rendering.html: "the styles of tab labels, which the page can override", the 4 subtests "the mark on the open tab's label shows in forced colors and is on the panel's side, in … tabs"; manual/drawing-manual.html steps 1, 2, and 4 | automated, manual | partly: that a mark, the line, and the gray are there is manual, since a browser may use its platform's style |
+| TE-95 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The `hidden` attribute hides a `tabs` element, a tab, and a tab label. | rendering.html: "the hidden attribute hides the tabs element, a tab, and a tab label, in horizontal tabs" and "… in vertical tabs" | automated | covered |
 | TE-77 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | Authors can change every part. | reftests/styled-strip.html; reftests/styled-vertical.html; rendering.html: "the styles of tab labels, which the page can override" | reftest | covered |
 | TE-78 | [#strip-overflow](https://arronei.github.io/HTML-Additions/tabs-element/spec/#strip-overflow) | The strip doesn't wrap; labels that don't fit shrink, then overflow. | rendering.html: "labels that don't fit stay in one row" | automated | covered |
 | TE-79 | [#strip-overflow](https://arronei.github.io/HTML-Additions/tabs-element/spec/#strip-overflow) | `overflow-x: auto` or `flex-wrap: wrap` on `::tab-list` makes it scroll or wrap, and focus scrolls a label into view. | pseudo-elements.html: "a strip that scrolls shows the label that gets focus", "a strip that wraps" | testdriver | covered |
@@ -106,9 +109,10 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-85 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | An open tab is a `tabpanel` named by its label. | accessibility.html: "the open tab is a tabpanel named by its label"; manual/assistive-technology-manual.html step 4 | testdriver, manual | covered |
 | TE-86 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | Closed panels aren't exposed. | accessibility.html: "only the open tab is a tabpanel"; manual/assistive-technology-manual.html step 1 | testdriver, manual | covered |
 | TE-87 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | Authors' `role` and `aria-*` attributes override these. | accessibility.html: "the page's role and aria attributes override the built-in ones" | testdriver | covered |
-| TE-88 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | User agents must make the open tab visible without color. | manual/drawing-manual.html step 5 | manual | partly: manual only, since the mark is the browser's choice |
-| TE-89 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | User agents must make sure that authors' styles can't take away a focused label's ring without replacing it. | manual/drawing-manual.html step 4 | manual | partly: manual only, since how is not said (ambiguity 8) |
-| TE-90 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The parser needs no change: `tabs` and `tab` parse like unknown elements. | parsing.html: "a tab holds paragraphs, tables, and lists", "a tab start tag does not close an open tab", "a tabs start tag does not close a paragraph" | automated | covered |
+| TE-88 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | User agents must make the open tab visible without color. | rendering.html: the 4 subtests "the mark on the open tab's label shows in forced colors and is on the panel's side, in … tabs"; manual/drawing-manual.html step 4 | automated, manual | partly: script checks only that the mark isn't a box shadow alone, since the mark is the browser's choice |
+| TE-89 | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y) | Authors who change the look of the tabs must keep it visible which tab is open and which label has focus. | — | — | untestable: a requirement on authors |
+| TE-90 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The `tabs` and `tab` start tags parse like those of unknown elements. | parsing.html: "a tab holds paragraphs, tables, and lists", "a tab start tag does not close an open tab", "a tabs start tag does not close a paragraph" | automated | covered |
+| TE-96 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | The `tabs` and `tab` end tags are handled as that of `details` is: they close what is open inside their element. | parsing.html: "a tab end tag closes a paragraph whose end tag was left out", "a tabs end tag closes what is open in its own element" | automated | covered |
 | TE-91 | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html) | Edits to the HTML Standard, CSS Pseudo-Elements, and HTML-AAM. | — | — | untestable: edits to other documents; what they change is in the rows above |
 | TE-92 | [#security-privacy](https://arronei.github.io/HTML-Additions/tabs-element/spec/#security-privacy) | Browsers should use the mitigations for find-in-page that `details` has, such as opening a tab only for the match the user moves to. | manual/find-in-page-manual.html step 5 | manual | partly: manual only |
 | TE-93 | [#security-privacy](https://arronei.github.io/HTML-Additions/tabs-element/spec/#security-privacy) | The suggested styles use system colors only. | — | — | untestable: a statement about the spec's own style sheet; a browser may use its platform's style |
@@ -122,10 +126,19 @@ No subtest was renamed or removed. Two changes reach existing subtests:
 | **Loosened:** accessibility.html "a tab without a label gets one from the browser" | The name of the second tab had to be exactly "Tab 2". | The name has to contain the tab's position, 2, in any script's digits. | It fails a correct browser in another language. [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element): "the user agent provides one: a localized string such as "Tab" followed by the tab's position, for example "Tab 2"". |
 | events.html: every existing subtest that waits for `toggle`, through `nextTask()` in resources/tabs.js | Waited for one 0 ms timer. | Waits for the `toggle` of a `details` element opened at that moment, then for the timer. The assertions are the same. | It could fail a correct browser (Chromium isn't one: a model that queues its events on the right source passes with either version there). [#events](https://arronei.github.io/HTML-Additions/tabs-element/spec/#events): "Queue an element task given the DOM manipulation task source". A timer is on another task source, and a browser may run it before a task that was queued earlier. Tasks on one source run in order, so the `details` event comes after every `toggle` queued before it. The new wait is longer, so these subtests alone no longer catch a `toggle` that is queued a microtask or a task late; "removing the open tab fires toggle at it and at the tab that opens instead" used to, and the polyfill now passes it. New subtests catch that instead: "toggle fires in a task on the same task source as the toggle events of details", and the 4 "… queues the toggle events at once". |
 
+## Changes to existing subtests (needs owner approval)
+
+No assertion that was there on 2026-12-24 was changed, loosened, renamed, or removed. One assertion message and one manual step changed with the spec:
+
+| Test | Old | New | Why |
+| --- | --- | --- | --- |
+| parsing.html "a tab start tag does not close an open tab", the message only | "the end tag of a tab can't be left out: the parser needs no change, so a second tab start tag nests" | "the end tag of a tab can't be left out: the start tag parses like that of any unknown element, so a second tab start tag nests" | [#changes-to-html](https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html): "Nothing else in the HTML parser changes. The `tabs` and `tab` start tags parse like those of any unknown element today". |
+| manual/drawing-manual.html step 4, "The page can't take the focus ring away" | A label with `outline: none` had to show some sign of focus. | Removed. Step 5 is step 4 now. | [#a11y](https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y): "Authors who change the look of the tabs must keep this, and must keep it visible which label has focus." It is a requirement on authors. |
+
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill tabs-element/`: 147 of 198 subtests pass, and the 51 in
-[expected-failures.json](../polyfill/expected-failures.json) fail. (Without the slash at the end, the run includes tabs-element-v2.) The only polyfill change is the Tab stop when the open tab is disabled (ambiguity 1).
+`node tools/run-tests.mjs --polyfill tabs-element/`: 157 of 210 subtests pass, and the 53 in
+[expected-failures.json](../polyfill/expected-failures.json) fail. (Without the slash at the end, the run includes tabs-element-v2.)
 
 **Limit of script** (1): no script could pass it.
 
@@ -133,7 +146,7 @@ No subtest was renamed or removed. Two changes reach existing subtests:
 | --- | --- |
 | events.html "the events are trusted" | Only the browser can fire a trusted `ToggleEvent` at a `tab`. |
 
-**Polyfill gap** (42): script could do it, and the polyfill doesn't.
+**Polyfill gap** (44): script could do it, and the polyfill doesn't.
 
 | Subtests | Why |
 | --- | --- |
@@ -146,6 +159,7 @@ No subtest was renamed or removed. Two changes reach existing subtests:
 | label.html "a tab label has no labeled control", "when the tab label is removed, the next label takes its place", "the label of a tab outside a tabs element is an ordinary label" (3) | `label.control` isn't overridden. |
 | idl.html "the interfaces inherit from HTMLElement and have the attributes the IDL says", "tabs is an HTMLCollection of the HTML tab children", "the elements can be customized built-in elements, whose reactions run before a setter returns" (3) | The interfaces and the collection are stand-ins, and `customElements.define()` isn't extended. |
 | selection.html "exclusivity runs synchronously, and in a tree outside the document", "when two tabs marked open are inserted together, the first wins", "nested tabs elements are independent", "tabs work in a shadow tree"; events.html "inserting and removing tabs fires toggle only where the open tab changes", "removing the open tab queues the toggle events at once", "marking another tab open queues the toggle events at once", "moving another tab to the front queues the toggle events at once"; parsing.html "tabs from the HTML parser: one tab is open, and toggle fires at it" (9) | A mutation observer sees changes a microtask late, all together, and only in the document. |
+| parsing.html "a tab end tag closes a paragraph whose end tag was left out", "a tabs end tag closes what is open in its own element" (2) | The browser's own parser ignores these end tags. A script would have to replace every way into the parser with a parser of its own. |
 
 **Polyfill bug** (8): what it does is wrong.
 
@@ -254,6 +268,22 @@ apart there. With a 4 ms timer, a rendering update, or a microtask it is caught.
 Two more change only what the browser may draw in its own style, so no automated test should fail them: a disabled label that isn't gray, and an open label with no underline.
 [manual/drawing-manual.html](manual/drawing-manual.html) asks a person about both.
 
+The subtests that came later were checked with the polyfill, which passes all of them but the two about end tags. Each of these changes to a copy of it fails at least one:
+
+| Wrong implementation | Subtests that fail | For example |
+| --- | --- | --- |
+| `<tabs hidden>` with vertical tabs shows | 1 | rendering.html "the hidden attribute hides the tabs element, a tab, and a tab label, in vertical tabs" |
+| A tab label with `hidden` shows | 2 | rendering.html "the hidden attribute hides the tabs element, a tab, and a tab label, in horizontal tabs" |
+| The mark on the open tab is a `box-shadow` | 4 | rendering.html "the mark on the open tab's label shows in forced colors and is on the panel's side, in horizontal tabs" |
+| The mark is a border at a physical side | 2 | rendering.html "the mark on the open tab's label shows in forced colors and is on the panel's side, in right-to-left vertical tabs" |
+| A canceled `keydown` still moves | 1 | keyboard.html "canceling keydown stops the keys" |
+| The keys work with Ctrl held down | 1 | keyboard.html "the keys do nothing to the tabs while Ctrl is held down" |
+| A button in a disabled `fieldset` counts as something to focus | 1 | focus.html "a panel that holds a button in a disabled fieldset is a Tab stop" |
+| Revealing looks for closed tabs after `beforematch` has fired | 1 | revealing.html "a closed tab around the target opens even if a beforematch listener moves the target out of it" |
+
+The two end-tag subtests fail in a browser that parses `tabs` and `tab` like unknown elements. Their expected trees are those that Chromium builds when the
+tabs are `details` elements.
+
 ## Ambiguities
 
 Where the spec leaves a question open, the tests take the reading noted, or stay out of it.
@@ -266,16 +296,19 @@ Where the spec leaves a question open, the tests take the reading noted, or stay
    focus. Not tested.
 4. **The author's `display` on `::tab-panel`.** In the suggested style sheet, `display: none` for closed panels loses to an author's `tab::tab-panel { display: grid }`. The content stays hidden by
    `content-visibility`, but the closed panels' empty boxes, with their padding, show. Should the rule be `!important`? The test only checks that the content stays hidden.
-5. **Interactive content.** "Changes to the HTML Standard" adds `tabs` to interactive content, but the element's Categories list only flow and palpable content.
-6. **Ancestor revealing.** HTML's algorithm now collects the ancestors to reveal first and then reveals them, so "runs for each node it visits, before moving to the node's parent" doesn't fit it any more. HTML's
-   removing steps also have other parameters now. The tests check only the result.
+5. **Settled: interactive content.** `tabs` is in the element's Categories list and in "Changes to the HTML Standard".
+6. **Settled: ancestor revealing** is written for HTML's algorithm, which collects the ancestors to reveal first and then reveals them. HTML's removing steps also have other parameters than the spec's; the
+   tests check only the result.
 7. **`selectedIndex` has no [CEReactions]**, although its setter sets an attribute, as `open`'s does. Not tested.
-8. **The focus ring.** Browsers "must make sure … that authors' styles can't take away the focus ring of a focused label without replacing it". No other element works that way, and the suggested styles don't say how. Manual only.
+8. **Settled: the focus ring** of a label that a page restyles is a requirement on authors.
 9. **Other children of `tabs`** "aren't rendered as part of the widget": not at all, or after it? Only `script` and `template`, which never render, are tested.
 10. **`moveBefore()`.** The spec has insertion and removing steps but no moving steps, so moving a tab marked `open` into a set that has one leaves two attributes. Only a move in one set with none marked is tested.
-11. **Keys.** Ctrl, Alt, and Meta with the keys, a canceled `keydown`, and whether Enter and Space also fire `click` aren't mentioned. Not tested.
+11. **Keys.** Settled: moving is the default action of `keydown`, and does nothing with Ctrl, Alt, or Meta. Whether Enter and Space also fire `click` isn't mentioned. Not tested.
 12. **The provided label.** What `document.activeElement` is while it has focus isn't said. The tests only click it and move past it.
 13. **`tabIndex`** on a label that has no `tabindex` attribute, and where a closed tab's label with `tabindex="0"` comes in the Tab order, aren't said. Not tested.
 14. **`::before` on `tabs`.** "The element's first child box" puts `::tab-list` before `::before`. Tested as written.
 15. **Scrolling to a `tab`.** Following a link to a tab "opens the Shipping tab and scrolls to it" (#example-fragment), but a tab "generates no box of its own", so it isn't said what to scroll to. The
    tests check scrolling only for a target in the panel.
+16. **A `tabs` start tag in a paragraph.** `<p>Intro <tabs>` leaves the `p` open around the tabs, so the first `<p>` in a panel closes that `p` and the tabs with it. A `details` start tag closes the `p` first.
+   A `p` can't hold a `tabs` element in valid markup. Tested as written (parsing.html "a tabs start tag does not close a paragraph").
+17. **A fragment that names the first tab while the page loads.** That tab is open by default, so revealing doesn't mark it `open`, and a tab marked `open` that is parsed later takes over. Not tested.

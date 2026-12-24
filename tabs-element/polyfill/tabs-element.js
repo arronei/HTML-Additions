@@ -254,7 +254,7 @@
     const label = tabLabel(tab);
     return ![...tab.querySelectorAll(TABBABLE)].some((element) =>
       element !== label && !label?.contains(element) && !element.hasAttribute('data-tabs-stop') &&
-      element.tabIndex >= 0 && !element.disabled && element.checkVisibility?.() !== false);
+      element.tabIndex >= 0 && !element.matches(':disabled') && element.checkVisibility?.() !== false);
   }
   function focusPanel(tab) {
     const target = standIn(tab);
@@ -319,10 +319,11 @@
     if (openState(tab) && stop && stop !== tab && labelTab(from)?.parentNode !== tab.parentNode) tabLabel(stop)?.focus();
   });
 
-  document.addEventListener('keydown', (event) => {
+  // The keys are the default action of keydown. On the window, so that the page's listeners can cancel the event first.
+  window.addEventListener('keydown', (event) => {
     const label = event.target;
     const tab = labelTab(label);
-    if (!tab || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!tab || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const tabs = tab.parentNode;
     const vertical = tabs.getAttribute('orientation')?.toLowerCase() === 'vertical';
     const rtl = getComputedStyle(tabs).direction === 'rtl';
@@ -365,12 +366,12 @@
     if (tabs.getAttribute('activation')?.toLowerCase() !== 'manual') selectTabForUser(target);
   });
 
-  // 4.3 Find-in-page and fragment links: the ancestor revealing algorithm opens each closed tab around the target.
+  // 4.3 Find-in-page and fragment links: the ancestor revealing algorithm collects the closed tabs around the target,
+  // then opens each.
   function reveal(node) {
     flush();
-    for (let current = node; current; current = current.parentNode) {
-      if (isTab(current) && isTabs(current.parentNode) && !openState(current)) selectTab(current);
-    }
+    const closed = (tab) => isTab(tab) && isTabs(tab.parentNode) && !openState(tab);
+    for (const tab of [...ancestors(node)].filter(closed)) if (closed(tab)) selectTab(tab);
   }
   document.addEventListener('beforematch', (event) => reveal(event.target), true);
   function revealHash() {
@@ -465,9 +466,10 @@
       border-block-end: 1px solid GrayText; }
     :where(tabs > [data-tabs-polyfill=tablist]) { position: absolute; }
     :where(tabs > tab) { display: contents; }
-    :where(tabs > tab > label:first-of-type) { order: 0; display: block; padding: 0.25em 0.75em; cursor: default;
-      user-select: none; border-block-end: 1px solid GrayText; }
-    :where(tabs > tab > label:first-of-type[aria-selected=true]) { box-shadow: inset 0 -2px currentColor; }
+    :where(tabs > tab > label:first-of-type) { order: 0; display: block; padding-block: 0.25em; padding-inline: 0.75em;
+      cursor: default; user-select: none; border-block-end: 1px solid GrayText; }
+    :where(tabs > tab > label:first-of-type[aria-selected=true]) { border-block-end: 2px solid;
+      padding-block-end: calc(0.25em - 1px); }
     :where(tabs > tab[disabled] > label:first-of-type) { color: GrayText; }
     :where(tabs > tab[data-tabs-stop] > :focus-visible) { outline: auto; }
     :where(tabs > tab > :not(label:first-of-type)) { order: 1; flex: 1 1 100%; min-inline-size: 0; }
@@ -480,9 +482,12 @@
     :where(tabs[orientation=vertical i] > tab > label:first-of-type) { grid-column: 1; border-block-end: none;
       border-inline-end: 1px solid GrayText; }
     :where(tabs[orientation=vertical i] > tab > label:first-of-type[aria-selected=true]) {
-      box-shadow: inset -2px 0 currentColor; }
+      border-inline-end: 2px solid; padding-block-end: 0.25em; padding-inline-end: calc(0.75em - 1px); }
     :where(tabs[orientation=vertical i] > tab > :not(label:first-of-type)) { grid-column: 2; grid-row: 1 / -1; align-self: start;
       margin-inline-start: 0.5em; }
+
+    /* These rules win over the browser's own for the hidden attribute, so it is repeated here. */
+    :where(tabs, tabs > tab, tabs > tab > label:first-of-type):where([hidden]:not([hidden=until-found i])) { display: none; }
   `;
   (document.head ?? document.documentElement).prepend(style);
 

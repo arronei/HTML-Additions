@@ -240,4 +240,42 @@
       assert_equals(layout(), expected, `the labels with ${value === null ? 'no orientation' : `orientation="${value}"`} (#the-tabs-element: matched in any case, and any other value is Horizontal)`);
     }
   }, 'the layout follows the orientation attribute as it changes');
+
+  for (const orientation of ['horizontal', 'vertical']) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, THREE_TABS.replace('<tabs id="tabs"', `<tabs id="tabs" orientation="${orientation}"`));
+      const parts = { 'label 1': labelOf($('#t1')), 'panel 1': $('#c1'), 'label 2': labelOf($('#t2')) };
+      const shown = () => Object.keys(parts).filter((name) => parts[name].getClientRects().length).join(', ');
+      for (const [name, element, rest] of [['the tabs element', $('#tabs'), ''], ['a tab', $('#t1'), 'label 2'], ['a tab label', labelOf($('#t1')), 'panel 1, label 2']]) {
+        assert_equals(shown(), 'label 1, panel 1, label 2', 'the labels and the open panel show');
+        element.hidden = true;
+        assert_equals(shown(), rest, `what still shows when ${name} has the hidden attribute, which hides it as it does any element (#layout)`);
+        element.hidden = false;
+      }
+    }, `the hidden attribute hides the tabs element, a tab, and a tab label, in ${orientation} tabs`);
+  }
+
+  // The mark on the open tab. A browser may draw it in its platform's style, so this checks only what rules a mark out: one that
+  // forced colors take away, and a border at another side than the panel's.
+  for (const [name, attributes, side] of [
+    ['horizontal', '', 'Bottom'],
+    ['vertical', 'orientation="vertical"', 'Right'],
+    ['right-to-left vertical', 'orientation="vertical" dir="rtl"', 'Left'],
+    ['vertical-rl horizontal', 'style="writing-mode: vertical-rl"', 'Left'],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, `<tabs id="tabs" ${attributes}><tab id="t1"><label>Same</label><p>1</p></tab><tab id="t2"><label>Same</label><p>2</p></tab></tabs>`);
+      assert_true($('#t1').open && !$('#t2').open, 'the first tab is open');
+      const [open, closed] = [$('#t1'), $('#t2')].map((tab) => getComputedStyle(labelOf(tab)));
+      const differences = [...open].filter((property) => open.getPropertyValue(property) !== closed.getPropertyValue(property));
+      if (differences.includes('box-shadow')) {
+        assert_not_equals(differences.filter((property) => !/color|shadow|background/.test(property)).join(), '',
+          'a box shadow doesn\'t show in forced colors, so it can\'t be the only mark on the open tab\'s label (#layout; #a11y: "make sure the open tab is visible")');
+      }
+      const sides = ['Top', 'Right', 'Bottom', 'Left'].filter((each) => open[`border${each}Width`] !== closed[`border${each}Width`]);
+      if (sides.length) assert_array_equals(sides, [side], 'a border that marks the open tab\'s label is on the panel\'s side (#layout)');
+    }, `the mark on the open tab's label shows in forced colors and is on the panel's side, in ${name} tabs`);
+  }
 </script>

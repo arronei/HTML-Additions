@@ -178,6 +178,7 @@ This specification adds two elements that nest the same way:
     <dt>[=Categories=]:</dt>
     <dd>[=Flow content=].</dd>
     <dd>[=Palpable content=].</dd>
+    <dd>[=Interactive content=].</dd>
     <dt>[=Contexts in which this element can be used=]:</dt>
     <dd>Where [=flow content=] is expected.</dd>
     <dt>[=Content model=]:</dt>
@@ -613,7 +614,8 @@ Note: This is the "roving tabindex" of the ARIA [=tabs pattern=]. An explicit
 
 While a [=tab/tab label=] of a <{tabs}> element |tabs| has focus, the user agent must
 respond to these keys, which [=move to a tab=] given |tabs|, where the orientation is |tabs|'s
-<{tabs/orientation}> attribute's state:
+<{tabs/orientation}> attribute's state. This is the default action of the <code>keydown</code>
+event. While Ctrl, Alt, or Meta is held down, the keys keep their usual meaning.
 
 : Right arrow, in the Horizontal state; Down arrow, in the Vertical state
 :: Move to the next tab.
@@ -745,13 +747,18 @@ is disabled.
 The content of a closed tab is hidden the way <code>hidden="until-found"</code> content is: it can be
 found by [=find-in-page=], and a fragment link can point into it. When that happens, the tab opens.
 
-Extend the [=ancestor revealing algorithm=] with this step, which runs for each node it visits,
-before moving to the node's parent:
+Make these changes to the [=ancestor revealing algorithm=]:
 
-* If the node is a <{tab}> element whose [=parent=] is a <{tabs}> element and whose [=tab/open
-    state=] is false, then [=select a tab=] given the node.
+* In the loop that collects the ancestors to reveal, for each |ancestor|: if |ancestor| is a <{tab}>
+    element whose [=parent=] is a <{tabs}> element and whose [=tab/open state=] is false, then append
+    (|ancestor|, "<code>tab</code>") to <var ignore>ancestorsToReveal</var>.
 
-Note: The algorithm visits the target node itself, so a link to a <{tab}> element's
+* In the loop that reveals them, for each |ancestorToReveal| that is still connected, if
+    <var ignore>revealType</var> is "<code>tab</code>": if |ancestorToReveal|'s [=parent=] is a
+    <{tabs}> element and its [=tab/open state=] is false, then [=select a tab=] given
+    |ancestorToReveal|. Then go on to the next one.
+
+Note: The first ancestor is the target node itself, so a link to a <{tab}> element's
 <code>id</code>, such as <code>&lt;a href="#specs"></code>, opens that tab. A link to an element in
 its panel opens it too. Tabs nested in tabs all open. A disabled tab opens too, because the user
 asked for its content.
@@ -800,7 +807,7 @@ tabs::tab-list {
   flex-direction: row;
   border-block-end: 1px solid GrayText;
 }
-tabs[orientation=vertical i] { display: flex; }
+tabs:where([orientation=vertical i]) { display: flex; }
 tabs[orientation=vertical i]::tab-list {
   flex-direction: column;
   border-block-end: none;
@@ -810,16 +817,30 @@ tabs > tab { display: contents; }
 tabs > tab::tab-panel { display: block; padding: 0.5em; }
 tabs[orientation=vertical i] > tab::tab-panel { flex: 1; }
 tabs > tab:not(:open)::tab-panel { content-visibility: hidden; display: none; }
-tabs > tab > label:first-of-type {
+tabs > tab > label:where(:first-of-type) {
   display: block;
-  padding: 0.25em 0.75em;
+  padding-block: 0.25em;
+  padding-inline: 0.75em;
   cursor: default;
   user-select: none;
 }
-tabs > tab:open > label:first-of-type { box-shadow: inset 0 -2px currentColor; }
-tabs[orientation=vertical i] > tab:open > label:first-of-type { box-shadow: inset -2px 0 currentColor; }
+tabs > tab:open > label:first-of-type {
+  border-block-end: 2px solid;
+  padding-block-end: calc(0.25em - 2px);
+}
+tabs[orientation=vertical i] > tab:open > label:first-of-type {
+  border-block-end: none;
+  border-inline-end: 2px solid;
+  padding-block-end: 0.25em;
+  padding-inline-end: calc(0.75em - 2px);
+}
 tabs > tab[disabled] > label:first-of-type { color: GrayText; }
 </xmp>
+
+Note: The mark on the open tab's label is a border, so it also shows in forced colors, where box
+shadows don't, and it is on the panel's side in every writing direction. <code>:where()</code> adds
+no specificity, so the <{html-global/hidden}> attribute hides a <{tabs}> element and a [=tab/tab
+label=], as it hides any element.
 
 Note: The <code>display: none</code> above is only for the panel's box. Content in a closed panel
 is still found by [=find-in-page=], as [[#revealing]] says, the same way <code>details</code>
@@ -927,8 +948,8 @@ The elements map to the ARIA [=tabs pattern=], with no ARIA attributes needed:
 * The [[#keyboard|keyboard behavior]] follows the ARIA [=tabs pattern=], so screen reader users
     find what they expect.
 * User agents must make sure the open tab is visible to users who can't see color, for example
-    with the underline in the suggested styles, and that authors' styles can't take away the focus
-    ring of a focused label without replacing it.
+    with the underline in the suggested styles. Authors who change the look of the tabs must keep
+    this, and must keep it visible which label has focus.
 
 These mappings would be added to [[HTML-AAM]].
 
@@ -944,9 +965,12 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     <code>label</code> element</a>, say that a [=tab/tab label=] has no [=labeled control=] and has
     the activation behavior in [[#the-tab-element]].
 1. Add <{tabs}> to [=flow content=], [=palpable content=], and [=interactive content=].
-1. In the [=ancestor revealing algorithm=], add the step in [[#revealing]].
+1. In the [=ancestor revealing algorithm=], make the changes in [[#revealing]].
 1. In <a href="https://html.spec.whatwg.org/multipage/interaction.html#focus">Focus</a>, add
     [=tab/tab labels=] to the focusable areas, with the sequential order in [[#keyboard]].
+1. In <a href="https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody">the "in
+    body" insertion mode</a>, handle an end tag whose tag name is "tabs" or "tab" as an end tag whose
+    tag name is "details" is handled.
 1. In <a href="https://html.spec.whatwg.org/multipage/rendering.html">Rendering</a>, add the styles
     in [[#layout]].
 1. In <a href="https://html.spec.whatwg.org/multipage/semantics-other.html#pseudo-classes">Pseudo-classes</a>,
@@ -959,8 +983,10 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
 To integrate it into CSS, add <a selector>::tab-list</a> and <a selector>::tab-panel</a> to CSS
 Pseudo-Elements [[CSS-PSEUDO-4]], next to <code>::details-content</code>.
 
-The HTML parser needs no change. <{tabs}> and <{tab}> parse like any unknown element today, so
-<{tab}> elements can contain paragraphs, tables, and lists.
+Nothing else in the HTML parser changes. The <{tabs}> and <{tab}> start tags parse like those of any
+unknown element today, so <{tab}> elements can contain paragraphs, tables, and lists. The end tags
+close what is open inside their element, so the end tag of a <{p}> element at the end of a
+<{tab}> can be left out.
 
 
 <h2 id=security-privacy>Security and privacy considerations</h2>

@@ -29,13 +29,13 @@ happens first shows that the feature is there.
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/idl.html) | `HTMLTabsElement` and `HTMLTabElement`: their inheritance, attributes, and constructors; `orientation`, `activation`, and `disabled` reflect; `tabs` is a live collection of the tab children; `selectedIndex` and `selectedTab` read and set the open tab; and `open` reads the open state. |
 | [selection.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/selection.html) | Which tab is open: the one marked `open`, else the first that isn't disabled, else the first. Only one tab keeps `open`, at once and in any tree, and the choice follows every change. Nested, cloned, moved, and shadow tree tabs. |
 | [events.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/events.html) | A cancelable `beforetoggle` fires at the open tab and the chosen tab before the user's choice takes effect, canceling either keeps the open tab, and what a listener changes is checked again. `toggle` fires at the tab that closes and the one that opens, a task later and coalesced. `change` fires when the user chooses a tab, not when script switches tabs. |
-| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/keyboard.html) | The strip is one tab stop. Arrow keys move and open, wrap, and stop on disabled tabs without opening them, by orientation and direction. Home and End. With `activation="manual"`, the keys only move focus and Enter or Space opens. Leaving the strip from any label. |
+| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/keyboard.html) | The strip is one tab stop. Arrow keys move and open, wrap, and stop on disabled tabs without opening them, by orientation and direction. Home and End. With `activation="manual"`, the keys only move focus and Enter or Space opens. Leaving the strip from any label. Ctrl, and a canceled `keydown`. |
 | [focus.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/focus.html) | Which labels and panels can have focus, by script, a click, or the Tab key: panel stops, what in a panel stops it being one, `tabindex` on a label, and nested tabs. |
 | [label.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/label.html) | The tab label labels no control, even with `for`, and its activation behavior selects the tab. Other labels, tabs without a label, and labels of tabs outside a `tabs` element. |
-| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/revealing.html) | A fragment link to a tab, or to an element in a closed tab, opens it, including nested and disabled tabs and on page load, with `toggle` only, and scrolls to its target. |
-| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/rendering.html) | Labels lay out in a row, or a column for vertical tabs, also right to left and in a vertical writing mode, and only the open panel shows. The DOM doesn't change. `:open`. |
+| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/revealing.html) | A fragment link to a tab, or to an element in a closed tab, opens it, including nested and disabled tabs, on page load, and when the page moves the target meanwhile, with `toggle` only, and scrolls to its target. |
+| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/rendering.html) | Labels lay out in a row, or a column for vertical tabs, also right to left and in a vertical writing mode, and only the open panel shows. `hidden` hides each part. The mark on the open tab is on the panel's side and isn't only a box shadow. The DOM doesn't change. `:open`. |
 | [pseudo-elements.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/pseudo-elements.html) | `::tab-list` and `::tab-panel`: how they parse, where their boxes are, what is in them, what they inherit, and strips that wrap or scroll. |
-| [parsing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/parsing.html) | `tabs` and `tab` parse like any unknown element, and tabs from the parser have one open tab. |
+| [parsing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/parsing.html) | The `tabs` and `tab` start tags parse like any unknown element's, their end tags close what is open inside, and tabs from the parser have one open tab. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/accessibility.html) | Labels are tabs and the open tab is a tabpanel, with names. A tab without a label gets one with its position. The page's ARIA attributes win. |
 | [examples.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/examples.html) | The spec's examples of behavior. |
 | [reftests/](https://github.com/arronei/HTML-Additions/tree/main/tabs-element/tests/reftests) | 2 reftests of a styled strip and panel, horizontal and vertical. |
@@ -52,18 +52,18 @@ browser without the feature, the step fails at once and its buttons are disabled
 | --- | --- |
 | [manual/find-in-page-manual.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/manual/find-in-page-manual.html) | Find-in-page opens the tab that holds the match: a disabled one, nested ones, and one that the page would refuse to open. Pass is enabled in the first four steps once script has seen the tab open. |
 | [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/manual/assistive-technology-manual.html) | With a screen reader or the accessibility inspector: the tablist and its orientation, the tabs in it with their state and position, the panel, and the name of a tab without a label. |
-| [manual/drawing-manual.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/manual/drawing-manual.html) | The default look, vertical and right to left; the focus rings, also when the page takes the outline away; and the open and disabled tabs without color and in forced colors. |
+| [manual/drawing-manual.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/manual/drawing-manual.html) | The default look, vertical and right to left; the focus rings; and the open and disabled tabs without color and in forced colors. |
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill tabs-element/`: 147 of 198 subtests pass, and the 51 in
-[expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed). Each one is listed in
+`node tools/run-tests.mjs --polyfill tabs-element/`: 157 of 210 subtests pass, and the 53 in
+[expected-failures.json](../polyfill/expected-failures.json) fail for these reasons. Each one is listed in
 [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-results).
 
 - **Limit of script** (1): events.html "the events are trusted". Only the browser can fire a trusted `ToggleEvent` at a `tab`.
-- **Polyfill gaps** (42: script could, the polyfill doesn't): `::tab-list` and `::tab-panel` (15), `:open` (2), a panel that is one box and a strip
+- **Polyfill gaps** (44: script could, the polyfill doesn't): `::tab-list` and `::tab-panel` (15), `:open` (2), a panel that is one box and a strip
   that doesn't wrap (3), the markup left alone (1), a `tab` that takes focus itself (5), no focus events on leaving the strip (1), `label.control`
-  (3), real interfaces (3), and exclusivity that is synchronous and works in every tree, with `toggle` queued at once (9).
+  (3), real interfaces (3), the end tags (2), and exclusivity that is synchronous and works in every tree, with `toggle` queued at once (9).
 - **Polyfill bugs** (8, wrong): it writes over the page's `role`; a table directly in a closed tab still shows; an inert link counts as
   something to focus, and an editable element doesn't; `selectedIndex` isn't converted to a long; the arrow keys follow the CSS
   `direction`; a canceled click still opens the tab; and an `open` attribute in a namespace counts.

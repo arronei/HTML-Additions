@@ -1,4 +1,4 @@
-From b0b3090a8b9b50d835ed3e6712431720487a489c Mon Sep 17 00:00:00 2001
+From 54f882b1bc9f5e67ae393880070807e69a8daca1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 17:08:56 -0800
 Subject: [PATCH] [Project Incubator] rangegroup: one track, neighbor limits,
@@ -18,8 +18,8 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag_descriptions.h            |   6 +
  .../renderer/core/html/collection_type.h      |   2 +
  .../html/forms/form_control_disabled_state.cc |  17 +
- .../html/forms/html_range_group_element.cc    | 868 ++++++++++++++++++
- .../html/forms/html_range_group_element.h     |  96 ++
+ .../html/forms/html_range_group_element.cc    | 880 ++++++++++++++++++
+ .../html/forms/html_range_group_element.h     |  97 ++
  .../html/forms/html_range_group_element.idl   |   5 +
  .../core/html/forms/range_input_type.cc       |  49 +
  .../core/html/html_attribute_names.json5      |   2 +
@@ -39,15 +39,15 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/range-multiple-v2/forms.html | 137 +++
  .../wpt_internal/range-multiple-v2/idl.html   | 151 +++
  .../range-multiple-v2/keyboard.html           | 239 +++++
- .../manual/assistive-technology-manual.html   | 103 +++
- .../manual/rendering-manual.html              | 154 ++++
+ .../manual/assistive-technology-manual.html   | 103 ++
+ .../manual/rendering-manual.html              | 154 +++
  .../range-multiple-v2/pointer.html            | 200 ++++
  .../range-multiple-v2/resources/manual.js     |  47 +
  .../range-multiple-v2/resources/rangegroup.js |  40 +
  .../range-multiple-v2/styling.html            | 111 +++
  .../range-multiple-v2/values.html             | 177 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 34 files changed, 3209 insertions(+)
+ 34 files changed, 3222 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
@@ -164,7 +164,7 @@ index da3da8cc45e56..194eecb658bfd 100644
    if (IsA<HTMLLegendElement>(moved_subtree)) {
      if (old_group && old_group == &old_parent &&
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
-index cb4755d4a2ab0..054b2c96a82f9 100644
+index cb4755d4a2ab0..f14c48c5433e0 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 @@ -4,18 +4,48 @@
@@ -321,7 +321,7 @@ index cb4755d4a2ab0..054b2c96a82f9 100644
  }
  
  HTMLLegendElement* HTMLRangeGroupElement::Legend() const {
-@@ -119,10 +242,755 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
+@@ -119,10 +242,767 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
  void HTMLRangeGroupElement::ParticipantDisabledStateChanged(
      DisabledChangedReason reason) {
    participant_disabled_state_cache_valid_ = false;
@@ -517,6 +517,10 @@ index cb4755d4a2ab0..054b2c96a82f9 100644
 +void HTMLRangeGroupElement::MoveThumbForUser(HTMLInputElement& input,
 +                                             const Decimal& target,
 +                                             bool dispatch_change) {
++  // Script run by focus() while a pointer picks a thumb can disable it.
++  if (input.IsDisabledFormControl()) {
++    return;
++  }
 +  HeapVector<Member<HTMLInputElement>> thumbs = Thumbs();
 +  const wtf_size_t index = thumbs.Find(&input);
 +  if (index == kNotFound) {
@@ -1062,6 +1066,14 @@ index cb4755d4a2ab0..054b2c96a82f9 100644
 +  pending_last_ = nullptr;
 +}
 +
++void HTMLRangeGroupElement::DidMoveToNewDocument(Document& old_document) {
++  HTMLFormControlElement::DidMoveToNewDocument(old_document);
++  // A redraw posted to the old document's task runner may never run (its
++  // frame can be gone), which would leave thumb_update_pending_ set forever.
++  thumb_update_pending_ = false;
++  ScheduleThumbUpdate();
++}
++
 +void HTMLRangeGroupElement::Trace(Visitor* visitor) const {
 +  visitor->Trace(cached_values_);
 +  visitor->Trace(legend_slot_);
@@ -1078,7 +1090,7 @@ index cb4755d4a2ab0..054b2c96a82f9 100644
 +
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.h b/third_party/blink/renderer/core/html/forms/html_range_group_element.h
-index 4224c08729b62..5ee2ea5b1e5cd 100644
+index 4224c08729b62..c2734afd64188 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.h
 @@ -5,13 +5,23 @@
@@ -1105,7 +1117,7 @@ index 4224c08729b62..5ee2ea5b1e5cd 100644
  
  class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    DEFINE_WRAPPERTYPEINFO();
-@@ -26,9 +36,76 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
+@@ -26,9 +36,77 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    bool IsDisabledFormControl() const override;
    HTMLLegendElement* Legend() const;
  
@@ -1178,11 +1190,12 @@ index 4224c08729b62..5ee2ea5b1e5cd 100644
 +  void ManuallyAssignSlots() override;
 +  void DefaultEventHandler(Event&) override;
 +  void RemovedFrom(ContainerNode&) override;
++  void DidMoveToNewDocument(Document& old_document) override;
 +
    bool IsEnumeratable() const override { return true; }
    bool IsSubmittableElement() override { return false; }
    bool RecalcWillValidate() const override { return false; }
-@@ -45,6 +122,25 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
+@@ -45,6 +123,25 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    // Only range participants contribute to this aggregate.
    mutable bool all_participants_disabled_ = false;
    mutable bool participant_disabled_state_cache_valid_ = false;
@@ -1418,17 +1431,17 @@ index 777cfb66242b4..d8ebea99a00ec 100644
  input[type="submit" i]:disabled,
  input[type="reset" i]:disabled,
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 970236cdaa320..90fe6c901318d 100644
+index 970236cdaa320..4aa651394e3c1 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-@@ -86,6 +86,7 @@
- #include "third_party/blink/renderer/core/html/custom/element_internals.h"
- #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
- #include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
+@@ -94,6 +94,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_opt_group_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_option_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_output_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_range_group_element.h"
- #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
- #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
- #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
+ #include "third_party/blink/renderer/core/html/forms/labels_node_list.h"
 @@ -3106,6 +3107,12 @@ bool AXNodeObject::IsDefault() const {
  }
  

@@ -42,6 +42,7 @@ Builds on Chromium's existing, experimental <rangegroup> (RangeGroup) and gives 
 - **Redraws are a task late**: the shared track is updated in a posted task, so a thumb's drawing lags its value by one task, and a thumb whose input becomes `display: none` (or stops being so) is redrawn only at the next value, attribute, focus or membership change.
 - **Upstream test change of behavior**: `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html` subtest "Disabling a dragged range updates aggregate disabledness before dispatching change" drags a range input that is inside a rangegroup. With this patch the input is drawn as a thumb on the group's track and takes up no room, so that drag no longer reaches it. RangeGroupV2 is implied by HTMLAdditions, which is experimental, so it is on in web tests.
 - Not checked by a build: whether the bindings generator accepts a settable non-nullable `FrozenArray<double>` attribute with the C++ signatures `const FrozenArray<IDLDouble>& values()` and `setValues(const Vector<double>&)`, and whether Chrome names a slider inside `<label>From <input type=range></label>` "From" (accessibility.html expects that).
+- Moving the group (or an ancestor) with moveBefore() during a drag ends the drag; whether an atomic move should keep it is a spec question.
 
 ## Before you start
 

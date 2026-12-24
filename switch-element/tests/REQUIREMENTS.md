@@ -140,17 +140,15 @@ Subtest names are quoted exactly.
 | SW-118 | [#accessibility](https://arronei.github.io/HTML-Additions/switch-element/spec/#accessibility) | Authors must not use `aria-checked`, and every switch needs a name. | — | — | untestable: advice to authors |
 | SW-119 | [#html-changes](https://arronei.github.io/HTML-Additions/switch-element/spec/#html-changes) | SVG's `switch` element stays as it is (non-normative, but a likely mistake). | idl.html: "SVG's switch element stays as it is" | automated | covered |
 
-## Changes to existing subtests (needs owner approval)
+## Changes to existing subtests (approved by the owner on 2026-12-24)
 
-No existing subtest was changed, renamed, or removed: the diffs of the old test files only add lines. (dragging.html also got a long timeout, and forms.html
-got static markup, `#table`, for a new subtest about the parser.) These changes are **proposed and not made**:
+No subtest was renamed or removed. (dragging.html also got a long timeout, and forms.html got static markup, `#table`, for a new subtest about the parser.)
 
-| Subtest | Now | Proposed | Why |
+| Subtest | Before | Now | Why |
 | --- | --- | --- | --- |
-| rendering.html "on is at the right in left-to-right text" and "on is at the end of the line in other directions" | The thumb must be less than 4px from the edge of the switch. | Ask that the thumb is nearer to that edge than to the other one, or set the padding and the thumb in the test. | This would **loosen** both. The spec says: "The user agent is expected to apply rules like these. The colors and sizes can follow the platform" (#default-style-sheet). A model with a Material-like look (a 2px border and 6px of padding) follows the spec and fails both. |
-| dragging.html "dragging toward on turns it on, left to right", "… right to left", and "… vertical" | The pointer moves 120px from the middle of a switch that is about 108px from the edge, so it leaves the window. | Give the switch a margin, or move 95px. | WebDriver answers a move out of the viewport with a "move target out of bounds" error. This repository's runner allows it. Whether wptrunner or Chromium's web test runner does wasn't tried. The assertions would stay the same. |
-| dragging.html "the thumb follows the pointer, and the state changes when it is let go" | It reads `switch-position`, or else `--switch-position`. | Read it through another property, as `place()` in resources/switch.js does. | `--switch-position` is a name of the polyfill, not of the spec. A browser with the feature never gets to it. The assertions would stay the same. |
-| dragging.html "the thumb follows the pointer, and the state changes when it is let go" (a second change to the same subtest) | It reads the thumb position in a `pointermove` listener on the window, and expects it to be the one for that same event. | Read it in the next frame, as `dragAndWatch()` in resources/switch.js does. | The spec says: "Whether the thumb moves before or after the page gets the pointer event is up to the user agent" (#dragging). A browser that moves it afterward, as a default action, follows the spec and fails this subtest: the last event would still see the position of the one before. A model that moves the thumb after the event passes every other drag subtest and fails this one. The expected positions would stay the same. |
+| rendering.html "on is at the right in left-to-right text" and "on is at the end of the line in other directions" | The thumb had to be less than 4px from the edge of the switch. | The thumb has to be nearer to that edge than to the other one. | **Loosened.** The spec says: "The user agent is expected to apply rules like these. The colors and sizes can follow the platform" (#default-style-sheet). |
+| dragging.html "dragging toward on turns it on, left to right", "… right to left", and "… vertical" | The pointer left the window. | The switch has a margin of 30px. | WebDriver may answer a move out of the viewport with a "move target out of bounds" error. The assertions are the same. |
+| dragging.html "the thumb follows the pointer, and the state changes when it is let go" | It read `switch-position`, or else the polyfill's `--switch-position`, in a `pointermove` listener. | It reads the position through another property, while the pointer rests at each point. | **Loosened** in when it reads. The spec says: "Whether the thumb moves before or after the page gets the pointer event is up to the user agent" (#dragging). The expected positions are the same. |
 
 ## Expected failures with the polyfill
 
@@ -317,8 +315,7 @@ Each row is one tempting mistake, with a subtest that fails for it. A mistake wa
 switch that starts a drag, a drag that starts from where a moving thumb is when the pointer moves, and a click somewhere else when a drag that ended early is
 released outside the switch.
 
-One more variant is right, and shows what the tests allow: the model with a Material-like look (a 2px border, 6px of padding, a 20px thumb). It fails only the model's one subtest, the two in the first row of
-[the approval table](#changes-to-existing-subtests-needs-owner-approval), and reftests/accent-color.html, because its color is fixed and the spec asks for `accent-color`.
+One more variant is right, and shows what the tests allow: the model with a Material-like look (a 2px border, 6px of padding, a 20px thumb). It fails only the model's one subtest and reftests/accent-color.html, because its color is fixed and the spec asks for `accent-color`.
 
 ## Ambiguities
 

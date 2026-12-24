@@ -1,4 +1,4 @@
-From 6ccf7ba224156f4d93e115baa3751984f1d87c6e Mon Sep 17 00:00:00 2001
+From 04f7fd6ba7d2607a36c974d37c844ee59a039c00 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
 Subject: [PATCH] [Project Incubator] JSON templates
@@ -40,12 +40,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/html_template_element.cc        |  52 +
  .../core/html/html_template_element.h         |  18 +
  .../core/html/html_template_element.idl       |   6 +
- .../core/html/json_template_loader.cc         | 924 ++++++++++++++++++
+ .../core/html/json_template_loader.cc         | 931 ++++++++++++++++++
  .../renderer/core/html/json_template_loader.h | 129 +++
  .../renderer/core/script/script_loader.h      |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-templates/README.md     |  72 ++
- .../json-templates/REQUIREMENTS.md            | 188 ++++
+ .../json-templates/REQUIREMENTS.md            | 190 ++++
  .../json-templates/accessibility.html         |  44 +
  .../json-templates/baseline-passes.json       |   1 +
  .../json-templates/binding-values.html        | 199 ++++
@@ -54,7 +54,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-templates/csp-policies.html          | 311 ++++++
  .../wpt_internal/json-templates/csp.html      |  64 ++
  .../json-templates/data-and-reload.html       | 182 ++++
- .../json-templates/edge-cases.html            | 219 +++++
+ .../json-templates/edge-cases.html            | 219 ++++
  .../json-templates/idl-details.html           | 177 ++++
  .../wpt_internal/json-templates/idl.html      | 103 ++
  .../json-templates/in-flight.https.html       | 167 ++++
@@ -73,12 +73,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../resources/sw/host-windows-1252.html       |  25 +
  .../json-templates/resources/sw/host.html     |  25 +
  .../json-templates/resources/sw/worker.js     |  60 ++
- .../wpt_internal/json-templates/security.html | 331 +++++++
+ .../wpt_internal/json-templates/security.html | 346 +++++++
  .../json-templates/shadow-and-documents.html  | 184 ++++
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 5156 insertions(+)
+ 51 files changed, 5180 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -518,10 +518,10 @@ index 589b261e62f39..a93f6b8fc6691 100644
  };
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
 new file mode 100644
-index 0000000000000..6f3e651a233b9
+index 0000000000000..9f654e7277d41
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.cc
-@@ -0,0 +1,924 @@
+@@ -0,0 +1,931 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -773,15 +773,22 @@ index 0000000000000..6f3e651a233b9
 +      guarded == "bindattrs") {
 +    return;
 +  }
-+  // Step 5: the SVG animation elements, base, and meta with http-equiv take
-+  // no attributes at all.
++  // Step 5: the SVG animation elements, base, and a meta element that has
++  // http-equiv or whose name is "referrer" (in any ASCII case) take no
++  // attributes at all, and no meta element takes name. This comes before
++  // false and null, so data can't remove these attributes either.
 +  if (element.HasTagName(svg_names::kAnimateTag) ||
 +      element.HasTagName(svg_names::kAnimateMotionTag) ||
 +      element.HasTagName(svg_names::kAnimateTransformTag) ||
 +      element.HasTagName(svg_names::kSetTag) ||
-+      element.HasTagName(html_names::kBaseTag) ||
-+      (element.HasTagName(html_names::kMetaTag) &&
-+       element.FastHasAttribute(html_names::kHttpEquivAttr))) {
++      element.HasTagName(html_names::kBaseTag)) {
++    return;
++  }
++  if (element.HasTagName(html_names::kMetaTag) &&
++      (name == "name" ||
++       element.FastHasAttribute(html_names::kHttpEquivAttr) ||
++       EqualIgnoringAsciiCase(element.FastGetAttribute(html_names::kNameAttr),
++                              "referrer"))) {
 +    return;
 +  }
 +  // No Trusted Types check: the guards above refuse everything Trusted Types
@@ -1648,7 +1655,7 @@ index 89014c92ad338..27b54b0b3c6d6 100644
        status: "experimental",
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/README.md b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 new file mode 100644
-index 0000000000000..e1acaa341e1d7
+index 0000000000000..f30e4319ea5e4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 @@ -0,0 +1,72 @@
@@ -1714,7 +1721,7 @@ index 0000000000000..e1acaa341e1d7
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 250 of 260 pass. The 10
++`node tools/run-tests.mjs --polyfill json-templates` runs these tests against the polyfill: 252 of 262 pass. The 10
 +subtests in [expected-failures.json](../polyfill/expected-failures.json) are expected to fail. Each is labelled in
 +[REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) and the
 +[polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec):
@@ -1726,10 +1733,10 @@ index 0000000000000..e1acaa341e1d7
 +  emptied `template` attribute, and data that becomes null at once.
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..9340a0acc16dd
+index 0000000000000..79eaf09669dc6
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,190 @@
 +# JSON templates: requirements and tests
 +
 +Every testable requirement in the [JSON Templates spec](https://arronei.github.io/HTML-Additions/json-templates/spec/), section by section, with the
@@ -1742,15 +1749,15 @@ index 0000000000000..9340a0acc16dd
 +`tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
 +[native demo](../demo/)).
 +
-+Summary: 108 requirements. **103 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
++Summary: 109 requirements. **104 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
 +worker gets the request), **2 partly** (JT-91, what a screen reader says; JT-93, two of the CSP directives that govern
 +bound URLs), **2 untestable** (JT-3, a rule for authors, and JT-28, the task source).
 +
-+The tests are 260 subtests in 19 testharness files, and one manual page.
++The tests are 262 subtests in 19 testharness files, and one manual page.
 +
-+- Stock Chromium 158 (no JSON templates): **0 of 260 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
++- Stock Chromium 158 (no JSON templates): **0 of 262 pass**, so [baseline-passes.json](baseline-passes.json) is empty,
 +  and `--baseline` exits 0 with no harness timeout.
-+- With the polyfill: **250 of 260 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
++- With the polyfill: **252 of 262 pass, 10 expected failures**, each labelled [below](#polyfill-expected-failures).
 +
 +Subtest names are quoted exactly. Every subtest in security.html but the one about `plaintext` runs twice, "(loaded from json)" and "(set through
 +data)", and the table names it once, without the suffix. A subtest that asserts that nothing happens first proves, in
@@ -1846,6 +1853,7 @@ index 0000000000000..9340a0acc16dd
 +| JT-106 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 4: those names are refused in any case, also where attribute names keep their case. | security.html: "the guarded names are refused in any case on SVG and MathML elements, so none works when the page is parsed again"; shadow-and-documents.html: "the guarded names are refused in any case in an XML document" | automated | covered |
 +| JT-77 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: `animate`, `animateMotion`, `animateTransform` and `set`, in the SVG namespace, take no attributes. | binding.html: "is, nonce, and the SVG animation elements are never bound, even when bindattrs lists them"; security.html: "the four SVG animation elements take no attributes at all", "an HTML element that is named like an SVG animation element binds normally" | automated | covered |
 +| JT-104 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: a `base` element, and a `meta` element that has `http-equiv`, take no attributes. | security.html: "a base element takes no attributes from data", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
++| JT-109 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: data never sets or removes the `name` of a `meta` element, and a `meta` element named `referrer`, in any case, takes no attributes. Others take what they list. | security.html: "data can't name a meta element, or change one that sets the referrer policy", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
 +| JT-78 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 6: false and null remove the attribute (after the guards). | binding-values.html: "true sets an attribute to the empty string, and false and null remove one that the template gave"; security.html: "the guarded attributes can't be removed by data either"; binding.html: "an object sets the attributes that bindattrs lists, and its #text property sets the text" | automated | covered |
 +| JT-79 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Steps 7 and 8: lists and objects are ignored; true sets the empty string; numbers use ToString. | binding-values.html: "a list or an object as an attribute or as #text leaves what the template wrote", "true sets an attribute to the empty string, and false and null remove one that the template gave", "numbers bind as JavaScript converts them to strings, in text and in attributes" | automated | covered |
 +| JT-80 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 9: a value that the basic URL parser gives the scheme `javascript` is refused, for every attribute, however it is spelled; nothing else is. | binding.html: "event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them"; security.html: "a javascript: URL is refused in every attribute, on every element", "a javascript: URL is recognized however it is spelled", "values that only mention javascript: are set" | automated | covered |
@@ -1875,6 +1883,7 @@ index 0000000000000..9340a0acc16dd
 +| --- | --- | --- | --- |
 +| [resources/fixture.js](resources/fixture.js): `loaded()`, used by most existing subtests | In a browser without the feature it waited three seconds for an event that can't come, in every subtest, and four files ended in a harness timeout. | It first asserts that `json` is in `HTMLTemplateElement.prototype`, so each subtest fails at once. With the feature it is unchanged. | Results on stock are now failures with a reason, not timeouts. Nothing is loosened. |
 +| binding-values.html: "a value is one text node, never markup, in every kind of element" | It also bound markup into `style`, `xmp` and `noscript` elements, and expected the text there. | Those three are left out, and the name ends in "that is escaped when serialized". Three new subtests in security.html expect the opposite for them. | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values), bind text, step 1, which refuses that text (owner's decision, 2026-12-24). |
++| security.html: "http-equiv is refused, and a meta element that has it takes no attributes" (both ways) | A `meta` element without `http-equiv` took the listed `content` and `name`. | It takes `content`, and no `name`. | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values), bind an attribute, step 5 (owner's decision, 2026-12-24). |
 +
 +## Polyfill expected failures
 +
@@ -4903,10 +4912,10 @@ index 0000000000000..2340d9b846eeb
 +});
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/security.html b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
 new file mode 100644
-index 0000000000000..bc8cc19f9744c
+index 0000000000000..a283227dc30f1
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,346 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: data can't add behavior</title>
@@ -5097,7 +5106,8 @@ index 0000000000000..bc8cc19f9744c
 +      `<meta key="k" bindattrs="content name http-equiv"><meta key="k" http-equiv="x-mine" content="mine" bindattrs="content name http-equiv">
 +       <meta key="off" http-equiv="x-mine" content="mine" bindattrs="content http-equiv"><p key="k" bindattrs="content http-equiv"></p>`);
 +    const [plain, pragma, off] = host.querySelectorAll('meta');
-+    assert_equals(plain.content + plain.name, 'datax-name', 'precondition: a meta element without http-equiv takes the listed attributes');
++    assert_equals(plain.content, 'data', 'precondition: a meta element without http-equiv takes the listed content');
++    assert_false(plain.hasAttribute('name'), `but no name ${GUARD}, step 5`);
 +    assert_false(plain.hasAttribute('http-equiv'), `http-equiv should be refused, even when listed, in any case ${GUARD}, step 4`);
 +    assert_object_equals(attributes(pragma), { key: 'k', 'http-equiv': 'x-mine', content: 'mine', bindattrs: 'content name http-equiv' }, `a meta element that has http-equiv should take no attributes from data ${GUARD}, step 5`);
 +    assert_equals(off.httpEquiv + off.content, 'x-minemine', 'and lose none');
@@ -5188,6 +5198,20 @@ index 0000000000000..bc8cc19f9744c
 +    assert_array_equals([...host.children].map((p) => p.childElementCount), [0, 0], 'data should create no elements (#security-privacy: "Data can\'t create elements")');
 +    assert_equals(host.textContent, '<img src=x onerror="window.top.ran.push(1)"><script>window.top.ran.push(1)<\/script>', 'the markup should show as text');
 +  }, 'markup in the data creates no elements');
++
++  security_test(async (t, render) => {
++    const host = await render({ k: { name: 'referrer', NAME: 'referrer', content: 'unsafe-url', itemprop: 'data' }, off: { name: false, content: null } },
++      `<meta key="k" name="x-mine" bindattrs="name content itemprop"><meta key="k" bindattrs="name content itemprop"><meta key="k" name="Referrer" bindattrs="name content itemprop">
++       <meta key="off" name="REFERRER" bindattrs="name content"><p key="k" bindattrs="name content"></p>`);
++    const [named, plain, referrer, off] = host.querySelectorAll('meta');
++    assert_equals(host.querySelector('p').getAttribute('name'), 'referrer', 'precondition: another element takes a listed name');
++    assert_array_equals([named.content, named.getAttribute('itemprop'), plain.content, plain.getAttribute('itemprop')], ['unsafe-url', 'data', 'unsafe-url', 'data'],
++      `a meta element takes the other listed attributes, as microdata needs ${GUARD}`);
++    assert_equals(named.name, 'x-mine', `the name of a meta element should stay as the author wrote it ${GUARD}, step 5`);
++    assert_false(plain.hasAttribute('name'), 'and data should not add one');
++    assert_object_equals(attributes(referrer), { key: 'k', name: 'Referrer', bindattrs: 'name content itemprop' }, `a referrer meta should take no attributes, whatever the case of its name ${GUARD}, step 5`);
++    assert_object_equals(attributes(off), { key: 'off', name: 'REFERRER', bindattrs: 'name content' }, 'and lose none');
++  }, 'data can\'t name a meta element, or change one that sets the referrer policy');
 +
 +  const UNESCAPED = ['style', 'noscript', 'xmp', 'iframe', 'noembed', 'noframes'];
 +  const TEXT_GUARD = '(#binding-values, bind text, step 1)';

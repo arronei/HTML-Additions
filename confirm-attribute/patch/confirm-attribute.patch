@@ -1,4 +1,4 @@
-From 0e64c13e64bfb08f7df68fa826e4368cebb30178 Mon Sep 17 00:00:00 2001
+From 8a0446aad436c2d9abb8b5dade7fdca5f6434be5 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:07:17 -0800
 Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
@@ -27,13 +27,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_button_element.h     |   2 +
  .../core/html/forms/html_button_element.idl   |   1 +
  .../html/forms/html_form_control_element.cc   |   4 +
- .../html/forms/html_form_control_element.h    |   5 +-
+ .../html/forms/html_form_control_element.h    |   6 +
  .../core/html/forms/html_form_element.cc      |  14 +
  .../core/html/forms/html_input_element.cc     |  37 ++
  .../core/html/forms/html_input_element.h      |   2 +
  .../core/html/forms/html_input_element.idl    |   1 +
- .../renderer/core/html/html_anchor_element.cc |  22 +-
- .../renderer/core/html/html_anchor_element.h  |   6 +-
+ .../renderer/core/html/html_anchor_element.cc |  25 +
+ .../renderer/core/html/html_anchor_element.h  |   5 +
  .../core/html/html_anchor_element.idl         |   1 +
  .../renderer/core/html/html_area_element.idl  |   1 +
  .../core/html/html_attribute_names.json5      |   3 +
@@ -58,7 +58,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../confirm-attribute/styling.html            |  90 +++
  .../confirm-attribute/submit.html             | 280 +++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 45 files changed, 3407 insertions(+), 3 deletions(-)
+ 45 files changed, 3413 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.cc
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
@@ -893,7 +893,7 @@ index 0000000000000..2c6c6209a517e
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_CONFIRM_PROMPT_H_
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.cc b/third_party/blink/renderer/core/html/forms/html_button_element.cc
-index 004c9e3ff653a..e07b742e5525f 100644
+index 004c9e3ff653a..c328ed9e17df5 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.cc
 @@ -268,6 +268,16 @@ void HTMLButtonElement::RunActivationBehavior(
@@ -925,7 +925,7 @@ index 004c9e3ff653a..e07b742e5525f 100644
 +  if (HandleButtonActivation(event)) {
 +    return;
 +  }
-+  HandlePopoverTriggering(event);
++  HandlePopoverTriggeringAfterConfirmation(event);
 +}
 +
  void HTMLButtonElement::DefaultEventHandler(Event& event) {
@@ -979,27 +979,22 @@ index 0782e587b6913..a8fd86c7a180a 100644
  
  void HTMLFormControlElement::WillChangeForm() {
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_control_element.h b/third_party/blink/renderer/core/html/forms/html_form_control_element.h
-index 42710ba3cf83c..18882db9c8014 100644
+index 42710ba3cf83c..cb692b048286a 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_control_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_form_control_element.h
-@@ -189,13 +189,16 @@ class CORE_EXPORT HTMLFormControlElement : public HTMLElement,
+@@ -189,6 +189,12 @@ class CORE_EXPORT HTMLFormControlElement : public HTMLElement,
  
    virtual void ResetImpl() {}
  
-+  // Project Incubator: protected, not private, so that the confirm attribute
-+  // can run it after the user confirms.
-+  void HandlePopoverTriggering(Event& event);
++  // Project Incubator: runs HandlePopoverTriggering() for the confirm
++  // attribute, after the user confirms.
++  void HandlePopoverTriggeringAfterConfirmation(Event& event) {
++    HandlePopoverTriggering(event);
++  }
 +
   private:
    bool IsFormControlElement() const final { return true; }
    bool AlwaysCreateUserAgentShadowRoot() const override { return true; }
- 
-   bool IsValidElement() override;
- 
--  void HandlePopoverTriggering(Event& event);
-   // Checks if the element exists, is a valid Popover element, and supports
-   // popover triggering.
-   bool IsValidPopoverTrigger();
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
 index 9f596101d9db9..b78faab948093 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
@@ -1026,7 +1021,7 @@ index 9f596101d9db9..b78faab948093 100644
        frame->Client()->DispatchWillSendSubmitEvent(this);
        SubmitEventInit* submit_event_init = SubmitEventInit::Create();
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index bd4e89cd4c321..c994c08f00264 100644
+index bd4e89cd4c321..a74acf36e8457 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -1639,6 +1639,25 @@ void HTMLInputElement::RunActivationBehavior(
@@ -1073,7 +1068,7 @@ index bd4e89cd4c321..c994c08f00264 100644
 +                                type == FormControlType::kInputImage);
 +  input_type_view_->HandleDOMActivateEvent(event);
 +  if (!handled_by_type) {
-+    HandlePopoverTriggering(event);
++    HandlePopoverTriggeringAfterConfirmation(event);
 +  }
 +}
 +
@@ -1106,7 +1101,7 @@ index aed36b56fff9a..44ca5dd94fe88 100644
      [RuntimeEnabled=InputTypeColorEnhancements, CEReactions, Reflect] attribute boolean alpha;
      [CEReactions, Reflect] attribute DOMString alt;
 diff --git a/third_party/blink/renderer/core/html/html_anchor_element.cc b/third_party/blink/renderer/core/html/html_anchor_element.cc
-index cdb596e6e8d35..9a5b159ce8628 100644
+index cdb596e6e8d35..2080835f4563b 100644
 --- a/third_party/blink/renderer/core/html/html_anchor_element.cc
 +++ b/third_party/blink/renderer/core/html/html_anchor_element.cc
 @@ -53,6 +53,7 @@
@@ -1117,22 +1112,16 @@ index cdb596e6e8d35..9a5b159ce8628 100644
  #include "third_party/blink/renderer/core/html/html_area_element.h"
  #include "third_party/blink/renderer/core/html/html_image_element.h"
  #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
-@@ -477,7 +478,7 @@ bool HTMLAnchorElementBase::IsValidInterestInvoker(Element& target) const {
-   return IsLink();
- }
- 
--void HTMLAnchorElementBase::HandleClick(MouseEvent& event) {
-+void HTMLAnchorElementBase::HandleClick(MouseEvent& event, bool confirmed) {
-   event.SetDefaultHandled();
- 
-   // It's unclear whether synthesized middle-button "click" events should be
-@@ -514,6 +515,13 @@ void HTMLAnchorElementBase::HandleClick(MouseEvent& event) {
+@@ -514,6 +515,16 @@ void HTMLAnchorElementBase::HandleClick(MouseEvent& event) {
      tracker->OnClickEvent(*this, event);
    }
  
 +  // Project Incubator: the confirm attribute holds back following or
 +  // downloading the hyperlink until the user confirms.
 +  // https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-hyperlinks
++  // Read and clear the flag, so that a click that script dispatches later in
++  // this call asks again.
++  const bool confirmed = std::exchange(running_confirmed_click_, false);
 +  if (!confirmed && !AskForConfirmation(event)) {
 +    return;
 +  }
@@ -1140,7 +1129,7 @@ index cdb596e6e8d35..9a5b159ce8628 100644
    StringBuilder url;
    url.Append(StripLeadingAndTrailingHtmlSpaces(
        FastGetAttribute(html_names::kHrefAttr)));
-@@ -628,6 +636,18 @@ void HTMLAnchorElementBase::RemovedFrom(ContainerNode& insertion_point) {
+@@ -628,6 +639,20 @@ void HTMLAnchorElementBase::RemovedFrom(ContainerNode& insertion_point) {
        document_rules->LinkRemoved(this);
      }
    }
@@ -1154,13 +1143,15 @@ index cdb596e6e8d35..9a5b159ce8628 100644
 +// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-hyperlinks
 +void HTMLAnchorElementBase::RunActionAfterConfirmation(Event& event) {
 +  if (auto* mouse_event = DynamicTo<MouseEvent>(event)) {
-+    HandleClick(*mouse_event, /*confirmed=*/true);
++    running_confirmed_click_ = true;
++    HandleClick(*mouse_event);
++    running_confirmed_click_ = false;
 +  }
  }
  
  void HTMLAnchorElementBase::Trace(Visitor* visitor) const {
 diff --git a/third_party/blink/renderer/core/html/html_anchor_element.h b/third_party/blink/renderer/core/html/html_anchor_element.h
-index c0ea12e34b54d..ec69189216cba 100644
+index c0ea12e34b54d..cd90fa655a1fb 100644
 --- a/third_party/blink/renderer/core/html/html_anchor_element.h
 +++ b/third_party/blink/renderer/core/html/html_anchor_element.h
 @@ -107,6 +107,8 @@ class CORE_EXPORT HTMLAnchorElementBase : public HTMLElement,
@@ -1172,17 +1163,16 @@ index c0ea12e34b54d..ec69189216cba 100644
    void SetActive(bool active) final;
    bool IsURLAttribute(const Attribute&) const final;
    bool HasLegalLinkAttribute(const QualifiedName&) const final;
-@@ -121,7 +123,9 @@ class CORE_EXPORT HTMLAnchorElementBase : public HTMLElement,
-                            bool is_trusted,
-                            base::TimeTicks platform_time_stamp,
-                            KURL);
--  void HandleClick(MouseEvent&);
-+  // `confirmed` is true when the user has just confirmed the confirm
-+  // attribute's prompt (Project Incubator), so it doesn't ask again.
-+  void HandleClick(MouseEvent&, bool confirmed = false);
- 
+@@ -126,6 +128,9 @@ class CORE_EXPORT HTMLAnchorElementBase : public HTMLElement,
    unsigned link_relations_ : 31;
    mutable LinkHash cached_visited_link_hash_;
+   Member<RelList> rel_list_;
++  // Project Incubator: true while HandleClick() runs for a click whose confirm
++  // prompt the user has just confirmed, so that it doesn't ask again.
++  bool running_confirmed_click_ = false;
+ };
+ 
+ class ScrollTargetObserver;
 diff --git a/third_party/blink/renderer/core/html/html_anchor_element.idl b/third_party/blink/renderer/core/html/html_anchor_element.idl
 index 4b89753c0930f..3001e563a9453 100644
 --- a/third_party/blink/renderer/core/html/html_anchor_element.idl

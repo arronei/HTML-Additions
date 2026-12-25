@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-24 on Chromium 1e0e8cc03e:** didn't pass works, memory, review; see the results page. |
+| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
 | Runtime flag | `TabsElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: The page crashed while running the proposal's tests. web_tests: 3 tests ran as expected, 12 didn't: New failures: wpt_internal/tabs-element/focus.html, wpt_internal/tabs-element/pseudo-elements.html, wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/selection.html, wpt_internal/tabs-element/edge-cases.html, wpt_internal/tabs-element/examples.html, wpt_internal/tabs-element/idl.html, wpt_internal/tabs-element/label.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/accessibility.html, wpt_internal/tabs-element/revealing.html, wpt_internal/tabs-element/events.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 389 tests ran as expected (387 passed, 2 didn't), 15 didn't: 3 of them also fail without the feature. New failures: wpt_internal/tabs-element/accessibility.html, wpt_internal/tabs-element/edge-cases.html, wpt_internal/tabs-element/selection.html, wpt_internal/tabs-element/revealing.html, wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/label.html, wpt_internal/tabs-element/events.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/idl.html, wpt_internal/tabs-element/focus.html, wpt_internal/tabs-element/pseudo-elements.html, wpt_internal/tabs-element/examples.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 386 tests ran as expected (385 passed, 1 didn't), 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.4% overall (slowest story deep_tree_clonenode_html_1 4.9%); blink_perf.css 1.9% overall (slowest story MixinInvalidationManyShadows_html_1 144.6%). Medians of 3 rounds on a shared PC; fails above 10%. Cut short so the full build could start: blink_perf.dom ran all 3 rounds, blink_perf.css only 1 round each way. | [Details](RESULTS.md#performance) |
-| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 223/224 proposal tests on Chromium 82d80ef58c (one-off build, 85 minutes, 2026-12-24, tests from HTML-Additions dcd359a). The one failure is an expected gap: ::tab-list isn't laid out ahead of ::before (pseudo-elements.html). selection.html passes 16/16, also run on its own, with no crash or DCHECK; accessibility.html 8/8, label.html 14/14, keyboard.html 36/36. Memory and regressions not run on this build. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

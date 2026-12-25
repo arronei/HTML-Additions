@@ -589,7 +589,9 @@ uses its text length instead:
     the visible text once text follows them. That includes a newline that the edit itself inserts. So a
     user agent that enforces the limit ignores Enter at the end of a code block when the text length is
     <code>maxlength</code> or more, as in any <{textarea}>. Such newlines don't count when the user
-    inserts something anywhere else.
+    inserts something anywhere else. In the same way, when the user makes an [=open block=] or types in
+    one, the newline that would separate it from the content next to it counts. That is one newline, however
+    many open blocks there are.
 * The field is suffering from being too long, or too short, as any <{textarea}> is: only after the user
     has edited it, and with its text length compared to <code>maxlength</code> or
     <code>minlength</code>.
@@ -947,6 +949,54 @@ A [=locked piece=] only renders. An <code>img</code> shows its image, and a <cod
 <code>audio</code> with <code>controls</code> shows controls that play it, but neither navigates,
 submits, or takes focus away from the field. A link in a piece opens as [[#links]] says.
 
+<h3 id=empty-blocks>Deleting, and blocks with no text</h3>
+
+[[#sanitizing|Sanitizing]] removes a paragraph or heading with no text, no line break, and no
+[=void locked piece=] in it, and a quote with no blocks left in it, so the value never has them. But the
+user needs a place to type. So when an edit by the user leaves such a block, it stays in the field, as an
+<dfn>open block</dfn>: Enter makes one, and so does deleting all the text of a block. The caret starts in
+it, and text typed there puts the block in the value.
+
+Until it has text, an [=open block=] isn't part of the content. The value, the [=visible text=], and the
+offsets leave it out. A caret in it has the offset of the end of the visible text before it, or 0 if there
+is none. Where a script sets the selection to that offset, a caret that is already in the open block stays
+there, and any other goes to the content ([[#selection-offsets]]). A space or a line break at the end of a
+paragraph, heading, list item, or cell, which the user typed there or which is there because they deleted
+the text after it, is the same: it stays in the field, and it is in the value once text follows it.
+
+When the user deletes content, or types over a selection:
+
+* The blocks at the two ends of what is deleted are joined into one, which is of the kind that the first
+    one was, as for <code>setRangeText()</code>, and the caret is where the deleted content was. The blocks
+    between them are removed. If nothing is left in the joined block, it stays, as an [=open block=], or as
+    an empty list item, cell, or code block, which the content can have.
+* All of a table is deleted when the selection goes from the start of its first cell to the end of its last
+    one, or beyond, and the table has more than one cell. Otherwise all its cells stay, some of them
+    empty. The text of a cell isn't joined to another cell, or to a block before the table.
+* A table, a rule, or a [=locked block=] that is all deleted is removed. When it was at one end of what is
+    deleted, the block at the other end stays with what is left in it. When there is no such block, or it was
+    after the table, rule, or locked block and has nothing left in it, one [=open block=] that is a paragraph
+    takes their place.
+* Text that the user types next, until the caret moves, is bold or italic if what was deleted began in a
+    bold or italic span and took all the rest of its text, and the span is gone. A link or inline code whose
+    text is all deleted is gone, so the text typed next is outside it. Where a paragraph takes the place of a
+    table, a rule, or a locked block, the text typed there is plain.
+
+Backspace in an [=open block=] that is a paragraph or heading, with a paragraph or heading directly before
+it, removes the open block and puts the caret at the end of the one before. Backspace in an empty list item
+with another item directly before it does the same to the item. What else Backspace and Delete do next to an
+open block is up to the platform. These rules are the same in both states.
+
+<code>format()</code>, <code>formats</code>, and <code>formatOptions()</code> treat an [=open block=] with
+the caret in it as a block of its kind. If <code>format()</code> changes its kind, it stays open.
+
+<div class=example id=example-emptied-block>
+    The field's value is <code>&lt;p>a&lt;/p>&lt;h2>b&lt;/h2></code>, and the caret is at the end. After
+    Backspace, the value is <code>&lt;p>a&lt;/p></code>, and the field still shows the empty heading, with
+    the caret in it. Typing "x" makes the value <code>&lt;p>a&lt;/p>&lt;h2>x&lt;/h2></code>. A second
+    Backspace instead puts the caret after "a".
+</div>
+
 <h3 id=typing-markdown>Typing Markdown</h3>
 
 People who write Markdown type its markers out of habit, and the editors they use, such as chat and
@@ -1303,6 +1353,11 @@ offset to <code>setSelectionRange()</code>, <code>selectionStart</code>, <code>s
 <code>setRangeText()</code>, it is the place after the last of them, where the user goes on typing. So <code>ta.setSelectionRange(ta.selectionStart, ta.selectionEnd)</code> doesn't take the user
 off the new line.
 
+A caret in an [=open block=] ([[#empty-blocks]]) has the offset of the end of the visible text before it.
+Where a script gives that offset, as both the start and the end, to one of these members, a caret that is in
+the open block stays there, and <code>setRangeText()</code> inserts its text there. If the caret is
+anywhere else, the offset is the place in the content.
+
 <div class=example id=example-offsets>
     The value <code>&lt;p>Some &lt;strong>bold&lt;/strong>&lt;/p>&lt;p>text&lt;/p></code> has the
     visible text <code>"Some bold\ntext"</code>. With "bold" selected, <code>selectionStart</code> is 5
@@ -1362,7 +1417,8 @@ commands use it. In particular:
 
 * Each change the user makes, each successful call to <code>format()</code>, and each replacement of
     typed Markdown ([[#typing-markdown]]) is an undo step.
-    Undoing it restores the content and the selection from before the change, and fires
+    Undoing it restores the content, the [=open blocks=] ([[#empty-blocks]]), and the selection from
+    before the change, and fires
     <code>beforeinput</code> and <code>input</code> with the <code>inputType</code>
     <code>historyUndo</code>, or <code>historyRedo</code> for redoing.
 * Setting <code>value</code>, setting <code>defaultValue</code> while the [=dirty value flag=] is

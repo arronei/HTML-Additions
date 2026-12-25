@@ -9,11 +9,11 @@ IDs don't change, so rows added later have higher numbers than their neighbors.
 How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keys, clicks, drags, and accessibility
 queries, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 284 requirements. **261 covered**, **15 partly** (by eye or by hand, or in part), **2 gaps**, **6 untestable**.
+Summary: 294 requirements. **271 covered**, **15 partly** (by eye or by hand, or in part), **2 gaps**, **6 untestable**.
 
-Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1564 in
-34 files, and 4 manual pages. None passes in a browser without the feature, so [baseline-passes.json](baseline-passes.json) is empty.
-With the polyfill 1498 pass and 66 are expected failures: 47 polyfill gaps and 19 polyfill bugs, and none that is a limit of script.
+Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1637 in
+35 files, and 4 manual pages. None passes in a browser without the feature, so [baseline-passes.json](baseline-passes.json) is empty.
+With the polyfill 1567 pass and 70 are expected failures: 49 polyfill gaps and 21 polyfill bugs, and none that is a limit of script.
 See [the expected failures](#polyfill-expected-failures).
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
@@ -153,6 +153,16 @@ there are. Every subtest is in at least one row.
 | RT-282 | [#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing), [#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard) | A code block has no newline at its end: every one is removed, also when it was a `br` or came from Markdown, and spaces on the last line stay. One that the user types stays in the field, and is in the value once text follows it. | sanitize-elements.html: "pre, without its final newline", "pre, without any of the newlines at its end", "pre, without the line breaks at its end", "pre, with the spaces on its last line"; markdown-reading.html: "reading Markdown: empty lines at the end of a code block are dropped"; keyboard.html: "newlines typed at the end of a code block are in the value once text follows them" | automated + testdriver | covered |
 | RT-283 | [#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing) | A `dt` or `dd` inside another part of the same `dl` is content of that part only, so its text is kept once. An inner `dl` has its own, and one in an element that is removed goes with it. | locked-blocks.html: "a description in a description is kept as a locked block", "a term and a description in a description is kept as a locked block", "a term in a term is kept as a locked block", "a description in a term is kept as a locked block", "a description in a div in a description is kept as a locked block", "a description list in a description is kept as a locked block", "a description list with a term in a button is kept as a locked block" | automated | covered |
 | RT-284 | [#selection-offsets](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets), [#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard) | The places before and after newlines typed at the end of a code block have one offset, and a script that sets the selection to it puts the caret after them. | keyboard.html: "setting the caret to the end of a code block puts it after newlines typed there: …" (6), "setRangeText() after newlines typed at the end of a code block: …" (4), "a selection that ends at the end of a code block holds the newlines typed there", "newlines typed at the end of a code block leave the other offsets as they were (#selection-offsets)" | testdriver | covered |
+| RT-285 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | A paragraph, heading, or quote that an edit leaves with no text stays in the field with the caret in it, and text typed there is in a block of its kind. An emptied item, cell, or code block stays too, and is in the value. | deletion.html: "deleting all of the only …" (2), "deleting the first paragraph …" (2), "deleting a paragraph between two", "deleting a selected paragraph between two", "deleting the last heading", "deleting a quote", "deleting a code block", "deleting a list item", "deleting one cell of a table", "Enter at the end of …" (2) | testdriver | covered |
+| RT-286 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks), [#selection-offsets](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets) | An open block isn't in the value, the visible text, or the offsets. A caret in it has the offset of the end of the visible text before it. Setting that offset, or `setRangeText()` there, leaves a caret in it where it is, and any other caret goes to the content. A space or line break at the end of a block's text isn't counted either. | deletion.html: the checks of the value and the caret in each "deleting …"; "the offset of a caret in a new paragraph, and setting it", "setting the offset of a new paragraph when the caret isn't in it", "setting offset 0 with an empty paragraph before the content", "setRangeText() with the caret in a new paragraph", "deleting a bold letter after a space", "deleting the text after a line break" | testdriver | covered |
+| RT-287 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | Deleting several blocks, or typing over them, leaves one, of the first one's kind. | deletion.html: "deleting every paragraph …" (2), "deleting a heading and a paragraph", "deleting a paragraph and a heading", "deleting two paragraphs after a heading", "deleting two items, between paragraphs", "deleting parts of a heading and a paragraph", "deleting a paragraph, by typing over it", "execCommand(…) on whole blocks, and then typing" (2) | testdriver | covered |
+| RT-288 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | A table, rule, or locked block that is all deleted is removed. The block at the other end of the selection stays, or else a paragraph takes their place. A table with a cell outside the selection, or with one cell, keeps its cells, and cells aren't joined. | deletion.html: "deleting a table" and "deleting a table, by typing over it", "deleting a table and …" (2), "deleting a table that begins with an empty cell", "deleting a heading and a table", "deleting the only table", "deleting the only text in a table of two cells", "deleting the text of a table's only cell", "deleting parts of a paragraph and a cell", "deleting parts of two cells", "deleting paragraphs with a … between them" (2), "deleting a paragraph and a rule", "deleting a figure" | testdriver | covered |
+| RT-289 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | Text typed next is bold or italic where the deletion began in such a span and took the rest of it. Where a link, inline code, or a table was, it is plain. | deletion.html: "deleting a bold letter after a space", "deleting a bold paragraph", "deleting an italic paragraph", "deleting a link …" (2), "deleting inline code …" (2), "deleting bold text and plain text", "deleting plain text and bold text", "deleting bold text, by typing over it", "deleting a table with a bold cell" | testdriver | covered |
+| RT-290 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | Backspace in an empty paragraph, heading, or list item removes it, with the caret at the end of the one before. | deletion.html: "deleting a …, and then the empty …" (2), "deleting an item, and then the empty item" | testdriver | covered |
+| RT-291 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | All of this is the same in the Markdown state. | deletion.html: "Markdown: deleting …" (10) | testdriver | covered |
+| RT-292 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | The one newline that open blocks bring counts for `maxlength` when the user makes the block or types in it. | deletion.html: "maxlength stops Enter at the end of a paragraph", "maxlength counts the newline that an empty paragraph brings", "maxlength counts one newline for two empty paragraphs" | testdriver | covered |
+| RT-293 | [#undo](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#undo) | Undo restores the text, the open blocks, and the caret, also in an open block. | deletion.html: "undoing a deletion that emptied a block", "undoing the first text in a new paragraph" | testdriver | covered |
+| RT-294 | [#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks) | `format()` and `formats` treat an open block as a block of its kind, and it stays open. | deletion.html: "format() with the caret in a new paragraph" | testdriver | covered |
 | RT-251 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | Any element can have a setting, also a link, a locked piece, and one that becomes its content. | style-formats.html: "on font", "on x-y", "on big", "on label", "on a link", "on a span around a link", "on a locked piece", "on an element with nothing in it", "spaces at the edges" | automated | covered |
 | RT-252 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | On a block, or around blocks, it applies to the content of each block. | style-formats.html: "on p", "on div", "on section", "on address", "on center", "on a wrapper of blocks", "on a span around blocks", "on a block with text around a block", "on an inline element with a block in it, next to other text", "on a block in a bold block", "on a list", "on a list item", "on a quote", "on a table, a row, and a cell", "on a figure", "on a disclosure", "on a description list" | automated | covered |
 | RT-253 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | A setting that is off ends the span around it, at any depth. Links and pieces stay whole. | style-formats.html: "not bold in a b", "not italic in an em", "not bold, and bold again", "not bold deeper in other spans, which stay whole", "not bold in a link, which stays one link", "not bold in a locked piece, which stays one piece", "not bold where nothing is" | automated | covered |
@@ -397,6 +407,8 @@ and a **polyfill bug** something it does wrong.
 | --- | --- | --- |
 | clipboard.https.html: "pasting into a readonly field" | polyfill bug | A paste in a readonly field changes it. |
 | clipboard.https.html: "a video can be pasted only in the field it came from", "an audio can be pasted only in the field it came from" | polyfill bug | A video or audio pasted back in its own field lands in a new paragraph. |
+| deletion.html: "deleting a paragraph and a rule", "deleting a figure" | polyfill bug | A position in a rule or a locked block does not move out of it, so it isn't deleted. |
+| deletion.html: "deleting a bold letter after a space", "deleting the text after a line break" | polyfill gap | The caret's offset counts a space or line break at the end of a block, which isn't in the content ([difference 7](../polyfill/README.md#where-the-polyfill-differs-from-the-spec)). |
 | drag.html: "dragging a selection to another place in the field", "dragging an image in the field" | polyfill gap | A drag inside the field copies, and does not move ([difference 8](../polyfill/README.md#where-the-polyfill-differs-from-the-spec)). |
 | form-attributes.html: ":dir() follows the visible text of a field with dir="auto"" | polyfill gap | The hidden `textarea` holds the source, so `:dir()` goes by the markup. The polyfill could keep the visible text there. |
 | form-control.html: "value converts what it is set to as any textarea's does" | polyfill bug | Setting `value` to null gives the text "null". |
@@ -420,9 +432,9 @@ and a **polyfill bug** something it does wrong.
 
 ## What was run against what
 
-- **Without the feature**, in Chrome 158 on Linux: 1564 of 1564 fail, as they should.
-- **The polyfill** passes 1498 of the 1564.
-- **A scratch copy of an earlier polyfill with some of its gaps and bugs fixed**, never committed, passes 23 of the other 66. For rendering.html a second one,
+- **Without the feature**, in Chrome 158 on Linux: 1637 of 1637 fail, as they should.
+- **The polyfill** passes 1567 of the 1637.
+- **A scratch copy of an earlier polyfill with some of its gaps and bugs fixed**, never committed, passes 23 of the other 70. For rendering.html a second one,
   which answers for the hidden `textarea` with the box of the element that shows the content, passes 9 of its 10.
 - **Expected values for Markdown** were compared with cmark-gfm, the reference implementation of GFM, without its autolink extension: all 139 cases in markdown-reading.html and
   markdown-writing.html. They agree, except that an `href` keeps the percent-encoding that Markdown needs, as the spec has it.
@@ -430,9 +442,10 @@ and a **polyfill bug** something it does wrong.
   the value was the one that a second program, written from the steps of #style-formats alone, gives.
 - **The round trip** was tried on 19,800 random pieces of content, written by the polyfill and read by cmark-gfm. The HTML value never changed when it was set again. The Markdown came back the same, except in two rare cases
   where cmark-gfm itself doesn't follow the GFM spec: a title that is one backslash with a quoted title after it, and `~~` directly next to `**` or `_`.
-- **Never seen to pass anywhere**: the other 34 of the 66: 1 in rendering.html, "the box is that of a plain textarea"; the 14 in markdown-reading.html, though
-  cmark-gfm gives their expected values; and these 19, whose expected values come from the spec alone, so check them first if a browser fails one:
+- **Never seen to pass anywhere**: the other 38 of the 70: 1 in rendering.html, "the box is that of a plain textarea"; the 14 in markdown-reading.html, though
+  cmark-gfm gives their expected values; and these 23, whose expected values come from the spec alone, so check them first if a browser fails one:
   - clipboard.https.html: "a video can be pasted only in the field it came from", "an audio can be pasted only in the field it came from"
+  - deletion.html: its four in the table above
   - format-changes.html: its two "bold and italic: …" in the table above, and "a listener on the form sees one beforeinput and one input for each change, at the textarea"
   - idl.html: "a textarea that is not in a document is a rich text field too"
   - keyboard.html: "nothing in the field is a tab stop"
@@ -440,7 +453,7 @@ and a **polyfill bug** something it does wrong.
   - sanitize-urls.html and typing-markdown.html: all in the table above (4 and 1)
   - selection.html: "setSelectionRange(…) in …" for (2,3), (3,3), and (5,8)
 
-  An independent review worked out each of the 19 from the spec's algorithms and got the same values.
+  An independent review worked out each of the ones outside deletion.html from the spec's algorithms and got the same values.
 - **The Chromium patch** ([patch/](../patch/)) has the attributes, the IDL, and the argument checks of `format()`, and no rich text yet. Its results are from
   before these tests: 114 of 339. With the precondition in `field()`, only subtests of idl.html that need no field can pass on it. The patch wasn't built or run for this work.
 - **Opening links** was tried with `https:` and relative addresses, by mouse and by tap. Taps are sent by the DevTools protocol. A real touch screen, what an app does with `mailto:` and `tel:`, and a context menu are manual steps.
@@ -466,6 +479,8 @@ Decided by the owner on 2026-12-25:
 
 - **32. A code block that ends with newlines** loses all of them (#sanitizing), so its value reads back the same when it is set again.
 - **35. Enter at the end of a code block when the text is as long as `maxlength`** does nothing, as in a plain `textarea` (#visible-text-section).
+- **36. The format of text typed after a deletion.** Where all of a bold or italic span was deleted, the text typed next is bold or italic too, and where a link or inline code was, it is plain (#empty-blocks).
+- **37. A table whose cells are all deleted** is removed, and an empty paragraph takes its place (#empty-blocks). A table with one cell keeps it, which the review settled, not the owner.
 
 Still open:
 

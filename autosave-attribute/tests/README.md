@@ -52,7 +52,7 @@ would look like a pass.
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill autosave-attribute` runs these tests against the polyfill: 163 of the 184
+`node tools/run-tests.mjs --polyfill autosave-attribute` runs these tests against the polyfill: 169 of the 190
 subtests pass, and 21 fail, as [expected-failures.json](../polyfill/expected-failures.json) lists. Eight are
 limits of script: the `restore`, `input`, and `change` events aren't trusted (3, one of them for controls that join
 later), a 404 response or a network error clears the draft because script can't see the response to a navigation

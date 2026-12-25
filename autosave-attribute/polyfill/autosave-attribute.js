@@ -21,6 +21,7 @@
     const value = form.getAttribute('autosave');
     if (value === null || !storage()) return null;
     if (value !== '') return PREFIX + JSON.stringify([value, null, null]);
+    if (!form.isConnected) return null; // It has no place in the page's order.
     const page = new URL(document.URL);
     page.search = '';
     page.hash = '';
@@ -119,10 +120,18 @@
   // TODO: arronei: the spec also saves changes made by script; without an event, the polyfill doesn't see them.
   let draftsRestored = false; // The document's drafts restored flag.
   const pendingForms = new WeakSet(); // Changed while the page was loading, and not saved yet.
+  const restoringForms = new WeakSet(); // The restoring flag.
   function saveDraft(form) {
+    if (restoringForms.has(form)) {
+      pendingForms.add(form); // Its restore event is firing; restoreAll() saves it afterward.
+      return;
+    }
     const key = autosaveKeyOfForm(form);
-    if (!key) return;
-    if (!restoredForms.has(form) && !draftsRestored && storage().getItem(key) !== null) {
+    if (!key) {
+      if (form.hasAttribute('autosave')) pendingForms.add(form); // Saved once the form is back in the page.
+      return;
+    }
+    if (!restoredForms.has(form) && (!form.isConnected || !draftsRestored) && storage().getItem(key) !== null) {
       pendingForms.add(form); // The draft is still to be restored; saving now would replace it.
       return;
     }
@@ -149,11 +158,20 @@
   function restoreDraft(form) {
     if (restoredForms.has(form)) return;
     restoredForms.add(form);
+    // Events in a form that is taken out of the page don't reach the document's listeners below.
+    for (const type of ['input', 'change']) {
+      form.addEventListener(type, (event) => {
+        if (!form.isConnected && form.hasAttribute('autosave') && isSaveableControl(event.target, form)) saveDraft(form);
+      }, true);
+    }
     const key = autosaveKeyOfForm(form);
     const draft = key && JSON.parse(storage().getItem(key));
     if (!draft) return;
     if (Date.now() - draft.savedTime > DRAFT_LIFETIME) return storage().removeItem(key);
-    if (!form.dispatchEvent(new Event('restore', { bubbles: true, cancelable: true }))) return;
+    restoringForms.add(form);
+    const restore = form.dispatchEvent(new Event('restore', { bubbles: true, cancelable: true }));
+    restoringForms.delete(form);
+    if (!restore) return;
 
     waitingEntries.set(form, [...draft.entries]);
     restoreWaitingEntries(form);

@@ -159,6 +159,8 @@ equal.
 
     1. If |value| is not the empty string, then return (|value|, null, null).
 
+    1. If |form| is not [=connected=], then return null.
+
     1. Let |page| be a copy of |document|'s [=Document/URL=], with its [=url/query=] and
         [=url/fragment=] set to null.
 
@@ -170,7 +172,8 @@ equal.
 
 Note: A form whose <{form/autosave}> attribute is empty keeps its own draft for the page, whatever
 the query string. Two such forms on one page are told apart by their order, so adding a form above
-another changes which draft each one gets.
+another changes which draft each one gets. While such a form is not in the page, it has no place in
+that order, so it has no draft: nothing is saved, restored, or cleared for it.
 
 <h3 id=saveable-controls>Saveable controls</h3>
 
@@ -255,8 +258,8 @@ The user agent keeps a <dfn>draft store</dfn> for each [=storage key=]: a [=map=
     1. Return the [=draft store=] for |key|.
 </div>
 
-Each <{form}> element has a <dfn for=form>restored flag</dfn> and a <dfn for=form>pending
-flag</dfn>, both initially false, and a list of <dfn for=form>waiting entries</dfn>, initially
+Each <{form}> element has a <dfn for=form>restored flag</dfn>, a <dfn for=form>restoring flag</dfn>,
+and a <dfn for=form>pending flag</dfn>, all initially false, and a list of <dfn for=form>waiting entries</dfn>, initially
 empty: the [=draft entries=] of the draft it restored that no control has taken yet. See
 [[#late-controls]].
 
@@ -269,12 +272,22 @@ restored; see [[#patch-the-end]].
 When the [=form control/value=] or [=checkedness=] of a [=saveable control=] changes, or the
 [=selectedness=] of an <{option}> in its [=list of options=] changes, and the control's
 [=form owner=] has an <{form/autosave}> attribute, the user agent must set the form owner's
-[=form/pending flag=] to true, unless the change was made by restoring [=persisted user state=].
+[=form/pending flag=] to true, unless the change was made:
+
+* by restoring [=persisted user state=], or
+* by a parser, as it inserts the markup that gives the control its value.
+
+Setting a value, checkedness, or selectedness to what it already is does not change it, so it doesn't
+set the flag either.
+
+Note: Loading a page is not an edit. If it set the flag, a page that cancels the {{form/restore}} event
+would remove the draft when it is closed, because none of its controls is [=changed=].
 
 Note: Text that comes back from session history is not a new edit. If it set the flag, going back to
 a form that was already sent would save a draft of it again.
 
-While a form's [=form/pending flag=] is true, the user agent should [=save a draft=] of it soon,
+While a form's [=form/pending flag=] is true and its [=autosave key of a form|autosave key=] is not
+null, and its [=Node/node document=] is [=Document/fully active=], the user agent should [=save a draft=] of it soon,
 such as within a second, so that a crash loses little. When a document is unloaded or destroyed, the
 user agent must [=save a draft=] of each <{form}> in it whose [=form/pending flag=] is true; see
 [[#patch-unloading]]. User agents should keep drafts so that they survive the user agent exiting or
@@ -287,14 +300,17 @@ crashing.
 
     1. Let |store| be the [=draft store of a form|draft store=] of |form|.
 
-    1. If |key| and |store| are not null, |store|[|key|] [=map/exists=], |form|'s
-        [=form/restored flag=] is false, and |form|'s [=Node/node document=]'s
-        [=Document/drafts restored flag=] is false, then return. The draft is still to be restored,
-        and saving now would replace it.
+    1. If any of these are true, then return. The draft is still to be restored, and saving now would
+        replace it.
 
-    1. Set |form|'s [=form/pending flag=] to false.
+        * |form|'s [=form/restoring flag=] is true.
+        * |key| and |store| are not null, |store|[|key|] [=map/exists=], |form|'s
+            [=form/restored flag=] is false, and either |form| is not [=connected=] or its
+            [=Node/node document=]'s [=Document/drafts restored flag=] is false.
 
     1. If |key| or |store| is null, then return.
+
+    1. Set |form|'s [=form/pending flag=] to false.
 
     1. Set |form|'s [=form/restored flag=] to true. From here on the draft is this form's own, so it
         is not restored to it.
@@ -330,6 +346,16 @@ never touched, is not saved, so restoring a draft never puts back an old copy of
 Note: What the user types while the page is still loading is saved once the draft has been restored,
 because the [=form/pending flag=] stays true. If the page is closed before that, the draft that was
 there is kept, and what was typed in the meantime is not saved.
+
+Note: The same goes for a save that comes while the {{form/restore}} event is firing, for example
+because a listener edits the form and submits it. The flag stays true, and the form is saved once the
+draft was restored, or the event was canceled.
+
+Note: A script can build a form and give its controls values before it inserts the form. The draft is
+restored when the form is inserted, and what the script set is saved after that.
+
+Note: A form that is taken out of the page before its draft was saved also stays pending when its
+<{form/autosave}> attribute is empty, and is saved once it is back in the page.
 
 Note: [=form/Waiting entries=] are saved again, so a draft isn't cut down to the fields that
 happen to exist when the user first types into a form that script is still building.
@@ -385,9 +411,13 @@ happens. See [[#user-agent-interface]] for what the user agent may show afterwar
     1. If |draft|'s [=draft/saved time=] is older than the [=draft lifetime=], then
         [=map/remove=] |store|[|key|] and return.
 
+    1. Set |form|'s [=form/restoring flag=] to true.
+
     1. Let |restore| be the result of [=firing an event=] named <dfn event for=form>restore</dfn>
         at |form|, with its {{Event/bubbles}} and {{Event/cancelable}} attributes initialized to
         true.
+
+    1. Set |form|'s [=form/restoring flag=] to false.
 
     1. If |restore| is false, then return.
 

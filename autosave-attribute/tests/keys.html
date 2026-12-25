@@ -260,4 +260,73 @@
     assert_equals(firstParty.restored, '',
       'the same origin as a top-level page should not get the draft its third-party frame saved: "a third-party iframe gets separate drafts on each top-level site" (#security-privacy)');
   }, 'a frame embedded by another site has drafts of its own');
+
+  // A page with one form that has an empty autosave value. Its draft is cleared when the test ends.
+  const EMPTY_KEY = '<form autosave><input name="a"></form>';
+  async function clearEmptyKey(t) {
+    let cleaner; // Stays open until then. Its cleanup is added first, so it runs before the one that closes the frame.
+    t.add_cleanup(() => { cleaner.contentDocument.forms[0].clearDraft?.(); });
+    cleaner = await openFrame(t, EMPTY_KEY);
+    cleaner.contentDocument.forms[0].clearDraft?.(); // In case an earlier run left one.
+  }
+  const edit = (control, value) => {
+    control.value = value;
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  promise_test(async (t) => {
+    await clearEmptyKey(t);
+    let frame = await openFrame(t, EMPTY_KEY);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'in the page');
+    frame.remove();
+    frame = await openFrame(t, EMPTY_KEY);
+    const loose = frame.contentDocument.createElement('form');
+    loose.setAttribute('autosave', '');
+    loose.innerHTML = '<input name="a">';
+    edit(loose.elements.a, 'never inserted');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    loose.clearDraft?.();
+    frame.remove();
+    frame = await openFrame(t, EMPTY_KEY);
+    const { value } = frame.contentDocument.forms[0].elements.a;
+    frame.contentDocument.forms[0].clearDraft?.(); // Restoring made it pending, so closing it would save it again.
+    assert_equals(value, 'in the page',
+      'a form with an empty autosave value that isn\'t connected has no autosave key, so it neither saves over nor clears the draft of the first form in the page (#autosave-keys)');
+  }, 'a form with an empty autosave value that isn\'t in the page has no draft');
+
+  promise_test(async (t) => {
+    await clearEmptyKey(t);
+    let frame = await openFrame(t, EMPTY_KEY);
+    const form = frame.contentDocument.forms[0];
+    form.remove();
+    edit(form.elements.a, 'edited while out of the page');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    frame.contentDocument.body.append(form);
+    await settle(frame);
+    frame.remove();
+    frame = await openFrame(t, EMPTY_KEY);
+    const { value } = frame.contentDocument.forms[0].elements.a;
+    frame.contentDocument.forms[0].clearDraft?.(); // Restoring made it pending, so closing it would save it again.
+    assert_equals(value, 'edited while out of the page',
+      'an edit made while the form had no autosave key stays pending, and is saved once the form is back in the page (#saving)');
+  }, 'an edit to a form that was taken out of the page is saved once it is back');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
+    frame.remove();
+    frame = await openFrame(t, '<p>Loaded</p>');
+    const form = frame.contentDocument.createElement('form');
+    form.setAttribute('autosave', key);
+    form.innerHTML = '<input name="a"><input name="b">';
+    edit(form.elements.a, 'set by script');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    frame.contentDocument.body.append(form);
+    await settle(frame);
+    assert_array_equals(values(frame.contentDocument), ['set by script', 'draft b'],
+      'a form that script builds should not save over its draft before it is inserted and restored, also when its autosave value isn\'t empty (#saving, "save a draft", step 3)');
+  }, 'a form that script fills in before inserting it doesn\'t replace its draft');
 </script>

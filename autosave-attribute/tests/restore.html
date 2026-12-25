@@ -187,4 +187,68 @@
     frame = await openFrame(t, FORM(key));
     assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'canceling keeps the draft (#restoring)');
   }, 'returning false from an onrestore handler cancels the restore');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // Every control gets its value from the markup, which the parser inserts.
+    const html = `<form autosave="${key}"><input name="a" value="A"><textarea name="b">B</textarea>
+      <select name="c"><option>x</option><option selected>y</option></select><input type="checkbox" name="d" checked></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.b, '!');
+    frame.remove();
+    frame = await openFrame(t, `<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>${html}`);
+    assert_array_equals(values(frame.contentDocument), ['A', 'B', 'y', true], 'precondition: the restore was canceled');
+    const { a, d } = frame.contentDocument.forms[0].elements;
+    a.value = 'A'; // The values they already have.
+    d.checked = true;
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_array_equals(values(frame.contentDocument), ['A', 'B!', 'y', true],
+      'nothing was edited after the restore was canceled, so the draft should be kept: a change made by the parser doesn\'t set the pending flag, and setting the value a control already has is no change (#saving)');
+  }, 'after a canceled restore, values from the markup, or set again by script, don\'t replace the draft');
+
+  // Runs `listener(form)` in the page's restore event listener.
+  const LISTENING = (key, listener) => `<script>document.addEventListener("restore", (event) => (${listener})(event.target, event));<\/script>
+    <form autosave="${key}"><input name="a"><input name="b"></form>`;
+  const EDIT = 'form.elements.a.value = "edit"; form.elements.a.dispatchEvent(new Event("input", { bubbles: true }));';
+  const PLAIN = (key) => `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+  async function saveTwo(t, key) {
+    const frame = await openFrame(t, PLAIN(key));
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
+    frame.remove();
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveTwo(t, key);
+    const closed = document.createElement('iframe');
+    const done = new Promise((resolve) => { window.closeFrame = () => { closed.remove(); resolve(); }; });
+    t.add_cleanup(() => { closed.remove(); delete window.closeFrame; });
+    closed.srcdoc = POLYFILL + LISTENING(key, `(form) => { ${EDIT} parent.closeFrame(); }`);
+    closed.addEventListener('load', () => window.closeFrame?.()); // When no restore event fires.
+    document.body.append(closed);
+    await done;
+    const frame = await openFrame(t, PLAIN(key));
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b'],
+      'the page was closed while its restore event was firing, so the draft should be as it was: while the restoring flag is true, nothing is saved (#saving, "save a draft", step 3)');
+  }, 'an edit made while the restore event is firing doesn\'t replace the draft that is being restored');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveTwo(t, key);
+    let frame = await openFrame(t, LISTENING(key, `(form) => { ${EDIT} }`));
+    assert_array_equals(values(frame.contentDocument), ['edit', 'draft b'], 'the edit is kept, and the rest is restored (#restoring)');
+    frame.remove();
+    frame = await openFrame(t, PLAIN(key));
+    assert_array_equals(values(frame.contentDocument), ['edit', 'draft b'], 'the form is saved once the draft was restored (#saving)');
+    frame.remove();
+    frame = await openFrame(t, LISTENING(key, `(form, event) => { event.preventDefault(); form.elements.b.value = "own"; form.elements.b.dispatchEvent(new Event("input", { bubbles: true })); }`));
+    assert_array_equals(values(frame.contentDocument), ['', 'own'], 'precondition: the restore was canceled');
+    frame.remove();
+    frame = await openFrame(t, PLAIN(key));
+    assert_array_equals(values(frame.contentDocument), ['', 'own'],
+      'an edit made in the listener of a canceled restore is pending too, and is saved after the event: the new draft replaces the old one (#saving)');
+  }, 'an edit made while the restore event is firing is saved after it');
 </script>

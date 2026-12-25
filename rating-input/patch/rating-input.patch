@@ -954,10 +954,10 @@ index 848598827c024..7c1582b53c9ef 100644
      "submit",
 diff --git a/third_party/blink/renderer/core/html/forms/rating_input_type.cc b/third_party/blink/renderer/core/html/forms/rating_input_type.cc
 new file mode 100644
-index 0000000000000..035dba85b000d
+index 0000000000000..2c3c35ca0a208
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/rating_input_type.cc
-@@ -0,0 +1,881 @@
+@@ -0,0 +1,938 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1071,6 +1071,56 @@ index 0000000000000..035dba85b000d
 +  inset-inline: 0;
 +}
 +)CSS";
++
++// The number at the start of `string`, without the leading white space and "+"
++// and the trailing characters that the rules for parsing floating-point number
++// values allow but ParseToDecimalForNumberType() doesn't. Null if those rules
++// return an error.
++// https://html.spec.whatwg.org/C/#rules-for-parsing-floating-point-number-values
++String FloatingPointNumberPrefix(const String& string) {
++  const wtf_size_t length = string.length();
++  auto skip_digits = [&string, length](wtf_size_t position) {
++    while (position < length && IsAsciiDigit(string[position])) {
++      ++position;
++    }
++    return position;
++  };
++
++  wtf_size_t start = 0;
++  while (start < length && IsHTMLSpace<UChar>(string[start])) {
++    ++start;
++  }
++  wtf_size_t digits = start;
++  if (start < length && string[start] == '+') {
++    digits = ++start;
++  } else if (start < length && string[start] == '-') {
++    digits = start + 1;
++  }
++  wtf_size_t end = skip_digits(digits);
++  bool has_number = end > digits;
++  if (end < length && string[end] == '.') {
++    const wtf_size_t fraction_end = skip_digits(end + 1);
++    if (fraction_end > end + 1) {
++      end = fraction_end;
++      has_number = true;
++    }
++  }
++  if (!has_number) {
++    return String();
++  }
++  if (end < length && (string[end] == 'e' || string[end] == 'E')) {
++    wtf_size_t exponent = end + 1;
++    if (exponent < length &&
++        (string[exponent] == '+' || string[exponent] == '-')) {
++      ++exponent;
++    }
++    const wtf_size_t exponent_end = skip_digits(exponent);
++    if (exponent_end > exponent) {
++      end = exponent_end;
++    }
++  }
++  return string.substr(start, end - start);
++}
 +
 +// Whether `content` is a string or an image, with any alt text: the content
 +// ::rating-symbol and ::clear-icon take.
@@ -1222,19 +1272,25 @@ index 0000000000000..035dba85b000d
 +      kRatingDefaultStep, kRatingDefaultStepBase, kRatingStepScaleFactor);
 +
 +  const Decimal minimum =
-+      ParseToNumber(GetElement().FastGetAttribute(html_names::kMinAttr),
++      ParseToNumber(FloatingPointNumberPrefix(
++                        GetElement().FastGetAttribute(html_names::kMinAttr)),
 +                    kRatingDefaultMinimum);
 +  Decimal maximum =
-+      ParseToNumber(GetElement().FastGetAttribute(html_names::kMaxAttr),
++      ParseToNumber(FloatingPointNumberPrefix(
++                        GetElement().FastGetAttribute(html_names::kMaxAttr)),
 +                    kRatingDefaultMaximum);
 +  // If the maximum is less than the minimum, the maximum is the minimum, as
 +  // for type=range.
 +  if (maximum < minimum) {
 +    maximum = minimum;
 +  }
-+  const Decimal step = StepRange::ParseStep(
-+      any_step_handling, step_description,
-+      GetElement().FastGetAttribute(html_names::kStepAttr));
++  const AtomicString& step_attribute =
++      GetElement().FastGetAttribute(html_names::kStepAttr);
++  const Decimal step =
++      StepRange::ParseStep(any_step_handling, step_description,
++                           EqualIgnoringAsciiCase(step_attribute, "any")
++                               ? step_attribute.GetString()
++                               : FloatingPointNumberPrefix(step_attribute));
 +  // The step base is the minimum.
 +  return StepRange(minimum, minimum, maximum, /*has_min=*/true,
 +                   /*has_max=*/true, /*supports_reversed_range=*/false, step,
@@ -1684,7 +1740,8 @@ index 0000000000000..035dba85b000d
 +  if (HTMLDataListElement* data_list = GetElement().DataList()) {
 +    HTMLDataListOptionsCollection* options = data_list->options();
 +    for (unsigned i = 0; HTMLOptionElement* option = options->Item(i); ++i) {
-+      if (ParseToDecimalForNumberType(option->value(), Decimal::Nan()) ==
++      if (ParseToDecimalForNumberType(
++              FloatingPointNumberPrefix(option->value()), Decimal::Nan()) ==
 +          rating) {
 +        const String label = option->label();
 +        if (!label.empty()) {
@@ -2224,10 +2281,20 @@ index e77f6ecf61a4e..43125bb9b0b37 100644
    // Special values follow:
    kAfterLastInternalPseudoId,
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 22c269d932271..ab5a1a584710a 100644
+index 22c269d932271..a87648ea7016c 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-@@ -2671,6 +2671,10 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
+@@ -2642,7 +2642,9 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
+ 
+   if (const auto* input = DynamicTo<HTMLInputElement>(*GetNode())) {
+     FormControlType type = input->FormControlType();
++    // A rating's list only names its radios.
+     if (input->DataList() && type != FormControlType::kInputColor &&
++        type != FormControlType::kInputRating &&
+         !IsLayoutBackedNativeSlider()) {
+       return ax::mojom::blink::Role::kTextFieldWithComboBox;
+     }
+@@ -2671,6 +2673,10 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
          return ax::mojom::blink::Role::kSpinButton;
        case FormControlType::kInputRange:
          return ax::mojom::blink::Role::kSlider;
@@ -6495,6 +6562,43 @@ index 7afe668b0ce75..1108bc74ac33b 100644
  </enum>
  
  <!-- LINT.ThenChange(//third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom:CSSSampleId) -->
+diff --git a/third_party/blink/renderer/core/input/mouse_event_manager.cc b/third_party/blink/renderer/core/input/mouse_event_manager.cc
+index 60c8d36684d4d..75fd5ae6ca632 100644
+--- a/third_party/blink/renderer/core/input/mouse_event_manager.cc
++++ b/third_party/blink/renderer/core/input/mouse_event_manager.cc
+@@ -9,6 +9,7 @@
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "build/build_config.h"
++#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
+ #include "third_party/blink/public/platform/web_input_event_result.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_drag_event_init.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_pointer_event_init.h"
+@@ -32,6 +33,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/html/forms/html_label_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
+ #include "third_party/blink/renderer/core/html/html_image_element.h"
+@@ -268,6 +270,16 @@ MouseEventManager::DispatchMouseEvent(
+     }
+     bool should_dispatch =
+         !check_for_listener || target->HasEventListeners(mouse_event_type);
++    // Project Incubator: a rating ends its preview in its default event handler
++    // for mouseleave, so it needs the event without a listener too.
++    // https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer
++    if (!should_dispatch && mouse_event_type == event_type_names::kMouseleave &&
++        RuntimeEnabledFeatures::RatingInputEnabled()) {
++      const auto* input = DynamicTo<HTMLInputElement>(target_node);
++      should_dispatch =
++          input && input->FormControlType() ==
++                       mojom::blink::FormControlType::kInputRating;
++    }
+     if (mouse_event_type == event_type_names::kContextmenu ||
+         mouse_event_type == event_type_names::kClick ||
+         mouse_event_type == event_type_names::kAuxclick) {
 -- 
 2.54.0.windows.1
 

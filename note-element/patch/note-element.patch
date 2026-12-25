@@ -465,7 +465,7 @@ index 6ddb9b383ea31..a7d64fc71250c 100644
  }
  
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index 975bdf096b6c0..318502611972e 100644
+index 975bdf096b6c0..05567ee7480bc 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -2748,7 +2748,9 @@ static void AssertLayoutTreeUpdatedForPseudoElements(const Element& element) {
@@ -479,8 +479,97 @@ index 975bdf096b6c0..318502611972e 100644
    for (auto pseudo_id : pseudo_ids) {
      if (const PseudoElement* pseudo_element =
              element.GetPseudoElement(pseudo_id)) {
+@@ -3434,6 +3436,16 @@ void Document::ScheduleFocusFixupCheck() {
+ void Document::ClearFocusedElementTimerFired(TimerBase*) {
+   UpdateStyleAndLayoutTree();
+ 
++  // Project Incubator: the call or marker of a note goes away when the note
++  // stops being rendered, and Element::blur() does nothing for an element that
++  // is out of the tree. Its focus is dropped, as for an element that is removed.
++  // https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++  if (focused_element_ && focused_element_->IsFootnotePseudoElement() &&
++      !focused_element_->isConnected()) {
++    ClearFocusedElement(BlurEventBehavior::kDropWhenRemoving);
++    return;
++  }
++
+   if (focused_element_ && !focused_element_->IsFocusable())
+     focused_element_->blur();
+ }
+@@ -6114,6 +6126,54 @@ void Document::SetLastFocusType(mojom::blink::FocusType last_focus_type) {
+   last_focus_type_ = last_focus_type;
+ }
+ 
++// Project Incubator: the call or marker of a note had the focus when it was
++// disposed. It has no parent any more, so the elements that match :focus or
++// :focus-within for it can't be found from it. No element has the focus here, so
++// every element that still matches does so for the call or marker.
++// Returns the innermost of them, which the call or marker was in.
++// https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++static Element* ClearFocusStateOfDisposedPseudoElement(Document& document) {
++  DCHECK(!document.FocusedElement());
++  // :focus-within can end at an element in the top layer.
++  Element* result = nullptr;
++  HeapVector<Member<Element>> roots(document.TopLayerElements());
++  roots.push_back(document.documentElement());
++  for (Element* root : roots) {
++    if (!root || !root->HasFocusWithin()) {
++      continue;
++    }
++    Element* innermost = root;
++    for (Element* next = root; next;) {
++      innermost = next;
++      next = nullptr;
++      for (Node& child : FlatTreeTraversal::ChildrenOf(*innermost)) {
++        auto* child_element = DynamicTo<Element>(child);
++        if (child_element && child_element->HasFocusWithin()) {
++          next = child_element;
++          break;
++        }
++      }
++    }
++    innermost->SetHasFocusWithinUpToAncestor(
++        /*has_focus_within=*/false, /*ancestor=*/nullptr,
++        /*need_snap_container_search=*/false);
++    // A shadow host matches :focus for an element in its shadow tree.
++    // The innermost element is one if what was in its shadow tree is gone.
++    // TODO: arronei: a host that was itself removed since keeps :focus.
++    for (Element* element = innermost; element;
++         element = element->OwnerShadowHost()) {
++      if (element->IsFocused()) {
++        element->SetFocused(false, mojom::blink::FocusType::kNone,
++                            BlurEventBehavior::kDropWhenRemoving);
++      }
++    }
++    if (!result) {
++      result = innermost;
++    }
++  }
++  return result;
++}
++
+ bool Document::SetFocusedElement(Element* new_focused_element,
+                                  const FocusParams& params) {
+   DCHECK(!lifecycle_.InDetach());
+@@ -6166,6 +6226,16 @@ bool Document::SetFocusedElement(Element* new_focused_element,
+                                     params.blur_event_behavior);
+     old_focused_element->SetHasFocusWithinUpToAncestor(
+         false, ancestor, /*need_snap_container_search=*/true);
++    if (old_focused_element->IsFootnotePseudoElement() &&
++        !old_focused_element->isConnected()) [[unlikely]] {
++      Element* container = ClearFocusStateOfDisposedPseudoElement(*this);
++      // If the call or marker was the starting point too, Tab goes on from
++      // what it was in.
++      if (sequential_focus_navigation_starting_point_ &&
++          !sequential_focus_navigation_starting_point_->IsConnected()) {
++        SetSequentialFocusNavigationStartingPoint(container);
++      }
++    }
+ 
+     DisplayLockUtilities::ElementLostFocus(old_focused_element);
+ 
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 31202e2644b58..ceb398cd7c40e 100644
+index 31202e2644b58..8ce5fe46a1431 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
 @@ -236,6 +236,7 @@
@@ -525,7 +614,21 @@ index 31202e2644b58..ceb398cd7c40e 100644
      // ::scroll-marker-group is generated based on the scroll-marker-group
      // property.
      if (has_pseudos || (style && style->HasScrollMarkerGroupBefore())) {
-@@ -6627,7 +6641,10 @@ void Element::RebuildLayoutTree(WhitespaceAttacher& whitespace_attacher) {
+@@ -6151,6 +6165,13 @@ StyleRecalcChange Element::RecalcOwnStyle(
+     // element traversal to properly populate the pseudo-element's subtree.
+     diff = std::max(diff, ComputedStyle::Difference::kPseudoElementStyle);
+   }
++  // Project Incubator: ::footnote-call and ::footnote-marker aren't among the
++  // pseudo-elements that ComputedStyle tracks, so a rule for one of them
++  // doesn't change the note's own style. Restyle them whenever the note is.
++  // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
++  if (new_style && IsA<HTMLNoteElement>(this)) {
++    diff = std::max(diff, ComputedStyle::Difference::kPseudoElementStyle);
++  }
+ 
+   if (old_style && old_style->IsEnsuredInDisplayNone()) {
+     // Make sure we traverse children for clearing ensured computed styles
+@@ -6627,7 +6648,10 @@ void Element::RebuildLayoutTree(WhitespaceAttacher& whitespace_attacher) {
        if (has_pseudo_elements) {
          RebuildPseudoElementLayoutTree(kPseudoIdCheckMark, *child_attacher);
          RebuildPseudoElementLayoutTree(kPseudoIdBefore, *child_attacher);
@@ -536,7 +639,7 @@ index 31202e2644b58..ceb398cd7c40e 100644
          RebuildPseudoElementLayoutTree(kPseudoIdScrollMarkerGroupBefore,
                                         local_attacher);
          RebuildPseudoElementLayoutTree(kPseudoIdBackdrop, *child_attacher);
-@@ -11552,7 +11569,10 @@ PseudoElement* Element::UpdatePseudoElement(
+@@ -11552,7 +11576,10 @@ PseudoElement* Element::UpdatePseudoElement(
        if (element->NeedsReattachLayoutTree() &&
            !PseudoElementLayoutObjectIsNeeded(
                pseudo_id, element->GetComputedStyle(), this)) {
@@ -548,7 +651,7 @@ index 31202e2644b58..ceb398cd7c40e 100644
            // Pseudo-element still needed even if no layout object required
            // in cases where there is a running animation. Otherwise the
            // pseudo popping back into existence would cause animations to
-@@ -12196,7 +12216,7 @@ bool Element::HasSiblingBoxPseudoElements() const {
+@@ -12196,7 +12223,7 @@ bool Element::HasSiblingBoxPseudoElements() const {
         {kPseudoIdInterestButton, kPseudoIdScrollButtonBlockStart,
          kPseudoIdScrollButtonInlineStart, kPseudoIdScrollButtonInlineEnd,
          kPseudoIdScrollButtonBlockEnd, kPseudoIdScrollMarkerGroupAfter,
@@ -862,7 +965,7 @@ index 4f06276fb30f3..d8b8889d97592 100644
    "html_object_element.cc",
 diff --git a/third_party/blink/renderer/core/html/html_note_element.cc b/third_party/blink/renderer/core/html/html_note_element.cc
 new file mode 100644
-index 0000000000000..801fe623ad231
+index 0000000000000..a29b89bda1075
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_note_element.cc
 @@ -0,0 +1,764 @@
@@ -1621,7 +1724,7 @@ index 0000000000000..801fe623ad231
 +                                               : kPseudoIdFootnoteCall);
 +    if (other) {
 +      other->Focus(FocusParams(
-+          SelectionBehaviorOnFocus::kNone, mojom::blink::FocusType::kNone,
++          SelectionBehaviorOnFocus::kRestore, mojom::blink::FocusType::kNone,
 +          nullptr, FocusOptions::Create(), FocusTrigger::kUserGesture));
 +    }
 +    event.SetDefaultHandled();
@@ -1774,16 +1877,18 @@ index 0000000000000..7832c7f1e24a1
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_NOTE_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/html_notes_element.cc b/third_party/blink/renderer/core/html/html_notes_element.cc
 new file mode 100644
-index 0000000000000..4d9d7c717c3cb
+index 0000000000000..f9d126e985649
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_notes_element.cc
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,75 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/html_notes_element.h"
 +
++#include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
++#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/html/html_note_element.h"
 +#include "third_party/blink/renderer/core/html_names.h"
@@ -1815,9 +1920,14 @@ index 0000000000000..4d9d7c717c3cb
 +    for (HTMLNoteElement* note : HTMLNoteElement::FootnotesShownAt(*this)) {
 +      note->DetachFootnoteBox();
 +    }
++  } else if (AXObjectCache* cache = GetDocument().ExistingAXObjectCache()) {
++    // The footnote boxes are destroyed with this box, and RemovedFrom() makes
++    // the footnotes attach to their new notes areas. The notes aren't in this
++    // element, so nothing else removes the accessibility objects of the boxes.
++    for (HTMLNoteElement* note : HTMLNoteElement::FootnotesShownAt(*this)) {
++      cache->RemoveSubtree(note);
++    }
 +  }
-+  // Otherwise the footnote boxes are destroyed with this box, and
-+  // RemovedFrom() makes the footnotes attach to their new notes areas.
 +  HTMLElement::DetachLayoutTree(reason);
 +}
 +
@@ -5431,6 +5541,40 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
+diff --git a/third_party/blink/renderer/core/css/counters_attachment_context.cc b/third_party/blink/renderer/core/css/counters_attachment_context.cc
+index a94c6e8a891e1..9dea864953859 100644
+--- a/third_party/blink/renderer/core/css/counters_attachment_context.cc
++++ b/third_party/blink/renderer/core/css/counters_attachment_context.cc
+@@ -45,6 +45,11 @@ bool IsForbiddenForCounter(PseudoId style_type) {
+     case kPseudoIdMarker:
+     case kPseudoIdScrollMarkerGroup:
+     case kPseudoIdScrollMarker:
++    // Project Incubator: the footnote counter is the note number in a note's
++    // call and marker.
++    // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
++    case kPseudoIdFootnoteCall:
++    case kPseudoIdFootnoteMarker:
+       return false;
+     default:
+       return true;  // Counters are forbidden from all other pseudo
+diff --git a/third_party/blink/renderer/core/dom/tree_scope.cc b/third_party/blink/renderer/core/dom/tree_scope.cc
+index e3bc57b635ecb..c81dbaf0d9721 100644
+--- a/third_party/blink/renderer/core/dom/tree_scope.cc
++++ b/third_party/blink/renderer/core/dom/tree_scope.cc
+@@ -787,6 +787,13 @@ Element* TreeScope::AdjustedFocusedElement(bool is_pseudo_allowed) const {
+     // https://drafts.csswg.org/css-overflow-5/#active-element
+     element = &scroll_marker->ScrollMarkerGroup()->UltimateOriginatingElement();
+   } else if (auto* maybe_pseudo = DynamicTo<PseudoElement>(element)) {
++    if (!maybe_pseudo->parentElement()) {
++      // Project Incubator: the call or marker of a note that had the focus went
++      // away, such as when the note stopped being rendered. The document clears
++      // its focused element in ClearFocusedElementTimerFired().
++      // https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++      return nullptr;
++    }
+     element = &maybe_pseudo->UltimateOriginatingElement();
+   }
+ 
 -- 
 2.54.0.windows.1
 

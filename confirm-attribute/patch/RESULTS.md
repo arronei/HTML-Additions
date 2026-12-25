@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-25 rebuilt this patch on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-25 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
-107/113 proposal tests; web_tests: 8 tests ran as expected, 4 didn't: New failures: wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/new-tab.html
+107/113 proposal tests; web_tests: 8 tests ran as expected, 4 didn't: New failures: wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/new-tab.html, wpt_internal/confirm-attribute/styling.html
 
-Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 1.8 minutes.
+Ran 2026-12-25 17:06 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 25 tests: 17 passed, 2 skipped, 6 failed.
 
@@ -43,7 +43,7 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000107402105538 URL: about:blank?reset-web-test</pre>
+  - Document 00004B8C021054F0 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -53,6 +53,22 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   This is a testharness.js-based test.
   [FAIL] the rest of the page is inert while the prompt is open
     promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
+  Harness: the test ran to completion.</pre>
+
+  </details>
+- `wpt_internal/confirm-attribute/new-tab.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  This is a testharness.js-based test.
+  [FAIL] a link opened with Control and a click asks first, and opens nothing if the user declines
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  [FAIL] a link opened with Control and a click opens elsewhere after the user confirms
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  [FAIL] a link opened with Shift and a click asks first, and opens nothing if the user declines
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  [FAIL] a link opened with Shift and a click opens elsewhere after the user confirms
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   Harness: the test ran to completion.</pre>
 
   </details>
@@ -74,24 +90,8 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/confirm-attribute/new-tab.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] a link opened with Control and a click asks first, and opens nothing if the user declines
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a link opened with Control and a click opens elsewhere after the user confirms
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a link opened with Shift and a click asks first, and opens nothing if the user declines
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a link opened with Shift and a click opens elsewhere after the user confirms
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `wpt_internal/confirm-attribute/manual/prompt-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/confirm-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/confirm-attribute/manual/prompt-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>17 passed</summary>
 
@@ -104,24 +104,24 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `confirm-attribute/tests/new-tab.html` (6/6 subtests)
 - `confirm-attribute/tests/prompt.html` (15/15 subtests)
 - `confirm-attribute/tests/submit.html` (16/16 subtests)
-- `wpt_internal/confirm-attribute/idl.html`
 - `wpt_internal/confirm-attribute/submit.html`
-- `wpt_internal/confirm-attribute/activation.html`
-- `wpt_internal/confirm-attribute/changes.html`
 - `wpt_internal/confirm-attribute/applies.html`
-- `wpt_internal/confirm-attribute/edge-cases.html`
 - `wpt_internal/confirm-attribute/events.html`
+- `wpt_internal/confirm-attribute/idl.html`
+- `wpt_internal/confirm-attribute/activation.html`
+- `wpt_internal/confirm-attribute/edge-cases.html`
+- `wpt_internal/confirm-attribute/changes.html`
 - `wpt_internal/confirm-attribute/actions.html`
 
 </details>
 
 ### Memory safety: Not passed
 
-146 tests ran as expected (144 passed, 2 didn't), 6 didn't: 1 of them also fail without the feature. New failures: wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/new-tab.html, wpt_internal/confirm-attribute/styling.html
+147 tests ran as expected, 5 didn't: 1 of them also fail without the feature. New failures: wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/new-tab.html
 
-Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 2.8 minutes.
+Ran 2026-12-25 17:06 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-154 tests: 144 passed, 2 skipped, 2 expected failures, 1 known failure, 1 flaky, 4 failed.
+154 tests: 143 passed, 2 skipped, 3 expected failures, 1 known failure, 1 flaky, 4 failed.
 
 #### Didn't pass or didn't run
 
@@ -130,7 +130,7 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007EFC02108340 URL: about:blank?reset-web-test</pre>
+  - Document 00007ECC0210F528 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `wpt_internal/confirm-attribute/prompt.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -140,22 +140,6 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   This is a testharness.js-based test.
   [FAIL] the rest of the page is inert while the prompt is open
     promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `wpt_internal/confirm-attribute/new-tab.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] a link opened with Control and a click asks first, and opens nothing if the user declines
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a link opened with Control and a click opens elsewhere after the user confirms
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a link opened with Shift and a click asks first, and opens nothing if the user declines
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a link opened with Shift and a click opens elsewhere after the user confirms
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   Harness: the test ran to completion.</pre>
 
   </details>
@@ -177,7 +161,23 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`: **flaky** (FAIL PASS). Passed on a retry: FAIL PASS.
+- `wpt_internal/confirm-attribute/new-tab.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  This is a testharness.js-based test.
+  [FAIL] a link opened with Control and a click asks first, and opens nothing if the user declines
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  [FAIL] a link opened with Control and a click opens elsewhere after the user confirms
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  [FAIL] a link opened with Shift and a click asks first, and opens nothing if the user declines
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  [FAIL] a link opened with Shift and a click opens elsewhere after the user confirms
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
+  Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`: **flaky** (FAIL FAIL PASS). Passed on a retry: FAIL FAIL PASS.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -187,7 +187,7 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
+- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -197,8 +197,9 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL PASS TIMEOUT.
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT PASS.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS TIMEOUT FAIL.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -220,166 +221,165 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `wpt_internal/confirm-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/confirm-attribute/manual/prompt-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>144 passed</summary>
+<details markdown="1"><summary>143 passed</summary>
 
-- `wpt_internal/confirm-attribute/events.html`
-- `wpt_internal/confirm-attribute/submit.html`
+- `wpt_internal/confirm-attribute/applies.html`
 - `wpt_internal/confirm-attribute/idl.html`
-- `wpt_internal/confirm-attribute/edge-cases.html`
 - `wpt_internal/confirm-attribute/activation.html`
 - `wpt_internal/confirm-attribute/actions.html`
-- `wpt_internal/confirm-attribute/applies.html`
+- `wpt_internal/confirm-attribute/edge-cases.html`
+- `wpt_internal/confirm-attribute/submit.html`
+- `wpt_internal/confirm-attribute/events.html`
 - `wpt_internal/confirm-attribute/changes.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-events.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
-- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_noopener.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_getter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_noopener.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener_base.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-parsable-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/following-hyperlinks/active-document.window.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
-- `external/wpt/html/semantics/links/linktypes/alternate-css.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
+- `external/wpt/html/semantics/links/following-hyperlinks/active-document.window.html`
 - `external/wpt/html/semantics/links/linktypes/link-type-stylesheet/process-stylesheet-linked-resource-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
+- `external/wpt/html/semantics/links/linktypes/alternate-css.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-events.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
+- `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html` (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS))
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
 
 </details>
 
 ### Regressions: Passed
 
-139 tests ran as expected (136 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature.
+139 tests ran as expected, 1 didn't: 1 of them also fail without the feature.
 
-Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 2 minutes.
+Ran 2026-12-25 17:06 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 140 tests: 136 passed, 3 expected failures, 1 known failure.
 
 #### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
+- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -389,8 +389,8 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: TIMEOUT PASS FAIL.
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -409,7 +409,7 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: TIMEOUT PASS FAIL.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -421,142 +421,142 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 <details markdown="1"><summary>136 passed</summary>
 
-- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-events.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
-- `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
-- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
 - `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
+- `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`
+- `external/wpt/html/semantics/links/following-hyperlinks/active-document.window.html`
+- `external/wpt/html/semantics/links/linktypes/link-type-stylesheet/process-stylesheet-linked-resource-ascii-case-insensitive.html`
+- `external/wpt/html/semantics/links/linktypes/alternate-css.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-parsable-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener_base.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_noopener.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_getter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
-- `external/wpt/html/semantics/links/linktypes/alternate-css.html`
-- `external/wpt/html/semantics/links/linktypes/link-type-stylesheet/process-stylesheet-linked-resource-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/links/following-hyperlinks/active-document.window.html`
-- `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-events.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
 
 </details>
 
@@ -572,7 +572,7 @@ Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does.
 - Nothing is cross-origin.
 
-Ran 2026-12-25 01:24 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-25 17:06 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch

@@ -1,4 +1,4 @@
-From 8ccf4bef5baee33e27aed920f3bd9edcc2c5a009 Mon Sep 17 00:00:00 2001
+From 398b247fe3ffb86c227585a09516850dd7c50957 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:35:27 -0800
 Subject: [PATCH] [Project Incubator] The chart element
@@ -18,7 +18,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/bindings/generated_in_core.gni   |   6 +
  .../blink/renderer/bindings/idl_in_core.gni   |   3 +
  .../renderer/core/css/css_properties.json5    |   5 +
- .../core/css/resolver/style_adjuster.cc       |  80 +-
+ .../core/css/resolver/style_adjuster.cc       |  88 +-
  .../blink/renderer/core/css/style_engine.cc   |   6 +-
  .../blink/renderer/core/dom/container_node.cc |   7 +
  .../blink/renderer/core/html/build.gni        |   6 +
@@ -27,7 +27,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/html_axis_element.cc   |  36 +
  .../renderer/core/html/html_axis_element.h    |  35 +
  .../renderer/core/html/html_axis_element.idl  |  14 +
- .../renderer/core/html/html_chart_element.cc  | 707 +++++++++++++
+ .../renderer/core/html/html_chart_element.cc  | 708 +++++++++++++
  .../renderer/core/html/html_chart_element.h   | 157 +++
  .../renderer/core/html/html_chart_element.idl |  16 +
  .../renderer/core/html/html_data_element.cc   |  41 +
@@ -43,6 +43,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/layout/chart_layout_algorithm.cc     | 992 ++++++++++++++++++
  .../core/layout/chart_layout_algorithm.h      |  74 ++
  .../core/layout/flex/flex_layout_algorithm.cc |  12 +
+ .../core/layout/layout_block_flow_hot.cc      |   8 +
  .../blink/renderer/core/layout/layout_box.cc  |   4 +-
  .../renderer/core/layout/layout_chart.cc      | 183 ++++
  .../blink/renderer/core/layout/layout_chart.h | 159 +++
@@ -122,7 +123,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../chart-element/resources/reftest.js        |  39 +
  .../wpt_internal/chart-element/ua-styles.html | 187 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 110 files changed, 8256 insertions(+), 21 deletions(-)
+ 111 files changed, 8273 insertions(+), 21 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.idl
@@ -324,7 +325,7 @@ index 7c959982fd074..dc7891bf2318b 100644
        default_value: "top",
        invalidate: ["layout", "paint"],
 diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-index 1ec7400d46712..2cfb068ccc3b2 100644
+index 1ec7400d46712..67b24fc68e89b 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 +++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 @@ -59,6 +59,7 @@
@@ -347,7 +348,7 @@ index 1ec7400d46712..2cfb068ccc3b2 100644
  #include "third_party/blink/renderer/core/style/style_intrinsic_length.h"
  #include "third_party/blink/renderer/core/svg/svg_foreign_object_element.h"
  #include "third_party/blink/renderer/core/svg/svg_g_element.h"
-@@ -639,9 +642,67 @@ void StyleAdjuster::AdjustSliderContainerStyle(const Element& element,
+@@ -639,9 +642,75 @@ void StyleAdjuster::AdjustSliderContainerStyle(const Element& element,
    }
  }
  
@@ -374,6 +375,14 @@ index 1ec7400d46712..2cfb068ccc3b2 100644
 +  if (HTMLChartElement::ChartForSeries(element)) {
 +    // A series has no box. Its points are marks of the chart.
 +    builder.SetDisplay(EDisplay::kContents);
++    return;
++  }
++  if (const Element* parent = element.parentElement();
++      parent && HTMLChartElement::ChartForPoint(*parent)) {
++    // A mark's contents keep their size, whatever the mark's size: the mark
++    // only places them at its label anchor.
++    // TODO: arronei: this overrides an author's flex-shrink on the contents.
++    builder.SetFlexShrink(0);
 +    return;
 +  }
 +  HTMLChartElement* chart = HTMLChartElement::ChartForPoint(element);
@@ -415,7 +424,7 @@ index 1ec7400d46712..2cfb068ccc3b2 100644
    switch (element.GetElementType()) {
      case ElementType::kHTMLImageElement: {
        auto& image = To<HTMLImageElement>(element);
-@@ -1337,9 +1398,12 @@ void StyleAdjuster::AdjustComputedStyle(StyleResolverState& state,
+@@ -1337,9 +1406,12 @@ void StyleAdjuster::AdjustComputedStyle(StyleResolverState& state,
  
      // A <mtd> element creates an anonymous mrow. All children within MathML
      // objects must be blockified.
@@ -431,7 +440,7 @@ index 1ec7400d46712..2cfb068ccc3b2 100644
      // "math" display values on non-MathML elements compute to flow display
      // values.
      if (!IsA<MathMLElement>(element) && builder.IsDisplayMath()) {
-@@ -1831,6 +1895,13 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+@@ -1831,6 +1903,13 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
      return {ElementType::kIsNotElement};
    }
  
@@ -445,7 +454,7 @@ index 1ec7400d46712..2cfb068ccc3b2 100644
    // Overscroll areas are forced to be out of flow positioned, and overscroll
    // containers depend on the OverscrollAreas runtime feature flag.
    if (element.IsValidOverscrollArea() ||
-@@ -2049,9 +2120,11 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+@@ -2049,9 +2128,11 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
      case ElementType::kIsNotElement:
      case ElementType::kHTMLAnchorElement:
      case ElementType::kHTMLAreaElement:
@@ -457,7 +466,7 @@ index 1ec7400d46712..2cfb068ccc3b2 100644
      case ElementType::kHTMLCredentialElement:
      case ElementType::kHTMLDataElement:
      case ElementType::kHTMLDataListElement:
-@@ -2098,6 +2171,7 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
+@@ -2098,6 +2179,7 @@ StyleAdjuster::ElementTypeForCache StyleAdjuster::GetElementTypeCacheKey(
      case ElementType::kHTMLScriptElement:
      case ElementType::kHTMLSearchElement:
      case ElementType::kHTMLSelectedContentElement:
@@ -698,10 +707,10 @@ index 0000000000000..53b7ac1108a65
 +};
 diff --git a/third_party/blink/renderer/core/html/html_chart_element.cc b/third_party/blink/renderer/core/html/html_chart_element.cc
 new file mode 100644
-index 0000000000000..d38b0171b61b7
+index 0000000000000..6cfe646522723
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_chart_element.cc
-@@ -0,0 +1,707 @@
+@@ -0,0 +1,708 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -842,7 +851,8 @@ index 0000000000000..d38b0171b61b7
 +bool HTMLChartElement::IsAdjustedByChart(const Element& element) {
 +  return IsA<HTMLChartElement>(element) ||
 +         IsA<HTMLChartElement>(element.parentNode()) ||
-+         ChartForPoint(element);
++         ChartForPoint(element) ||
++         (element.parentElement() && ChartForPoint(*element.parentElement()));
 +}
 +
 +void HTMLChartElement::ChildrenChangedInDocument(
@@ -3036,6 +3046,25 @@ index e90c65f646e15..e068b5345d695 100644
    // Un-freeze descendant scrollbars before we run the OOF layout part.
    freeze_scrollbars.reset();
  
+diff --git a/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc b/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
+index 4b022520038b2..925ddb36adef3 100644
+--- a/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
++++ b/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
+@@ -36,6 +36,14 @@ bool LayoutBlockFlow::CreatesNewFormattingContext() const {
+     return true;
+   }
+ 
++  // Project Incubator: ChartLayoutAlgorithm lays out each part of a chart (its
++  // caption, legend and axes) on its own, as a new formatting context.
++  // https://arronei.github.io/HTML-Additions/chart-element/spec/#layout
++  if (RuntimeEnabledFeatures::ChartElementEnabled() && Parent() &&
++      Parent()->IsChart()) [[unlikely]] {
++    return true;
++  }
++
+   // https://drafts.csswg.org/css-align/#distribution-block
+   // All values other than normal force the block container to establish an
+   // independent formatting context.
 diff --git a/third_party/blink/renderer/core/layout/layout_box.cc b/third_party/blink/renderer/core/layout/layout_box.cc
 index 90f24e9ea4e81..b05aef6e0e85d 100644
 --- a/third_party/blink/renderer/core/layout/layout_box.cc

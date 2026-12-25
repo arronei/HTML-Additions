@@ -1,4 +1,4 @@
-From 74409e61465c8e1728538eb45f66b08f92034445 Mon Sep 17 00:00:00 2001
+From 68795f7020488faa74456ddb263a75b0b7731cca Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 21:31:56 -0800
 Subject: [PATCH] [Project Incubator] The fielderror element
@@ -29,7 +29,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../html/forms/html_field_error_element.idl   |  15 +
  .../html_form_control_element_with_state.cc   |   6 +
  .../core/html/forms/html_form_element.cc      |  14 +
- .../core/html/forms/listed_element.cc         |  12 +
+ .../core/html/forms/listed_element.cc         |  26 +
  .../core/html/html_attribute_names.json5      |   3 +
  .../renderer/core/html/html_tag_names.json5   |   7 +
  .../renderer/core/html/resources/html.css     |  14 +
@@ -64,7 +64,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/fielderror-element/when.html | 302 +++++++
  .../fielderror-element/which.html             | 180 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 52 files changed, 4025 insertions(+)
+ 52 files changed, 4039 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.h
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.idl
@@ -1363,7 +1363,7 @@ index 3449111456082..eca2dbfec6591 100644
    if (active_webmcp_tool_) {
      active_webmcp_tool_->CallDoneCallback(base::unexpected(
 diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
-index 3b3977bd454ec..91dc211024225 100644
+index 3b3977bd454ec..39e7030fd17c5 100644
 --- a/third_party/blink/renderer/core/html/forms/listed_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/listed_element.cc
 @@ -38,6 +38,7 @@
@@ -1374,7 +1374,28 @@ index 3b3977bd454ec..91dc211024225 100644
  #include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h"
-@@ -695,6 +696,12 @@ void ListedElement::ShowValidationMessage() {
+@@ -683,6 +684,20 @@ bool ListedElement::checkValidity(List* unhandled_invalid_controls) {
+       unhandled_invalid_controls && element.isConnected() &&
+       original_document == element.GetDocument())
+     unhandled_invalid_controls->push_back(this);
++  // Project Incubator: a control that isn't connected gets no bubble, but the
++  // report validity steps still report it, so its report requested is set for
++  // the fielderror elements in its tree.
++  // https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble
++  // TODO: arronei: for the controls of a form that isn't connected this is
++  // set per control, not in one step after the last invalid event.
++  if (RuntimeEnabledFeatures::FieldErrorElementEnabled() &&
++      dispatch_result == DispatchEventResult::kNotCanceled &&
++      unhandled_invalid_controls && !element.isConnected() &&
++      original_document == element.GetDocument()) {
++    List disconnected_control;
++    disconnected_control.push_back(this);
++    HTMLFieldErrorElement::SetReportRequested(disconnected_control);
++  }
+   return false;
+ }
+ 
+@@ -695,6 +710,12 @@ void ListedElement::ShowValidationMessage() {
      Element& host = GetHostOrFocusDelegate();
      host.Focus();
    }
@@ -1387,7 +1408,7 @@ index 3b3977bd454ec..91dc211024225 100644
    UpdateVisibleValidationMessage();
  }
  
-@@ -705,6 +712,8 @@ bool ListedElement::reportValidity() {
+@@ -705,6 +726,8 @@ bool ListedElement::reportValidity() {
      return is_valid;
    DCHECK_EQ(unhandled_invalid_controls.size(), 1u);
    DCHECK_EQ(unhandled_invalid_controls[0].Get(), this);
@@ -1396,7 +1417,7 @@ index 3b3977bd454ec..91dc211024225 100644
    ShowValidationMessage();
    return false;
  }
-@@ -729,6 +738,9 @@ bool ListedElement::IsNotCandidateOrValid() {
+@@ -729,6 +752,9 @@ bool ListedElement::IsNotCandidateOrValid() {
  
  void ListedElement::SetNeedsValidityCheck() {
    HTMLElement& element = ToHTMLElement();

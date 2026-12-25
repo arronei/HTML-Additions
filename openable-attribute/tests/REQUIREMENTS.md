@@ -6,7 +6,7 @@ subtests that check them. The introduction, most of the alternatives, and the op
 How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input), **manual** (a person, with the page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 37 requirements. **34 covered**, **2 partly**, **1 gap**.
+Summary: 38 requirements. **35 covered**, **2 partly**, **1 gap**.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -47,3 +47,4 @@ Summary: 37 requirements. **34 covered**, **2 partly**, **1 gap**.
 | OA-35 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | They throw a `NotSupportedError` on an element that isn't openable. | idl.html: "The methods throw on an element that is not openable" | automated | covered |
 | OA-36 | [#accessibility](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#accessibility) | The button is expanded or collapsed and controls the target, unless the author says otherwise. The target keeps its role, and is absent while closed. | manual/openable-manual.html steps 1 to 3 | manual | partly: needs a person |
 | OA-37 | [#alt-tab-order](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#alt-tab-order) | The tab order doesn't change. | focus.html: "The tab order does not change" | testdriver | covered |
+| OA-38 | [#events](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#events) | An open element that loses `openable`, and one with `open` that gains it, fire `toggle` and no `beforetoggle`. | events.html: "Removing openable from an open element fires toggle", "Adding openable to an element with an open attribute fires toggle" | automated | covered |

@@ -42,7 +42,7 @@ It builds on Open UI's early draft of an [Openable API](https://open-ui.org/comp
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 13 automated checks read NOT SUPPORTED, the check of behavior the feature mustn't change reads UNCHANGED, and the 5 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 14 automated checks read NOT SUPPORTED, the check of behavior the feature mustn't change reads UNCHANGED, and the 5 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 ## License and credit

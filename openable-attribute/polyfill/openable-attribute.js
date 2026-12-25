@@ -10,6 +10,7 @@
   const OPENABLE = '[openable]:not(details, dialog, input, select)';
   const ATTRIBUTES = ['openable', 'open', 'openablegroup', 'hidden', 'command', 'commandfor', 'id', 'aria-expanded'];
 
+  const canBeOpenable = (node) => node instanceof HTMLElement && !node.matches('details, dialog, input, select');
   const isOpenable = (node) => node instanceof HTMLElement && node.matches(OPENABLE);
   const isOpen = (element) => element.hasAttribute('open');
   const isUntilFound = (element) => element.getAttribute('hidden')?.toLowerCase() === 'until-found';
@@ -131,6 +132,11 @@
 
   function handle(records) {
     const opened = [];
+    // Whether an element had an attribute just after the change at an index.
+    const hadAfter = (i, element, name) => {
+      const next = records.slice(i + 1).find((later) => later.target === element && later.attributeName === name);
+      return next ? next.oldValue !== null : element.hasAttribute(name);
+    };
     records.forEach((record, i) => {
       const { target, attributeName, oldValue } = record;
       if (record.type === 'childList') {
@@ -141,14 +147,19 @@
         for (const node of record.addedNodes) {
           if (node.isConnected) openablesIn(node).filter((element) => !openedLater(element)).forEach(join);
         }
-      } else if (attributeName === 'open' && isOpenable(target)) {
-        const next = records.slice(i + 1).find((later) => later.target === target && later.attributeName === 'open');
+      } else if (attributeName === 'open' && canBeOpenable(target) && hadAfter(i, target, 'openable')) {
         const was = oldValue !== null;
-        const is = next ? next.oldValue !== null : isOpen(target);
+        const is = hadAfter(i, target, 'open');
         if (was === is) return;
         queueToggle(target, was ? 'open' : 'closed', is ? 'open' : 'closed', null);
         if (is) opened.push(target);
       } else if (attributeName === 'openablegroup' || attributeName === 'openable') {
+        if (attributeName === 'openable' && canBeOpenable(target) && hadAfter(i, target, 'open')) {
+          // An open element that stops being openable counts as closed from then on, and the other way around.
+          const was = oldValue !== null;
+          const is = hadAfter(i, target, 'openable');
+          if (was !== is) queueToggle(target, was ? 'open' : 'closed', is ? 'open' : 'closed', null);
+        }
         members.delete(target);
         join(target);
       } else if (attributeName === 'hidden' && revealed.delete(target) && !target.hasAttribute('hidden')) {
@@ -156,7 +167,7 @@
       }
     });
     // The one that was opened last stays open.
-    for (const element of opened.reverse()) if (isOpen(element)) closeOthers(element);
+    for (const element of opened.reverse()) if (isOpenable(element) && isOpen(element)) closeOthers(element);
   }
 
   const observer = new MutationObserver((records) => {

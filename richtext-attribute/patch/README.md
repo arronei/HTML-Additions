@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=richtext-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-25: it applied, built, and passed 1538 of 1541 tests |
+| Status | Verified 2026-12-25: it applied, built, and passed 1652 of 1652 tests |
 | Runtime flag | `RichTextAttribute` |
 
 ## Checks
@@ -22,20 +22,21 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 1,538/1,541 proposal tests in one run on Chromium 82d80ef58c (one-off build, 2026-12-25, built and tested together with the range-multiple-v2 patch, not alone). The other 3 are in drag.html, which needs more than the runner's 60 seconds; unchanged but with a longer time limit it passes 13 of 13. The patch's own web tests: 42 of 48 files pass. One failure is the range-multiple-v2 styling.html gap (an input's box after an input is added or shown); the other five hit the web test shell's input limits and pass in the real browser. Memory (ASan) and performance not run on this build. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: All 1,652 proposal tests pass on Chromium 82d80ef58c (one-off build, 2026-12-25, built and tested together with the range-multiple-v2 patch, not alone). drag.html needs more than the runner's 60 seconds; with a longer time limit it passes 13 of 13. Memory (ASan), performance and C++ unit tests were not run on this build. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: Existing Chromium tests: 140 of 140 ran as expected. With the features off, 30 of 32; the two are the webexposed listing tests. One-off build, 2026-12-25. | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: Chromium's editing and form tests: 3,828 of 3,849 ran as expected. The other 21 give the same results with the feature turned off in the same build; that build isn't plain Chromium, so a comparison without the patch is still being made. One-off build, 2026-12-25. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` runtime feature (implied by HTMLAdditions). Its content model works, but editing isn't finished yet.
+Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` runtime feature (implied by HTMLAdditions). The field is a working rich text editor: its content model, editing, formatting, undo and the clipboard are all in the patch.
 
-**What is still to come**
+**Editing**
 
-- The field shows its content as plain visible text. Formatting, `format()`, keyboard editing, undo and the clipboard are still to come.
-- That work is planned as the last task, after the full build.
+- The field shows and edits its content as rich text, with keyboard editing as the spec describes.
+- `format()` and the formatting commands apply the allowed formats, and `execCommand()` works in the field.
+- Undo and redo step through the field's edits, and copy, cut, paste and drag carry rich text in and out of it.
 
 **Content and sanitizing**
 
@@ -54,7 +55,7 @@ Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` ru
 
 - Changing `richtext` converts between states, keeps the last value when removed, and parses the value when added.
 - Changing `richtext-allow` sanitizes again.
-- `setRangeText()` and typing replace ranges of the content as plain text.
+- `setRangeText()` and typing edit the content in place.
 
 **Unchanged from before**
 
@@ -62,19 +63,18 @@ Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` ru
 
 ### Not implemented yet
 
-- **Known issue:** after deleting all the text, newly typed text doesn't appear. Typing over a selection of two or more paragraphs loses what is typed. Emptying a single block moves the caret to a neighboring block. A fix is being tested.
 - **Drag from another editable region of the page** ([#clipboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard)): copied, not moved, when the region holds the field too. The spec only asks that a drag within the field moves.
-- **Markdown** ([#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing)): 641 of GFM's 672 examples give the same content. The rest are link destinations, which aren't percent-encoded, the autolinks extension that the spec leaves out, and the tags that GFM filters.
-- **Terms in terms** ([#locked-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#locked-blocks)): a `dt` or `dd` inside another part of the same `dl` is content of that part only. The spec's "descendants" would keep its text twice.
+- **Markdown** ([#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing)): a subset of GFM. Link destinations aren't percent-encoded. 641 of GFM's 672 examples give the same content; the rest are the percent-encoding, the autolinks extension that the spec leaves out, and the tags that GFM filters.
 - **Performance**: hundreds of nested spans around many blocks, and removing a very large number of links at once, take more than linear time.
-- **Not tested**: Android's keyboards, whose deletions can arrive as several edits, copying an image within a field on macOS, and that a link in a field is never prefetched by a page's speculation rules. Text from an input method is tested with Chromium's own tools on Linux only.
-- **Cut and delete by script**: `execCommand()`'s `delete`, `forwardDelete` and `cut` fire no `beforeinput`, as in any textarea, so they delete as the editing commands do, without the field's own rules for locked blocks and the first line of a list item.
+- **Not tested**: text from an input method is tested with Chromium's own tools on Linux; Android's keyboards, whose deletions can arrive as several edits, and copying an image within a field on macOS are not tested. That a link in a field is never prefetched by a page's speculation rules has no test.
 - **`setRangeText()`** ([#selection-offsets](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets)): when the edit also trims a space elsewhere, or a separator comes between the replacement and a rule or a locked block, the new selection can be one off.
 - **Dragging a locked block to another editable element** that isn't a rich text field, when the block is alone in the field or first in a quote: it is copied, not moved.
-- **Newlines at the end of a code block** ([#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard)): setting the selection to the end of the code block's text puts the caret after the newlines that the user typed there; the spec doesn't say which side.
-  - A selection that starts at that point starts after them, too.
-  - A selection of only those newlines becomes a caret after undo.
-  - `maxlength` counts them, since text typed after them makes them content.
+- **Newlines at the end of a code block** ([#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard)): a selection of only the newlines that the user typed there becomes a caret after undo.
+- **`setRangeText()` and open blocks** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)): a call that changes the content shows the new content, so other paragraphs with no text that the user had open in the field go. The spec doesn't say whether they stay.
+- **A selection of only what isn't content** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)), such as a space at the end of a paragraph, can become a caret after undo.
+- **Enter over a selection that begins in a table cell** and takes the whole table inserts a line break in the new paragraph, not a second paragraph, since Enter in a cell is a line break.
+- **`execCommand()` in an iframe that doesn't have the focus** ([#exec-command](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#exec-command)): the edit is right, but afterward `selectionStart` and `selectionEnd` can still give the old selection, as in a plain textarea, and text inserted by a second command after a new paragraph can go to the wrong place.
+- **A word that an input method composes again**: when it is all of a link and gets longer, the added letters come after the link.
 
 ## Before you start
 
@@ -123,7 +123,10 @@ The patch changes these files:
 - `third_party/blink/renderer/core/dom/element.cc`
 - `third_party/blink/renderer/core/dom/opaque_range.cc`
 - `third_party/blink/renderer/core/editing/commands/clipboard_commands.cc`
+- `third_party/blink/renderer/core/editing/commands/composite_edit_command.cc`
+- `third_party/blink/renderer/core/editing/commands/delete_selection_command.cc`
 - `third_party/blink/renderer/core/editing/commands/editor_command.cc`
+- `third_party/blink/renderer/core/editing/commands/replace_selection_command.cc`
 - `third_party/blink/renderer/core/editing/commands/style_commands.cc`
 - `third_party/blink/renderer/core/editing/commands/undo_stack.cc`
 - `third_party/blink/renderer/core/editing/editor.cc`
@@ -169,6 +172,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/browser-only.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/clipboard.https.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/csp.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/deletion.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/draft.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/drag.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html`
@@ -259,6 +263,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+- Fixes text lost when typing after deleting everything, or over a selection of several blocks, and the caret moving to a neighboring block when one block is emptied.
+- Editing, formatting, `format()`, undo and the clipboard are in the patch, and it follows the open blocks of spec 74c2ba7.
 
 **Spec 3b42cb1 (one-off build, base 82d80ef58c)**
 

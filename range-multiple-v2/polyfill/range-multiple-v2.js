@@ -431,6 +431,7 @@
   let pushed = [];
   let dragging = false;
   let endDragIfMoved = () => {};
+  let endDragIfDisabled = () => {};
   function onUserChange(event) {
     const el = event.target;
     const group = groupOf(el);
@@ -512,15 +513,24 @@
     };
     // A group or thumb that is removed or moved ends the drag.
     endDragIfMoved = (node) => { if (node.contains(group) || (picked && node.contains(picked))) end(); };
+    endDragIfDisabled = () => { if (picked?.matches(':disabled')) end(); };
+    // A thumb that loses the focus fires change if its value has changed, and the drag goes on.
+    const blur = ({ target }) => {
+      if (target !== picked || getValue(picked) === before.get(picked)) return;
+      before.set(picked, getValue(picked));
+      fire(picked, 'change');
+    };
     const end = () => {
       dragging = false;
-      endDragIfMoved = () => {};
+      endDragIfMoved = endDragIfDisabled = () => {};
+      group.removeEventListener('blur', blur, true);
       slider.removeEventListener('pointermove', move);
       slider.removeEventListener('pointerup', end);
       slider.removeEventListener('pointercancel', end);
       const changed = [...before.keys()].filter((el) => getValue(el) !== before.get(el));
       for (const el of changed.sort((a, b) => (b === picked) - (a === picked))) fire(el, 'change');
     };
+    group.addEventListener('blur', blur, true);
     slider.addEventListener('pointermove', move);
     slider.addEventListener('pointerup', end);
     slider.addEventListener('pointercancel', end);
@@ -545,6 +555,7 @@
       }
     }
     refresh();
+    endDragIfDisabled();
   }).observe(document, {
     subtree: true, childList: true, attributes: true,
     attributeFilter: ['min', 'max', 'step', 'value', 'type', 'disabled'],

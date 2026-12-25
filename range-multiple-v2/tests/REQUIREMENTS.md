@@ -7,9 +7,9 @@ How each is checked: **automated** (testharness.js), **testdriver** (testdriver.
 **manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 requirement holds.
 
-Summary: 82 requirements. **70 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
+Summary: 86 requirements. **74 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
 
-There are 142 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
+There are 149 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -96,6 +96,10 @@ There are 142 subtests in 9 files, and two manual pages with 17 steps. None pass
 | RG-80 | [#more-examples](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#more-examples) | The spec's examples work as described. | examples.html: "the price filter submits both numbers after the user moves one"; examples.html: "the stay example"; examples.html: "the script example"; examples.html: "the example that adds a thumb"; examples.html: "the output example"; styling.html: "the spec's styling examples parse" | testdriver + automated | covered |
 | RG-81 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#security-privacy) | Servers must not rely on the order of the numbers. | — | — | untestable: a requirement on servers |
 | RG-82 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | Removing or moving the group or the picked thumb ends the drag, also with `moveBefore()`. Values stay, and `change` fires. | pointer.html: "moving the group with moveBefore() ends a drag"; pointer.html: "moving the group with insertBefore() ends a drag"; pointer.html: "removing the picked thumb ends a drag" | testdriver | covered |
+| RG-83 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | The drag ends as soon as the picked thumb is disabled, by itself, the group, or a `fieldset`. | pointer.html: "disabling the picked thumb ends a drag at once"; pointer.html: "disabling the group ends a drag at once"; pointer.html: "disabling a fieldset around the group ends a drag at once" | testdriver | covered |
+| RG-84 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | Losing the focus doesn't end a drag. `change` fires then, and at the end only if the value has changed since. | pointer.html: "a drag goes on when the thumb loses the focus"; pointer.html: "a drag that ends where the thumb lost the focus fires change once" | testdriver | covered |
+| RG-85 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | Where an input sits in the content doesn't change how its thumb is focused and moved, or where it is drawn. | pointer.html: "an input in a positioned box works like any other" | testdriver | covered, except where the thumb is drawn |
+| RG-86 | [#pseudo-elements](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pseudo-elements) | The object from `getComputedStyle()` is live, and follows the part its argument names. | styling.html: "a computed style object follows the part that its argument names" | automated | covered |
 
 ## Changes to existing subtests
 
@@ -107,5 +111,5 @@ built-in element can extend the interface". Everything else added since the firs
 
 ## Expected failures with the polyfill
 
-13 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
+14 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
 [README](../polyfill/README.md#run-the-tests) says why each fails.

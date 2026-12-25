@@ -36,6 +36,6 @@ Open these in the browser, and press Pass or Fail for each step. Without the fea
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill range-multiple-v2` runs these tests on the polyfill. The 13 subtests in
+`node tools/run-tests.mjs --polyfill range-multiple-v2` runs these tests on the polyfill. The 14 subtests in
 [expected-failures.json](../polyfill/expected-failures.json) fail. [The polyfill's README](../polyfill/README.md#run-the-tests)
 says why.

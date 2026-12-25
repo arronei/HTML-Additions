@@ -8,8 +8,8 @@
   const TOOLBAR = 'toolbar';
   const FORM_CONTROLS = 'button, input, select, textarea, fieldset';
 
-  // toolbar -> { items, radios, order, used, previous, disabled, written, more }: its items; other radio buttons; everything in it, in order; the item used
-  // last, and what came before that when it left; the controls it disables; its own ARIA attributes; and null or { button, menu }
+  // toolbar -> { items, radios, order, used, previous, lastInTarget, disabled, written, more }: its items; other radio buttons; everything in it, in order; the item used
+  // last, and what came before that when it left; what had the focus last in its target; the controls it disables; its own ARIA attributes; and null or { button, menu }
   const states = new WeakMap();
   const toolbars = new Set();
 
@@ -116,7 +116,9 @@
   const matchesAny = (element, ...selectors) => selectors.some((selector) => {
     try { return element.matches(selector); } catch { return false; }
   });
-  const isIndependent = (element) => !element.hasAttribute('data-overflow-menu') && matchesAny(element, TOOLBAR, '[focusgroup]',
+  // The values that make a focus group in Chrome 159, or take an element out of one.
+  const FOCUS_GROUP = ['toolbar', 'tablist', 'radiogroup', 'listbox', 'menu', 'menubar', 'none'].map((value) => `[focusgroup~=${value} i]`).join();
+  const isIndependent = (element) => !element.hasAttribute('data-overflow-menu') && matchesAny(element, TOOLBAR, FOCUS_GROUP,
     ':popover-open', ':modal', ':fullscreen');
 
   const flatChildren = (element) => {
@@ -146,6 +148,12 @@
   }
 
   const FOCUSABLE = 'a[href], button, input:not([type=hidden i]), select, textarea, iframe, audio[controls], video[controls], details > summary:first-of-type';
+  // The Tab key passes over the shadow tree of a host with a negative tabindex.
+  function isInSkippedHost(element) {
+    for (let { host } = element.getRootNode(); host; { host } = host.getRootNode()) if (parseInt(ownTabIndex(host), 10) < 0) return true;
+    return false;
+  }
+
   // An area that scrolls and has no controls in it can have the focus.
   const isScroller = (element) => !element.querySelector(FOCUSABLE) && scrollKeys(element).length > 0;
   function canBeItem(element) {
@@ -154,7 +162,7 @@
     if (number < 0) return false;
     const editingHost = element.isContentEditable && !element.parentElement?.isContentEditable;
     if (Number.isNaN(number) && !element.matches(FOCUSABLE) && !editingHost && !isScroller(element)) return false;
-    if (element.matches(':disabled') || element.closest('[inert]')) return false;
+    if (element.matches(':disabled') || element.closest('[inert]') || isInSkippedHost(element)) return false;
     return element.checkVisibility({ visibilityProperty: true });
   }
 
@@ -263,6 +271,7 @@
   let ids = 0;
   function syncAria(toolbar, state) {
     if (!toolbar.hasAttribute('role')) toolbar.setAttribute('role', 'toolbar');
+    setOwn(toolbar, state, 'focusgroup', toolbar.parentElement?.closest('[focusgroup]') ? 'none' : null);
     const isUpDown = keysOf(toolbar).includes('ArrowUp');
     const legend = legendOf(toolbar);
     if (legend && !legend.id) legend.id = `toolbar-legend-${++ids}`;
@@ -378,13 +387,12 @@
     return false;
   };
 
-  // The last element that had focus in each target: target -> element. What is in a toolbar that is in its own target doesn't count.
-  const lastFocused = new WeakMap();
-  window.addEventListener('focusin', (event) => {
+  // Each toolbar remembers what lost the focus last in its target. What is in a toolbar that is in its own target doesn't count.
+  window.addEventListener('focusout', (event) => {
     const path = event.composedPath();
     for (const toolbar of toolbars) {
       const target = targetOf(toolbar);
-      if (target && path.includes(target) && !path.includes(toolbar)) lastFocused.set(target, path[0]);
+      if (target && path.includes(target) && !path.includes(toolbar)) states.get(toolbar).lastInTarget = path[0];
     }
   }, true);
 
@@ -425,7 +433,7 @@
   function returnToTarget(toolbar) {
     const target = targetOf(toolbar);
     if (!target) return false;
-    const last = lastFocused.get(target);
+    const last = states.get(toolbar).lastInTarget;
     const candidates = [last && isIn(last, target) ? last : null, target, ...target.querySelectorAll(`${FOCUSABLE}, [tabindex], [contenteditable]`)];
     for (const candidate of candidates) {
       if (!candidate || isIn(candidate, toolbar)) continue;
@@ -519,7 +527,7 @@
   function upgrade(toolbar) {
     if (states.has(toolbar)) return;
     Object.setPrototypeOf(toolbar, HTMLToolbarElement.prototype);
-    states.set(toolbar, { items: [], radios: [], order: [], used: null, previous: undefined, disabled: new Set(), written: {}, more: null });
+    states.set(toolbar, { items: [], radios: [], order: [], used: null, previous: undefined, lastInTarget: null, disabled: new Set(), written: {}, more: null });
   }
 
   function find(root) {

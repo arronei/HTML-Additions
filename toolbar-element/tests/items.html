@@ -115,4 +115,58 @@
     probe.remove();
     return works;
   }
+
+  for (const [value, independent] of [['none', true], ['TOOLBAR', true], ['', false], ['nonsense', false]]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, button('a') + `<div focusgroup="${value}">${button('x')}${button('y')}</div>` + button('b'));
+      assert_implements_optional(await hasFocusgroup(), 'the browser has focusgroup');
+      await tabIn($);
+      assert_equals(await path('Right'), independent ? 'b' : 'x', '(#items)');
+      $('#a').focus();
+      assert_equals(await path('Tab'), independent ? 'x' : 'after', '(#items)');
+    }, `an element with focusgroup="${value}" in the toolbar`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { before: `<div focusgroup="toolbar">${button('g1')}`, after: `${button('g2')}</div>` });
+    assert_implements_optional(await hasFocusgroup(), 'the browser has focusgroup');
+    $('#g1').focus();
+    assert_equals(await path('Right', 'Left'), 'g2 g1', 'the keys of the group pass over the toolbar (#items)');
+    assert_equals(await path('Tab', 'Right', 'Right', 'Right'), 'a b c c', 'the toolbar is a tab stop, and its keys do nothing in the group (#items)');
+    assert_equals(await path('Tab', 'Shift+Tab'), 'g2 c', 'and has one current item (#current-item)');
+  }, 'a toolbar in an element with focusgroup');
+
+  const inShadow = (root) => root.activeElement?.id ?? where();
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<div id="host" tabindex="0"></div>' + button('b'));
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="x">x</button>';
+    await settle();
+    await tabIn($);
+    const seen = [];
+    for (const key of ['Right', 'Right', 'Right', 'Left', 'Left']) { await press(key); seen.push(inShadow(root)); }
+    assert_equals(seen.join(' '), 'host x b x host', 'both the host and what is in it are items (#items, notes)');
+  }, 'a shadow host that can have the focus');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<div id="host" tabindex="0"></div>' + button('b'));
+    const root = $('#host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<button id="x">x</button>';
+    await settle();
+    root.querySelector('button').focus();
+    assert_equals(await path('Tab'), 'after');
+    await press('Shift+Tab');
+    assert_equals(inShadow(root), 'x', 'Tab reaches the current item in the shadow tree (#current-item)');
+    assert_equals(await path('Shift+Tab'), 'before', 'and does not stop at the host (#current-item)');
+    await press('Tab');
+    assert_equals(inShadow(root), 'x', 'also from the other side (#current-item)');
+  }, 'the current item is in a shadow tree whose host can have the focus');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<div id="host" tabindex="-1"></div>' + button('b'));
+    $('#host').attachShadow({ mode: 'open' }).innerHTML = '<button id="x">x</button>';
+    await settle();
+    await tabIn($);
+    assert_equals(await path('Right'), 'b', 'the Tab key would not reach what is in it (#items, notes)');
+  }, 'a shadow host with tabindex=-1');
 </script>

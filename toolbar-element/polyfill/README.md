@@ -53,4 +53,8 @@ and the place of the More menu needs CSS anchor positioning. For styles, use wha
     the row.
 11. **`overflow-items`.** Chrome doesn't have the property, so more-menu.html "overflow-items has no effect" can't run.
 12. **Focus on a disabled toolbar.** *A polyfill gap.* One with a `tabindex` can still be focused. Fails disabled.html "a disabled toolbar with a tabindex".
-13. **ARIA.** The role, the orientation, the name, and `aria-controls` are written as attributes, and an unnamed legend gets an `id`.
+13. **A shadow host that can be focused.** *A limit of script.* When the current item is in its shadow tree, the Tab key can't reach it, because the host's `tabindex="-1"`
+    hides the tree. Fails items.html "the current item is in a shadow tree whose host can have the focus".
+14. **`CloseWatcher`.** *A limit of script.* The polyfill can't tell that the page has one, so Esc goes back to the target at once. Fails target.html "Esc while the page has a
+    CloseWatcher".
+15. **ARIA.** The role, the orientation, the name, and `aria-controls` are written as attributes, and an unnamed legend gets an `id`.

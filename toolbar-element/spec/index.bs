@@ -66,6 +66,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: sequential focus navigation order; url: #sequential-focus-navigation-order
             text: sequential focus navigation starting point; url: #sequential-focus-navigation-starting-point
             text: focusing steps; url: #focusing-steps
+            text: process close watchers; url: #process-close-watchers
     urlPrefix: popover.html
         type: dfn
             text: light dismiss; url: #popover-light-dismiss
@@ -460,9 +461,14 @@ An element is <dfn for=toolbar>independent</dfn> if any of these is true:
 * it is in the [=top layer=], such as an open popover or modal dialog;
 * it is another HTML element in which the user agent moves the focus among several descendants with the arrow keys, such as
     a <code>menubar</code> or <code>tabstrip</code> element in a user agent that has one;
-* it has a <code>focusgroup</code> attribute, in a user agent that supports that.
+* it has a <code>focusgroup</code> attribute that, in a user agent that supports it, makes the element a focus group of its own or, as
+    <code>none</code> does, takes it out of one. A value that does neither, such as an empty one, doesn't count.
 
-A <code>focusgroup</code> attribute on a <{toolbar}> element itself has no effect.
+A <code>focusgroup</code> attribute on a <{toolbar}> element itself has no effect. A <{toolbar}> element that is in a focus group, and
+everything in it, takes no part in that group: the group's arrow keys pass over the toolbar, the toolbar has its own place in the
+[=sequential focus navigation order=], and a key that is pressed in it does nothing in the group.
+
+What is in a user agent shadow tree isn't an item by itself. The element that hosts the tree is.
 
 Notes:
 
@@ -476,6 +482,8 @@ Notes:
 * A control with several tab stops inside it, such as a date field, is one item, and <kbd>Tab</kbd> goes through its parts
     as it does without a toolbar.
 * A radio button group is one item because it is one tab stop.
+* If a custom element can be focused itself, with <code>tabindex="0"</code> for example, it is an item, and so is each control in its
+    shadow tree. With <code>tabindex="-1"</code>, the <kbd>Tab</kbd> key passes over its shadow tree too, so none of them are items.
 * While the [=toolbar/More menu=] is open, the controls in it are items. While it is closed they aren't, because they
     aren't rendered.
 * A toolbar in another one is a tab stop of its own, and the arrow keys of the outer one pass over
@@ -512,6 +520,9 @@ Notes:
 Of the [=toolbar/items=], only the [=toolbar/current item=] is in the [=sequential focus navigation
 order=], except as [[#leaving-a-field]] says. A <code>tabindex</code> above 0 counts as 0 there.
 
+If the [=toolbar/current item=] is in a shadow tree or a slot, [=sequential focus navigation=] still reaches it, though it doesn't stop at the
+host. The same goes for the items that [[#leaving-a-field]] adds.
+
 <div class=example id=example-undo>
     A user presses Undo until there is nothing left to undo, and the page disables the button. It
     loses focus, as any control does. The [=toolbar/current item=] is now Redo, the next one, and
@@ -544,7 +555,8 @@ is no loop between the keys and the layout.
 When a <code>keydown</code> event is dispatched whose target is a [=flat tree=] descendant of a
 <{toolbar}> element, with no [=toolbar/independent=] element between the two or at the target, the
 user agent must do this as the event's default action. It must also do so when the target is the
-<{toolbar}> itself and its [=toolbar/More button=] has focus, taking that button as the target:
+<{toolbar}> itself and its [=toolbar/More button=] has focus, taking that button as the target. If the target is in a user agent shadow
+tree, such as a part of a date field, the element that hosts the tree is taken as the target:
 
 <div algorithm="handle a key in a toolbar">
     1. If Alt, Ctrl, Meta, or Shift is held down, return.
@@ -650,17 +662,27 @@ A <{toolbar}> element that has a [=toolbar/target=] leaves the focus there:
 
     This includes the [=toolbar/More button=], and what is in a popover or another toolbar in the toolbar, such as a palette
     of colors.
-* **The keyboard.** When a <code>keydown</code> event for <kbd>Esc</kbd> has a target as in [[#keys]], and the key does nothing
-    else, such as close a popover or a modal dialog or empty a search field, and no modifier key is held down, the user agent must
-    run these steps as its default action.
+* **The keyboard.** When a <code>keydown</code> event for <kbd>Esc</kbd> has a target as in [[#keys]], the user agent must run the steps
+    below as its last default action, if all of these are true:
+
+    * the event wasn't canceled, and Alt, Ctrl, Meta, and Shift aren't held down;
+    * the key press didn't close anything: [=process close watchers=] ran for it and returned false. So a popover, a modal dialog, a
+        [=toolbar/More menu=], or a <code>CloseWatcher</code> object of the page goes first;
+    * no other default action of the event did anything, such as emptying a search field, closing the picker of a <{select}>, or
+        ending a drag.
+
+    Note: In fullscreen, <kbd>Esc</kbd> leaves fullscreen and there is no <code>keydown</code> event.
+
+A <{toolbar}> element remembers its <dfn for=toolbar>last focused area in the target</dfn>: the [=focusable area=] that most recently lost
+the focus while the [=toolbar/target=] of the toolbar, as it was then, had the focus in it. It can be the [=toolbar/target=] itself. At first there is none.
 
 <div algorithm="return to the target">
     To go back to the target of a <{toolbar}> element |toolbar|:
 
     1. Let |target| be |toolbar|'s [=toolbar/target=]. If it is null, return.
 
-    1. Let |destination| be the [=focusable area=] that last had focus in |target|, counting |target|
-        itself, if there is one and it is still in |target| and focusable.
+    1. Let |destination| be |toolbar|'s [=toolbar/last focused area in the target=], if there is one, it is |target| or in |target|
+        now, and it is still focusable.
 
     1. Otherwise, let |destination| be |target| if it is a [=focusable area=], and the first
         [=focusable area=] in it if not.

@@ -27,6 +27,6 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 
 ## What was run against what
 
-No browser implements the spec. In Chrome 159, none of the 190 subtests passes without the polyfill, so
-[baseline-passes.json](baseline-passes.json) is empty, and 176 pass with it. [The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why
-the other 14 fail. No one has run the manual test yet.
+No browser implements the spec. In Chrome 159, none of the 200 subtests passes without the polyfill, so
+[baseline-passes.json](baseline-passes.json) is empty, and 184 pass with it. [The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why
+the other 16 fail. No one has run the manual test yet.

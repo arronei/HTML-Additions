@@ -209,9 +209,9 @@
     const $ = await fixture(t, between(LINKS()));
     await tabIn($);
     assert_equals(focusAndSelection($), 'focus t1, selected t1', 'the first tab has focus');
-    await pressAll($, [['Down', 'focus t1, selected t1'], ['Up', 'focus t1, selected t1'], ['Right', 'focus t2, selected t2']], 'only the left and right arrows work in the Horizontal state (#keyboard)');
+    await pressAll($, [['Down', 'focus t1, selected t1'], ['Up', 'focus t1, selected t1'], ['Right', 'focus t2, selected t2']], 'only the left and right arrows work in a row (#keyboard)');
     $('#strip').orientation = 'vertical';
-    await pressAll($, [['Right', 'focus t2, selected t2'], ['Left', 'focus t2, selected t2'], ['Down', 'focus t3, selected t3']], 'only the up and down arrows work in the Vertical state, also when it was just set (#keyboard)');
+    await pressAll($, [['Right', 'focus t2, selected t2'], ['Left', 'focus t2, selected t2'], ['Down', 'focus t3, selected t3']], 'only the up and down arrows work in a column, also when orientation was just set (#keyboard)');
     $('#strip').orientation = 'diagonal';
     await pressAll($, [['Down', 'focus t3, selected t3'], ['Left', 'focus t2, selected t2']], 'an invalid orientation is Horizontal (#the-tabstrip-element)');
   }, 'each arrow key works in one orientation only');
@@ -253,17 +253,17 @@
     assert_supported();
     const $ = await fixture(t, between(LINKS('dir="rtl"', 'dir="ltr"')));
     await tabIn($);
-    await pressAll($, [['Right', 'focus t2, selected t2']], 'the directionality of the strip counts, not that of the tabs element (#keyboard)');
+    await pressAll($, [['Right', 'focus t2, selected t2']], 'the direction of the strip counts, not that of the tabs element (#keyboard)');
     $('#tabs').dir = 'ltr';
     $('#strip').dir = 'rtl';
     await pressAll($, [['Left', 'focus t3, selected t3']], 'a strip that is right-to-left by itself swaps the arrows');
     $('#strip').removeAttribute('dir');
     $('#strip').style.direction = 'rtl';
-    await pressAll($, [['Left', 'focus t2, selected t2']], 'the CSS direction property isn\'t the element\'s directionality, so it swaps nothing');
+    await pressAll($, [['Left', 'focus t1, selected t1']], 'the CSS direction property lays the tabs out from the right, so it swaps them too');
     $('#strip').dir = 'rtl';
     $('#strip').style.direction = 'ltr';
-    await pressAll($, [['Left', 'focus t3, selected t3']], 'and doesn\'t undo dir="rtl"');
-  }, 'the arrow keys swap with the directionality of the strip, not with the CSS direction property');
+    await pressAll($, [['Right', 'focus t2, selected t2']], 'and it wins over dir="rtl", as it does in the layout');
+  }, 'the arrow keys swap with the direction of the strip, not with that of the tabs element');
 
   promise_test(async (t) => {
     assert_supported();
@@ -276,8 +276,39 @@
     assert_supported();
     const $ = await fixture(t, between(LINKS('style="writing-mode: vertical-rl"')));
     await tabIn($);
-    await pressAll($, [['Down', 'focus t1, selected t1'], ['Right', 'focus t2, selected t2']], 'the keys depend on the orientation attribute, not on the writing mode (#keyboard)');
-  }, 'the writing mode doesn\'t change the arrow keys');
+    await pressAll($, [['Right', 'focus t1, selected t1'], ['Down', 'focus t2, selected t2'], ['Up', 'focus t1, selected t1']], 'the row runs down the screen, and so do the keys (#keyboard)');
+  }, 'the arrow keys follow the writing mode');
+
+  // The strip's attributes, the key that goes forward, and the key that goes back.
+  for (const [name, attributes, forward, back] of [
+    ['a style that makes a column', 'style="flex-direction: column"', 'Down', 'Up'],
+    ['a style that makes a row, with orientation=vertical', 'orientation="vertical" style="flex-direction: row"', 'Right', 'Left'],
+    ['a reversed row', 'style="flex-direction: row-reverse"', 'Left', 'Right'],
+    ['a reversed row, right to left', 'dir="rtl" style="flex-direction: row-reverse"', 'Right', 'Left'],
+    ['a reversed column', 'style="flex-direction: column-reverse"', 'Up', 'Down'],
+    ['a column in vertical-rl', 'orientation="vertical" style="writing-mode: vertical-rl"', 'Left', 'Right'],
+    ['a column in vertical-lr', 'orientation="vertical" style="writing-mode: vertical-lr"', 'Right', 'Left'],
+    ['a grid', 'style="display: grid"', 'Right', 'Left'],
+    ['a grid with orientation=vertical', 'orientation="vertical" style="display: grid"', 'Down', 'Up'],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, between(LINKS('', attributes)));
+      await tabIn($);
+      const others = ['Up', 'Down', 'Left', 'Right'].filter((key) => key !== forward && key !== back);
+      await pressAll($, [[forward, 'focus t2, selected t2'], [others[0], 'focus t2, selected t2'], [others[1], 'focus t2, selected t2'], [back, 'focus t1, selected t1']], '(#the-tabstrip-element, #keyboard)');
+    }, `the keys follow the layout: ${name}`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS()));
+    await tabIn($);
+    $('#strip').style.flexDirection = 'column';
+    await pressAll($, [['Down', 'focus t2, selected t2'], ['Right', 'focus t2, selected t2']], 'the style at the time of the key press counts (#keyboard)');
+    assert_equals($('#strip').orientation, 'horizontal', 'the property still has what the author wrote (#the-tabstrip-element)');
+    assert_false($('#strip').hasAttribute('orientation'), 'and the attribute isn\'t written');
+  }, 'a style that changes while a tab has focus changes the keys, and not the attribute');
 
   promise_test(async (t) => {
     assert_supported();

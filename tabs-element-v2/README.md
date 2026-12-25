@@ -35,8 +35,9 @@ names for different things, so only one of them could ship. They are kept side b
 - The tablist, tab, and tabpanel roles, `aria-selected`, `aria-controls`, and the keyboard come built in. The strip is
   one tab stop, at the selected tab or, when that is disabled, at the first tab that isn't. The arrow keys move between
   tabs and stop on disabled ones without selecting them, Home and End go to the ends, and Tab goes on into the active
-  panel. `orientation="vertical"` on the strip uses the up and down arrows, and `activation="manual"` on `<tabs>` makes
-  the arrow keys only move focus.
+  panel. `orientation="vertical"` on the strip stacks the tabs, with `flex-direction: column` in the default style sheet.
+  The arrow keys and `aria-orientation` follow the layout, so a media query that sets `flex-direction` changes them too.
+  `activation="manual"` on `<tabs>` makes the arrow keys only move focus.
 - `tabs.selectedIndex`, `tabs.selectedTab`, `tabs.activePanel`, `tabs.select(tab)`, `tab.selected`, `tab.panel`, and
   `panel.tab` read and change the selection. `toggle` and a cancelable `beforetoggle` fire at the panels, and
   `change` fires at `<tabs>` when the user picks a tab.

@@ -11,7 +11,7 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 Summary: 115 requirements. **101 covered**, **0 covered by a proxy**, **9 partly** (the reason is in the row: 7 are manual or have a manual part, and 2 have a part
 that is a requirement on authors), **0 gaps**, and **5 untestable**.
 
-The tests had 77 subtests in 9 files. Now there are 267 subtests in 14 files (264 in 11 testharness.js files and 3 reftests) and three manual tests with 14
+The tests had 77 subtests in 9 files. Now there are 277 subtests in 14 files (274 in 11 testharness.js files and 3 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
 
 Subtest names are quoted exactly.
@@ -53,7 +53,7 @@ Subtest names are quoted exactly.
 | T2-32 | [#the-tabs-idl](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabs-idl) | `selectedTab`, `activePanel`, and `selectedIndex` read the selection: null, null, and -1 with no tabs. | idl.html: "selectedIndex, selectedTab, and activePanel read the selection, and selectedIndex sets it"; selection.html: "a tabs element with no tabs has no selected tab and no active panel" | automated | covered |
 | T2-33 | [#the-tabs-idl](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabs-idl) | Setting `selectedIndex`, a long, selects that tab, a disabled one too; an index with no tab does nothing. | idl.html: "selectedIndex, selectedTab, and activePanel read the selection, and selectedIndex sets it", "selectedIndex converts its value to a long", "setting selectedIndex to an index with no tab chooses nothing" | automated | covered |
 | T2-34 | [#the-tabs-idl](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabs-idl) | `select()` takes a `tab` element, selects it if it is one of this element's tabs, and otherwise does nothing. | idl.html: "tabs.select() selects one of the element's own tabs", "select() takes a tab of the element, and does nothing with any other" | automated | covered |
-| T2-35 | [#the-tabstrip-element](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabstrip-element) | `orientation` is enumerated: `horizontal`, `vertical`, in any case; a missing or invalid value is Horizontal. It decides the axis and the arrow keys. | idl.html: "tabstrip.orientation reflects, limited to known values", "invalid values of activation and orientation read as the defaults"; rendering.html: "the layout follows the strip's orientation attribute as it changes"; keyboard.html: "each arrow key works in one orientation only" | testdriver | covered |
+| T2-35 | [#the-tabstrip-element](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tabstrip-element) | `orientation` is enumerated: `horizontal`, `vertical`, in any case; a missing or invalid value is Horizontal. It sets the strip's `flex-direction`, and the axis when the strip isn't a flex container. | idl.html: "tabstrip.orientation reflects, limited to known values", "invalid values of activation and orientation read as the defaults"; rendering.html: "the layout follows the strip's orientation attribute as it changes"; keyboard.html: "each arrow key works in one orientation only" | testdriver | covered |
 | T2-36 | [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tab-element) | `for`, `selected`, and `disabled` are the tab's attributes; the content model has no interactive content. | idl.html: "tab.htmlFor and tab.disabled reflect" | automated | partly: the content model, and marking only one tab, are requirements on authors |
 | T2-37 | [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tab-element) | The user can't choose a disabled tab. | events.html: "a click on a disabled tab does nothing"; keyboard.html: "the arrow keys stop on a disabled tab without selecting it" | testdriver | covered |
 | T2-38 | [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#the-tab-element) | A disabled tab is shown and exposed as disabled. | [manual/drawing-manual.html](manual/drawing-manual.html) steps 1 and 4; [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) steps 1 and 3 | manual | partly: manual, since a browser may use its platform's style and testdriver doesn't read states |
@@ -83,9 +83,9 @@ Subtest names are quoted exactly.
 | T2-62 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The strip is one Tab stop, the selected tab when it isn't disabled; from there Tab goes on into the active panel. | focus.html: "the strip is one Tab stop, at the selected tab", "the Tab order of nested tabs", "the Tab order of tabs along the bottom"; keyboard.html: "the tab strip is one stop in the tab order, at the selected tab, and Tab goes on into the active panel" | testdriver | covered |
 | T2-63 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | When the selected tab is disabled, the stop is the first tab that isn't, and focusing it selects nothing. When all are disabled there is none. | focus.html: "when the selected tab is disabled, the strip's Tab stop is the first tab that isn't", "a strip whose tabs are all disabled isn't a Tab stop"; examples.html: "the example of a selected tab that is disabled" | testdriver | covered |
 | T2-64 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | An explicit `tabindex` on a tab overrides this, except that a disabled tab is never in the Tab order. | focus.html: "an explicit tabindex on a tab overrides the roving one", "tabindex="0" doesn't make a disabled tab a Tab stop" | testdriver | covered |
-| T2-65 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Right (Down in a vertical strip) moves to the next tab and Left (Up) to the previous one, wrapping around. | keyboard.html: "the left and right arrow keys move to the previous and next tab, and select it", "in a vertical strip the up and down arrow keys move between tabs", "a vertical strip: wrapping, disabled tabs, Home and End, and manual activation", "the keys in a strip with one tab" | testdriver | covered |
+| T2-65 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The forward key moves to the next tab and the back key to the previous one, wrapping around. They follow the computed `flex-direction`, or the `orientation` attribute when the strip isn't a flex container, at the time of the key press. | keyboard.html: "the left and right arrow keys move to the previous and next tab, and select it", "in a vertical strip the up and down arrow keys move between tabs", "a vertical strip: wrapping, disabled tabs, Home and End, and manual activation", "the keys in a strip with one tab", "the keys follow the layout: …" (9), "a style that changes while a tab has focus changes the keys, and not the attribute"; examples.html: "the example of a page's own layout" | testdriver | covered |
 | T2-66 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Home and End move to the first and the last tab. | keyboard.html: "Home and End move to the first and last tab", "Home, End, and wrapping go to the first and the last tab, disabled or not" | testdriver | covered |
-| T2-67 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Left and Right swap when the strip's directionality is right-to-left. | keyboard.html: "in right-to-left text the left and right arrow keys swap", "right to left: wrapping, Home, End, and a vertical strip", "the arrow keys swap with the directionality of the strip, not with the CSS direction property", "dir="auto" can make the arrow keys swap", "the writing mode doesn't change the arrow keys" | testdriver | covered |
+| T2-67 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The strip's computed `direction` and `writing-mode` say which arrow keys those are. | keyboard.html: "in right-to-left text the left and right arrow keys swap", "right to left: wrapping, Home, End, and a vertical strip", "the arrow keys swap with the direction of the strip, not with that of the tabs element", "dir="auto" can make the arrow keys swap", "the arrow keys follow the writing mode" | testdriver | covered |
 | T2-68 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The keys work while a tab of the element has focus. | keyboard.html: "the keys move only in the strip that has focus, and not from inside a panel"; focus.html: "the arrow keys do nothing while the panel has focus" | testdriver | covered |
 | T2-69 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Move to a tab counts disabled tabs, focuses the target, then selects it for the user in the Automatic state only. | keyboard.html: "the arrow keys stop on a disabled tab without selecting it", "an arrow key moves focus, then fires the events of the switch", "after a canceled switch, focus stays on the tab the user moved to" | testdriver | covered |
 | T2-70 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Enter and Space fire a `click` event at the focused tab, so they do what a click does, and the page can cancel it. | keyboard.html: "with activation="manual" the arrow keys only move focus, and Enter or Space selects", "Enter and Space select the focused tab in the Automatic state, and do nothing when it is selected", "Enter and Space fire a click event, which the page can cancel" | testdriver | covered |
@@ -146,7 +146,7 @@ No subtest was renamed, removed, or loosened. Three changes reach existing subte
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 187 of 267 subtests pass, and the 80 in
+`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 198 of 277 subtests pass, and the 79 in
 [expected-failures.json](../polyfill/expected-failures.json) fail.
 
 **Limit of script** (1): no script could pass it.
@@ -167,7 +167,7 @@ No subtest was renamed, removed, or loosened. Three changes reach existing subte
 | rendering.html "rendering changes nothing in the DOM but the two attributes" (1) | The polyfill adds roles, `tabindex`, and other attributes. |
 | rendering.html "a second strip and a second group have no special rendering" (1) | The polyfill's style sheet is the spec's, whose selectors also match a second strip or group. |
 
-**Polyfill bug** (14): what it does is wrong.
+**Polyfill bug** (13): what it does is wrong.
 
 | Subtest | Why |
 | --- | --- |
@@ -180,7 +180,6 @@ No subtest was renamed, removed, or loosened. Three changes reach existing subte
 | focus.html "the active panel with nothing to focus can have focus, by script and the Tab key, but not by a click" | A click focuses the panel, because of its `tabindex`. |
 | focus.html "a panel that has focus keeps it when something focusable is added" | The `tabindex` stays after focus has moved on, so Shift+Tab goes back to the panel. |
 | idl.html "selectedIndex converts its value to a long" | It uses the value as it is, so 4294967298 isn't 2. |
-| keyboard.html "the arrow keys swap with the directionality of the strip, not with the CSS direction property" | It reads the CSS `direction` property. |
 
 ## Mutation check
 
@@ -193,6 +192,9 @@ Tab order. It passes 261 of the 267 subtests, the reftests included. Without the
 
 Then 137 wrong implementations, each the model changed in one plausible way, were run against every test. Each fails at least one subtest that the model passes. Three more only draw the
 mark on the selected tab in another way (a `box-shadow`, on the wrong side, or moving the text), and no subtest fails: the styles are suggestions, so that is for [manual/drawing-manual.html](manual/drawing-manual.html).
+
+The arrow keys were later changed to follow the layout of the strip, which added 10 subtests. The six rows about which arrow keys work are the polyfill changed in one way, run against keyboard.html
+and examples.html, which it passes unchanged. The other rows are from the first run.
 
 | Wrong implementation | Subtests that fail | For example |
 | --- | --- | --- |
@@ -268,11 +270,12 @@ mark on the selected tab in another way (a `box-shadow`, on the wrong side, or m
 | A focused panel loses focus when a link is added | 1 | focus.html "a panel that has focus keeps it when something focusable is added" |
 | The arrow keys work from the panel | 2 | focus.html "the arrow keys do nothing while the panel has focus" |
 | Space does nothing | 3 | keyboard.html "with activation="manual" the arrow keys only move focus, and Enter or Space selects" |
-| The arrow keys follow the CSS `direction` | 1 | keyboard.html "the arrow keys swap with the directionality of the strip, not with the CSS direction property" |
-| The arrow keys follow the directionality of the `tabs` element | 2 | keyboard.html "the arrow keys swap with the directionality of the strip, not with the CSS direction property" |
-| The arrow keys never swap | 4 | keyboard.html "in right-to-left text the left and right arrow keys swap" |
+| The arrow keys follow the `orientation` attribute alone | 5 | keyboard.html "the keys follow the layout: a style that makes a column" |
+| The arrow keys follow the direction of the `tabs` element | 3 | keyboard.html "the arrow keys swap with the direction of the strip, not with that of the tabs element" |
+| The arrow keys never swap right to left | 5 | keyboard.html "in right-to-left text the left and right arrow keys swap" |
 | Up and Down swap right to left | 1 | keyboard.html "right to left: wrapping, Home, End, and a vertical strip" |
-| All four arrow keys work in both orientations | 3 | examples.html "the example of a page's own layout" |
+| All four arrow keys work in both orientations | 13 | examples.html "the example of a page's own layout" |
+| The arrow keys ignore `row-reverse` and `column-reverse` | 3 | keyboard.html "the keys follow the layout: a reversed row" |
 | The arrow keys skip disabled tabs | 3 | keyboard.html "the arrow keys stop on a disabled tab without selecting it" |
 | The arrow keys stop at the ends | 6 | keyboard.html "the left and right arrow keys move to the previous and next tab, and select it" |
 | `activation="manual"` is ignored | 9 | examples.html "the example of side tabs with manual activation" |
@@ -360,7 +363,7 @@ The writer of these tests listed 16 places where the spec contradicted itself or
 
 These differ from [the first proposal](../../tabs-element/spec/) for a reason. (Events at the panels, `orientation` on the strip, written attributes, and how a panel is hidden have theirs in the spec.)
 
-- The left and right arrow keys swap by the directionality of the strip, not of the `tabs` element. The strip is a box of its own here, which the tabs run along.
+- The left and right arrow keys swap by the direction of the strip, not of the `tabs` element. The strip is a box of its own here, which the tabs run along.
 - A link to a tab selects nothing. In the first proposal the tab holds the content.
 - A focused panel matches `:focus-visible` by the browser's own rules, since it is a real element.
 - `tab.selected = true` outside a `tabs` element sets the attribute, so that script can mark a tab before it inserts it.

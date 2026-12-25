@@ -88,6 +88,31 @@
   const unset = (element, name) => { if (element.hasAttribute(name)) element.removeAttribute(name); };
   const vertical = (strip) => strip?.getAttribute('orientation')?.toLowerCase() === 'vertical';
 
+  // 8.1 The strip's back key and forward key, from its layout: the main axis of a flex container, and otherwise the
+  // axis that the orientation attribute names. The writing mode and the direction say where that points on the screen.
+  const SIDES = {
+    'horizontal-tb': [['ArrowLeft', 'ArrowRight'], ['ArrowUp', 'ArrowDown']],
+    'vertical-rl': [['ArrowUp', 'ArrowDown'], ['ArrowRight', 'ArrowLeft']],
+    'vertical-lr': [['ArrowUp', 'ArrowDown'], ['ArrowLeft', 'ArrowRight']],
+    'sideways-rl': [['ArrowUp', 'ArrowDown'], ['ArrowRight', 'ArrowLeft']],
+    'sideways-lr': [['ArrowDown', 'ArrowUp'], ['ArrowLeft', 'ArrowRight']],
+  };
+  function keysOf(strip) {
+    const style = getComputedStyle(strip);
+    const [inline, block] = SIDES[style.writingMode] ?? SIDES['horizontal-tb'];
+    const flex = /flex$/.test(style.display);
+    const column = flex ? style.flexDirection.startsWith('column') : vertical(strip);
+    const reversed = flex && style.flexDirection.endsWith('-reverse');
+    const [back, forward] = column ? block : inline;
+    return (!column && style.direction === 'rtl') !== reversed ? [forward, back] : [back, forward];
+  }
+  const showOrientation = (strip) =>
+    set(strip, 'aria-orientation', /Up|Down/.test(keysOf(strip)[0]) ? 'vertical' : 'horizontal');
+  // The keys are read when they are pressed, but a media query can change the layout with no change in the DOM.
+  const layout = new ResizeObserver((entries) => {
+    for (const { target } of entries) if (target.getAttribute('role') === 'tablist') showOrientation(target);
+  });
+
   const TABBABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], ' +
     '[contenteditable], audio[controls], video[controls]';
   // 8.1.2 A panel is a panel stop when it is active and nothing in it is in the tab order.
@@ -111,7 +136,8 @@
 
     if (strip) {
       set(strip, 'role', 'tablist');
-      set(strip, 'aria-orientation', vertical(strip) ? 'vertical' : 'horizontal');
+      showOrientation(strip);
+      layout.observe(strip);
     }
     for (const tab of list) {
       const on = tab === selected;
@@ -304,15 +330,9 @@
       return;
     }
     const strip = stripOf(tabs);
-    const rtl = getComputedStyle(strip).direction === 'rtl';
-    const step = {
-      ArrowRight: vertical(strip) ? 0 : rtl ? -1 : 1,
-      ArrowLeft: vertical(strip) ? 0 : rtl ? 1 : -1,
-      ArrowDown: vertical(strip) ? 1 : 0,
-      ArrowUp: vertical(strip) ? -1 : 0,
-      Home: 'first',
-      End: 'last',
-    }[event.key];
+    showOrientation(strip);
+    const [back, forward] = keysOf(strip);
+    const step = { [forward]: 1, [back]: -1, Home: 'first', End: 'last' }[event.key];
     if (!step) return;
     event.preventDefault();
     // Disabled tabs are candidates too: the keys stop on them, and selectForUser leaves them unselected.

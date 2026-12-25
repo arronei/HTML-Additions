@@ -87,9 +87,6 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         type: dfn
             text: try to scroll to the fragment; url: #try-to-scroll-to-the-fragment
             text: indicated part; url: #the-indicated-part-of-the-document
-    urlPrefix: dom.html
-        type: dfn
-            text: directionality; url: #the-directionality
     urlPrefix: webappapis.html
         type: dfn
             text: queue an element task; url: #queue-an-element-task
@@ -522,7 +519,7 @@ fires <code>change</code>.
     <dd>Zero or more <{tab}> elements, optionally intermixed with [=script-supporting elements=].</dd>
     <dt>[=Content attributes=]:</dt>
     <dd>[=Global attributes=]</dd>
-    <dd><{tabstrip/orientation}> — Whether the tabs run along the inline or the block axis</dd>
+    <dd><{tabstrip/orientation}> — Whether the tabs are in a row or in a column</dd>
     <dt>[=DOM interface=]:</dt>
     <dd>{{HTMLTabStripElement}}</dd>
 </dl>
@@ -536,16 +533,38 @@ attribute=] with these keywords and states:
 <table class=data>
     <thead><tr><th>Keyword<th>State<th>Brief description
     <tbody>
-        <tr><td><dfn attr-value for=tabstrip/orientation>horizontal</dfn><td>Horizontal<td>The tabs run along the inline axis. Left and right arrow keys move between them.
-        <tr><td><dfn attr-value for=tabstrip/orientation>vertical</dfn><td>Vertical<td>The tabs run along the block axis, beside the panels. Up and down arrow keys move between them.
+        <tr><td><dfn attr-value for=tabstrip/orientation>horizontal</dfn><td>Horizontal<td>The tabs are in a row.
+        <tr><td><dfn attr-value for=tabstrip/orientation>vertical</dfn><td>Vertical<td>The tabs are in a column, beside the panels.
 </table>
 
 The attribute's [=missing value default=] and [=invalid value default=] are both the Horizontal state.
 
-Note: Orientation is an attribute and not only a style, because it changes which keys move between
-tabs and what assistive technologies are told. It sits on the strip because it is the strip's
-direction, and it is the strip that maps to the <code>tablist</code> role, which carries
-<code>aria-orientation</code>.
+The attribute works through CSS. The default style sheet in [[#rendering]] gives the strip a
+'flex-direction' of <code>column</code> in the Vertical state and <code>row</code> otherwise. The arrow
+keys and assistive technologies then go by the layout:
+
+<div algorithm="tab strip axis">
+    A <{tabstrip}> element's <dfn for=tabstrip>axis</dfn> is:
+
+    : If it is a [=flex container=]
+    :: Its [=main axis=], from its computed 'flex-direction'.
+
+    : Otherwise, if its <{tabstrip/orientation}> attribute is in the Vertical state
+    :: Its [=block axis=].
+
+    : Otherwise
+    :: Its [=inline axis=].
+</div>
+
+A page that sets 'flex-direction' itself therefore changes the keys too, and the two can't disagree. The
+attribute stays as it was, and its <code>orientation</code> property too: they say what the author
+wrote and not how the strip is laid out now.
+
+Note: Grid, block, and other layouts have no single direction that CSS states, so there the attribute
+decides. Authors who use one of them for a column of tabs should set it.
+
+The attribute sits on the strip because it is the strip's direction, and it is the strip that maps to
+the <code>tablist</code> role, which carries <code>aria-orientation</code>.
 
 <xmp class=idl>
 [Exposed=Window]
@@ -870,23 +889,38 @@ Note: Because the strip and the group are real elements in tree order, the rest 
 path needs no rule: from the strip it goes on into the active panel, which is the next thing
 in the document that can take focus, since inactive panels can't.
 
-While a tab of a <{tabs}> element |tabs| has focus, the user agent must respond to these keys,
-which [=move to a tab=] given |tabs|, where the orientation is the <{tabstrip/orientation}>
-attribute's state of |tabs|'s [=tabs/tab strip=]. This is the default action of the
-<code>keydown</code> event. While Ctrl, Alt, or Meta is held down, the keys keep their usual meaning.
+A <{tabstrip}> element's <dfn for=tabstrip>forward key</dfn> is the arrow key that points along the
+strip's [=tabstrip/axis=], toward the side where the next tab is laid out:
 
-: Right arrow, in the Horizontal state; Down arrow, in the Vertical state
+* If the strip is a [=flex container=], that is its [=main-end=] side. But if its computed
+    'flex-direction' is <code>row-reverse</code> or <code>column-reverse</code> and its computed
+    'reading-flow' is <code>flex-visual</code>, it is the opposite side, because Home, End, and the
+    arrow keys then go through the tabs in the order in which they are seen.
+* Otherwise, it is the strip's [=block-end=] side if the axis is the [=block axis=], and its
+    [=inline-end=] side if it is the [=inline axis=].
+
+Its <dfn for=tabstrip>back key</dfn> is the arrow key that points the opposite way.
+
+Note: The computed <code>writing-mode</code> and <code>direction</code> of the strip say which sides those
+are. The strip's own styles count, and not the <{tabs}> element's, because the strip is the box that the
+tabs run along. In a row in English, the keys are the right and the left arrow key. In Arabic, they are
+the left and the right. In a column in either, they are down and up.
+
+The styles that count are those at the time of the key press. They are read, and never set, so there
+is no loop between the keys and the layout.
+
+While a tab of a <{tabs}> element |tabs| has focus, the user agent must respond to these keys,
+which [=move to a tab=] given |tabs|. This is the default action of the <code>keydown</code> event. While
+Ctrl, Alt, or Meta is held down, the keys keep their usual meaning.
+
+: The [=tabstrip/forward key=] of |tabs|'s [=tabs/tab strip=]
 :: Move to the next tab.
-: Left arrow, in the Horizontal state; Up arrow, in the Vertical state
+: Its [=tabstrip/back key=]
 :: Move to the previous tab.
 : Home
 :: Move to the first tab.
 : End
 :: Move to the last tab.
-
-When the [=tabs/tab strip=]'s [=directionality=] is right-to-left, the left and right arrow keys
-swap. The strip's own directionality counts, and not the <{tabs}> element's, because the strip is the
-box that the tabs run along.
 
 <div algorithm="move to a tab">
     To <dfn>move to a tab</dfn> given a <{tabs}> element |tabs| and a direction:
@@ -1328,7 +1362,7 @@ The elements are the ARIA [=tabs pattern=], element for element, so the mapping 
     <thead><tr><th>Element<th>Role<th>States and properties
     <tbody>
         <tr><td><{tabs}><td>Generic, or none<td>—
-        <tr><td><{tabstrip}><td><code>tablist</code><td><code>aria-orientation</code> from <{tabstrip/orientation}>; named by the author's <code>aria-label</code> or <code>aria-labelledby</code>
+        <tr><td><{tabstrip}><td><code>tablist</code><td><code>aria-orientation</code> from its [=tabstrip/axis=]: <code>vertical</code> if that runs up and down on the screen, and otherwise <code>horizontal</code>; named by the author's <code>aria-label</code> or <code>aria-labelledby</code>
         <tr><td><{tab}><td><code>tab</code><td><code>aria-selected</code> from whether it is the [=tabs/selected tab=]; <code>aria-disabled</code> from <{tab/disabled}>; <code>aria-controls</code> pointing at its [=tab/panel=], if it has one; its position and the number of tabs
         <tr><td><{tabpanels}><td>Generic, or none<td>—
         <tr><td>The [=tabs/active panel=]<td><code>tabpanel</code><td>Named by its [=tabpanel/tab=]; focusable when it is a [=tabpanel/panel stop=]
@@ -1452,8 +1486,10 @@ No change to CSS is needed.
     }
     </xmp>
 
-    The media query changes only the look. For the arrow keys to follow, the page also sets
-    <code>orientation</code> on the strip; see the open issue on orientation.
+    The media query is all it takes. In the column the up and down arrow keys move between the tabs, and
+    a screen reader is told that the strip is vertical. The lines are ordinary borders that the page can
+    move too: the default ones are below the strip and the selected tab, unless the strip has
+    <code>orientation="vertical"</code>.
 </div>
 
 <div class=example id=example-lazy>
@@ -1612,13 +1648,21 @@ the page. But it makes two copies of one component interfere, it makes the selec
 content outside the widget, and a panel outside the <{tabs}> element can't be hidden, named, or
 reached by the keyboard rules in a way that makes sense.
 
-<h3 id=alt-orientation>Orientation on the <code>tabs</code> element, or in CSS</h3>
+<h3 id=alt-orientation>Orientation on the <code>tabs</code> element, or as a new CSS property</h3>
 
 The first proposal puts <code>orientation</code> on <{tabs}>, which makes side tabs one attribute
 selector on the element whose layout changes. Here it is on the strip, where the role is, and the
-side-tabs layout uses <code>:has()</code>. A CSS property such as <code>tab-orientation</code> would
-let a media query switch it, but the arrow keys and <code>aria-orientation</code> shouldn't depend
-on styles.
+side-tabs layout uses <code>:has()</code>. A new CSS property such as <code>tab-orientation</code> would
+say it in one place for every layout, grid included, but 'flex-direction' already says it for the strip.
+
+<h3 id=alt-orientation-attribute>Orientation from the attribute alone</h3>
+
+Before, the attribute alone decided the arrow keys and <code>aria-orientation</code>, whatever the layout.
+A style sheet then never changes what the keyboard does. But a strip that a media query turns into a
+column keeps its left and right keys until script changes the attribute, and an author who sets only the
+style never finds out that the keys are wrong. The <a
+href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#orientation">toolbar</a> element
+follows the layout in the same way.
 
 <h3 id=alt-panel-stop>When the active panel is a Tab stop</h3>
 
@@ -1685,11 +1729,15 @@ ID. If a tab could hold or be a link to its panel, such as
 <code>&lt;tab for="specs" href="#specs"></code>, the strip would fall back to a working table of
 contents with no script. What would that do to the tab's role and to middle-click and "copy link"?
 
-Issue: <strong>Orientation and responsive layouts.</strong> A media query can move the strip to the
-side (<a href="#example-layout">the layout example</a>) but can't change the <code>orientation</code> attribute, so the arrow
-keys and <code>aria-orientation</code> lag behind the layout. Should the keys follow the strip's
-computed <code>flex-direction</code>, should both axes' arrow keys always work, or is script the
-answer?
+Issue: <strong>Keys from CSS.</strong> The arrow keys and <code>aria-orientation</code> follow a computed
+style. Is that acceptable to people who work on accessibility?
+
+Issue: <strong>Lines when a style sets the direction.</strong> The arrow keys follow 'flex-direction' by
+themselves, and the default borders, and the place of the strip beside the panels, follow the attribute. A
+page that sets only the style has to change those too. Could CSS select an element by how it is laid out?
+
+Issue: <strong>Strips in a grid.</strong> A grid with one column is a vertical strip to anyone who sees it.
+Should the axis come from the number of columns, or from <code>grid-auto-flow</code>?
 
 Issue: <strong>Other content in the widget.</strong> The content models allow only the strip and
 the group in <{tabs}>, and only tabs in the strip. Real tab bars hold more: an "add tab" button at

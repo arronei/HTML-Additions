@@ -40,10 +40,10 @@ chrome --headless=new --virtual-time-budget=8000 --dump-dom tabs-element-v2/poly
 node tools/run-tests.mjs --polyfill tabs-element-v2/
 ```
 
-All 12 tests in `test.html` pass in Chrome.
+All 13 tests in `test.html` pass in Chrome.
 
-With the polyfill, the [conformance tests](../tests/) pass 187 of 267 subtests. The 80 in [expected-failures.json](expected-failures.json) are
-1 **limit of script** (no script could pass it), 65 **polyfill gaps** (script could, the polyfill doesn't), and 14 **polyfill bugs** (what it does is
+With the polyfill, the [conformance tests](../tests/) pass 198 of 277 subtests. The 79 in [expected-failures.json](expected-failures.json) are
+1 **limit of script** (no script could pass it), 65 **polyfill gaps** (script could, the polyfill doesn't), and 13 **polyfill bugs** (what it does is
 wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each one with its label. The items below say which are which.
 
 ## Spec-to-code map
@@ -101,7 +101,7 @@ style sheet and keeps the spec's own attributes, with no stand-ins for pseudo-el
    nothing, where a read-only attribute throws in strict mode.
 9. **Events are not trusted** (limit of script, 1). `isTrusted` is false for `beforetoggle`, `toggle`, and `change`.
 10. **A second strip or group** (gap, 1), which only script can make, gets the same styles as the first.
-11. **Bugs** (14, where the polyfill does something wrong):
+11. **Bugs** (13, where the polyfill does something wrong):
     - Every panel gets `role="tabpanel"`, so the inactive ones are exposed.
     - It writes over a `role` that the page set, and over a `tabindex` on a tab.
     - An inactive panel with a `tabindex` that the page set can have focus.
@@ -109,7 +109,6 @@ style sheet and keeps the spec's own attributes, with no stand-ins for pseudo-el
       `contenteditable` is one.
     - A click focuses a panel stop, and a panel that had focus when a link was added to it stays a Tab stop after focus moves.
     - `selectedIndex` doesn't convert its value to a long, so 4294967298 isn't 2.
-    - Left and Right swap with the CSS `direction` property, not with the strip's directionality.
 
 ## Notes for browser engines
 

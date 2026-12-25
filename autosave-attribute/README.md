@@ -22,6 +22,8 @@ is shown: after a reload, a crash, or closing the tab.
   of the draft is still restored.
 - A field that script adds to the form later gets its saved value when it joins, unless script or the user has set
   it by then.
+- When the user goes back to a page, the draft wins over the older values that the browser keeps in session history.
+  Nothing replaces what the user has typed since the page loaded.
 - Drafts come back without a question. A browser may show its own notice with a way to discard the draft.
 - Two tabs with the same form write one draft, and the last save wins.
 - Left for later, each with a sketch in the spec: a shorter lifetime chosen by the author, and custom elements.
@@ -38,7 +40,7 @@ is shown: after a reload, a crash, or closing the tab.
 
 | Demo | What it's for |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 34 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 7 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 34 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 8 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the checkout example working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

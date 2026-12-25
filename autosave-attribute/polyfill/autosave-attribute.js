@@ -95,14 +95,39 @@
   }
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+  // §2.6.2 Values from session history: Chromium puts them back in a task between DOMContentLoaded and pageshow,
+  // after the draft was restored, and fires no event. The spec has it do so before, so that the draft wins. Script
+  // can't move it, so on going back the polyfill notes the value of each control that a draft had an entry for, and
+  // of each one the user edits until then, and puts it back at pageshow.
+  // TODO: arronei: a value that the page's script sets on such a control in between, without an event, is lost too:
+  // script can't tell it from session history's.
+  const keepOverHistory = new Map();
+  let shown = document.readyState === 'complete';
+  const mayRefill = () => !shown &&
+    performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  const undoHistory = () => { for (const [control, value] of keepOverHistory) applySavedValue(control, value); };
+  window.addEventListener('pageshow', () => {
+    shown = true;
+    undoHistory();
+    keepOverHistory.clear();
+  }, { once: true });
+
   // §2.4 Each form's waiting entries: the entries of the draft it restored that no control has taken yet.
   const waitingEntries = new WeakMap();
 
   // §2.5 Save a draft. Saved at once on each input and change event, so nothing is pending at unload.
   // TODO: arronei: the spec also saves changes made by script; without an event, the polyfill doesn't see them.
+  let draftsRestored = false; // The document's drafts restored flag.
+  const pendingForms = new WeakSet(); // Changed while the page was loading, and not saved yet.
   function saveDraft(form) {
     const key = autosaveKeyOfForm(form);
     if (!key) return;
+    if (!restoredForms.has(form) && !draftsRestored && storage().getItem(key) !== null) {
+      pendingForms.add(form); // The draft is still to be restored; saving now would replace it.
+      return;
+    }
+    pendingForms.delete(form);
+    restoredForms.add(form); // From here on the draft is this form's own.
     const controls = saveableControls(form);
     const entries = controls.filter(({ control }) => isChanged(control))
       .map(({ control, name, index }) => [name, index, savedValue(control), pageValue(control)]);
@@ -145,10 +170,16 @@
         stillWaiting.push(entry);
         continue;
       }
-      if (isChanged(control)) continue; // The user, or the page's script, got there first.
+      if (isChanged(control)) { // The user, or the page's script, got there first.
+        if (mayRefill()) keepOverHistory.set(control, savedValue(control));
+        continue;
+      }
+      // A radio button that the user, or a script, checked stays checked.
+      if (value === true && control.type === 'radio' && radioGroup(control).some((r) => r.checked && isChanged(r))) continue;
       // A draft saved by an earlier version of the polyfill has no page value; restore it as before.
       if (entry.length > 3 && !same(savedPageValue, pageValue(control))) continue; // §2.6.1: the server's value changed.
       if (applySavedValue(control, value)) restored.push(control);
+      if (mayRefill()) keepOverHistory.set(control, savedValue(control));
     }
     waitingEntries.set(form, stillWaiting);
     for (const control of restored) {
@@ -158,7 +189,11 @@
     }
   }
 
-  // §2.6.2 Controls that join the form later take their values in a task of their own, after the script that added
+  // The other radio buttons in a control's group; a control with a form owner shares it with its group.
+  const radioGroup = (control) => [...control.form.elements]
+    .filter((other) => other !== control && other.type === 'radio' && other.name === control.name);
+
+  // §2.6.3 Controls that join the form later take their values in a task of their own, after the script that added
   // them is done.
   const queued = new WeakSet();
   function queueRestoreOfWaitingEntries(form) {
@@ -180,7 +215,7 @@
     if (control instanceof HTMLSelectElement) {
       if (!Array.isArray(value)) return false;
       const options = [...control.options];
-      if (!options.some((option) => value.includes(option.value))) return false;
+      if (!options.some((option) => value.includes(option.value)) && !(control.multiple && !value.length)) return false;
       if (control.multiple) {
         let changed = false;
         for (const option of options) {
@@ -202,6 +237,7 @@
 
   // §2.7 Clear a draft
   function clearDraft(form) {
+    pendingForms.delete(form);
     waitingEntries.delete(form);
     const key = autosaveKeyOfForm(form);
     if (key) storage().removeItem(key);
@@ -243,14 +279,23 @@
   for (const type of ['input', 'change']) {
     document.addEventListener(type, (event) => {
       const form = event.target.form;
-      if (form?.hasAttribute('autosave') && isSaveableControl(event.target, form)) saveDraft(form);
+      if (!form?.hasAttribute('autosave') || !isSaveableControl(event.target, form)) return;
+      if (mayRefill()) {
+        for (const control of event.target.type === 'radio' ? [event.target, ...radioGroup(event.target)] : [event.target]) {
+          keepOverHistory.set(control, savedValue(control));
+        }
+        undoHistory(); // Session history may have replaced the others already; don't save its values.
+      }
+      saveDraft(form);
     }, true);
   }
 
   // §3.3 Reset clears the draft, unless the reset event is canceled. Window's bubble phase runs after the page's
   // own listeners on the form and the document.
   window.addEventListener('reset', (event) => {
-    if (!event.defaultPrevented && event.target instanceof HTMLFormElement) clearDraft(event.target);
+    if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
+    clearDraft(event.target);
+    for (const control of event.target.elements) keepOverHistory.delete(control);
   });
 
   // §3.4 Submission clears the draft.
@@ -268,13 +313,24 @@
   // §3.1 and §3.2 When to restore: every form at the end of parsing, and forms inserted after that.
   // TODO: arronei: the spec restores an inserted form during insertion; a MutationObserver runs a microtask later.
   const restoreAll = (root) => {
-    if (root instanceof HTMLFormElement && root.hasAttribute('autosave')) restoreDraft(root);
-    for (const form of root.querySelectorAll?.('form[autosave]') ?? []) restoreDraft(form);
+    const forms = [...root.querySelectorAll?.('form[autosave]') ?? []];
+    if (root instanceof HTMLFormElement && root.hasAttribute('autosave')) forms.unshift(root);
+    for (const form of forms) {
+      restoreDraft(form);
+      if (pendingForms.has(form)) saveDraft(form);
+    }
+  };
+  const restoreDocument = () => {
+    if (draftsRestored) return;
+    restoreAll(document);
+    draftsRestored = true;
   };
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => restoreAll(document), { once: true });
+    document.addEventListener('DOMContentLoaded', restoreDocument, { once: true });
+    // A page that is stopped while it loads fires no DOMContentLoaded. In a task, which doesn't run if the page was closed.
+    document.addEventListener('readystatechange', () => { if (document.readyState === 'complete') setTimeout(restoreDocument); });
   } else {
-    restoreAll(document);
+    restoreDocument();
   }
   const CONTROLS = 'input, textarea, select';
   new MutationObserver((records) => {
@@ -283,7 +339,7 @@
       for (const node of record.addedNodes) {
         if (!node.isConnected) continue;
         restoreAll(node);
-        // §2.6.2 A control that joined a form may have an entry waiting for it.
+        // §2.6.3 A control that joined a form may have an entry waiting for it.
         const joined = node.matches?.(CONTROLS) ? [node] : [...(node.querySelectorAll?.(CONTROLS) ?? [])];
         for (const control of joined) if (control.form) queueRestoreOfWaitingEntries(control.form);
       }

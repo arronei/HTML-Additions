@@ -1,0 +1,162 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: values from session history</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // A browser may put back form values when the user goes back to a page, and may not. These tests pass either way:
+  // they check that whatever it puts back never wins over the draft, or over an edit made since the page loaded, and
+  // never becomes a draft. (Chromium does put them back.)
+
+  const pageURL = (key) => resource(`history-page.html?key=${key}`);
+  const elements = (frame) => frame.contentDocument.forms[0].elements;
+  // The form's state: text, area, check, radio, select.
+  const state = (frame) => {
+    const { text, area, check, radio, select } = elements(frame);
+    return [text.value, area.value, check.checked, radio.value, select.value];
+  };
+  const EMPTY = ['', '', false, '', 'first'];
+
+  // Changes controls as a user would: each value is set, and then input and change fire.
+  function edit(form, changes) {
+    for (const [name, value] of Object.entries(changes)) {
+      let control = form.elements[name];
+      if (name === 'check') control.checked = value;
+      else if (name === 'radio') (control = [...control].find((radio) => radio.value === value)).checked = true;
+      else control.value = value;
+      control.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  // Leaves the page in a frame, and goes back to it. `atDOMContentLoaded(window)` runs in between, after the draft was
+  // restored and before the page has finished loading. Resolves a moment after the page has loaded, when any state
+  // from session history has had time to arrive.
+  // `atFormParsed(window)` runs earlier, right after the form was parsed.
+  async function leaveAndGoBack(t, frame, atDOMContentLoaded, atFormParsed) {
+    await settle(frame); // A navigation while the load event is still being handled would add no history entry.
+    const away = nextLoad(frame);
+    frame.contentWindow.location.href = 'submitted.html';
+    await away;
+    Object.assign(window, { atDOMContentLoaded, atFormParsed });
+    t.add_cleanup(() => { delete window.atDOMContentLoaded; delete window.atFormParsed; });
+    const back = nextLoad(frame);
+    frame.contentWindow.history.back();
+    await back;
+    delete window.atDOMContentLoaded;
+    delete window.atFormParsed;
+    // Nothing is expected to happen here, so there is no event to wait for: give the browser a moment.
+    await new Promise((resolve) => t.step_timeout(resolve, 500));
+  }
+
+  // Opens the page, edits it, clears its draft, and saves another draft from a second frame. So session history has
+  // the first values, and the draft the second ones.
+  async function historyAndDraft(t, key, history, draft) {
+    const frame = await openFrameAt(t, pageURL(key));
+    edit(elements(frame).text.form, history);
+    frame.contentDocument.forms[0].clearDraft?.(); // Nothing is pending, so leaving the page saves nothing.
+    const second = await openFrameAt(t, pageURL(key));
+    edit(elements(second).text.form, draft);
+    second.remove();
+    return frame;
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await historyAndDraft(t, key,
+      { text: 'history', area: 'history', check: false, radio: 'one', select: 'second' },
+      { text: 'draft', area: 'draft', check: true, radio: 'two', select: 'third' });
+    let restored;
+    await leaveAndGoBack(t, frame, () => { restored = state(frame); });
+    const DRAFT = ['draft', 'draft', true, 'two', 'third'];
+    assert_array_equals(restored, DRAFT,
+      'at DOMContentLoaded, every control should have the draft\'s value: values from session history are put back before the draft, which wins (#session-history)');
+    assert_array_equals(state(frame), DRAFT,
+      'after the page has loaded, every control should still have the draft\'s value: once the draft was restored, "session history never replaces" a control\'s value (#session-history)');
+    assert_array_equals(frame.contentWindow.events,
+      ['restore form', ...['text', 'area', 'check', 'radio', 'select'].flatMap((name) => [`input ${name}`, `change ${name}`])],
+      'each control should fire input and change once, for the draft\'s value; session history fires none (#session-history)');
+  }, 'going back to a page, the draft wins over session history in every kind of control');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await historyAndDraft(t, key, { text: 'history', area: 'history' }, { text: 'draft', area: 'draft' });
+    let restored;
+    await leaveAndGoBack(t, frame, (page) => {
+      restored = state(frame).slice(0, 2);
+      edit(page.document.forms[0], { text: 'typed since' });
+    });
+    assert_array_equals(restored, ['draft', 'draft'], 'precondition: the draft was restored before the edit (#restoring)');
+    assert_array_equals(state(frame).slice(0, 2), ['typed since', 'draft'],
+      'a value the user gave a control after the draft was restored should stay: session history must not change it (#session-history)');
+    frame.remove();
+    const again = await openFrameAt(t, pageURL(key));
+    assert_array_equals(state(again).slice(0, 2), ['typed since', 'draft'], 'the new draft should have the edit, and nothing from session history (#saving)');
+  }, 'going back to a page, an edit made before the page has finished loading is not overwritten by session history');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await historyAndDraft(t, key, { text: 'history', area: 'history', radio: 'one' }, { text: 'draft', area: 'draft', radio: 'one' });
+    let restored;
+    await leaveAndGoBack(t, frame, () => { restored = state(frame); },
+      (page) => edit(page.document.forms[0], { text: 'typed since', radio: 'two' }));
+    const EXPECTED = ['typed since', 'draft', false, 'two', 'first'];
+    assert_array_equals(restored, EXPECTED,
+      'at DOMContentLoaded, the controls edited while the page was being parsed should keep the edit, over session history and the draft; the text area has the draft\'s value (#session-history, #restoring)');
+    assert_array_equals(state(frame), EXPECTED,
+      'after the page has loaded, too: session history is not restored to a control that is changed, nor to a radio button in a group where another was checked (#session-history)');
+  }, 'going back to a page, an edit made while the page is being parsed is not overwritten by session history or the draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await historyAndDraft(t, key, { text: 'history' }, { text: 'typed', area: 'draft' });
+    // The second page: the draft's text is the control's default value again, so only its dirty flag tells.
+    const second = await openFrameAt(t, pageURL(key));
+    assert_equals(elements(second).text.value, 'typed', 'precondition: the draft was restored');
+    edit(second.contentDocument.forms[0], { text: '' });
+    second.remove();
+    await leaveAndGoBack(t, frame);
+    assert_array_equals(state(frame).slice(0, 2), ['', 'draft'],
+      'the draft says that the user emptied the text field, so it should be empty: the draft\'s value wins also when it is the control\'s default value (#session-history)');
+  }, 'going back to a page, a control that the draft has empty stays empty');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await openFrameAt(t, pageURL(key));
+    edit(frame.contentDocument.forms[0], { text: 'history', check: true, select: 'second' });
+    frame.contentDocument.forms[0].clearDraft?.(); // As a successful submission does.
+    await leaveAndGoBack(t, frame);
+    frame.remove();
+    let again = await openFrameAt(t, pageURL(key));
+    assert_array_equals([state(again), again.contentWindow.events].flat(), EMPTY,
+      'no draft should have been saved: a change made by restoring persisted user state doesn\'t set the form\'s pending flag (#saving)');
+    edit(again.contentDocument.forms[0], { text: 'draft' });
+    again.remove();
+    again = await openFrameAt(t, pageURL(key));
+    assert_equals(elements(again).text.value, 'draft', 'an edit should be saved as a draft, so the page above could have saved one (#saving)');
+  }, 'values from session history are not saved as a draft');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const frame = await openFrameAt(t, pageURL(key));
+    edit(frame.contentDocument.forms[0], { text: 'same', check: true, select: 'second' });
+    // Leaving saves the draft, so session history and the draft have the same values.
+    await leaveAndGoBack(t, frame);
+    assert_array_equals(state(frame), ['same', '', true, '', 'second'], 'precondition: the values came back');
+    edit(frame.contentDocument.forms[0], { area: 'more' });
+    frame.remove();
+    const again = await openFrameAt(t, pageURL(key));
+    assert_array_equals(state(again), ['same', 'more', true, '', 'second'],
+      'the draft should still have the controls that session history had already given the draft\'s value: restoring persisted user state makes a control changed, so it is saved again (#session-history, #saving)');
+  }, 'controls that session history gave the draft\'s own value stay in the draft when it is saved again');
+</script>

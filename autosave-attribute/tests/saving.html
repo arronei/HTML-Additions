@@ -208,4 +208,158 @@
       'a page that was already open should not change when another page saves the draft they share: "A tab that is already open is not changed when another tab saves" (#two-tabs)');
     assert_array_equals(second.contentWindow.events, [], 'and no restore, input, or change event fires in it (#two-tabs)');
   }, 'a page that is already open is not changed when another page saves the same draft');
+
+  // Opens a frame whose document is still loading: the markup is written, and the parser waits for more. Finish it with
+  // frame.contentDocument.close().
+  async function openLoadingFrame(t, html) {
+    const frame = document.createElement('iframe');
+    document.body.append(frame);
+    t.add_cleanup(() => frame.remove());
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write(POLYFILL + RECORDER + html);
+    await t.step_wait(() => doc.forms.length === 1, 'the form is parsed');
+    return frame;
+  }
+  const AB = (key) => `<form autosave="${key}"><input name="a"><input name="b"></form>`;
+  async function saveAB(t, key) {
+    const frame = await openFrame(t, AB(key));
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
+    frame.remove();
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveAB(t, key);
+    let frame = await openLoadingFrame(t, AB(key));
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'typed');
+    assert_equals(frame.contentDocument.readyState, 'loading', 'precondition: the page is still loading');
+    assert_array_equals(values(frame.contentDocument), ['', 'typed'], 'precondition: the draft isn\'t restored yet');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    frame.remove();
+    frame = await openFrame(t, AB(key));
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b'],
+      'the page was closed before its draft was restored, so the draft should be as it was: "The draft is still to be restored, and saving now would replace it" (#saving, "save a draft", step 3)');
+  }, 'typing into a page that is still loading doesn\'t replace the draft it hasn\'t restored yet');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveAB(t, key);
+    let frame = await openLoadingFrame(t, AB(key));
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'typed');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    frame.contentDocument.close();
+    await t.step_wait(() => frame.contentDocument.readyState === 'complete', 'the page has loaded');
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'typed'],
+      'when parsing ends, the draft should be restored to the control the user hasn\'t changed, and what the user typed is kept (#restoring)');
+    frame.remove();
+    frame = await openFrame(t, AB(key));
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'typed'],
+      'what the user typed while the page was loading should be saved once the draft was restored: the pending flag stayed true (#saving)');
+  }, 'what the user types while the page is loading is saved after the draft is restored');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input type="radio" name="r" value="one"><input type="radio" name="r" value="two"><input name="a"></form>`;
+    const draft = await openFrame(t, html);
+    draft.contentDocument.forms[0].elements.r[0].click();
+    await typeInto(draft.contentDocument.forms[0].elements.a, 'draft a');
+    draft.remove();
+    const frame = await openLoadingFrame(t, html);
+    frame.contentDocument.forms[0].elements.r[1].click();
+    frame.contentDocument.close();
+    await t.step_wait(() => frame.contentDocument.readyState === 'complete', 'the page has loaded');
+    const { r, a } = frame.contentDocument.forms[0].elements;
+    assert_equals(a.value, 'draft a', 'precondition: the draft was restored');
+    assert_equals(r.value, 'two', 'the radio button the user checked while the page was loading should stay checked: the draft doesn\'t check another one in its group (#restoring, "restore waiting entries")');
+  }, 'a draft doesn\'t uncheck the radio button that the user checked before it was restored');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveAB(t, key);
+    // A module script runs once parsing has finished, before the draft is restored; readyState is "interactive".
+    let seen;
+    const edited = new Promise((resolve) => {
+      window.beforeRestore = (page) => {
+        const { b } = page.document.forms[0].elements;
+        seen = [page.document.readyState, b.value];
+        b.value = 'typed';
+        b.dispatchEvent(new Event('input', { bubbles: true })); // An edit as the user makes one.
+        page.frameElement.remove(); // Closes the page.
+        resolve();
+      };
+    });
+    t.add_cleanup(() => { delete window.beforeRestore; });
+    const closed = document.createElement('iframe');
+    closed.srcdoc = `${POLYFILL}${RECORDER}${AB(key)}<script type="module">parent.beforeRestore(window);<\/script>`;
+    document.body.append(closed);
+    await edited;
+    assert_array_equals(seen, ['interactive', ''], 'precondition: the page is parsed, and its draft isn\'t restored yet');
+    const frame = await openFrame(t, AB(key));
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b'],
+      'the page was closed before its draft was restored, so the draft should be as it was (#saving, "save a draft", step 3)');
+  }, 'an edit made by a deferred script doesn\'t replace the draft the page hasn\'t restored yet');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveAB(t, key);
+    let frame = await openLoadingFrame(t, AB(key));
+    frame.contentWindow.stop();
+    await t.step_wait(() => frame.contentDocument.forms[0].elements.a.value !== '', 'the draft is restored after the page is stopped');
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b'], 'a page that is stopped while it loads should restore its drafts (#patch-the-end)');
+    await typeInto(frame.contentDocument.forms[0].elements.b, '!');
+    frame.remove();
+    frame = await openFrame(t, AB(key));
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b!'], 'and what the user types after that is saved (#saving)');
+  }, 'a page that is stopped while it is loading restores its draft, and saves later edits');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // No option has a selected attribute, so the select's page value is an empty list, whichever option comes first.
+    const html = (options) => `<form autosave="${key}"><select name="s">${options.map((v) => `<option>${v}</option>`).join('')}</select><input name="other"></form>`;
+    let frame = await openFrame(t, html(['x', 'y']));
+    const { s } = frame.contentDocument.forms[0].elements;
+    for (const value of ['y', 'x']) { s.value = value; s.dispatchEvent(new Event('input', { bubbles: true })); }
+    await typeInto(frame.contentDocument.forms[0].elements.other, 'one');
+    frame.remove();
+    frame = await openFrame(t, html(['x', 'y'])); // The select already has the draft's value.
+    await typeInto(frame.contentDocument.forms[0].elements.other, ' two');
+    frame.remove();
+    frame = await openFrame(t, html(['y', 'x']));
+    assert_array_equals(values(frame.contentDocument), ['x', 'one two'],
+      'a control that already had the draft\'s value when it was restored becomes changed all the same, so the next draft should still have it (#restoring, "restore waiting entries", step 2.7; #saving)');
+  }, 'a control that already has the draft\'s value stays in the draft when it is saved again');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openLoadingFrame(t, AB(key)); // There is no draft yet.
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'T');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    await typeInto(frame.contentDocument.forms[0].elements.a, 'uesday');
+    frame.remove();
+    frame = await openFrame(t, AB(key));
+    assert_array_equals(values(frame.contentDocument), ['Tuesday', ''],
+      'the draft that the loading page saved is its own, so it should go on saving to it: saving sets the restored flag (#saving, "save a draft", step 6)');
+  }, 'with no earlier draft, everything typed into a page that is still loading is saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    // Each form has a draft. A listener, run when the first form is restored, edits the second, which isn't yet.
+    const html = `<form autosave="${key}-1"><input name="a"></form><form autosave="${key}-2"><input name="x"><input name="y"></form>`;
+    let frame = await openFrame(t, html);
+    const [one, two] = frame.contentDocument.forms;
+    await typeInto(one.elements.a, 'draft a');
+    await typeInto(two.elements.y, 'draft y');
+    frame.remove();
+    frame = await openFrame(t, `${html}<script>
+      document.forms[0].elements.a.addEventListener('input', () => {
+        const { x } = document.forms[1].elements;
+        x.value = 'copied';
+        x.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    <\/script>`);
+    assert_array_equals(values(frame.contentDocument), ['draft a', 'copied', 'draft y'],
+      'an edit to a form whose draft isn\'t restored yet should not replace that draft: the document\'s drafts restored flag is set after every form was restored (#patch-the-end; #saving, "save a draft", step 3)');
+  }, 'a listener that edits the next form while the first is restored doesn\'t replace the next form\'s draft');
 </script>

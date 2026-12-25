@@ -70,6 +70,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: parsing.html
         type: dfn
             text: the end; url: #the-end
+            text: HTML parser; url: #html-parser
     urlPrefix: document-lifecycle.html
         type: dfn
             text: unloading document cleanup steps; url: #unloading-document-cleanup-steps
@@ -196,6 +197,10 @@ A control is <dfn>changed</dfn> if it is an <{input}> or <{textarea}> element wh
 [=dirty value flag=] or [=dirty checkedness flag=] is true, or a <{select}> element with an
 <{option}> in its [=list of options=] whose [=option/dirtiness=] is true.
 
+A control is <dfn>refilled</dfn> if the user agent gave it its current [=form control/value=],
+[=checkedness=], or [=selectedness=] by restoring [=persisted user state=], and nothing else, such
+as the user, script, or autofill, has set it since. See [[#session-history]].
+
 The <dfn>saved value</dfn> of a [=saveable control=] |control| is:
 
 : If |control| is an <{input}> element whose <{input/type}> attribute is in the Checkbox or Radio
@@ -208,7 +213,8 @@ The <dfn>saved value</dfn> of a [=saveable control=] |control| is:
 :: |control|'s [=form control/value=], a [=string=].
 
 The <dfn>page value</dfn> of a [=saveable control=] |control| is the value the page gave it,
-before the user changed anything. It has the same type as the [=saved value=]:
+before the user changed anything. It comes from the markup only, so restoring [=persisted user
+state=] doesn't change it. It has the same type as the [=saved value=]:
 
 : If |control| is an <{input}> element whose <{input/type}> attribute is in the Checkbox or Radio
     Button state
@@ -254,28 +260,44 @@ flag</dfn>, both initially false, and a list of <dfn for=form>waiting entries</d
 empty: the [=draft entries=] of the draft it restored that no control has taken yet. See
 [[#late-controls]].
 
+Each {{Document}} has a <dfn for=Document>drafts restored flag</dfn>, initially true. It is false
+from when a parser starts on the document until the drafts of the forms that the parser inserted are
+restored; see [[#patch-the-end]].
+
 <h3 id=saving>Saving a draft</h3>
 
 When the [=form control/value=] or [=checkedness=] of a [=saveable control=] changes, or the
 [=selectedness=] of an <{option}> in its [=list of options=] changes, and the control's
 [=form owner=] has an <{form/autosave}> attribute, the user agent must set the form owner's
-[=form/pending flag=] to true.
+[=form/pending flag=] to true, unless the change was made by restoring [=persisted user state=].
+
+Note: Text that comes back from session history is not a new edit. If it set the flag, going back to
+a form that was already sent would save a draft of it again.
 
 While a form's [=form/pending flag=] is true, the user agent should [=save a draft=] of it soon,
-such as within a second, so that a crash loses little. When a document is unloaded, the user agent
-must [=save a draft=] of each <{form}> in it whose [=form/pending flag=] is true. User agents should
-keep drafts so that they survive the user agent exiting or crashing.
+such as within a second, so that a crash loses little. When a document is unloaded or destroyed, the
+user agent must [=save a draft=] of each <{form}> in it whose [=form/pending flag=] is true; see
+[[#patch-unloading]]. User agents should keep drafts so that they survive the user agent exiting or
+crashing.
 
 <div algorithm>
     To <dfn export>save a draft</dfn> given a <{form}> element |form|:
-
-    1. Set |form|'s [=form/pending flag=] to false.
 
     1. Let |key| be the [=autosave key of a form|autosave key=] of |form|.
 
     1. Let |store| be the [=draft store of a form|draft store=] of |form|.
 
+    1. If |key| and |store| are not null, |store|[|key|] [=map/exists=], |form|'s
+        [=form/restored flag=] is false, and |form|'s [=Node/node document=]'s
+        [=Document/drafts restored flag=] is false, then return. The draft is still to be restored,
+        and saving now would replace it.
+
+    1. Set |form|'s [=form/pending flag=] to false.
+
     1. If |key| or |store| is null, then return.
+
+    1. Set |form|'s [=form/restored flag=] to true. From here on the draft is this form's own, so it
+        is not restored to it.
 
     1. Let |entries| be an empty [=list=].
 
@@ -304,6 +326,10 @@ agent may [=map/remove=] it from the store instead of saving it.
 
 Note: Only changed controls are saved. A value that the server put in the page, and that the user
 never touched, is not saved, so restoring a draft never puts back an old copy of it.
+
+Note: What the user types while the page is still loading is saved once the draft has been restored,
+because the [=form/pending flag=] stays true. If the page is closed before that, the draft that was
+there is kept, and what was typed in the meantime is not saved.
 
 Note: [=form/Waiting entries=] are saved again, so a draft isn't cut down to the fields that
 happen to exist when the user first types into a form that script is still building.
@@ -371,7 +397,7 @@ happens. See [[#user-agent-interface]] for what the user agent may show afterwar
 </div>
 
 <div algorithm>
-    To <dfn>restore waiting entries</dfn> given a <{form}> element |form|:
+    To <dfn lt="restore waiting entries|restored waiting entries">restore waiting entries</dfn> given a <{form}> element |form|:
 
     1. Let |restored| be an empty [=list=].
 
@@ -385,7 +411,7 @@ happens. See [[#user-agent-interface]] for what the user agent may show afterwar
 
         1. [=list/Remove=] |entry| from |form|'s [=form/waiting entries=].
 
-        1. If |control| is [=changed=], then [=iteration/continue=].
+        1. If |control| is [=changed=] and is not [=refilled=], then [=iteration/continue=].
 
         1. If |pageValue| is not |control|'s [=page value=], then [=iteration/continue=]. See
             [[#stale-values]].
@@ -393,17 +419,29 @@ happens. See [[#user-agent-interface]] for what the user agent may show afterwar
         1. If |control| is an <{input}> element whose <{input/type}> attribute is in the Checkbox or
             Radio Button state:
 
-            1. If |value| is not a boolean, or is |control|'s [=checkedness=], then
+            1. If |value| is not a boolean, then [=iteration/continue=].
+
+            1. If |value| is true, and |control|'s [=radio button group=] contains another element
+                whose [=checkedness=] is true, and which is [=changed=] and not [=refilled=], then
                 [=iteration/continue=].
 
-            1. Set |control|'s [=checkedness=] to |value|, and its [=dirty checkedness flag=] to
-                true. This unchecks the other radio buttons in its [=radio button group=], as
+            1. Set |control|'s [=dirty checkedness flag=] to true.
+
+            1. If |value| is |control|'s [=checkedness=], then [=iteration/continue=].
+
+            1. Set |control|'s [=checkedness=] to |value|. This unchecks the other radio buttons in its [=radio button group=], as
                 checking one always does.
 
         1. Otherwise, if |control| is a <{select}> element:
 
-            1. If |value| is not a [=list=], or no <{option}> in |control|'s [=list of options=]
-                has an [=option/value=] in |value|, then [=iteration/continue=].
+            1. If |value| is not a [=list=], then [=iteration/continue=].
+
+            1. If no <{option}> in |control|'s [=list of options=] has an [=option/value=] in
+                |value|, then [=iteration/continue=], unless |value| [=list/is empty=] and |control|
+                has a <{select/multiple}> attribute: the user had selected nothing.
+
+            1. Set the [=option/dirtiness=] of each <{option}> in |control|'s [=list of options=]
+                to true.
 
             1. If |control| has a <{select/multiple}> attribute, set the [=selectedness=] of each
                 <{option}> in its [=list of options=] to true if its [=option/value=] is in
@@ -415,16 +453,16 @@ happens. See [[#user-agent-interface]] for what the user agent may show afterwar
                 [=iteration/continue=]. Otherwise, set it to true, and the other options'
                 selectedness to false.
 
-            1. Set the [=option/dirtiness=] of each <{option}> in |control|'s [=list of options=]
-                to true.
-
         1. Otherwise:
 
-            1. If |value| is not a [=string=], or is |control|'s [=form control/value=], then
-                [=iteration/continue=].
+            1. If |value| is not a [=string=], then [=iteration/continue=].
+
+            1. Set |control|'s [=dirty value flag=] to true.
+
+            1. If |value| is |control|'s [=form control/value=], then [=iteration/continue=].
 
             1. Set |control|'s value as the {{HTMLInputElement/value}} setter does, which
-                sanitizes it and sets the [=dirty value flag=].
+                sanitizes it.
 
         1. [=list/Append=] |control| to |restored|.
 
@@ -439,8 +477,12 @@ happens. See [[#user-agent-interface]] for what the user agent may show afterwar
             {{Event/bubbles}} attribute initialized to true.
 </div>
 
-Note: When the form is first restored no control has been [=changed=] by the user, except by a
-script that ran before the restore; a value that such a script set is kept.
+Note: A control that the user or a script changed before the restore keeps its value, and so does a
+radio button that they checked: the draft doesn't check another one in its group. A control that was
+only [=refilled=] from session history takes the draft's value; see [[#session-history]].
+
+Note: A control that already has the draft's value fires no event, but becomes [=changed=], so the
+next draft that is saved still has it.
 
 The <dfn>draft lifetime</dfn> is a period that the user agent chooses, such as a week. User
 agents should also remove drafts older than it from the [=draft store=] without waiting for a form
@@ -458,7 +500,7 @@ that keeps its own copy of the form's state stays in step.
 A draft is not restored over a value that the page has changed since the draft was saved. Each
 [=draft entry=] keeps the control's [=page value=] from when it was saved. If the control's page
 value is different when the draft comes back, that entry is dropped and the control keeps the
-value the page gave it. The other entries are restored as usual.
+value it has: the one the page gave it, or one from session history (see [[#session-history]]). The other entries are restored as usual.
 
 <div class=example id=example-stale>
     A page for editing an article has a Title field that the server fills in:
@@ -480,6 +522,48 @@ value the page gave it. The other entries are restored as usual.
 Note: A form that starts empty always has the same page values, so everything in its draft is
 restored.
 
+<h4 id=session-history>Values from session history</h4>
+
+When the user goes back to a page, the user agent may put back form values from the session history
+entry's [=persisted user state=], in the optional step of HTML's "restore persisted state". Those
+values are the user agent's own copy, from when the user left that entry. The draft may be newer,
+for example because the user has since typed into the same form in another tab, so the draft wins.
+
+A user agent must not restore [=persisted user state=] to a [=saveable control=] |control| whose
+[=form owner=] |form| has an <{form/autosave}> attribute if any of these are true:
+
+* |control| is [=changed=] and not [=refilled=]: the user, or a script, has set it since the page
+    loaded.
+* |control| is a radio button, and its [=radio button group=] contains another element whose
+    [=checkedness=] is true, and which is [=changed=] and not [=refilled=].
+* The user agent has already [=restored waiting entries=] given |form| while |control| was one of
+    its [=saveable controls=]: the draft had its turn.
+
+When it does restore [=persisted user state=] to |control|, it must also make |control| [=changed=], by
+setting the same [=dirty value flag=], [=dirty checkedness flag=], or [=option/dirtiness=] that the
+user changing the control would set. The control is then [=refilled=].
+
+So a user agent that restores [=persisted user state=] to the controls of a form that has a draft must
+do so before it restores the draft, even if it restores the rest of the page later. After that, the
+value in the control is the draft's, or one that the user has typed since the page loaded, and
+session history never replaces either.
+
+Note: A [=refilled=] control for which the draft has no entry, or an entry that is dropped because
+the page's value changed, keeps the value from session history, as it would without
+<{form/autosave}>. That is also what happens when there is no draft, or when the page cancels the
+{{form/restore}} event.
+
+Note: Restoring [=persisted user state=] fires no <code>input</code> or {{HTMLElement/change}} event.
+A control that then takes another value from the draft fires both, as always. If session history had
+already given it the draft's value, nothing changes and no event fires.
+
+<div class=example id=example-session-history>
+    The user types "Tuesday" into a form, follows a link, and opens the form again in a second tab,
+    where the draft gives them "Tuesday". They change it to "Wednesday" and close that tab. Then they
+    go back in the first tab. Its session history entry still has "Tuesday", but the form shows
+    "Wednesday", because the draft is newer.
+</div>
+
 <h4 id=late-controls>Controls that join the form later</h4>
 
 Some pages insert an empty form and add its controls afterward. The draft is restored when the
@@ -497,7 +581,8 @@ No second {{form/restore}} event is fired. Each control that takes a value fires
 
 Note: The task runs after the script that added the controls has finished, so a value that the
 script set itself, which makes the control [=changed=], is kept. So is anything the user has typed
-by then.
+by then. A user agent may restore [=persisted user state=] to a control when it joins; the draft's
+value still wins when the task runs. See [[#session-history]].
 
 <div class=example id=example-late-controls>
     <xmp highlight=html>
@@ -642,8 +727,8 @@ Browsers already put form values back in two cases. Autosave covers what they do
 The three work together:
 
 * A page restored from the back/forward cache keeps its forms, so no draft is restored.
-* A user agent that also restores [=persisted user state=] from session history must do so before
-    it restores a draft, so the draft, which is at least as recent, wins.
+* When the user agent also has [=persisted user state=] from session history for a form, it restores
+    that first and the draft after it, so the draft wins. [[#session-history]] has the rules.
 
 
 <h2 id=changes-to-html>Changes to the HTML Standard</h2>
@@ -673,7 +758,28 @@ insert:
 <div algorithm="the end (patched)">
     <ins>[=list/For each=] <{form}> element |form| in the {{Document}}, in [=tree order=], that has
     an <{form/autosave}> attribute: [=restore a draft=] given |form|.</ins>
+
+    <ins>Then set the {{Document}}'s [=Document/drafts restored flag=] to true.</ins>
 </div>
+
+The drafts are also restored when the user, or a call to {{Window/stop()}}, stops the page while it is
+loading, so that the form can still be used and saved. When HTML aborts a parser and updates the
+document's readiness to "<code>complete</code>" while doing so, add:
+
+<div algorithm="abort a parser (patched)">
+    <ins>[=Queue a global task=] on the [=DOM manipulation task source=] given the {{Document}}'s
+    [=relevant global object=] to run these steps, unless the {{Document}}'s
+    {{Document/readyState}} is "<code>loading</code>" again by then: do the same as in [=the end=]
+    above, for the forms and then the flag.</ins>
+</div>
+
+Note: A document that is destroyed also aborts its parser, but its tasks are removed without running,
+so its [=Document/drafts restored flag=] stays false and the draft that was there is kept.
+
+When an [=HTML parser=] or an XML parser is created for a {{Document}} that is being loaded, <ins>set
+the {{Document}}'s [=Document/drafts restored flag=] to false</ins>. Do the same in the document open
+steps, which {{Document/open(unused1, unused2)|document.open()}} runs, where they update the
+document's readiness to "<code>loading</code>".
 
 <h3 id=patch-post-connection>Changes to the <code>form</code> element</h3>
 
@@ -719,9 +825,11 @@ The [=form submission algorithm=] is changed as follows:
 </div>
 
 Note: A server that rejects the submission, for example with a 422 response that shows the form
-again with errors, leaves the draft in place, so nothing the user typed is lost.
+again with errors, leaves the draft in place, so what the user typed is not lost. The exception is a
+form that is submitted while the page is still loading, before its draft was restored: the draft that
+was there stays as it was.
 
-<h3 id=patch-unloading>Changes to unloading a document</h3>
+<h3 id=patch-unloading>Changes to unloading and destroying a document</h3>
 
 <div algorithm="unloading document cleanup steps (patched)">
     Add to the [=unloading document cleanup steps=], given |document|:
@@ -729,6 +837,9 @@ again with errors, leaves the draft in place, so nothing the user typed is lost.
     1. <ins>[=list/For each=] <{form}> element |form| in |document| whose [=form/pending flag=] is
         true: [=save a draft=] given |form|.</ins>
 </div>
+
+Note: HTML runs these steps when a document is unloaded, and also when it is destroyed without being
+unloaded first, for example when script removes the <{iframe}> that holds it.
 
 
 <h2 id=a11y>Accessibility considerations</h2>
@@ -1011,6 +1122,15 @@ authors may confuse them.
     quietly put an old value back over a newer one.
 * **Tell the page.** The {{form/restore}} event could list the controls whose page value changed,
     and leave the choice to script.
+
+<h3 id=alt-session-history>Other ways to combine a draft with session history</h3>
+
+The value from session history could win, or the newer of the two. The user agent's copy in session
+history has no time that a page can see, and it can be older than the draft, so the first can bring
+back text that the user has since replaced. For the second, the user agent would have to compare
+the times itself. When the user has the form open in one tab only, the draft already has everything
+that session history has, so the draft always winning gives the same result with one rule.
+
 
 <h3 id=alt-script>Script</h3>
 

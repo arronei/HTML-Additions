@@ -45,11 +45,12 @@ browser without support also leaves the form alone.
 | 2.5 Saving a draft | `saveDraft` and the `input` and `change` listeners |
 | 2.6 Restoring a draft | `restoreDraft`, `restoreWaitingEntries`, `applySavedValue` |
 | 2.6.1 Values the server has changed | the page value check in `restoreWaitingEntries` |
-| 2.6.2 Controls that join the form later | `queueRestoreOfWaitingEntries` and the `MutationObserver` |
-| 2.6.3 What the user agent may show | not polyfilled: the polyfill shows nothing |
+| 2.6.2 Values from session history | `keepOverHistory`, `mayRefill`, `undoHistory`, and the `pageshow` listener |
+| 2.6.3 Controls that join the form later | `queueRestoreOfWaitingEntries` and the `MutationObserver` |
+| 2.6.4 What the user agent may show | not polyfilled: the polyfill shows nothing |
 | 2.7 Clearing a draft | `clearDraft` |
 | 2.8 The IDL attribute and method | `autosave` getter and setter, `clearDraft()`, `onrestore` |
-| 3.1 and 3.2 When to restore | `restoreAll`, the `DOMContentLoaded` listener, and the `MutationObserver` |
+| 3.1 and 3.2 When to restore | `restoreAll`, `restoreDocument`, the `DOMContentLoaded` listener, and the `MutationObserver` |
 | 3.3 and 3.4 Reset and submission | the `reset` and `submit` listeners, and the `submit()` wrapper |
 
 ## Where the polyfill differs from the spec
@@ -82,10 +83,14 @@ browser without support also leaves the form alone.
     dirtiness of every option. The polyfill could set each option's `selected` to its own value.
 11. **The IDL**: `clearDraft()` isn't enumerable, and `autosave` and `clearDraft()` don't check that `this` is a
     form, as Web IDL members do.
-12. **Session history**: going back to a page, Chromium restores the form state it kept in session history after
-    `DOMContentLoaded`, so after the polyfill has restored the draft, and that state overwrites the draft. The spec
-    says the browser's own state is restored first, so the draft wins. The polyfill could restore the draft again
-    once the page has loaded.
+12. **Session history**: going back to a page, Chromium puts back the form values it kept in session history after
+    `DOMContentLoaded`, so after the polyfill has restored the draft. The spec has the browser do that first, so that
+    the draft wins. Script can't change the order, so the polyfill puts the draft's values, and what the user typed
+    since, back at `pageshow`, or when the user next edits the form; until then the older values can show. A value that the page's script sets on one of those controls in between, without an
+    `input` or `change` event, is lost, because script can't tell it from session history's. A control that the user
+    changed back to its default value isn't in the draft (difference 3), so it keeps the value from session history.
+    A browser that puts the values back while the page is parsed would make the controls look edited, and the draft
+    would then not replace them. The tests ran in Chromium only.
 13. **`onrestore`.** Only the IDL attribute works; the `onrestore="…"` content attribute isn't compiled. The IDL
     attribute is on HTML elements, documents, and the window, and not on SVG or MathML elements, which the spec's
     `GlobalEventHandlers` covers too. The polyfill could compile the attribute and define the property on
@@ -97,7 +102,7 @@ browser without support also leaves the form alone.
 
 ## Expected failures in the conformance tests
 
-[expected-failures.json](expected-failures.json) lists 20 subtests that fail with the polyfill. Each is one of the
+[expected-failures.json](expected-failures.json) lists 21 subtests that fail with the polyfill. Each is one of the
 differences above. "Limit of script" means script can't do it; "polyfill gap" means it could, and doesn't;
 "polyfill bug" means it does something the spec says not to.
 
@@ -118,7 +123,8 @@ differences above. "Limit of script" means script can't do it; "polyfill gap" me
 | saving.html | saving a form with no changed control removes its draft | polyfill gap | 4 |
 | restore-values.html | restored controls are dirty, so later changes to their content attributes don't change their values | polyfill gap | 10 |
 | idl.html | autosave and clearDraft() are Web IDL members of HTMLFormElement | polyfill gap | 11 |
-| restore-timing.html | going back to a page, the draft is still the value after the page has loaded | polyfill gap | 12 |
+| saving.html | a control that already has the draft's value stays in the draft when it is saved again | polyfill gap | 3 |
+| session-history.html | going back to a page, a control that the draft has empty stays empty | polyfill gap | 3, 12 |
 | idl.html | the onrestore content attribute is an event handler content attribute | polyfill gap | 13 |
 | idl.html | onrestore is on SVG and MathML elements too, which include GlobalEventHandlers | polyfill gap | 13 |
 | exclusions.html | a control with the invalid autocomplete value "cc-foo" is saved | polyfill bug | 9 |
@@ -128,9 +134,11 @@ differences above. "Limit of script" means script can't do it; "polyfill gap" me
 
 - **Storage.** Keep drafts with the storage key's local storage, so that clearing site data, `Clear-Site-Data:
   "storage"`, and partitioning apply without new work. Keep them only in memory in private browsing.
+- **Saving while loading.** Keep an edit made before the draft is restored pending until it has been.
 - **Saving.** The dirty value and checkedness flags, and option dirtiness, already say which controls to save. Save
   on a short timer after a change, and flush pending drafts in the unloading document cleanup steps.
 - **Restoring.** Restore parser-inserted forms just before `DOMContentLoaded`, after any session history state is
-  restored, and other forms in their post-connection steps. Fire `input` and `change` as autofill does.
+  restored to their controls (Chromium does that later, in a task), and never restore that state to them afterward.
+  Restore other forms in their post-connection steps. Fire `input` and `change` as autofill does.
 - **Submission.** Carry the form's autosave key and draft store with the navigation, and clear the draft when the
   final response arrives and isn't an error.

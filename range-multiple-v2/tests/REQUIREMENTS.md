@@ -7,9 +7,9 @@ How each is checked: **automated** (testharness.js), **testdriver** (testdriver.
 **manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 requirement holds.
 
-Summary: 86 requirements. **74 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
+Summary: 89 requirements. **77 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
 
-There are 149 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
+There are 155 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -98,8 +98,11 @@ There are 149 subtests in 9 files, and two manual pages with 17 steps. None pass
 | RG-82 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | Removing or moving the group or the picked thumb ends the drag, also with `moveBefore()`. Values stay, and `change` fires. | pointer.html: "moving the group with moveBefore() ends a drag"; pointer.html: "moving the group with insertBefore() ends a drag"; pointer.html: "removing the picked thumb ends a drag" | testdriver | covered |
 | RG-83 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | The drag ends as soon as the picked thumb is disabled, by itself, the group, or a `fieldset`. | pointer.html: "disabling the picked thumb ends a drag at once"; pointer.html: "disabling the group ends a drag at once"; pointer.html: "disabling a fieldset around the group ends a drag at once" | testdriver | covered |
 | RG-84 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | Losing the focus doesn't end a drag. `change` fires then, and at the end only if the value has changed since. | pointer.html: "a drag goes on when the thumb loses the focus"; pointer.html: "a drag that ends where the thumb lost the focus fires change once" | testdriver | covered |
-| RG-85 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | Where an input sits in the content doesn't change how its thumb is focused and moved, or where it is drawn. | pointer.html: "an input in a positioned box works like any other" | testdriver | covered, except where the thumb is drawn |
+| RG-85 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | Where an input sits in the content doesn't change how its thumb is focused and moved, or where it is drawn. | pointer.html: "an input in a positioned box works like any other"; styling.html: "the box of an input in a positioned box is its thumb's" | testdriver | covered |
 | RG-86 | [#pseudo-elements](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pseudo-elements) | The object from `getComputedStyle()` is live, and follows the part its argument names. | styling.html: "a computed style object follows the part that its argument names" | automated | covered |
+| RG-87 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box of an input is its thumb's, in position and size, also in a positioned box, right to left, and with a styled thumb. The input's own size and margins don't change it. | styling.html: "the box of an input is its thumb's (ltr)"; styling.html: "the box of an input is its thumb's (rtl)"; styling.html: "the box of an input in a positioned box is its thumb's"; styling.html: "the box of an input has the size its thumb is styled with" | automated | covered |
+| RG-88 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box is up to date after a change of value. | styling.html: "the box of an input follows its value" | automated | covered |
+| RG-89 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The center of an input's box is on its thumb, so a press there picks that thumb. | styling.html: "a press on the center of an input's box is on its thumb" | testdriver | covered |
 
 ## Changes to existing subtests
 
@@ -111,5 +114,5 @@ built-in element can extend the interface". Everything else added since the firs
 
 ## Expected failures with the polyfill
 
-14 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
+15 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
 [README](../polyfill/README.md#run-the-tests) says why each fails.

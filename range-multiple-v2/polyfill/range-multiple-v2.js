@@ -109,7 +109,7 @@
     if (!joined.delete(el)) return;
     for (const name of ['min', 'max']) manage(el, name, authorValue(el, name));
     el.removeAttribute('data-rangegroup-thumb');
-    for (const name of ['--range-start', '--range-size', '--range-top']) el.style.removeProperty(name);
+    for (const name of ['--range-start', '--range-top']) el.style.removeProperty(name);
     if (!el.getAttribute('style')) el.removeAttribute('style');
     resanitize(el);
   }
@@ -205,8 +205,7 @@
     :where(input[data-rangegroup-thumb]) {
       appearance: none; -webkit-appearance: none; position: absolute; box-sizing: border-box; margin: 0; padding: 0;
       height: ${THUMB}px; background: transparent; pointer-events: none; outline: none; top: var(--range-top);
-      inset-inline-start: calc((100% - ${THUMB}px) * var(--range-start));
-      width: calc(${THUMB}px + (100% - ${THUMB}px) * var(--range-size));
+      inset-inline-start: var(--range-start); width: ${THUMB}px;
     }
     :where(input[data-rangegroup-thumb])::-webkit-slider-runnable-track { background: none; }
     :where(input[data-rangegroup-thumb])::-moz-range-track { background: none; }
@@ -244,6 +243,24 @@
   };
   const toggle = (el, name, on) => { if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on); };
 
+  // Puts an input, which is as big as its thumb, where the thumb goes: `share` of the way along the track.
+  function place(el, group, slider, share) {
+    if (!el.offsetParent || el.offsetParent === group) {
+      setStyle(el, '--range-start', `calc((100% - ${THUMB}px) * ${share})`);
+      setStyle(el, '--range-top', `${slider.offsetTop}px`);
+      return;
+    }
+    // In a positioned box, the input's offsets count from that box. Correct them by how far off it is.
+    const rtl = getComputedStyle(group).direction === 'rtl';
+    const track = slider.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const along = (track.width - THUMB) * share;
+    const off = rtl ? box.right - (track.right - along) : track.left + along - box.left;
+    const now = (name) => parseFloat(getComputedStyle(el)[name]) || 0;
+    if (Math.abs(off) > 0.05) setStyle(el, '--range-start', `${now('insetInlineStart') + off}px`);
+    if (Math.abs(track.top - box.top) > 0.05) setStyle(el, '--range-top', `${now('top') + track.top - box.top}px`);
+  }
+
   function draw(group) {
     const { slider, track } = sliderOf(group);
     const lowest = groupMinimum(group);
@@ -251,12 +268,8 @@
     const ratio = (n) => (span > 0 ? (n - lowest) / span : 0);
     const thumbs = thumbsOf(group);
     for (const el of thumbs) {
-      const { max } = thumbRange(el, group);
-      const min = firstStep(el, group);
       toggle(el, 'data-rangegroup-thumb', true);
-      setStyle(el, '--range-start', ratio(min));
-      setStyle(el, '--range-size', ratio(max) - ratio(min));
-      setStyle(el, '--range-top', `${slider.offsetTop}px`);
+      place(el, group, slider, ratio(getValue(el)));
       shown.set(el, getValue(el));
     }
     // §7.2 Segments, by position. An input that isn't rendered has no thumb.

@@ -1,4 +1,4 @@
-From b9b408b6d9c8010f4d81dfdc8c828b82cdc35b67 Mon Sep 17 00:00:00 2001
+From e80273eae1deeb573e054b2993ba1f7e2566c76f Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 10:39:07 -0800
 Subject: [PATCH] [Project Incubator] The clearable attribute
@@ -30,9 +30,9 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/events/input_event.cc |   1 +
  .../blink/renderer/core/events/input_event.h  |   4 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../core/html/forms/clear_button_element.cc   | 400 ++++++++++++++++++
+ .../core/html/forms/clear_button_element.cc   | 407 ++++++++++++++++++
  .../core/html/forms/clear_button_element.h    |  63 +++
- .../core/html/forms/file_input_type.cc        | 239 ++++++++++-
+ .../core/html/forms/file_input_type.cc        | 239 +++++++++-
  .../core/html/forms/file_input_type.h         |  16 +
  .../core/html/forms/html_input_element.cc     |  11 +
  .../core/html/forms/html_input_element.idl    |   3 +
@@ -51,6 +51,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/shadow/shadow_element_utils.cc  |   5 +
  .../core/inspector/inspector_dom_agent.cc     |   5 +
  .../core/style/computed_style_constants.h     |   3 +
+ .../modules/accessibility/ax_node_object.cc   |  11 +-
  .../platform/runtime_enabled_features.json5   |  14 +
  .../clearable-attribute/README.md             |  68 +++
  .../clearable-attribute/REQUIREMENTS.md       | 251 +++++++++++
@@ -65,7 +66,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../clearable-attribute/files.html            | 203 +++++++++
  .../wpt_internal/clearable-attribute/idl.html |  79 ++++
  .../clearable-attribute/keyboard.html         |  86 ++++
- .../manual/add-files-manual.html              |  95 +++++
+ .../manual/add-files-manual.html              |  95 ++++
  .../manual/assistive-technology-manual.html   |  60 +++
  .../manual/interaction-manual.html            |  59 +++
  .../manual/rendering-manual.html              | 100 +++++
@@ -83,10 +84,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../clearable-attribute/select.html           | 254 +++++++++++
  .../clearable-attribute/slot.html             |  74 ++++
  .../clearable-attribute/styling.html          |  67 +++
- .../clearable-attribute/textarea.html         | 118 ++++++
+ .../clearable-attribute/textarea.html         | 118 +++++
  .../clearable-attribute/types.html            | 127 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 73 files changed, 4335 insertions(+), 9 deletions(-)
+ 74 files changed, 4351 insertions(+), 11 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/clear_button_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/clear_button_element.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md
@@ -583,10 +584,10 @@ index 4f06276fb30f3..61b5b7648f2c4 100644
    "forms/color_chooser_client.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/clear_button_element.cc b/third_party/blink/renderer/core/html/forms/clear_button_element.cc
 new file mode 100644
-index 0000000000000..3ceb117233d78
+index 0000000000000..ed0ba02bf179a
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/clear_button_element.cc
-@@ -0,0 +1,400 @@
+@@ -0,0 +1,407 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -871,6 +872,13 @@ index 0000000000000..3ceb117233d78
 +// static
 +void ClearButtonElement::InvalidateFor(Element& host) {
 +  if (!RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
++    return;
++  }
++  // Only an input, a textarea or a select has a clear button. Other listed
++  // elements reach here too, and a form-associated custom element may host an
++  // author shadow root, which UserAgentShadowRoot() DCHECKs against.
++  if (!IsA<HTMLInputElement>(host) && !IsA<HTMLTextAreaElement>(host) &&
++      !IsA<HTMLSelectElement>(host)) {
 +    return;
 +  }
 +  ShadowRoot* root = host.UserAgentShadowRoot();
@@ -2075,6 +2083,28 @@ index e77f6ecf61a4e..f94778a5b9b35 100644
    kPseudoIdDetailsContent,
    kPseudoIdPickerSelect,
    kPseudoIdSelectListbox,
+diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+index 22c269d932271..f2924609821cc 100644
+--- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
+@@ -7816,8 +7816,15 @@ String AXNodeObject::NativeTextAlternative(
+       name_sources->back().type = name_from;
+     }
+     if (ShadowRoot* shadow_root = input_element->UserAgentShadowRoot()) {
+-      text_alternative =
+-          To<HTMLInputElement>(shadow_root->firstElementChild())->Value();
++      // Project Incubator: with ClearableAttribute the button is in a row, not
++      // the shadow root's first child, so find it by its id.
++      // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
++      const HTMLInputElement* button =
++          RuntimeEnabledFeatures::ClearableAttributeEnabled()
++              ? DynamicTo<HTMLInputElement>(shadow_root->getElementById(
++                    shadow_element_names::kIdFileUploadButton))
++              : To<HTMLInputElement>(shadow_root->firstElementChild());
++      text_alternative = button ? button->Value() : String();
+       if (name_sources) {
+         NameSource& source = name_sources->back();
+         source.text = text_alternative;
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 90770fa9e1fa2..02f550bae23da 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5

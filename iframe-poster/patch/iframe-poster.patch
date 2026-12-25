@@ -1,4 +1,4 @@
-From e6a6e6276ee380336ca0796389431ddb2c7f498a Mon Sep 17 00:00:00 2001
+From 2a85a27a627fe82cc0c642c365ab67653eb33efe Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 23:59:03 -0800
 Subject: [PATCH] [Project Incubator] Click-to-load iframes:
@@ -28,19 +28,20 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/dom/element.cc        |   1 +
  .../blink/renderer/core/frame/local_frame.cc  |   5 +
  .../blink/renderer/core/html/build.gni        |   2 +
+ .../renderer/core/html/html_embed_element.cc  |   6 +
  .../renderer/core/html/html_embed_element.idl |   5 +
- .../core/html/html_frame_element_base.cc      |  10 +
+ .../core/html/html_frame_element_base.cc      |  15 +
  .../core/html/html_frame_owner_element.cc     | 305 +++++++++++++
  .../core/html/html_frame_owner_element.h      | 108 +++++
  .../renderer/core/html/html_iframe_element.cc |  76 ++++
  .../renderer/core/html/html_iframe_element.h  |  16 +
  .../core/html/html_iframe_element.idl         |   9 +-
- .../renderer/core/html/html_object_element.cc |  14 +
+ .../renderer/core/html/html_object_element.cc |  20 +
  .../renderer/core/html/html_object_element.h  |  13 +-
  .../core/html/html_object_element.idl         |   5 +
  .../renderer/core/html/html_plugin_element.cc |  77 +++-
  .../renderer/core/html/html_plugin_element.h  |   9 +
- .../renderer/core/html/interaction_facade.cc  | 247 +++++++++++
+ .../renderer/core/html/interaction_facade.cc  | 252 +++++++++++
  .../renderer/core/html/interaction_facade.h   |  66 +++
  .../blink/renderer/core/html/keywords.json5   |   3 +
  .../renderer/core/html/resources/html.css     |  37 ++
@@ -111,7 +112,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/iframe-poster/target.html    | 142 ++++++
  .../wpt_internal/iframe-poster/waiting.html   | 197 +++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 97 files changed, 5876 insertions(+), 3 deletions(-)
+ 98 files changed, 5898 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/interaction_facade.cc
  create mode 100644 third_party/blink/renderer/core/html/interaction_facade.h
  create mode 100644 third_party/blink/renderer/core/layout/layout_interaction_facade.cc
@@ -502,6 +503,30 @@ index 4f06276fb30f3..9dc1763206691 100644
    "json_document.h",
    "json_document.cc",
    "lazy_load_frame_observer.cc",
+diff --git a/third_party/blink/renderer/core/html/html_embed_element.cc b/third_party/blink/renderer/core/html/html_embed_element.cc
+index d218e536f2ba6..883b4fe6272b0 100644
+--- a/third_party/blink/renderer/core/html/html_embed_element.cc
++++ b/third_party/blink/renderer/core/html/html_embed_element.cc
+@@ -41,6 +41,7 @@
+ #include "third_party/blink/renderer/core/layout/layout_embedded_content.h"
+ #include "third_party/blink/renderer/core/layout/layout_embedded_object.h"
+ #include "third_party/blink/renderer/core/layout/layout_object_inlines.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ 
+ namespace blink {
+ 
+@@ -211,6 +212,11 @@ bool HTMLEmbedElement::LayoutObjectIsNeeded(const DisplayStyle& style) const {
+ 
+ bool HTMLEmbedElement::IsURLAttribute(const Attribute& attribute) const {
+   return attribute.GetName() == html_names::kSrcAttr ||
++         // Project Incubator: poster reflects as a URL, and GetURLAttribute()
++         // DCHECKs that it is a URL attribute.
++         // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-poster-attribute
++         (RuntimeEnabledFeatures::IframePosterEnabled() &&
++          attribute.GetName() == html_names::kPosterAttr) ||
+          HTMLPlugInElement::IsURLAttribute(attribute);
+ }
+ 
 diff --git a/third_party/blink/renderer/core/html/html_embed_element.idl b/third_party/blink/renderer/core/html/html_embed_element.idl
 index 08b57889e86c2..e9a8708635824 100644
 --- a/third_party/blink/renderer/core/html/html_embed_element.idl
@@ -519,7 +544,7 @@ index 08b57889e86c2..e9a8708635824 100644
      // https://html.spec.whatwg.org/C/#HTMLEmbedElement-partial
      [CEReactions, Reflect] attribute DOMString align;
 diff --git a/third_party/blink/renderer/core/html/html_frame_element_base.cc b/third_party/blink/renderer/core/html/html_frame_element_base.cc
-index 227efa300602c..3c13cf9957fbd 100644
+index 227efa300602c..0375ad81493fd 100644
 --- a/third_party/blink/renderer/core/html/html_frame_element_base.cc
 +++ b/third_party/blink/renderer/core/html/html_frame_element_base.cc
 @@ -218,6 +218,10 @@ void HTMLFrameElementBase::AttachLayoutTree(AttachContext& context) {
@@ -546,6 +571,18 @@ index 227efa300602c..3c13cf9957fbd 100644
      if (received) {
        page->GetFocusController().SetFocusedFrame(ContentFrame());
      } else if (page->GetFocusController().FocusedFrame() == ContentFrame()) {
+@@ -258,6 +268,11 @@ void HTMLFrameElementBase::SetFocused(bool received,
+ bool HTMLFrameElementBase::IsURLAttribute(const Attribute& attribute) const {
+   return attribute.GetName() == html_names::kLongdescAttr ||
+          attribute.GetName() == html_names::kSrcAttr ||
++         // Project Incubator: poster reflects as a URL, and GetURLAttribute()
++         // DCHECKs that it is a URL attribute.
++         // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-poster-attribute
++         (RuntimeEnabledFeatures::IframePosterEnabled() &&
++          attribute.GetName() == html_names::kPosterAttr) ||
+          HTMLFrameOwnerElement::IsURLAttribute(attribute);
+ }
+ 
 diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.cc b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
 index 21b9b891f94c9..57ed8d129e06e 100644
 --- a/third_party/blink/renderer/core/html/html_frame_owner_element.cc
@@ -1292,10 +1329,30 @@ index 4f3b743a2e9f9..67bcec90ed4b7 100644
      // Trust Tokens request parameters (https://github.com/wicg/trust-token-api)
      [RuntimeEnabled=PrivateStateTokens, SecureContext, Reflect, MeasureAs=TrustTokenIframe] attribute DOMString privateToken;
 diff --git a/third_party/blink/renderer/core/html/html_object_element.cc b/third_party/blink/renderer/core/html/html_object_element.cc
-index 808a54a0a7a2a..3d07fcc6a8493 100644
+index 808a54a0a7a2a..418b3c6173f89 100644
 --- a/third_party/blink/renderer/core/html/html_object_element.cc
 +++ b/third_party/blink/renderer/core/html/html_object_element.cc
-@@ -433,6 +433,20 @@ void HTMLObjectElement::AssociateWith(HTMLFormElement* form) {
+@@ -46,6 +46,7 @@
+ #include "third_party/blink/renderer/core/html_names.h"
+ #include "third_party/blink/renderer/core/layout/layout_embedded_object.h"
+ #include "third_party/blink/renderer/platform/network/mime/mime_type_registry.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ 
+ namespace blink {
+ 
+@@ -268,6 +269,11 @@ void HTMLObjectElement::ChildrenChanged(const ChildrenChange& change) {
+ bool HTMLObjectElement::IsURLAttribute(const Attribute& attribute) const {
+   return attribute.GetName() == html_names::kCodebaseAttr ||
+          attribute.GetName() == html_names::kDataAttr ||
++         // Project Incubator: poster reflects as a URL, and GetURLAttribute()
++         // DCHECKs that it is a URL attribute.
++         // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-poster-attribute
++         (RuntimeEnabledFeatures::IframePosterEnabled() &&
++          attribute.GetName() == html_names::kPosterAttr) ||
+          HTMLPlugInElement::IsURLAttribute(attribute);
+ }
+ 
+@@ -433,6 +439,20 @@ void HTMLObjectElement::AssociateWith(HTMLFormElement* form) {
    AssociateByParser(form);
  }
  
@@ -1541,10 +1598,10 @@ index 0d7c392881e10..7cc1ac1182c8f 100644
    virtual bool HasFallbackContent() const;
 diff --git a/third_party/blink/renderer/core/html/interaction_facade.cc b/third_party/blink/renderer/core/html/interaction_facade.cc
 new file mode 100644
-index 0000000000000..6e9b27026ebe5
+index 0000000000000..4751f5d1b8b53
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/interaction_facade.cc
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,252 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1742,6 +1799,11 @@ index 0000000000000..6e9b27026ebe5
 +      IntersectionObserver::Params{
 +          .scroll_margin = {Length::Fixed(kPosterLoadingMarginPx)},
 +          .thresholds = {std::numeric_limits<float>::min()},
++          // Delivered in a task, not in the post-lifecycle steps, where
++          // invalidation is disallowed: fetching the poster can change the
++          // facade's image at once (a memory cache hit), which invalidates
++          // paint.
++          .behavior = IntersectionObserver::kPostTaskToDeliver,
 +      });
 +  intersection_observer_->observe(owner_);
 +}

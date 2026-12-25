@@ -194,10 +194,10 @@ index 2574682d6beab..9942d9b250c0a 100644
      [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementOuterText] attribute [LegacyNullToEmptyString] DOMString outerText;
 diff --git a/third_party/blink/renderer/core/html/html_scroll_sync_group.cc b/third_party/blink/renderer/core/html/html_scroll_sync_group.cc
 new file mode 100644
-index 0000000000000..fc4cb093ea756
+index 0000000000000..d85c969f59943
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_scroll_sync_group.cc
-@@ -0,0 +1,548 @@
+@@ -0,0 +1,601 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -220,6 +220,7 @@ index 0000000000000..fc4cb093ea756
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/keywords.h"
 +#include "third_party/blink/renderer/core/layout/layout_box.h"
++#include "third_party/blink/renderer/core/page/scrolling/fragment_anchor.h"
 +#include "third_party/blink/renderer/core/paint/paint_layer_scrollable_area.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
@@ -517,6 +518,12 @@ index 0000000000000..fc4cb093ea756
 +  }
 +}
 +
++// The content document whose viewport is an iframe pane's synced box.
++Document* FrameDocument(const Element& pane) {
++  const auto* iframe = DynamicTo<HTMLIFrameElement>(pane);
++  return iframe ? iframe->contentDocument() : nullptr;
++}
++
 +// https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#synchronize-the-scroll-sync-group
 +void Synchronize(Element& source,
 +                 Element& wrapper,
@@ -527,6 +534,13 @@ index 0000000000000..fc4cb093ea756
 +    return;
 +  }
 +  state.last_scrolled.Set(&wrapper, &source);
++  // A frame that is scrolled while its page loads, by the user, to its
++  // fragment, or to its restored position, has joined there: the other panes
++  // follow it, and it isn't lined up with them again.
++  if (Document* frame_document = FrameDocument(source)) {
++    state.settled.Set(&source, &wrapper);
++    state.frame_documents.Set(&source, frame_document);
++  }
 +  // Collected first, so that scrolling can't affect the walk.
 +  HeapVector<Member<Element>> panes;
 +  AppendPanes(wrapper, panes);
@@ -567,10 +581,21 @@ index 0000000000000..fc4cb093ea756
 +  state.cache_valid = true;
 +}
 +
-+// The content document whose viewport is an iframe pane's synced box.
-+Document* FrameDocument(const Element& pane) {
-+  const auto* iframe = DynamicTo<HTMLIFrameElement>(pane);
-+  return iframe ? iframe->contentDocument() : nullptr;
++// Whether the page of an iframe pane is still loading. Its scroll range isn't
++// final then, and is empty until its body is parsed and laid out.
++bool IsLoading(const Document* frame_document) {
++  return frame_document &&
++         frame_document->GetReadyState() != Document::kComplete;
++}
++
++// Whether the page of an iframe pane is still to scroll to its fragment, and a
++// programmatic scroll would cancel that. It doesn't cancel a text fragment.
++bool HasFragmentAnchor(const Document* frame_document) {
++  if (!frame_document || !frame_document->View()) {
++    return false;
++  }
++  FragmentAnchor* anchor = frame_document->View()->GetFragmentAnchor();
++  return anchor && !anchor->IsTextFragmentAnchor();
 +}
 +
 +}  // namespace
@@ -709,6 +734,14 @@ index 0000000000000..fc4cb093ea756
 +          (!frame_document ||
 +           state->frame_documents.at(pane) == frame_document);
 +      (was_settled ? settled_panes : joining).push_back(pane);
++      // A frame joins "when it loads a same-origin page", so it is lined up
++      // in each rendering update until the page has loaded, and settles then.
++      // If it was only lined up in the first one, it would stay at the start.
++      // https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#across-documents
++      if (!was_settled &&
++          (IsLoading(frame_document) || HasFragmentAnchor(frame_document))) {
++        continue;
++      }
 +      settled.Set(pane, wrapper);
 +      if (frame_document) {
 +        frame_documents.Set(pane, frame_document);
@@ -733,6 +766,26 @@ index 0000000000000..fc4cb093ea756
 +        // A frame's page may not have been laid out yet.
 +        if (Document* frame_document = FrameDocument(*pane)) {
 +          frame_document->UpdateStyleAndLayout(DocumentUpdateReason::kScroll);
++          // That can scroll it to its fragment or its restored position, and
++          // then the other panes have followed it.
++          if (auto it = state->last_scrolled.find(wrapper);
++              it != state->last_scrolled.end() && it->value == pane) {
++            settled.Set(pane, wrapper);
++            frame_documents.Set(pane, frame_document);
++            reference = pane;
++            continue;
++          }
++          // Scrolling it now would cancel the scroll to its fragment, which can
++          // be waiting for a style sheet.
++          if (HasFragmentAnchor(frame_document)) {
++            // If the page is already at its fragment, nothing scrolls, and the
++            // pane is lined up in the next rendering update.
++            LocalFrameView* view = frame_document->View();
++            if (!IsLoading(frame_document) && !view->CanThrottleRendering()) {
++              view->ScheduleAnimation();
++            }
++            continue;
++          }
 +        }
 +        base::AutoReset<bool> synchronizing(&state->synchronizing, true);
 +        MovePane(*pane, *reference, *wrapper, /*block_moved=*/true,

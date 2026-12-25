@@ -24,6 +24,7 @@ is shown: after a reload, a crash, or closing the tab.
   it by then.
 - When the user goes back to a page, the draft wins over the older values that the browser keeps in session history.
   Nothing replaces what the user has typed since the page loaded.
+- Forms inside web components (shadow trees) are saved and restored like any other form.
 - Drafts come back without a question. A browser may show its own notice with a way to discard the draft.
 - Two tabs with the same form write one draft, and the last save wins.
 - Left for later, each with a sketch in the spec: a shorter lifetime chosen by the author, and custom elements.

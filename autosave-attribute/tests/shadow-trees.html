@@ -1,0 +1,160 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>autosave attribute: forms in shadow trees</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-the-end">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-unloading">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/frame.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const FORM = (key) => `<form autosave="${key}"><input name="a"></form>`;
+  // A component whose shadow tree is written in the page's markup.
+  const DECLARATIVE = (content) => `<div class="host"><template shadowrootmode="open">${content}</template></div>`;
+  const shadowForm = (frame, index = 0) => frame.contentDocument.querySelectorAll('.host')[index].shadowRoot.querySelector('form');
+
+  // An edit as the user makes one: input crosses the shadow boundary, and change doesn't.
+  function edit(control, value) {
+    control.value = value;
+    control.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // Inserts a component whose shadow tree a script makes, and returns its form.
+  function insertComponent(frame, content, mode = 'open') {
+    const host = frame.contentDocument.createElement('div');
+    const root = host.attachShadow({ mode });
+    root.innerHTML = content;
+    frame.contentDocument.body.append(host);
+    return root.querySelector('form');
+  }
+
+  // Saves a draft { a: text } under key from an ordinary form.
+  async function saveDraft(t, key, text) {
+    const frame = await openFrame(t, FORM(key));
+    edit(frame.contentDocument.forms[0].elements.a, text);
+    frame.remove();
+  }
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, DECLARATIVE(FORM(key)));
+    edit(shadowForm(frame).elements.a, 'draft');
+    frame.remove();
+    frame = await openFrame(t, `<script>
+      document.addEventListener('DOMContentLoaded', () => {
+        window.inShadow = document.querySelector('.host').shadowRoot.querySelector('input').value;
+      });
+    <\/script>${DECLARATIVE(FORM(key))}`);
+    assert_equals(frame.contentWindow.inShadow, 'draft',
+      'a form in a shadow tree that the parser made should be saved when the page is closed (#patch-unloading), and restored before DOMContentLoaded (#patch-the-end)');
+  }, 'a form in a declarative shadow tree is saved and restored');
+
+  for (const mode of ['open', 'closed']) {
+    promise_test(async (t) => {
+      const key = uniqueKey();
+      let frame = await openFrame(t, '<p>Loaded</p>');
+      edit(insertComponent(frame, FORM(key), mode).elements.a, 'draft');
+      frame.remove();
+      frame = await openFrame(t, '<p>Loaded</p>');
+      const form = insertComponent(frame, FORM(key), mode);
+      await settle(frame);
+      assert_equals(form.elements.a.value, 'draft',
+        'the form should be saved when the page is closed (#patch-unloading), and restored when its component is inserted (#patch-post-connection)');
+    }, `a form in ${mode === 'open' ? 'an open' : 'a closed'} shadow tree that script inserts is saved and restored`);
+  }
+
+  promise_test(async (t) => {
+    const outer = `<div class="outer"><template shadowrootmode="open">${DECLARATIVE('<form autosave><input name="a"></form>')}</template></div>`;
+    const html = `<form autosave><input name="a"></form>${outer}<form autosave><input name="a"></form>`;
+    const inputs = (frame) => [
+      frame.contentDocument.forms[0].elements.a,
+      frame.contentDocument.querySelector('.outer').shadowRoot.querySelector('.host').shadowRoot.querySelector('input'),
+      frame.contentDocument.forms[1].elements.a,
+    ];
+    const clear = (frame) => { for (const input of inputs(frame)) input.form.clearDraft?.(); };
+    let frame = await openFrame(t, html);
+    clear(frame); // In case an earlier run left a draft.
+    ['first', 'in the component', 'last'].forEach((text, i) => edit(inputs(frame)[i], text));
+    frame.remove();
+    frame = await openFrame(t, html);
+    const all = inputs(frame).map((input) => input.value);
+    clear(frame); // Restoring made the forms pending, so closing the page would save them again.
+    frame.remove();
+    // The same three drafts, in a page where every form is in the document tree.
+    frame = await openFrame(t, html);
+    ['first', 'in the component', 'last'].forEach((text, i) => edit(inputs(frame)[i], text));
+    frame.remove();
+    frame = await openFrame(t, '<form autosave><input name="a"></form>'.repeat(3));
+    const flat = [...frame.contentDocument.forms].map((form) => form.elements.a.value);
+    for (const form of frame.contentDocument.forms) form.clearDraft?.();
+    assert_array_equals(all, ['first', 'in the component', 'last'], 'each form with an empty autosave value should have a draft of its own, in a shadow tree too (#autosave-keys)');
+    assert_array_equals(flat, ['first', 'in the component', 'last'], 'the index counts the forms in shadow-including tree order: the one in the component is the second (#autosave-keys, step 8)');
+  }, 'forms with an empty autosave value are counted in shadow-including tree order');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key, 'draft');
+    const frame = await openFrame(t, '<p>Loaded</p>');
+    const host = frame.contentDocument.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = FORM(key);
+    const heard = [];
+    root.addEventListener('restore', (event) => heard.push(event.target.localName, event.composed));
+    frame.contentDocument.body.append(host);
+    await settle(frame);
+    assert_equals(root.querySelector('input').value, 'draft', 'precondition: the form shares the draft with an ordinary form of the same name, and is restored (#autosave-keys)');
+    assert_array_equals(heard, ['form', false], 'the component hears the restore event, which is not composed (#restoring)');
+    assert_false(frame.contentWindow.events.some((event) => event.startsWith('restore')), 'so the page outside doesn\'t (#restoring)');
+  }, 'the restore event of a form in a shadow tree stays in that tree');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    await saveDraft(t, key, 'draft');
+    let frame = await openFrame(t, DECLARATIVE(`<form autosave="${key}"></form>`));
+    const form = shadowForm(frame);
+    form.innerHTML = '<input name="a">';
+    await settle(frame);
+    await settle(frame);
+    assert_equals(form.elements.a.value, 'draft', 'a control that joins a form in a shadow tree later takes its value from the draft (#late-controls)');
+    form.reset();
+    frame.remove();
+    frame = await openFrame(t, FORM(key));
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, '', 'resetting a form in a shadow tree clears its draft (#patch-form-reset)');
+  }, 'later controls and reset work for a form in a shadow tree');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, `${DECLARATIVE(FORM(key))}<script>
+      const input = document.querySelector('.host').shadowRoot.querySelector('input');
+      input.value = 'typed early'; // An edit as the user makes one, while the page is loading.
+      input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    <\/script>`);
+    frame.remove();
+    frame = await openFrame(t, FORM(key));
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'typed early', 'an edit in a shadow tree while the page is loading should be saved (#saving)');
+  }, 'an edit to a form in a shadow tree while the page is loading is saved');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    let frame = await openFrame(t, '<p>Loaded</p>');
+    const form = insertComponent(frame, FORM(key));
+    // The component handles both events itself, with listeners on its shadow root.
+    const canceled = [];
+    for (const type of ['submit', 'reset']) form.getRootNode().addEventListener(type, (event) => { event.preventDefault(); canceled.push(type); });
+    edit(form.elements.a, 'draft');
+    form.requestSubmit();
+    form.reset();
+    assert_array_equals(canceled, ['submit', 'reset'], 'precondition: the component canceled both');
+    frame.remove();
+    frame = await openFrame(t, FORM(key));
+    assert_equals(frame.contentDocument.forms[0].elements.a.value, 'draft', 'a canceled submission or reset should keep the draft (#clearing, #patch-form-reset, #patch-form-submission)');
+  }, 'a submission and a reset that a component cancels at its shadow root keep the draft');
+</script>

@@ -251,4 +251,24 @@
     assert_array_equals(values(frame.contentDocument), ['', 'own'],
       'an edit made in the listener of a canceled restore is pending too, and is saved after the event: the new draft replaces the old one (#saving)');
   }, 'an edit made while the restore event is firing is saved after it');
+
+  promise_test(async (t) => {
+    const key = uniqueKey();
+    const html = `<form autosave="${key}"><input name="a"><textarea name="b"></textarea><select name="c"><option>x</option></select><input type="checkbox" name="d"></form>`;
+    let frame = await openFrame(t, html);
+    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft');
+    frame.remove();
+    frame = await openFrame(t, `<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>${html}`);
+    const { a, b, c, d } = frame.contentDocument.forms[0].elements;
+    a.setAttribute('value', 'default');
+    b.textContent = 'default';
+    c.innerHTML = '<option>y</option><option selected>z</option>';
+    d.setAttribute('checked', '');
+    assert_array_equals(values(frame.contentDocument), ['default', 'default', 'z', true], 'precondition: the restore was canceled, and the script changed what the page gives each control');
+    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
+    frame.remove();
+    frame = await openFrame(t, html);
+    assert_array_equals(values(frame.contentDocument), ['', 'draft', 'x', false],
+      'no control was changed by an edit, so the pending flag was not set, and the draft should be kept (#saving)');
+  }, 'after a canceled restore, a script that changes the controls\' default values doesn\'t delete the draft');
 </script>

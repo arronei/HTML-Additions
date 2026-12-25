@@ -25,8 +25,24 @@
     const page = new URL(document.URL);
     page.search = '';
     page.hash = '';
-    const index = [...document.querySelectorAll('form[autosave=""]')].indexOf(form);
+    const index = shadowIncluding(document, 'form[autosave=""]').indexOf(form);
     return PREFIX + JSON.stringify(['', page.href, index]);
+  }
+
+  // The shadow root of an element. Script can't see a closed one, so attachShadow() below notes those it makes.
+  // TODO: arronei: a closed shadow root written in markup, with shadowrootmode="closed", can't be found.
+  const closedRoots = new WeakMap();
+  const shadowRootOf = (element) => element.shadowRoot ?? closedRoots.get(element) ?? null;
+
+  // The elements that match a selector in a tree and the shadow trees in it, in shadow-including tree order.
+  function shadowIncluding(root, selector, found = []) {
+    if (root instanceof Element) {
+      if (root.matches(selector)) found.push(root);
+      const shadow = shadowRootOf(root);
+      if (shadow) shadowIncluding(shadow, selector, found);
+    }
+    for (const child of root.children ?? []) shadowIncluding(child, selector, found);
+    return found;
   }
 
   // §2.4 The draft store: localStorage, which throws in opaque origins such as sandboxed iframes.
@@ -294,34 +310,40 @@
   }
 
   // Saving: the user changed a saveable control. Capture, so a page that stops the event doesn't stop the save.
-  for (const type of ['input', 'change']) {
-    document.addEventListener(type, (event) => {
-      const form = event.target.form;
-      if (!form?.hasAttribute('autosave') || !isSaveableControl(event.target, form)) return;
-      if (mayRefill()) {
-        for (const control of event.target.type === 'radio' ? [event.target, ...radioGroup(event.target)] : [event.target]) {
-          keepOverHistory.set(control, savedValue(control));
-        }
-        undoHistory(); // Session history may have replaced the others already; don't save its values.
-      }
-      saveDraft(form);
-    }, true);
+  // On the document and on each shadow root: an event from a shadow tree is hidden from, or retargeted for, the page.
+  function listenForChanges(root) {
+    for (const type of ['input', 'change']) root.addEventListener(type, noteChange, true);
   }
+  function noteChange(event) {
+    const [target] = event.composedPath(); // In a shadow tree that isn't watched yet, event.target is its host.
+    const form = target.form;
+    if (!form?.hasAttribute('autosave') || !isSaveableControl(target, form)) return;
+    if (mayRefill()) {
+      for (const control of target.type === 'radio' ? [target, ...radioGroup(target)] : [target]) {
+        keepOverHistory.set(control, savedValue(control));
+      }
+      undoHistory(); // Session history may have replaced the others already; don't save its values.
+    }
+    saveDraft(form);
+  }
+  listenForChanges(document);
 
   // §3.3 Reset clears the draft, unless the reset event is canceled. Window's bubble phase runs after the page's
-  // own listeners on the form and the document.
-  window.addEventListener('reset', (event) => {
+  // own listeners on the form and the document. The event doesn't leave a shadow tree, so it is heard at its root.
+  const onReset = (event) => {
     if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
     clearDraft(event.target);
     for (const control of event.target.elements) keepOverHistory.delete(control);
-  });
+  };
+  window.addEventListener('reset', onReset);
 
   // §3.4 Submission clears the draft.
   // TODO: arronei: the spec waits for the response and keeps the draft after an error; script can't see the
   // response to a navigation, so the polyfill clears the draft when the form is submitted.
-  window.addEventListener('submit', (event) => {
+  const onSubmit = (event) => {
     if (!event.defaultPrevented && event.target instanceof HTMLFormElement) clearDraft(event.target);
-  });
+  };
+  window.addEventListener('submit', onSubmit);
   const submit = HTMLFormElement.prototype.submit; // form.submit() fires no submit event.
   HTMLFormElement.prototype.submit = function () {
     clearDraft(this);
@@ -331,18 +353,55 @@
   // §3.1 and §3.2 When to restore: every form at the end of parsing, and forms inserted after that.
   // TODO: arronei: the spec restores an inserted form during insertion; a MutationObserver runs a microtask later.
   const restoreAll = (root) => {
-    const forms = [...root.querySelectorAll?.('form[autosave]') ?? []];
-    if (root instanceof HTMLFormElement && root.hasAttribute('autosave')) forms.unshift(root);
-    for (const form of forms) {
+    for (const host of shadowIncluding(root, '*')) if (shadowRootOf(host)) watch(shadowRootOf(host));
+    for (const form of shadowIncluding(root, 'form[autosave]')) {
       restoreDraft(form);
       if (pendingForms.has(form)) saveDraft(form);
     }
+  };
+  // Listens to a shadow root and watches it for new nodes, once.
+  const watched = new WeakSet();
+  function watch(root) {
+    if (watched.has(root)) return;
+    watched.add(root);
+    listenForChanges(root);
+    // Added again as each event comes down to the form, so that they run after the component's own listeners here.
+    for (const [type, listener] of [['reset', onReset], ['submit', onSubmit]]) {
+      root.addEventListener(type, () => {
+        root.removeEventListener(type, listener);
+        root.addEventListener(type, listener);
+      }, true);
+    }
+    observer.observe(root, OBSERVED);
+  }
+  const attachShadow = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) {
+    const root = attachShadow.call(this, init);
+    if (root.mode === 'closed') closedRoots.set(this, root);
+    watch(root);
+    return root;
   };
   const restoreDocument = () => {
     if (draftsRestored) return;
     restoreAll(document);
     draftsRestored = true;
   };
+  const CONTROLS = 'input, textarea, select';
+  const OBSERVED = { childList: true, subtree: true, attributes: true, attributeFilter: ['name', 'form'] };
+  const observer = new MutationObserver((records) => {
+    if (document.readyState === 'loading') return;
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (!node.isConnected) continue;
+        restoreAll(node);
+        // §2.6.3 A control that joined a form may have an entry waiting for it.
+        for (const control of shadowIncluding(node, CONTROLS)) if (control.form) queueRestoreOfWaitingEntries(control.form);
+      }
+      // A control that gained a name, or another form owner, became a saveable control.
+      if (record.type === 'attributes' && record.target.form) queueRestoreOfWaitingEntries(record.target.form);
+    }
+  });
+  observer.observe(document, OBSERVED);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', restoreDocument, { once: true });
     // A page that is stopped while it loads fires no DOMContentLoaded. In a task, which doesn't run if the page was closed.
@@ -350,19 +409,4 @@
   } else {
     restoreDocument();
   }
-  const CONTROLS = 'input, textarea, select';
-  new MutationObserver((records) => {
-    if (document.readyState === 'loading') return;
-    for (const record of records) {
-      for (const node of record.addedNodes) {
-        if (!node.isConnected) continue;
-        restoreAll(node);
-        // §2.6.3 A control that joined a form may have an entry waiting for it.
-        const joined = node.matches?.(CONTROLS) ? [node] : [...(node.querySelectorAll?.(CONTROLS) ?? [])];
-        for (const control of joined) if (control.form) queueRestoreOfWaitingEntries(control.form);
-      }
-      // A control that gained a name, or another form owner, became a saveable control.
-      if (record.type === 'attributes' && record.target.form) queueRestoreOfWaitingEntries(record.target.form);
-    }
-  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['name', 'form'] });
 })();

@@ -39,7 +39,7 @@ browser without support also leaves the form alone.
 
 | Spec section | Code |
 | --- | --- |
-| 2.2 Autosave keys | `autosaveKeyOfForm` |
+| 2.2 Autosave keys | `autosaveKeyOfForm`, `shadowIncluding` |
 | 2.3 Saveable controls | `isSaveableControl`, `autofillFieldName`, `isChanged`, `savedValue`, `pageValue` |
 | 2.4 Drafts | `storage` (the draft store is `localStorage`), `waitingEntries` |
 | 2.5 Saving a draft | `saveDraft` and the `input` and `change` listeners |
@@ -50,7 +50,7 @@ browser without support also leaves the form alone.
 | 2.6.4 What the user agent may show | not polyfilled: the polyfill shows nothing |
 | 2.7 Clearing a draft | `clearDraft` |
 | 2.8 The IDL attribute and method | `autosave` getter and setter, `clearDraft()`, `onrestore` |
-| 3.1 and 3.2 When to restore | `restoreAll`, `restoreDocument`, the `DOMContentLoaded` listener, and the `MutationObserver` |
+| 3.1 and 3.2 When to restore | `restoreAll`, `restoreDocument`, `watch` (for shadow trees), the `DOMContentLoaded` listener, and the `MutationObserver` |
 | 3.3 and 3.4 Reset and submission | the `reset` and `submit` listeners, and the `submit()` wrapper |
 
 ## Where the polyfill differs from the spec
@@ -99,6 +99,9 @@ browser without support also leaves the form alone.
     observer runs, not in a task queued at the moment they join.
 15. **Old drafts.** A draft saved by an earlier version of the polyfill has no page values, and is restored without
     the check for values the server has changed.
+
+16. **Closed shadow trees in markup**, with `shadowrootmode="closed"`, are out of script's reach, so forms in them aren't
+    saved or restored. Closed ones that script makes with `attachShadow()` after the polyfill has loaded are.
 
 ## Expected failures in the conformance tests
 

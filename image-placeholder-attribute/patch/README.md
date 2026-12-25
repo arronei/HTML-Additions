@@ -6,12 +6,12 @@ Project Incubator updates the patch every day so that it still applies to the la
 
 | | |
 | --- | --- |
-| Patch | [`placeholder-attribute.patch`](placeholder-attribute.patch) · <a href="placeholder-attribute.patch" download>Download</a> |
+| Patch | [`image-placeholder-attribute.patch`](image-placeholder-attribute.patch) · <a href="image-placeholder-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=image-placeholder-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
 | Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
-| Runtime flag | `PlaceholderAttribute` |
+| Runtime flag | `ImagePlaceholderAttribute` |
 
 ## Checks
 
@@ -22,15 +22,15 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 139/166 proposal tests; web_tests: 14 tests ran as expected, 9 didn't: New failures: wpt_internal/placeholder-attribute/loading-state.html, wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/placeholder-attribute/pseudo-element.html, wpt_internal/placeholder-attribute/presentational-hint.html, wpt_internal/placeholder-attribute/loading-held.https.html, wpt_internal/placeholder-attribute/showing-held.https.html, wpt_internal/placeholder-attribute/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 374 tests ran as expected (366 passed, 8 didn't), 13 didn't: 4 of them also fail without the feature. New failures: wpt_internal/placeholder-attribute/presentational-hint.html, wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/placeholder-attribute/edge-cases.html, wpt_internal/placeholder-attribute/loading-state.html, wpt_internal/placeholder-attribute/pseudo-element.html, wpt_internal/placeholder-attribute/showing-held.https.html, wpt_internal/placeholder-attribute/loading-held.https.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 139/166 proposal tests; web_tests: 14 tests ran as expected, 9 didn't: New failures: wpt_internal/image-placeholder-attribute/loading-state.html, wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/image-placeholder-attribute/pseudo-element.html, wpt_internal/image-placeholder-attribute/presentational-hint.html, wpt_internal/image-placeholder-attribute/loading-held.https.html, wpt_internal/image-placeholder-attribute/showing-held.https.html, wpt_internal/image-placeholder-attribute/edge-cases.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 374 tests ran as expected (366 passed, 8 didn't), 13 didn't: 4 of them also fail without the feature. New failures: wpt_internal/image-placeholder-attribute/presentational-hint.html, wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/image-placeholder-attribute/edge-cases.html, wpt_internal/image-placeholder-attribute/loading-state.html, wpt_internal/image-placeholder-attribute/pseudo-element.html, wpt_internal/image-placeholder-attribute/showing-held.https.html, wpt_internal/image-placeholder-attribute/loading-held.https.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 359 tests ran as expected (353 passed, 6 didn't), 5 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
-Adds the `placeholder` attribute to `img` and `video`, which shows something while the image or video loads. It is gated on the `PlaceholderAttribute` runtime feature, implied by HTMLAdditions.
+Adds the `placeholder` attribute to `img` and `video`, which shows something while the image or video loads. It is gated on the `ImagePlaceholderAttribute` runtime feature, implied by HTMLAdditions.
 
 **Attribute and property**
 
@@ -101,9 +101,9 @@ which keeps the patch's commit message and author:
 
 ```sh
 git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/placeholder-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/image-placeholder-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
-python3 path/to/apply-patches.py path/to/placeholder-attribute.patch
+python3 path/to/apply-patches.py path/to/image-placeholder-attribute.patch
 ```
 
 [`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
@@ -176,56 +176,56 @@ The patch changes these files:
 - `third_party/blink/renderer/platform/graphics/paint/display_item.cc`
 - `third_party/blink/renderer/platform/graphics/paint/display_item.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/README.md`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/REQUIREMENTS.md`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/accessibility.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/baseline-passes.json`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/csp.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/edge-cases.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/fetching-held.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/fetching.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/held-worker.js`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/idl.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-held.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/loading-state.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/assistive-technology-manual.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/fade-manual.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/forced-colors-manual.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/indicators-manual.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/manual.css`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/manual.js`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/manual/reduced-motion-manual.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/presentational-hint.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/property.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/pseudo-element.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/above-content-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/above-content.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/background-placeholder-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/background-placeholder.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/color-fills-content-box-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/color-fills-content-box.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/gone-when-loaded-or-failed-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/held.js`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-not-loaded-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-not-loaded.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-object-fit-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/image-object-fit.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/indicator-blank-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-centered-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-centered.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color-ref.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/baseline.jpg`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/fixture.js`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/frame.webm`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/preview.png`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/progressive.jpg`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/resources/windows-1252.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/security.html`
-- `third_party/blink/web_tests/wpt_internal/placeholder-attribute/showing-held.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/README.md`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/accessibility.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/baseline-passes.json`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/csp.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/edge-cases.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/fetching-held.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/fetching.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/held-worker.js`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/idl.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/loading-held.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/loading-state.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/assistive-technology-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/fade-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/forced-colors-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/indicators-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/manual.css`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/manual.js`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/reduced-motion-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/presentational-hint.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/property.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/pseudo-element.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/above-content-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/above-content.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/background-placeholder-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/background-placeholder.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/held.js`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/image-not-loaded-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/image-not-loaded.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/image-object-fit-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/image-object-fit.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/indicator-blank-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/spinner-centered-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/spinner-centered.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color-ref.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/resources/baseline.jpg`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/resources/fixture.js`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/resources/frame.webm`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/resources/preview.png`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/resources/progressive.jpg`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/resources/windows-1252.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/security.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/showing-held.https.html`
 - `tools/metrics/histograms/enums.xml`
 
 ## Build
@@ -246,7 +246,7 @@ To turn on only this proposal, or in `content_shell`, which has no flags page, u
 line:
 
 ```sh
-out/Default/chrome --enable-blink-features=PlaceholderAttribute
+out/Default/chrome --enable-blink-features=ImagePlaceholderAttribute
 ```
 
 On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
@@ -264,13 +264,13 @@ On Windows the browser is `out\Default\chrome.exe`, and on macOS it is
 Run the proposal's [tests](../tests/) against your build:
 
 ```sh
-CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=PlaceholderAttribute node tools/run-tests.mjs image-placeholder-attribute
+CHROME=/path/to/chromium/src/out/Default/chrome CHROME_ARGS=--enable-blink-features=ImagePlaceholderAttribute node tools/run-tests.mjs image-placeholder-attribute
 ```
 
-To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/placeholder-attribute/` and run:
+To run them with Chromium's own runner, copy them into `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/` and run:
 
 ```sh
-vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=PlaceholderAttribute wpt_internal/placeholder-attribute
+vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=ImagePlaceholderAttribute wpt_internal/image-placeholder-attribute
 ```
 
 ## Changes since the last patch

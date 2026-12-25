@@ -8,7 +8,7 @@ The daily run on 2026-12-25 rebuilt this patch on Chromium [`82d80ef58c`](https:
 
 ### Works: Not passed
 
-139/166 proposal tests; web_tests: 14 tests ran as expected, 9 didn't: New failures: wpt_internal/placeholder-attribute/loading-state.html, wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/placeholder-attribute/pseudo-element.html, wpt_internal/placeholder-attribute/presentational-hint.html, wpt_internal/placeholder-attribute/loading-held.https.html, wpt_internal/placeholder-attribute/showing-held.https.html, wpt_internal/placeholder-attribute/edge-cases.html
+139/166 proposal tests; web_tests: 14 tests ran as expected, 9 didn't: New failures: wpt_internal/image-placeholder-attribute/loading-state.html, wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/image-placeholder-attribute/pseudo-element.html, wpt_internal/image-placeholder-attribute/presentational-hint.html, wpt_internal/image-placeholder-attribute/loading-held.https.html, wpt_internal/image-placeholder-attribute/showing-held.https.html, wpt_internal/image-placeholder-attribute/edge-cases.html
 
 Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 2.5 minutes.
 
@@ -27,7 +27,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   assert_equals: before the stall timeout, the img:stalled::image-placeholder rule does not apply: the color is the user agent&#39;s GrayText expected &quot;rgb(109, 109, 109)&quot; but got &quot;rgb(0, 0, 0)&quot;</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/loading-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/loading-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -41,18 +41,18 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/presentational-hint.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/presentational-hint.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
   This is a testharness.js-based test.
   Found 1 FAIL, 0 TIMEOUT, 0 NOTRUN.
   [FAIL] parsing &quot;#12&quot;
-    assert_equals: placeholder=&quot;#12&quot; on an img: &quot;#12&quot; is not a valid hex color, so it is a URL: a fragment of the document&#39;s own address (steps 4 and 5) expected &quot;url(\\&quot;http://web-platform.test:8001/wpt_internal/placeholder-attribute/presentational-hint.html#12\\&quot;)&quot; but got &quot;url(\\&quot;#12\\&quot;)&quot;
+    assert_equals: placeholder=&quot;#12&quot; on an img: &quot;#12&quot; is not a valid hex color, so it is a URL: a fragment of the document&#39;s own address (steps 4 and 5) expected &quot;url(\\&quot;http://web-platform.test:8001/wpt_internal/image-placeholder-attribute/presentational-hint.html#12\\&quot;)&quot; but got &quot;url(\\&quot;#12\\&quot;)&quot;
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/pseudo-element.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/pseudo-element.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -73,7 +73,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
     assert_equals: a video with no poster whose networkState is not NETWORK_LOADING does not show shimmer: &quot;Nothing is being fetched for a loading indicator to report&quot; (#showing) expected &quot;0&quot; but got &quot;1&quot;</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -82,7 +82,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - Document 00005D5C021038C8 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -91,7 +91,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - Document 00002B0C021038C8 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -100,7 +100,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - Document 000059AC021077E8 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/loading-state.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/loading-state.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -110,7 +110,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/showing-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/showing-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -131,7 +131,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
     assert_equals: when inserted, #image-button: other replaced elements are waiting for their image &quot;Never, for now&quot;, so they never show a placeholder: the user agent rule gives it opacity 0 (#waiting, #ua-styles, #later-elements) expected &quot;0&quot; but got &quot;1&quot;</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -228,11 +228,11 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   assert_equals: an img whose srcset selects no source is broken, as HTML says, the same way an empty src is: it should match :failed and not :loading (#loading-state) expected &quot;:failed&quot; but got &quot;neither&quot;</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/manual/assistive-technology-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/fade-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/indicators-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/forced-colors-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/reduced-motion-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/assistive-technology-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/fade-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/indicators-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/forced-colors-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/reduced-motion-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>28 passed</summary>
 
@@ -250,26 +250,26 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `image-placeholder-attribute/tests/reftests/image-not-loaded.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/image-object-fit.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/spinner-centered.https.html` (1/1 subtests)
-- `wpt_internal/placeholder-attribute/accessibility.html`
-- `wpt_internal/placeholder-attribute/fetching.html`
-- `wpt_internal/placeholder-attribute/reftests/color-fills-content-box.html`
-- `wpt_internal/placeholder-attribute/reftests/image-not-loaded.https.html`
-- `wpt_internal/placeholder-attribute/reftests/image-object-fit.html`
-- `wpt_internal/placeholder-attribute/reftests/background-placeholder.https.html`
-- `wpt_internal/placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
-- `wpt_internal/placeholder-attribute/reftests/spinner-centered.https.html`
-- `wpt_internal/placeholder-attribute/reftests/above-content.https.html`
-- `wpt_internal/placeholder-attribute/idl.html`
-- `wpt_internal/placeholder-attribute/fetching-held.https.html`
-- `wpt_internal/placeholder-attribute/security.html`
-- `wpt_internal/placeholder-attribute/property.html`
-- `wpt_internal/placeholder-attribute/csp.html`
+- `wpt_internal/image-placeholder-attribute/accessibility.html`
+- `wpt_internal/image-placeholder-attribute/fetching.html`
+- `wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-not-loaded.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-object-fit.html`
+- `wpt_internal/image-placeholder-attribute/reftests/background-placeholder.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-centered.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/above-content.https.html`
+- `wpt_internal/image-placeholder-attribute/idl.html`
+- `wpt_internal/image-placeholder-attribute/fetching-held.https.html`
+- `wpt_internal/image-placeholder-attribute/security.html`
+- `wpt_internal/image-placeholder-attribute/property.html`
+- `wpt_internal/image-placeholder-attribute/csp.html`
 
 </details>
 
 ### Memory safety: Not passed
 
-374 tests ran as expected (366 passed, 8 didn't), 13 didn't: 4 of them also fail without the feature. New failures: wpt_internal/placeholder-attribute/presentational-hint.html, wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/placeholder-attribute/edge-cases.html, wpt_internal/placeholder-attribute/loading-state.html, wpt_internal/placeholder-attribute/pseudo-element.html, wpt_internal/placeholder-attribute/showing-held.https.html, wpt_internal/placeholder-attribute/loading-held.https.html
+374 tests ran as expected (366 passed, 8 didn't), 13 didn't: 4 of them also fail without the feature. New failures: wpt_internal/image-placeholder-attribute/presentational-hint.html, wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/image-placeholder-attribute/edge-cases.html, wpt_internal/image-placeholder-attribute/loading-state.html, wpt_internal/image-placeholder-attribute/pseudo-element.html, wpt_internal/image-placeholder-attribute/showing-held.https.html, wpt_internal/image-placeholder-attribute/loading-held.https.html
 
 Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 6.2 minutes.
 
@@ -277,7 +277,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 #### Didn't pass or didn't run
 
-- `wpt_internal/placeholder-attribute/loading-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/loading-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -291,7 +291,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/showing-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/showing-held.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -312,7 +312,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
     assert_equals: when inserted, #image-button: other replaced elements are waiting for their image &quot;Never, for now&quot;, so they never show a placeholder: the user agent rule gives it opacity 0 (#waiting, #ua-styles, #later-elements) expected &quot;0&quot; but got &quot;1&quot;</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/pseudo-element.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/pseudo-element.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -333,7 +333,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
     assert_equals: a video with no poster whose networkState is not NETWORK_LOADING does not show shimmer: &quot;Nothing is being fetched for a loading indicator to report&quot; (#showing) expected &quot;0&quot; but got &quot;1&quot;</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/loading-state.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/loading-state.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -343,7 +343,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -357,7 +357,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/reftests/spinner-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -366,7 +366,7 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - Document 00007EA402103910 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/reftests/spinner-pseudo-color.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -375,18 +375,18 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - Document 00007EE402105BC0 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/presentational-hint.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/presentational-hint.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
   This is a testharness.js-based test.
   Found 1 FAIL, 0 TIMEOUT, 0 NOTRUN.
   [FAIL] parsing &quot;#12&quot;
-    assert_equals: placeholder=&quot;#12&quot; on an img: &quot;#12&quot; is not a valid hex color, so it is a URL: a fragment of the document&#39;s own address (steps 4 and 5) expected &quot;url(\\&quot;http://web-platform.test:8001/wpt_internal/placeholder-attribute/presentational-hint.html#12\\&quot;)&quot; but got &quot;url(\\&quot;#12\\&quot;)&quot;
+    assert_equals: placeholder=&quot;#12&quot; on an img: &quot;#12&quot; is not a valid hex color, so it is a URL: a fragment of the document&#39;s own address (steps 4 and 5) expected &quot;url(\\&quot;http://web-platform.test:8001/wpt_internal/image-placeholder-attribute/presentational-hint.html#12\\&quot;)&quot; but got &quot;url(\\&quot;#12\\&quot;)&quot;
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/placeholder-attribute/reftests/shimmer-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -495,28 +495,28 @@ Ran 2026-12-25 02:51 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   </details>
 - `external/wpt/html/semantics/embedded-content/the-img-element/update-the-image-data/src-then-lazy-load.html`: **skipped**. Chromium's TestExpectations skips it (`crbug.com/375209498 crbug.com/568811068 external/wpt/html/semantics/embedded-content/the-img-element/update-the-image-data/src-then-lazy-load.html [ Skip Timeout ]`)
 - `external/wpt/html/semantics/embedded-content/the-img-element/ismap/img-ismap-coordinates-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/indicators-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/reduced-motion-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/assistive-technology-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/forced-colors-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/placeholder-attribute/manual/fade-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/indicators-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/reduced-motion-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/assistive-technology-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/forced-colors-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/fade-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>366 passed</summary>
 
-- `wpt_internal/placeholder-attribute/fetching-held.https.html`
-- `wpt_internal/placeholder-attribute/reftests/background-placeholder.https.html`
-- `wpt_internal/placeholder-attribute/reftests/above-content.https.html`
-- `wpt_internal/placeholder-attribute/reftests/image-object-fit.html`
-- `wpt_internal/placeholder-attribute/reftests/spinner-centered.https.html`
-- `wpt_internal/placeholder-attribute/reftests/image-not-loaded.https.html`
-- `wpt_internal/placeholder-attribute/reftests/color-fills-content-box.html`
-- `wpt_internal/placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
-- `wpt_internal/placeholder-attribute/csp.html`
-- `wpt_internal/placeholder-attribute/fetching.html`
-- `wpt_internal/placeholder-attribute/property.html`
-- `wpt_internal/placeholder-attribute/accessibility.html`
-- `wpt_internal/placeholder-attribute/idl.html`
-- `wpt_internal/placeholder-attribute/security.html`
+- `wpt_internal/image-placeholder-attribute/fetching-held.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/background-placeholder.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/above-content.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-object-fit.html`
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-centered.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-not-loaded.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box.html`
+- `wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `wpt_internal/image-placeholder-attribute/csp.html`
+- `wpt_internal/image-placeholder-attribute/fetching.html`
+- `wpt_internal/image-placeholder-attribute/property.html`
+- `wpt_internal/image-placeholder-attribute/accessibility.html`
+- `wpt_internal/image-placeholder-attribute/idl.html`
+- `wpt_internal/image-placeholder-attribute/security.html`
 - `external/wpt/html/semantics/embedded-content/the-img-element/update-the-image-data/current-request-microtask.html`
 - `external/wpt/html/semantics/embedded-content/the-img-element/update-the-image-data/lazy-out-of-band-load.html`
 - `external/wpt/html/semantics/embedded-content/the-img-element/update-the-image-data/not-broken-while-load-task-scheduled.html`
@@ -1360,7 +1360,7 @@ No per-test record: this check ran before the results page existed, or has no te
 
 **Passed**: 44/44 proposal tests; web_tests: All 6 tests ran as expected.
 
-The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/placeholder-attribute`.
+The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/image-placeholder-attribute`.
 
 Ran 2026-12-18 05:32 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.2 minutes.
 
@@ -1373,12 +1373,12 @@ Ran 2026-12-18 05:32 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 - `image-placeholder-attribute/tests/presentational-hint.html` (18/18 subtests)
 - `image-placeholder-attribute/tests/property.html` (5/5 subtests)
 - `image-placeholder-attribute/tests/pseudo-element.html` (4/4 subtests)
-- `wpt_internal/placeholder-attribute/property.html`
-- `wpt_internal/placeholder-attribute/edge-cases.html`
-- `wpt_internal/placeholder-attribute/pseudo-element.html`
-- `wpt_internal/placeholder-attribute/loading-state.html`
-- `wpt_internal/placeholder-attribute/idl.html`
-- `wpt_internal/placeholder-attribute/presentational-hint.html`
+- `wpt_internal/image-placeholder-attribute/property.html`
+- `wpt_internal/image-placeholder-attribute/edge-cases.html`
+- `wpt_internal/image-placeholder-attribute/pseudo-element.html`
+- `wpt_internal/image-placeholder-attribute/loading-state.html`
+- `wpt_internal/image-placeholder-attribute/idl.html`
+- `wpt_internal/image-placeholder-attribute/presentational-hint.html`
 
 </details>
 

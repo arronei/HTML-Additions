@@ -42,7 +42,7 @@ node tools/run-tests.mjs --polyfill tabs-element-v2/
 
 All 13 tests in `test.html` pass in Chrome.
 
-With the polyfill, the [conformance tests](../tests/) pass 219 of 298 subtests. The 79 in [expected-failures.json](expected-failures.json) are
+With the polyfill, the [conformance tests](../tests/) pass 221 of 300 subtests. The 79 in [expected-failures.json](expected-failures.json) are
 1 **limit of script** (no script could pass it), 65 **polyfill gaps** (script could, the polyfill doesn't), and 13 **polyfill bugs** (what it does is
 wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each one with its label. The items below say which are which.
 

@@ -174,7 +174,7 @@
       layout.observe(tab);
       set(tab, 'aria-selected', String(on));
       const panel = panelOf(tab);
-      if (panel) set(tab, 'aria-controls', panel.id); else unset(tab, 'aria-controls');
+      if (on && panel) set(tab, 'aria-controls', panel.id); else unset(tab, 'aria-controls');
       if (tab.hasAttribute('disabled')) set(tab, 'aria-disabled', 'true'); else unset(tab, 'aria-disabled');
       set(tab, 'tabindex', tab === stop ? '0' : '-1');
     }
@@ -328,6 +328,16 @@
     if (tab) selectForUser(tab);
   });
 
+  // Space acts when it is released, if the tab has had focus since it was pressed, as for a button.
+  let spaceAt = null;
+  document.addEventListener('focusin', () => spaceAt = null);
+  window.addEventListener('keyup', (event) => {
+    if (event.key !== ' ') return;
+    const tab = spaceAt;
+    spaceAt = null;
+    if (tab && !event.defaultPrevented && event.target === tab) tab.click();
+  });
+
   window.addEventListener('keydown', (event) => {
     if (event.defaultPrevented) return;
     const tab = isTab(event.target) && ownerOfTab(event.target) ? event.target : null;
@@ -349,7 +359,8 @@
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      tab.click();
+      if (event.key === ' ') spaceAt = tab;
+      else tab.click();
       return;
     }
     const strip = stripOf(tabs);

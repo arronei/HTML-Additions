@@ -62,6 +62,7 @@ Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` ru
 
 ### Not implemented yet
 
+- **Known issue:** after deleting all the text, newly typed text doesn't appear. Typing over a selection of two or more paragraphs loses what is typed. Emptying a single block moves the caret to a neighboring block. A fix is being tested.
 - **Drag from another editable region of the page** ([#clipboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard)): copied, not moved, when the region holds the field too. The spec only asks that a drag within the field moves.
 - **Markdown** ([#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing)): 641 of GFM's 672 examples give the same content. The rest are link destinations, which aren't percent-encoded, the autolinks extension that the spec leaves out, and the tags that GFM filters.
 - **Terms in terms** ([#locked-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#locked-blocks)): a `dt` or `dd` inside another part of the same `dl` is content of that part only. The spec's "descendants" would keep its text twice.

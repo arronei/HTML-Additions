@@ -1,5 +1,7 @@
 # The `richtext` attribute patch: test results
 
+> **Known issue:** after deleting all the text, newly typed text doesn't appear. Typing over a selection of two or more paragraphs loses what is typed. Emptying a single block moves the caret to a neighboring block. A fix is being tested.
+
 Every test and check behind the [patch page](README.md)'s Checks table. For anything that didn't pass or didn't run, it says why when that's known, with an excerpt of the test's log.
 
 ## Works

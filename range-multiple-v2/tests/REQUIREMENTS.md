@@ -7,9 +7,9 @@ How each is checked: **automated** (testharness.js), **testdriver** (testdriver.
 **manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 requirement holds.
 
-Summary: 89 requirements. **77 covered**, **2 by a proxy**, **7 partly** (manual only), **1 gap**, **2 untestable**.
+Summary: 90 requirements. **77 covered**, **2 by a proxy**, **8 partly**, **1 gap**, **2 untestable**.
 
-There are 155 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
+There are 157 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -101,8 +101,9 @@ There are 155 subtests in 9 files, and two manual pages with 17 steps. None pass
 | RG-85 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | Where an input sits in the content doesn't change how its thumb is focused and moved, or where it is drawn. | pointer.html: "an input in a positioned box works like any other"; styling.html: "the box of an input in a positioned box is its thumb's" | testdriver | covered |
 | RG-86 | [#pseudo-elements](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pseudo-elements) | The object from `getComputedStyle()` is live, and follows the part its argument names. | styling.html: "a computed style object follows the part that its argument names" | automated | covered |
 | RG-87 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box of an input is its thumb's, in position and size, also in a positioned box, right to left, and with a styled thumb. The input's own size and margins don't change it. | styling.html: "the box of an input is its thumb's (ltr)"; styling.html: "the box of an input is its thumb's (rtl)"; styling.html: "the box of an input in a positioned box is its thumb's"; styling.html: "the box of an input has the size its thumb is styled with" | automated | covered |
-| RG-88 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box is up to date after a change of value. | styling.html: "the box of an input follows its value" | automated | covered |
+| RG-88 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box is up to date after a change of value, and after an input is added or shown. | styling.html: "the box of an input follows its value"; styling.html: "the box of an input is up to date after an input is added or shown" | automated | covered |
 | RG-89 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The center of an input's box is on its thumb, so a press there picks that thumb. | styling.html: "a press on the center of an input's box is on its thumb" | testdriver | covered |
+| RG-90 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The slider scrolls and is clipped with the group. | styling.html: "the thumbs scroll with the group" | automated | partly: clipping is not checked |
 
 ## Changes to existing subtests
 
@@ -114,5 +115,5 @@ built-in element can extend the interface". Everything else added since the firs
 
 ## Expected failures with the polyfill
 
-15 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
+16 subtests are in [expected-failures.json](../polyfill/expected-failures.json). The polyfill's
 [README](../polyfill/README.md#run-the-tests) says why each fails.

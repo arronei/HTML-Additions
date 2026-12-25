@@ -164,6 +164,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/range-multiple/keyboard.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/mingap.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/styling.html`

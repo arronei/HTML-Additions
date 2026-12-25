@@ -41,6 +41,7 @@ A `<selectfilter>` element: a text field in the picker of a customizable `<selec
 | [polyfill/](polyfill/) | A polyfill and the [polyfill demo](polyfill/demo.html). |
 | [demo/](demo/) | The [native demo (no polyfill)](demo/index.html): checks a browser's own implementation. |
 | [tests/](tests/) | Conformance tests for browsers, and [what they cover](tests/REQUIREMENTS.md). |
+| [patch/](patch/) | An experimental Chromium patch, [provided as is](../daily-patch/#patches-are-provided-as-is): what it implements, its [test results](patch/RESULTS.md), its [changes side by side](../diff/?patch=filterable-select), and the [patch file](patch/filterable-select.patch). It builds on the [clearable attribute](../clearable-attribute/patch/) patch. |
 
 ## License and credit
 

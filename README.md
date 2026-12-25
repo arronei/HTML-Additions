@@ -21,7 +21,7 @@ Ideas for new HTML features, each with a spec, tests, a polyfill, and a demo. Mo
 | [Toggle buttons](toggle-button/) | A `toggle` attribute for buttons that stay pressed, such as Bold or Mute. | [Demo](toggle-button/polyfill/demo.html) | [Patch](toggle-button/patch/) |
 | [Range with several thumbs](range-multiple/) ([version 2](range-multiple-v2/)) | A range input with a low and a high thumb, such as for a price filter. | [Demo](range-multiple/polyfill/demo.html) | [Patch](range-multiple/patch/) |
 | [Select multiple](select-multiple/) | Chips, a remove button and a "+2" count inside a customizable select. | [Demo](select-multiple/polyfill/demo.html) | [Patch](select-multiple/patch/) |
-| [Filterable select](filterable-select/) | A text field in a select's picker that leaves out the options that don't match. | [Demo](filterable-select/polyfill/demo.html) | None yet |
+| [Filterable select](filterable-select/) | A text field in a select's picker that leaves out the options that don't match. | [Demo](filterable-select/polyfill/demo.html) | [Patch](filterable-select/patch/) |
 | [Clearable attribute](clearable-attribute/) | A clear button for text fields, dates, files and selects. | [Demo](clearable-attribute/polyfill/demo.html) | [Patch](clearable-attribute/patch/) |
 | [Reveal attribute](reveal-attribute/) | A browser button that shows and hides a password. | [Demo](reveal-attribute/polyfill/demo.html) | [Patch](reveal-attribute/patch/) |
 | [Richtext attribute](richtext-attribute/) | A `<textarea>` for rich text that submits HTML or Markdown. | [Demo](richtext-attribute/polyfill/demo.html) | [Patch](richtext-attribute/patch/) |

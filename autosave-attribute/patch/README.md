@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`autosave-attribute.patch`](autosave-attribute.patch) · <a href="autosave-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=autosave-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | Verified 2026-12-18: it applied, built, and passed 39 of 39 tests |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
 | Runtime flag | `AutosaveAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 39/39 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 145/169 proposal tests; web_tests: 6 tests ran as expected, 6 didn't: New failures: wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-timing.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/keys.html, wpt_internal/autosave-attribute/restore-values.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 295 tests ran as expected, 9 didn't: 3 of them also fail without the feature. New failures: wpt_internal/autosave-attribute/keys.html, wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-values.html, wpt_internal/autosave-attribute/restore-timing.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 289 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -93,8 +93,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
-git checkout -b incubator/autosave-attribute 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/autosave-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/autosave-attribute.patch
 ```
@@ -222,3 +222,13 @@ Updated to the 2026-12-22 spec and its current tests.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "autosave-attribute patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [The `autosave` attribute](https://github.com/arronei/HTML-Additions/tree/main/autosave-attribute) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

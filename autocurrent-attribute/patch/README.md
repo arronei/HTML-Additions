@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`autocurrent-attribute.patch`](autocurrent-attribute.patch) · <a href="autocurrent-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=autocurrent-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-17. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. Last verified 2026-12-17. |
 | Runtime flag | `AutocurrentAttribute` |
 
 ## Checks
@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Not passed: 74/75 proposal tests; web_tests: 5 tests ran as expected, 2 didn't: New failures: wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html, wpt_internal/autocurrent-attribute/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 158 tests ran as expected (157 passed, 1 didn't), 5 didn't: 1 of them also fail without the feature. New failures: wpt_internal/autocurrent-attribute/edge-cases.html, wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 154 tests ran as expected (153 passed, 1 didn't), 2 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 159 tests ran as expected, 4 didn't: 1 of them also fail without the feature. New failures: wpt_internal/autocurrent-attribute/edge-cases.html, wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 154 tests ran as expected, 2 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -94,8 +94,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/autocurrent-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/autocurrent-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/autocurrent-attribute.patch
 ```

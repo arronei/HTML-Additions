@@ -7,6 +7,8 @@
  * them: attributes that start with `data-switch-` for `:checked` and the other states, `--switch-position` for
  * `switch-position`, `::before` for a thumb the author didn't write, and real ARIA attributes. Those spots, and the
  * other approximations, are listed in README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

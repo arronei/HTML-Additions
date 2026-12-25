@@ -10,6 +10,8 @@
  * It builds on the browser's own `command` and `commandfor` support, which runs the popover and dialog commands.
  * Function names follow the spec's algorithm names. Where script can't do what a browser engine can, the code
  * approximates; those spots are marked `TODO: arronei:` and listed in README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

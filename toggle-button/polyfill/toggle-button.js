@@ -1,4 +1,6 @@
 // Polyfill for the toggle, pressed, and togglegroup attributes of <button>. See ../spec/ and README.md.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
   const proto = HTMLButtonElement.prototype;

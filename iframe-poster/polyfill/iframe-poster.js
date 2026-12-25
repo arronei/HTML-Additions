@@ -7,6 +7,8 @@
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * Script can't stop the browser from sending the frame's request: it cancels the frame before its
  * document runs and draws the facade into the frame's blank document instead. See README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

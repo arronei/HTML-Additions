@@ -8,6 +8,8 @@
  * editor shown after it. The editor's DOM is the model. Every change is run through `clean()`, which is the
  * sanitizer, and then serialized, so `value` is always canonical. Where script can't do what a browser engine can,
  * the code approximates; those spots are marked `TODO: arronei:` and listed in README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

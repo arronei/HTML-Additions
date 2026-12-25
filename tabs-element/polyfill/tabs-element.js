@@ -3,6 +3,8 @@
 // Load it with a plain <script> anywhere in the page. It does nothing in a browser that has HTMLTabsElement. It
 // can't add ::tab-list, ::tab-panel, or :open, and it adds attributes to the elements to make them work; see the
 // README for what differs from the spec.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
   if ('HTMLTabsElement' in window) return;

@@ -13,6 +13,8 @@
  * for them is still in this file, switched off: set window.notePresentationsPolyfill = true before this script
  * loads to turn it on. Without it `float: sidenote` and `float: popover` are dropped, as in a browser that has only the
  * note element, and the note stays a footnote.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

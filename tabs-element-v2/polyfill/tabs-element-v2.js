@@ -3,6 +3,8 @@
 // Load it with a plain <script> anywhere in the page. It does nothing in a browser that has HTMLTabPanelElement.
 // The spec's states are plain attributes (selected on the tab, active on the panel), so the polyfill keeps them as
 // the spec does. See the README for what differs.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
   if ('HTMLTabPanelElement' in window) return;

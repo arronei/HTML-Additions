@@ -41,3 +41,6 @@ Specs are written in [Bikeshed](https://speced.github.io/bikeshed/). To build on
 pip install bikeshed
 bikeshed spec <proposal>/spec/index.bs <proposal>/spec/index.html
 ```
+
+For a new spec, copy `copyright.include` from another proposal's `spec/` folder, change the title in it, and add
+`Local Boilerplate: copyright yes` to the metadata in `index.bs`. Without them, Bikeshed marks the spec as CC0.

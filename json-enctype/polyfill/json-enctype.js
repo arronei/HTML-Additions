@@ -6,6 +6,8 @@
  * Function names follow the spec's algorithm names, so the two can be read side by side.
  * A script can't make a navigation with a JSON body, so the polyfill sends the request with fetch() and writes the
  * response into the target window. README.md lists this and the other differences.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

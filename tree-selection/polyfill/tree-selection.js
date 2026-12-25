@@ -3,6 +3,8 @@
 // Load it with a plain <script> in place of the tree element's polyfill. Selection and the current item are built
 // into ../../tree-element/polyfill/tree-element.js behind a switch, so that one script holds the focus, keyboard,
 // and pointer handling for both levels. This file turns the switch on and loads that script.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
   if ('HTMLTreeElement' in window && 'selectable' in HTMLElement.prototype) return;

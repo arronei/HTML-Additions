@@ -7,6 +7,8 @@
  * Script can't unmask a password field, so while a value shows, the field's type is really "text". The spec says the
  * opposite; README.md lists what that changes.
  * A text field with reveal (a masked text field) is masked with -webkit-text-security, through a marker attribute.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

@@ -1,5 +1,7 @@
 // Polyfill for the <selectfilter> element. See ../spec/ and README.md. The browser itself has to support base appearance
 // for <select>, and it opens and closes the picker.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
   if ('HTMLSelectFilterElement' in globalThis) return;

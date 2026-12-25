@@ -7,6 +7,8 @@
  * user agent shadow tree, or an accessible description, so the polyfill stands in for them: `[data-reported]` for
  * `:reported`, generated content for the browser's message, and `aria-describedby` for the description. Those spots,
  * and the other approximations, are listed in README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

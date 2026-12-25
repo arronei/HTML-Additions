@@ -8,6 +8,8 @@
  * validity message, and customError and valueMismatch are patched to tell the two apart. Where script can't
  * observe what a browser engine can, the code approximates; those spots are marked `TODO: arronei:` and listed in
  * README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

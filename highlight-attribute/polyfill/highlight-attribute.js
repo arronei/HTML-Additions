@@ -4,6 +4,8 @@
 // CSS Custom Highlight API: one Highlight per token category, registered as "token-<category>", and one per category
 // and language, registered as "token-<category>-in-<language>". It rewrites ::token(x) in <style> elements to
 // ::highlight(token-x), and ::token(x, js) to ::highlight(token-x-in-javascript), so authors write the spec's CSS.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
   if (typeof CSS === 'undefined' || !CSS.highlights || CSS.supports('selector(::token(keyword))')) return;

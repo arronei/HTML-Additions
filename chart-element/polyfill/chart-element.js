@@ -6,6 +6,8 @@
  * Function names follow the spec's terms, so the two can be read side by side.
  * Where script can't do what a browser engine can, the code approximates; those spots are
  * marked `TODO:` and listed in README.md.
+ *
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
  */
 (() => {
   'use strict';

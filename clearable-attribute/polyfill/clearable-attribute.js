@@ -3,6 +3,8 @@
 //
 // An input can't have children, so the button is drawn as the control's background, in extra padding at its
 // inline-end edge, and a click there is taken as a click on the button. The README lists what that costs.
+//
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
 (() => {
   'use strict';
 

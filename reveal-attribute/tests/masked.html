@@ -7,6 +7,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/reveal.js"></script>
 <style>
@@ -181,6 +182,9 @@
 
   // The reveal button is a tab stop.
 
+  // Presses a key where the focus is. send_keys() can focus the element it is given first.
+  const pressFocused = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+
   promise_test(async (t) => {
     const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-tab"><input id="rv-mask-tab-next">');
     const input = $('rv-mask-tab');
@@ -192,7 +196,7 @@
     await test_driver.send_keys(input, '\uE004');
     assert_not_equals(document.activeElement, next, 'on a field with reveal, the reveal button is a tab stop straight after the field, so one Tab should not reach the next field (#the-reveal-button)');
     assert_true(input.revealed, 'focusing the reveal button does not hide the password (#the-reveal-button, #hiding-again)');
-    await test_driver.send_keys(document.activeElement, '\uE004');
+    await pressFocused('\uE004');
     assert_equals(document.activeElement, next, 'a second Tab should reach the next field (#the-reveal-button)');
     assert_false(input.revealed, 'and focus has now left the field, so the password hides (#hiding-again)');
   }, 'the reveal button of a field with reveal is a tab stop after the field');
@@ -460,6 +464,42 @@
     assert_equals(document.activeElement, hidden, 'the same for a field whose password is hidden (#the-reveal-button)');
     assert_false(hidden.revealed, 'and its password stays as it is: hidden (#the-reveal-button)');
   }, 'pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no blur fires, and the password stays as it is');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-keys">');
+    const input = $('rv-mask-keys');
+    await nextTask(t);
+    input.focus();
+    input.setSelectionRange(2, 2);
+    const events = [];
+    for (const type of ['beforeinput', 'input']) input.addEventListener(type, () => events.push(type));
+    await pressFocused('\uE004');
+    for (const [key, name] of [['x', 'a letter'], ['\uE003', 'Backspace'], ['\uE017', 'Delete']]) {
+      await pressFocused(key);
+      assert_equals(input.value, 'hunter2', `${name} on the focused reveal button leaves the value as it is (#the-reveal-button)`);
+    }
+    assert_array_equals(events, [], 'and no beforeinput or input fires (#the-reveal-button)');
+    await pressFocused(' ');
+    assert_true(input.revealed, 'the button still has the focus: Space presses it (#the-reveal-button)');
+    assert_equals(input.value, 'hunter2', 'and types nothing (#the-reveal-button)');
+    await new test_driver.Actions().keyDown('\uE008').keyDown('\uE004').keyUp('\uE004').keyUp('\uE008').send();
+    assert_equals(document.activeElement, input, 'Shift+Tab goes back to the field (#the-reveal-button)');
+    await pressFocused('y');
+    assert_equals(input.value, 'huynter2', 'where typing works again, at the place where the caret was (#the-reveal-button)');
+  }, 'keys other than Space, Enter, and Tab don\'t edit the field while its reveal button has the focus, and the caret stays in place');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<form id="rv-mask-enter-form"><input type="password" value="hunter2" reveal id="rv-mask-enter"><button>Sign in</button></form>');
+    const input = $('rv-mask-enter');
+    let submits = 0;
+    $('rv-mask-enter-form').addEventListener('submit', (event) => { event.preventDefault(); submits++; });
+    await nextTask(t);
+    input.focus();
+    await pressFocused('\uE004');
+    await pressFocused('\uE007');
+    assert_true(input.revealed, 'Enter presses the focused reveal button (#the-reveal-button)');
+    assert_equals(submits, 0, 'and does not submit the form (#the-reveal-button)');
+  }, 'Enter on the focused reveal button presses it and does not submit the form');
 
   promise_test(async (t) => {
     const $ = fixture(t, '<input type="text" value="1234" reveal id="rv-mask-tab-text"><input id="rv-mask-tab-text-next">');

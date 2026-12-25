@@ -35,7 +35,7 @@ node tools/run-tests.mjs --polyfill reveal-attribute
 All 10 tests in `test.html` pass in Chrome. Without the script tag, 9 fail. The test that hiding a hidden password
 fires no events passes either way.
 
-With the polyfill, the conformance tests fail 50 of 187 subtests. Each is listed, with why, in
+With the polyfill, the conformance tests fail 50 of 189 subtests. Each is listed, with why, in
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
@@ -62,7 +62,8 @@ With the polyfill, the conformance tests fail 50 of 187 subtests. Each is listed
    right after the field, so it shows up in the DOM, takes its own tab stop, and is styled with `input[reveal] +
    button`. Its `aria-pressed` attribute says whether the value shows. Because it is an element of its own, focusing
    it makes it `document.activeElement` and fires `blur` at the field, where the spec's button is a part of the field
-   and does neither. The value still stays as it is.
+   and does neither. The value still stays as it is. Shift+Tab from the button puts the caret back where it was,
+   except in an email field, whose selection script can't read, so the browser selects its whole value.
 3. **Timing.** Adding or removing `reveal`, changing `type` with `setAttribute()`, disabling the field, or removing
    it hides the password a microtask late. `reveal` events fire from `setTimeout`. Setting the `reveal` IDL attribute
    to false is late too, although the polyfill defines that setter and could hide the password in it at once.

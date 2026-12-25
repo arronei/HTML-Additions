@@ -240,7 +240,7 @@
       }
       run = null;
       const blockKids = [...n.children].some((c) => SRC_BLOCK.has(c.localName) || holdsBlock(c));
-      const pre = t === 'pre' ? codeText(n, '\n').replace(/\n$/, '') : '';
+      const pre = t === 'pre' ? codeText(n, '\n').replace(/\n+$/, '') : '';
       if (t === 'hr') { // A rule: a locked block. Not in a cell, which is one line of Markdown.
         if (allowed.has('locked') && mode !== 'cell') out.append(el('hr')); else lost = true;
       } else if (LOCKED_BLOCK.has(t) && allowed.has('locked') && mode !== 'cell') {

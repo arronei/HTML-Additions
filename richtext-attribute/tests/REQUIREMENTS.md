@@ -9,11 +9,11 @@ IDs don't change, so rows added later have higher numbers than their neighbors.
 How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keys, clicks, drags, and accessibility
 queries, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 281 requirements. **258 covered**, **15 partly** (by eye or by hand, or in part), **2 gaps**, **6 untestable**.
+Summary: 282 requirements. **259 covered**, **15 partly** (by eye or by hand, or in part), **2 gaps**, **6 untestable**.
 
-Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1536 in
+Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1541 in
 34 files, and 4 manual pages. None passes in a browser without the feature, so [baseline-passes.json](baseline-passes.json) is empty.
-With the polyfill 1470 pass and 66 are expected failures: 47 polyfill gaps and 19 polyfill bugs, and none that is a limit of script.
+With the polyfill 1475 pass and 66 are expected failures: 47 polyfill gaps and 19 polyfill bugs, and none that is a limit of script.
 See [the expected failures](#polyfill-expected-failures).
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
@@ -150,6 +150,7 @@ there are. Every subtest is in at least one row.
 | RT-249 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | An `h1` to `h6` or a `th` ignores its own `font-weight`, and not its `font-style`. | style-formats.html: "a heading's own …" (3), "a span in a heading", "a wrapper around a heading", "a header cell" | automated | covered |
 | RT-250 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | Both can be set by one element, and a `b`, `strong`, `i`, or `em` can be turned off, or into the other. | style-formats.html: "both on a span", "italic on a b", "bold on an i", "bold and not italic on an i", "both, and then not …" (3), "Google Docs" | automated | covered |
 | RT-281 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | Italic spans are made before bold ones, so where they overlap, the bold ones are split. | style-formats.html: "both, and then not bold, and not italic: the bold spans are in the italic ones" | automated | covered |
+| RT-282 | [#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing), [#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard) | A code block has no newline at its end: every one is removed, also when it was a `br` or came from Markdown, and spaces on the last line stay. One that the user types stays in the field, and is in the value once text follows it. | sanitize-elements.html: "pre, without its final newline", "pre, without any of the newlines at its end", "pre, without the line breaks at its end", "pre, with the spaces on its last line"; markdown-reading.html: "reading Markdown: empty lines at the end of a code block are dropped"; keyboard.html: "newlines typed at the end of a code block are in the value once text follows them" | automated + testdriver | covered |
 | RT-251 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | Any element can have a setting, also a link, a locked piece, and one that becomes its content. | style-formats.html: "on font", "on x-y", "on big", "on label", "on a link", "on a span around a link", "on a locked piece", "on an element with nothing in it", "spaces at the edges" | automated | covered |
 | RT-252 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | On a block, or around blocks, it applies to the content of each block. | style-formats.html: "on p", "on div", "on section", "on address", "on center", "on a wrapper of blocks", "on a span around blocks", "on a block with text around a block", "on an inline element with a block in it, next to other text", "on a block in a bold block", "on a list", "on a list item", "on a quote", "on a table, a row, and a cell", "on a figure", "on a disclosure", "on a description list" | automated | covered |
 | RT-253 | [#style-formats](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#style-formats) | A setting that is off ends the span around it, at any depth. Links and pieces stay whole. | style-formats.html: "not bold in a b", "not italic in an em", "not bold, and bold again", "not bold deeper in other spans, which stay whole", "not bold in a link, which stays one link", "not bold in a locked piece, which stays one piece", "not bold where nothing is" | automated | covered |
@@ -417,8 +418,8 @@ and a **polyfill bug** something it does wrong.
 
 ## What was run against what
 
-- **Without the feature**, in Chrome 158 on Linux: 1536 of 1536 fail, as they should.
-- **The polyfill** passes 1470 of the 1536.
+- **Without the feature**, in Chrome 158 on Linux: 1541 of 1541 fail, as they should.
+- **The polyfill** passes 1475 of the 1541.
 - **A scratch copy of an earlier polyfill with some of its gaps and bugs fixed**, never committed, passes 23 of the other 66. For rendering.html a second one,
   which answers for the hidden `textarea` with the box of the element that shows the content, passes 9 of its 10.
 - **Expected values for Markdown** were compared with cmark-gfm, the reference implementation of GFM, without its autolink extension: all 139 cases in markdown-reading.html and
@@ -452,20 +453,22 @@ and a **polyfill bug** something it does wrong.
 
 ## Ambiguities
 
-The numbers are the ones these had when they were found. Most are settled: the entry says what the spec says now, and the subtests for it are in the table above. Open are 23, and 32 to 34.
+The numbers are the ones these had when they were found. Most are settled: the entry says what the spec says now, and the subtests for it are in the table above. Open are 23, 33, and 34.
 
 Decided by the owner on 2026-12-23:
 
 - **12. Autolinks** (#serialization). The spec says that an address in angle brackets, such as `<https://a.test/>`, becomes a link, and that a bare `https://a.test/` stays text, because GFM's autolinks extension isn't used.
   If bare addresses became links too, the same text typed in an HTML field would turn into a link after a change to Markdown and back.
 
+Decided by the owner on 2026-12-25:
+
+- **32. A code block that ends with newlines** loses all of them (#sanitizing), so its value reads back the same when it is set again.
+
 Still open:
 
 - **23.** A figure with a caption both first and last, and a second summary. Whether a block marker applies when text follows the caret ("the whole text so far"). `:placeholder-shown` without a `placeholder` attribute, which HTML
   requires. `selectionDirection`, `cloneNode()`, `isTrusted`, and an `oncontentloss` content attribute. Which elements are "form controls": `output`, `fieldset`, `label`? Whether `&` and `\` in an `href` are escaped in Markdown.
   What `source` is when `format()` or `setRangeText()` loses content. How a keyboard user reaches the controls of a video, if Tab always leaves the field.
-- **32. A code block that ends with a newline.** #sanitizing removes one final newline from a `pre`, so the value `<pre><code>a⏎</code></pre>` loses it when it is set again, and doesn't read back the same.
-  Recommended: remove every newline at the end. None of the subtests checks it.
 - **33. A control character in an `href`.** The spec keeps an allowed `href` as written, but a Markdown address can't hold a control character other than the whitespace that is percent-encoded. Recommended: percent-encode those too in Markdown.
 - **34. Which removed fallback content counts as lost.** The text in a `video` doesn't count, and its `source` and `track` elements do, but a link or a paragraph in it is "an element together with its content". Recommended: it doesn't count.
 

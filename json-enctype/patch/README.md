@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`json-enctype.patch`](json-enctype.patch) · <a href="json-enctype.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=json-enctype), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
 | Status | Verified 2026-12-25: it applied, built, and passed 248 of 248 tests |
 | Runtime flag | `JsonEnctype` |
 
@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 248/248 proposal tests; web_tests: All 14 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 431 tests ran as expected (423 passed, 8 didn't), 10 didn't: 7 of them also fail without the feature. New failures: wpt_internal/json-enctype/paths.https.html, wpt_internal/json-enctype/method-and-submitter.https.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 420 tests ran as expected (413 passed, 7 didn't), 7 didn't: 7 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 432 tests ran as expected, 9 didn't: 7 of them also fail without the feature. New failures: wpt_internal/json-enctype/method-and-submitter.https.html, wpt_internal/json-enctype/paths.https.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 420 tests ran as expected, 7 didn't: 7 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -104,8 +104,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/json-enctype 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/json-enctype dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/json-enctype.patch
 ```

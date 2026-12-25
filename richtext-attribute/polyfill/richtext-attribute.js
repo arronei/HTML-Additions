@@ -345,7 +345,8 @@
     } else {
       for (const group of [n, ...n.querySelectorAll('div')]) if (group === n || group.parentElement.closest('dt, dd, dl') === n) strays(group, 'dt, dd, div');
       for (const part of n.querySelectorAll('dt, dd')) {
-        if (part.closest('dl') !== n) continue;
+        if (part.parentElement.closest('dt, dd, dl') !== n) continue; // One in another part is content of that part.
+        if ([...DROP].some((name) => n.contains(part.closest(name)) && part.closest(name) !== n)) continue; // Removed with its content.
         if (part.localName === 'dt') inline(part, 'dt'); else blocks([...part.childNodes], e.appendChild(el('dd')));
       }
     }
@@ -431,7 +432,7 @@
     if (n.nodeType === 3) return n.data;
     if (n.localName === 'br') return '\n';
     if (VOID_LOCKED.has(n.localName)) return '\uFFFC'; // §3.3: a void locked piece is one object replacement character.
-    if (n.localName === 'pre') return n.textContent;
+    if (n.localName === 'pre') return codeText(n, '\n'); // In the editor, the browser makes a typed newline a `br`.
     const parts = [];
     let run = -1;
     for (const c of n.childNodes) {
@@ -746,7 +747,7 @@
     f.lossy = lost; // §3.5: the lossy attribute is about the last whole value.
     if (lost) reportLoss(f, 'value');
     sync(f);
-    const end = visibleText(f.editor).length;
+    const end = lengthOf(f.editor);
     setOffsets(f, end, end); // As for a textarea, the caret moves to the end.
   }
 
@@ -822,20 +823,47 @@
     if (f) f.range = sel.getRangeAt(0).cloneRange();
   });
   // §4.5 Selection offsets count visible text: the offset of a point is the length of the visible text before it.
+  // §4.3: the newlines at the end of a code block aren't content, so they don't count.
+  const endNewlines = (pre) => /\n*$/.exec(codeText(pre, '\n'))[0].length;
+  function newlinesBefore(pre, node, offset) { // How many of them are before the point.
+    const count = endNewlines(pre);
+    if (!count) return 0;
+    const r = document.createRange();
+    r.selectNodeContents(pre);
+    const side = r.comparePoint(node, offset);
+    if (side) return side < 0 ? 0 : count;
+    const length = codeText(pre, '\n').length - count;
+    r.setEnd(node, offset);
+    return Math.max(0, codeText(r.cloneContents(), '\n').length - length);
+  }
   const offsetOf = (editor, node, offset) => {
     const r = document.createRange();
     r.setStart(editor, 0);
     r.setEnd(node, offset);
-    return visibleText(r.cloneContents()).length;
+    let n = visibleText(r.cloneContents()).length;
+    for (const pre of editor.querySelectorAll('pre')) n -= newlinesBefore(pre, node, offset);
+    return n;
   };
+  const lengthOf = (editor) => offsetOf(editor, editor, editor.childNodes.length);
   // The point at visible text offset n: in a text node, before a line break, or in an empty block.
   // TODO: arronei: one cloneContents per node makes this O(n²) in the content's size; walk once if it gets slow.
   function pointAt(editor, n) {
+    const point = findPoint(editor, n), [node, offset] = point;
+    const pre = (node.nodeType === 1 ? node : node.parentElement).closest('pre');
+    // §4.5: the end of a code block's text is after the newlines typed there. The last one only makes the empty line show.
+    const typed = pre && editor.contains(pre) ? endNewlines(pre) - 1 : 0;
+    if (typed < 1 || offsetOf(editor, node, offset) !== offsetOf(editor, pre, pre.childNodes.length)) return point;
+    const w = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let last = null;
+    while (w.nextNode()) if (w.currentNode.localName === 'br' || w.currentNode.data) last = w.currentNode;
+    return last.nodeType === 3 ? [last, last.length - 1] : [last.parentNode, [...last.parentNode.childNodes].indexOf(last)];
+  }
+  function findPoint(editor, n) {
     const w = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let x; (x = w.nextNode());) {
       if (x.nodeType === 3) {
         const start = offsetOf(editor, x, 0);
-        if (n >= start && n <= start + x.length) return [x, n - start];
+        if (n >= start && n <= offsetOf(editor, x, x.length)) return [x, n - start];
         if (start > n) break;
       } else if (x.localName === 'br' || !x.firstChild) {
         const i = [...x.parentNode.childNodes].indexOf(x), at = offsetOf(editor, x.parentNode, i);
@@ -855,7 +883,7 @@
     return f.range && f.editor.contains(f.range.startContainer) ? f.range : null;
   };
   function offsets(f) {
-    const r = savedRange(f), length = visibleText(f.editor).length;
+    const r = savedRange(f), length = lengthOf(f.editor);
     return r ? [offsetOf(f.editor, r.startContainer, r.startOffset), offsetOf(f.editor, r.endContainer, r.endOffset)] : [length, length];
   }
   // §4.5: the selection can't end inside a locked piece. A start moves to just before the outermost piece that holds
@@ -879,7 +907,7 @@
     return r;
   }
   function setOffsets(f, start, end, direction) {
-    const length = visibleText(f.editor).length;
+    const length = lengthOf(f.editor);
     end = Math.min(Math.max(0, end), length);
     start = Math.min(Math.max(0, start), end);
     const r = document.createRange();
@@ -897,7 +925,7 @@
     const [oldStart, oldEnd] = offsets(f);
     if (start === undefined) [start, end] = [oldStart, oldEnd];
     if (start > end) throw new DOMException('The start is after the end.', 'IndexSizeError');
-    const length = visibleText(f.editor).length;
+    const length = lengthOf(f.editor);
     start = Math.min(start, length);
     end = Math.min(end, length);
     const text = String(replacement).replace(/\r\n?/g, '\n');
@@ -917,13 +945,14 @@
     if (first?.localName === 'pre') insert.append(text);
     else text.split('\n').forEach((line, i) => insert.append(...(i ? [el('br'), line] : [line])));
     r.insertNode(insert);
+    const from = offsetOf(f.editor, r.startContainer, r.startOffset); // Typed newlines before it count, now that text follows.
     render(f, clean(f.editor, allowedOf(f.ta)));
     f.dirty = true;
     sync(f);
-    const delta = text.length - (end - start);
-    const moved = (o, after) => o > end ? o + delta : o > start ? after : o;
-    const [s2, e2] = mode === 'select' ? [start, start + text.length] : mode === 'start' ? [start, start]
-      : mode === 'end' ? [start + text.length, start + text.length] : [moved(oldStart, start), moved(oldEnd, start + text.length)];
+    const delta = from + text.length - end;
+    const moved = (o, after) => o > end ? o + delta : o > start ? after : o === start ? from : o;
+    const [s2, e2] = mode === 'select' ? [from, from + text.length] : mode === 'start' ? [from, from]
+      : mode === 'end' ? [from + text.length, from + text.length] : [moved(oldStart, from), moved(oldEnd, from + text.length)];
     setOffsets(f, s2, e2);
   }
 
@@ -1324,8 +1353,12 @@
       const token = TYPE_TOKEN[e.inputType];
       if (token && !allowedOf(ta).has(token)) return e.preventDefault(); // §4.1: a disallowed format isn't an action.
       // §3.3: like a textarea, stop typing at maxlength, counted in visible text.
-      if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && ta.maxLength >= 0 && getSelection().isCollapsed
-        && visibleText(model(f)).length + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
+      // Newlines typed before the caret at the end of a code block count once text follows them.
+      if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && ta.maxLength >= 0 && getSelection().isCollapsed) {
+        const { anchorNode, anchorOffset } = getSelection(), pre = ancestor(f, anchorNode, 'pre');
+        const typed = pre ? newlinesBefore(pre, anchorNode, anchorOffset) : 0;
+        if (visibleText(model(f)).length + typed + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
+      }
       const outside = f.outside;
       f.outside = null;
       if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true, composed: true }))) return e.preventDefault();

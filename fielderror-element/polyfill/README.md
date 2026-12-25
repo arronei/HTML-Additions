@@ -27,7 +27,7 @@ Load it in the `<head>`, before other scripts.
 ## Run the tests
 
 Open `test.html` in a browser. All 7 tests pass in Chrome. `node tools/run-tests.mjs --polyfill fielderror-element` runs
-the conformance tests against the polyfill: 166 of the 213 subtests pass, 45 are in
+the conformance tests against the polyfill: 167 of the 214 subtests pass, 45 are in
 `expected-failures.json`, and 2 are in `varying-results.json`. To check a browser's own implementation, use the [native demo](../demo/), which loads no polyfill.
 
 ## Spec-to-code map

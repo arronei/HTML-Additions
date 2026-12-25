@@ -11,14 +11,14 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 `tools/run-tests.mjs`), **reftest** (a page compared with a reference by screenshot), **manual** (a person, with a page
 in [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 77 requirements. **68 covered**, **1 proxy** (the exception for updates during propagation shows only in the
+Summary: 78 requirements. **69 covered**, **1 proxy** (the exception for updates during propagation shows only in the
 end state of a parent's click), **3 partly** (the state and relations given to assistive technology have no web-exposed or
 WebDriver API, so they are manual), **0 gaps**, **5 untestable** (two pieces of authoring advice or requirement, a
 server requirement, the editorial integration into the HTML Standard, and a description of assistive technology with
 authoring advice). The intro's "User agents that don't support this specification ignore the attributes" describes
 browsers without the feature and isn't a row.
 
-There are 122 tests: 120 subtests in 11 files and 2 reftests. Only 1, a deliberate guard, passes in a browser without
+There are 136 tests: 134 subtests in 11 files and 2 reftests. Only 1, a deliberate guard, passes in a browser without
 the feature.
 
 History of the counts:
@@ -36,7 +36,8 @@ History of the counts:
   (rows RA-68 to RA-77 are new, and RA-67 is no longer a gap), two older mirror subtests that the new "in step" rule
   made wrong were corrected, stale step numbers in assertion messages were updated, and 19 tests were added (in-step.html,
   a second reftest, and new subtests in groups.html, nesting.html, activation.html, updates.html, and user-input.html):
-  122. Every change to a subtest that already existed is in
+  122. On 2026-12-25 a subtest for form resets and 13 for a parent whose last children leave were added: 136. Every
+  change to a subtest that already existed is in
   [Changes to existing subtests](#changes-to-existing-subtests-needs-owner-approval).
 
 Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passes.json](baseline-passes.json).
@@ -65,13 +66,14 @@ Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passe
 | RA-14 | [#the-idl-attributes](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#the-idl-attributes), [#example-idl](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#example-idl) | The partial interface adds `relationFor` and `mirror` to `HTMLInputElement` only, as Web IDL attributes: enumerable, configurable accessors whose getters and setters throw a `TypeError` for other objects; feature detection is `"relationFor" in HTMLInputElement.prototype`; there is no `relation`. | idl.html: "relationFor is a Web IDL attribute of HTMLInputElement: enumerable, configurable, and only for inputs", "mirror is a Web IDL attribute of HTMLInputElement: …", "the spec's feature detection", "no interface other than HTMLInputElement gains relationFor or mirror" (guard) | automated | covered |
 | RA-15 | [#the-idl-attributes](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#the-idl-attributes) | `[CEReactions]`: both setters run custom element reactions before they return. | idl.html: "setting relationFor and mirror runs custom element reactions before it returns" | automated | covered |
 | RA-16 | [#the-idl-attributes](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#the-idl-attributes) | `relationFor` must reflect `relationfor` (a DOMString: the value as written, "" when missing, `null` set as "null"), on an input of any type; `mirror` must reflect the boolean `mirror`. | idl.html: the 6 `relationFor is "…" when the attribute is …` subtests, "setting relationFor sets the content attribute", "mirror reflects the boolean mirror attribute" | automated | covered |
-| RA-17 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | "Update the parent" step 1: with no parent or no children, return false and change nothing: a parent with no children keeps its `checked` attribute and toggles like any checkbox, and one whose children all leave keeps its state, indeterminate included. | parent.html: "a parent with no children is an ordinary checkbox"; updates.html: "a parent whose children all leave keeps its state, and its dirty checkedness flag"; groups.html: "a checkbox whose group holds only itself and mirrored checkboxes is not a parent" | automated | covered (see ambiguity 3) |
+| RA-17 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | "Update the parent" step 1: with no parent or no children, return false and change nothing: a parent with no children keeps its `checked` attribute and toggles like any checkbox. | parent.html: "a parent with no children is an ordinary checkbox"; updates.html: "a parent with no children that script made indeterminate stays indeterminate"; groups.html: "a checkbox whose group holds only itself and mirrored checkboxes is not a parent" | automated | covered |
+| RA-78 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | When the last children leave, their parent stays checked or unchecked, but an indeterminate one becomes unchecked, and the parents above it are updated. A parent that loses its children because of a change to itself, or to an earlier checkbox, keeps its state. | updates.html: "an indeterminate parent whose children all leave at once becomes unchecked, and keeps its dirty checkedness flag", "a parent whose last child was … stays … when that child leaves" (2), "emptying the element that holds the children removes them one by one", "the parents above an indeterminate parent whose children all leave are updated", "an indeterminate parent becomes unchecked when its last child leaves through its …" (4), "an indeterminate parent that loses its children because its … keeps its state" (4) | automated | covered |
 | RA-18 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | Steps 4 to 7: all counted children checked → checked, not indeterminate; none checked and none mixed → unchecked, not indeterminate; otherwise unchecked and indeterminate (so never checked and indeterminate at once). | parent.html: "a parsed parent takes its state from its children, …", "clicking children makes the parent indeterminate, then checked, then unchecked"; forms.html: "after a form reset, each parent's checked and indeterminate IDL attributes show its children's defaults" (reads `+` for both at once); nesting.html (mixed children, RA-60); every subtest that reads a parent | automated | covered |
-| RA-19 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | Step 8: the parent's dirty checkedness flag is set, so its `checked` attribute no longer changes it. | updates.html: "a parent whose children all leave keeps its state, and its dirty checkedness flag"; parent.html: "the parent's own checked attribute has no effect while it has children" | automated | covered |
+| RA-19 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | Step 8: the parent's dirty checkedness flag is set, so its `checked` attribute no longer changes it. | updates.html: "an indeterminate parent whose children all leave at once becomes unchecked, and keeps its dirty checkedness flag"; parent.html: "the parent's own checked attribute has no effect while it has children" | automated | covered |
 | RA-20 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | Step 9: the result is whether the parent's checkedness or its `indeterminate` IDL attribute changed (seen through the events at the parent, RA-32 and RA-34): true to false, false to true, into and out of indeterminate; false when it stays as it was. | parent.html: "the clicked checkbox fires input and change, and then so does every other checkbox the click changed" (true to false; stays indeterminate); activation.html: "a parent whose checkedness goes from false to true because of a child's click fires input and change after the child", "a child's click that changes a disabled parent's checkedness fires input and change at the parent", "a parent that only becomes, or stops being, indeterminate fires input and change", "the events example: …" | automated | covered |
 | RA-21 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent), [#open-issues](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#open-issues) | The parent must be updated when a child's checkedness changes "for any reason": a click (before `click` listeners run, and again when the click is canceled), `checked` from script, a reset, the child's `checked` attribute, the user, and a click in a tree that isn't connected. | parent.html: "clicking children makes …", "setting checked propagates like a click", "a form reset recomputes the parent …"; updates.html: "a child's checked content attribute changing its checkedness updates the parent"; activation.html: "a click on a child updates the parent before click listeners run, and again when the click is canceled", "a click on a checkbox that isn't connected doesn't propagate, but still updates the parent"; user-input.html: every subtest | automated, testdriver | covered (see ambiguity 6) |
 | RA-22 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | "… except while the user agent runs propagate the checkedness". | parent.html: "clicking the parent checks or unchecks every child, including from indeterminate", "setting checked propagates like a click"; nesting.html: "a click on a parent changes all its descendants, and updates the parents above it" | automated | proxy: an update in the middle of a parent's propagation would flip the parent's checkedness after its first child, and so the value given to the rest; the end state shows it. Propagation from a mirrored checkbox changes no child, so the exception has no other effect |
-| RA-23 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | The parent must be updated when its own checkedness is changed by its reset algorithm or by adding or removing its `checked` attribute. | parent.html: "the parent's own checked attribute has no effect while it has children", "a form reset recomputes the parent from the children's defaults"; forms.html: "after a form reset, …" (a parent after its children) | automated | covered |
+| RA-23 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | The parent must be updated after its own reset algorithm runs, whether or not that changed its checkedness, and when its checkedness is changed by adding or removing its `checked` attribute. | parent.html: "the parent's own checked attribute has no effect while it has children", "a form reset recomputes the parent from the children's defaults"; forms.html: "after a form reset, …" (a parent after its children), "a form reset that changes no checkedness still updates the parent" | automated | covered |
 | RA-24 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | The parent must be updated when a child becomes disabled or stops being disabled, through its own `disabled` attribute or a fieldset ancestor's (including a legend change that moves it in or out of a first legend). | parent.html: "the parent is updated when a child becomes disabled or enabled"; updates.html: "the parent is updated whenever a child becomes disabled or enabled through a fieldset, including its first legend" | automated | covered |
 | RA-25 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | The parent must be updated when an element joins or leaves a group or the group's parent changes: insertion, removal, `name`, `type`, `relationfor`, `mirror`, `form`, a form owner changed by a form's ID; both groups when an element moves between them; the next parent when the parent leaves its role; the new group when `relationfor` changes. | parent.html: "checkboxes joining and leaving the group update the parent", "a checkbox's form owner changing updates the parent", "a checkbox becoming the parent updates it"; updates.html: "an element that leaves one group and joins another updates both parents", "when the parent leaves its role, …", "changing relationfor moves the parent to another group, and updates it"; groups.html: "the parent is the first element in tree order …", "a checkbox whose group holds only itself and mirrored checkboxes is not a parent" (`mirror` removed) | automated | covered |
 | RA-74 | [#updating-the-parent](https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent) | After each of those updates the user agent must also "update the ancestors of that group's parent": every parent above is updated when a checkbox below becomes disabled or enabled, is inserted or removed, changes its name, or has its `checked` attribute changed. | nesting.html: "every way a group can change updates each parent above it", "the parents of a parsed tree show their descendants' state at once", "submission and reset in a nested group", "a mixed child that is disabled doesn't make the parent above it indeterminate" | automated | covered |
@@ -128,7 +130,7 @@ as it was: mirror.html "a canceled click changes nothing", and parent.html "a ch
 in a group on its own" and "a parent with no children is an ordinary checkbox". Each now first shows the feature working,
 so it fails without it.
 
-Now 1 of 122 passes in stock Chromium, listed in [baseline-passes.json](baseline-passes.json) with a reason: idl.html
+Now 1 of 136 passes in stock Chromium, listed in [baseline-passes.json](baseline-passes.json) with a reason: idl.html
 "no interface other than HTMLInputElement gains relationFor or mirror". `node tools/run-tests.mjs --baseline relation-attribute`
 exits 0.
 
@@ -175,15 +177,25 @@ Changed with the spec, by the session that changed it:
 | parent.html: "checkboxes joining and leaving the group update the parent", "a checkbox becoming the parent updates it" | Set and removed `relation`. | Set and remove `mirror` and `relationFor`. Same expected values. | The attributes changed. |
 | Every other subtest that existed | `relation="parent"` on a checkbox named N, `relation="mirror"`. | `relationfor="N"`, `mirror`. Titles say "relationfor and mirror". Nothing else. | The attributes changed. |
 
+### Approved by the owner on 2026-12-25
+
+| Subtest | Old behavior | New behavior | Why |
+| --- | --- | --- | --- |
+| mirror.html: "mirrored checkboxes that a reset, a checked attribute, or an insertion leaves different take the checkedness of the first" | Expected both checked after a click on #b, as if #b were still unchecked. | Asserts that both are checked once inserted, and both unchecked after the click. | #in-step: #b is brought into step with #a when it is inserted. |
+| in-step.html: "a mirrored checkbox that joins a group through its name, type, or form owner takes the first one's checkedness" | #owned, with a `form` attribute, was part of the fixture's markup. | It is inserted once the fixture is in the document. Same assertions. | HTML ignores a `form` attribute until the element is connected, so #owned was in the first one's group for a moment, and was unchecked. |
+| updates.html: "a parent whose children all leave keeps its state, and its dirty checkedness flag" | Removed the two children one at a time, and expected the parent to stay indeterminate. | Renamed "an indeterminate parent whose children all leave at once becomes unchecked, and keeps its dirty checkedness flag". Removes them together, and expects unchecked. | The owner's decision (RA-78). Removed one at a time, the parent was never indeterminate at the end. |
+| updates.html: "an element that leaves one group and joins another updates both parents" (one message) | Said that the u group has no parent. | Message only: #q is still its parent. | #checkbox-groups |
+
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill relation-attribute`: 116 of 122 pass, and the 6 failures are the ones in
-[expected-failures.json](../polyfill/expected-failures.json). None of them is new: every test added since the spec
-change passes with the polyfill, so the file didn't change in the reconcile pass. Each failure is in the polyfill
+`node tools/run-tests.mjs --polyfill relation-attribute`: 129 of 136 pass, and the 7 failures are the ones in
+[expected-failures.json](../polyfill/expected-failures.json). One is new since
+2026-12-25: updates.html "emptying the element that holds the children removes them one by one". Each failure is in the polyfill
 README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec), which says which kind it is:
 
 - Limit of script (1): activation.html "the events at the other checkboxes are trusted events" (difference 5).
-- Polyfill gaps (4): activation.html "a click on a child updates the parent before click listeners run, and again
+- Polyfill gaps (5): updates.html "emptying the element that holds the children removes them one by one"
+  (difference 1); activation.html "a click on a child updates the parent before click listeners run, and again
   when the click is canceled" and updates.html "the parent is updated at once: selectors and style see it without
   reading checked or indeterminate first" (difference 1); activation.html "the events at the other checkboxes fire
   before click() returns" (difference 5); activation.html "a click on a checkbox that isn't connected doesn't
@@ -281,11 +293,9 @@ parent, and when each direction updates.
 2. **A canceled click on the parent after a `click` listener changed the group.** The legacy-canceled-activation
    behavior restores the parent's old checkedness and `indeterminate`, which isn't a trigger either, so the parent can
    show a state its children no longer give. Not tested.
-3. **A parent whose children all leave.** "Update the parent" step 1 returns without touching it, so a parent that was
-   indeterminate stays indeterminate with no children, and one that was checked stays checked. The tests follow the
-   text (updates.html "a parent whose children all leave keeps its state, and its dirty checkedness flag"); clearing
-   `indeterminate` in that case may be what was meant. The same holds for a checkbox whose `relationfor` is changed or
-   removed: it keeps the state its old group gave it.
+3. **A parent whose children all leave.** Decided by the owner on 2026-12-25: it stays checked or unchecked, and an
+   indeterminate one becomes unchecked (RA-78). A checkbox whose own `relationfor` is changed or removed keeps the
+   state its old group gave it, indeterminate included.
 4. **"The next change in the group replaces it"** (#other-features, `indeterminate`). Only changes that trigger "update
    the parent" replace a script-set `indeterminate`; a change to a mirrored checkbox's `checked` attribute is a change
    in the group that doesn't. The tests use a child's click.

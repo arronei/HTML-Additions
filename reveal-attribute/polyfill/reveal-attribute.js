@@ -153,6 +153,12 @@
       button.addEventListener('focusout', (event) => {
         if (event.relatedTarget !== el) hideThePassword(el);
       });
+      // §2.4 Going back to the field with Shift+Tab leaves its selection as it was; a browser would select it all.
+      button.addEventListener('focusout', (event) => {
+        if (event.relatedTarget !== el || el.selectionStart === null) return;
+        const selection = [el.selectionStart, el.selectionEnd, el.selectionDirection];
+        el.addEventListener('focusin', () => el.setSelectionRange(...selection), { once: true });
+      });
     }
     if (button.previousSibling !== el) el.after(button);
     const label = isPassword(el) ? 'Show password' : 'Show value';

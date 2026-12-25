@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`pending-forms.patch`](pending-forms.patch) · <a href="pending-forms.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=pending-forms), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 190 of 194 tests.** See the Checks table and the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
 | Runtime flag | `PendingForms` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 0/194 proposal tests; web_tests: 13 tests ran as expected, 5 didn't: New failures: wpt_internal/pending-forms/replaced.https.html, wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/algorithm.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/blocking.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 378 tests ran as expected, 10 didn't: 4 of them also fail without the feature. New failures: wpt_internal/pending-forms/algorithm.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/blocking.html, wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/replaced.https.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 366 tests ran as expected, 4 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -113,8 +113,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/pending-forms 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/pending-forms dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/pending-forms.patch
 ```

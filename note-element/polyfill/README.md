@@ -35,7 +35,7 @@ chrome --headless=new --virtual-time-budget=15000 --dump-dom note-element/polyfi
 ```
 
 All 9 tests pass in Chrome. Without the script tag, all 9 fail. Those are the polyfill's own tests. With the polyfill,
-137 of the 181 [conformance subtests](../tests/) pass: `node tools/run-tests.mjs --polyfill note-element`. The other 44
+138 of the 182 [conformance subtests](../tests/) pass: `node tools/run-tests.mjs --polyfill note-element`. The other 44
 are expected failures, listed in [expected-failures.json](expected-failures.json) and named under the differences
 below. To check a browser's own implementation, with no polyfill, use the [native demo](../demo/).
 

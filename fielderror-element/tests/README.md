@@ -56,7 +56,7 @@ shows. Where it doesn't, as in a browser without the feature, the step fails at 
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill fielderror-element` runs these tests against the polyfill: 166 of the 213 subtests pass, 45
+`node tools/run-tests.mjs --polyfill fielderror-element` runs these tests against the polyfill: 167 of the 214 subtests pass, 45
 are in [expected-failures.json](../polyfill/expected-failures.json), and 2, about taps, are in
 [varying-results.json](../polyfill/varying-results.json), because they fail in most runs and pass in some. None is a limit of script.
 

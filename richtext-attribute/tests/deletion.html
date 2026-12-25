@@ -1,0 +1,256 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: deleting text, and blocks with no text</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const CELLS = (first, second) => `<table><thead><tr><th>${first}</th><th>${second}</th></tr></thead></table>`;
+  const TABLE = CELLS('b', 'c');
+  const ONE = (text) => `<table><thead><tr><th>${text}</th></tr></thead></table>`;
+  const CODE = (text) => `<pre><code>${text}</code></pre>`;
+
+  // Selects, presses the keys, and types "x". What was deleted, the selection, the keys, the value and the caret after
+  // the keys, and the value and the caret after "x". A null isn't checked.
+  const back = [KEY.Backspace];
+  const cases = [
+    // One block's text. It stays open, so "x" goes in it.
+    ['all of the only paragraph', '<p>b</p>', [1, 1], back, '', 0, '<p>x</p>', 1],
+    ['all of the only heading', '<h2>b</h2>', [1, 1], back, '', 0, '<h2>x</h2>', 1],
+    ['the first paragraph', '<p>a</p><p>b</p><p>c</p>', [1, 1], back, '<p>b</p><p>c</p>', 0, '<p>x</p><p>b</p><p>c</p>', 1],
+    ['the first paragraph, with Delete', '<p>a</p><p>b</p><p>c</p>', [0, 0], [KEY.Delete], '<p>b</p><p>c</p>', 0, '<p>x</p><p>b</p><p>c</p>', 1],
+    ['a paragraph between two', '<p>a</p><p>b</p><p>c</p>', [3, 3], back, '<p>a</p><p>c</p>', 1, '<p>a</p><p>x</p><p>c</p>', 3],
+    ['a selected paragraph between two', '<p>a</p><p>bcd</p><p>c</p>', [2, 5], back, '<p>a</p><p>c</p>', 1, '<p>a</p><p>x</p><p>c</p>', 3],
+    ['the last heading', '<p>a</p><h2>b</h2>', [3, 3], back, '<p>a</p>', 1, '<p>a</p><h2>x</h2>', 3],
+    ['a quote', '<p>a</p><blockquote><p>b</p></blockquote>', [3, 3], back, '<p>a</p>', 1, '<p>a</p><blockquote><p>x</p></blockquote>', 3],
+    // The content can have these with no text.
+    ['a code block', `<p>a</p>${CODE('b')}<p>c</p>`, [3, 3], back, `<p>a</p>${CODE('')}<p>c</p>`, 2, `<p>a</p>${CODE('x')}<p>c</p>`, 3],
+    ['a list item', '<ul><li>a</li><li>b</li></ul>', [3, 3], back, '<ul><li>a</li><li></li></ul>', 2, '<ul><li>a</li><li>x</li></ul>', 3],
+    ['one cell of a table', TABLE, [3, 3], back, CELLS('b', ''), 2, CELLS('b', 'x'), 3],
+    ['the only text in a table of two cells', CELLS('b', ''), [0, 1], back, CELLS('', ''), 0, CELLS('x', ''), 1],
+    ['the text of a table\'s only cell', ONE('b'), [0, 1], back, ONE(''), 0, ONE('x'), 1],
+    ['the text after a line break', '<p>a<br>b</p>', [3, 3], back, '<p>a</p>', 1, '<p>a<br>x</p>', 3],
+    // Several blocks. One is left, of the first one's kind.
+    ['every paragraph', '<p>a</p><p>b</p>', [0, 3], back, '', 0, '<p>x</p>', 1],
+    ['a heading and a paragraph', '<h2>a</h2><p>b</p><p>c</p>', [0, 3], back, '<p>c</p>', 0, '<h2>x</h2><p>c</p>', 1],
+    ['a paragraph and a heading', '<p>a</p><h2>b</h2><p>c</p>', [0, 3], back, '<p>c</p>', 0, '<p>x</p><p>c</p>', 1],
+    ['two paragraphs after a heading', '<h2>a</h2><p>b</p><p>c</p>', [2, 5], back, '<h2>a</h2>', 1, '<h2>a</h2><p>x</p>', 3],
+    ['two items, between paragraphs', '<p>a</p><ul><li>b</li><li>c</li></ul><p>d</p>', [2, 5], back, '<p>a</p><ul><li></li></ul><p>d</p>', 2, '<p>a</p><ul><li>x</li></ul><p>d</p>', 3],
+    ['parts of a heading and a paragraph', '<h2>ab</h2><p>cd</p>', [1, 4], back, '<h2>ad</h2>', 1, '<h2>axd</h2>', 2],
+    ['every paragraph, by typing over them', '<p>a</p><p>b</p>', [0, 3], [], null, null, '<p>x</p>', 1],
+    ['a paragraph, by typing over it', '<p>a</p><p>b</p><p>c</p>', [2, 3], [], null, null, '<p>a</p><p>x</p><p>c</p>', 3],
+    // Tables and rules. A paragraph takes their place.
+    ['a table', `<p>a</p>${TABLE}<p>d</p>`, [2, 5], back, '<p>a</p><p>d</p>', 1, '<p>a</p><p>x</p><p>d</p>', 3],
+    ['the only table', TABLE, [0, 3], back, '', 0, '<p>x</p>', 1],
+    ['paragraphs with a table between them', `<p>a</p>${TABLE}<p>d</p>`, [0, 7], back, '', 0, '<p>x</p>', 1],
+    ['paragraphs with a rule between them', '<p>a</p><hr><p>d</p>', [0, 5], back, '', 0, '<p>x</p>', 1],
+    ['a table, by typing over it', `<p>a</p>${TABLE}<p>d</p>`, [2, 5], [], null, null, '<p>a</p><p>x</p><p>d</p>', 3],
+    ['a table and part of a heading', `${TABLE}<h2>de</h2>`, [0, 5], back, '<h2>e</h2>', 0, '<h2>xe</h2>', 1],
+    ['a table and all of a heading', `${TABLE}<h2>d</h2>`, [0, 5], back, '', 0, '<p>x</p>', 1],
+    ['a heading and a table', `<h2>a</h2>${TABLE}`, [0, 5], back, '', 0, '<h2>x</h2>', 1],
+    ['parts of a paragraph and a cell', `<p>ab</p>${CELLS('cd', 'e')}`, [1, 4], back, `<p>a</p>${CELLS('d', 'e')}`, 1, `<p>ax</p>${CELLS('d', 'e')}`, 2],
+    ['paragraphs with a table of one cell between them', `<p>a</p>${ONE('b')}<p>d</p>`, [0, 5], back, '', 0, '<p>x</p>', 1],
+    ['a table of one cell and part of a paragraph', `<p>a</p>${ONE('b')}<p>de</p>`, [2, 5], back, '<p>a</p><p>e</p>', 2, '<p>a</p><p>xe</p>', 3],
+    ['parts of a cell and a paragraph after the table', `${CELLS('b', 'cd')}<p>ef</p>`, [3, 6], back, CELLS('b', 'cf'), 3, CELLS('b', 'cxf'), 4],
+    ['parts of cells of two tables', `${CELLS('b', 'cd')}<p>m</p>${CELLS('ef', 'g')}`, [3, 8], back, `${CELLS('b', 'c')}${CELLS('f', 'g')}`, 3, `${CELLS('b', 'cx')}${CELLS('f', 'g')}`, 4],
+    ['a last cell and part of a paragraph after the table', `${CELLS('b', 'c')}<p>de</p>`, [2, 5], back, CELLS('b', 'e'), 2, CELLS('b', 'xe'), 3],
+    ['parts of two cells', CELLS('de', 'fg'), [1, 4], back, CELLS('d', 'g'), 1, CELLS('dx', 'g'), 2],
+    ['a table that begins with an empty cell', `${CELLS('', 'c')}<p>d</p>`, [0, 2], back, '<p>d</p>', 0, '<p>x</p><p>d</p>', 1],
+    ['a table with a bold cell', `<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><strong>b</strong></td></tr></tbody></table>`, [0, 3], back, '', 0, '<p>x</p>', 1],
+    ['a figure', '<p>a</p><figure><p>b</p></figure><p>c</p>', [2, 3], back, '<p>a</p><p>c</p>', 1, '<p>a</p><p>x</p><p>c</p>', 3],
+    ['a paragraph and a rule', '<p>a</p><hr><p>b</p>', [0, 3], back, '<p>b</p>', 0, '<p>x</p><p>b</p>', 1],
+    // The format of the text typed next.
+    ['a bold letter after a space', '<p>a <strong>b</strong></p>', [3, 3], back, '<p>a</p>', 1, '<p>a <strong>x</strong></p>', 3],
+    ['a bold paragraph', '<p><strong>b</strong></p>', [1, 1], back, '', 0, '<p><strong>x</strong></p>', 1],
+    ['an italic paragraph', '<p>a</p><p><em>b</em></p>', [3, 3], back, '<p>a</p>', 1, '<p>a</p><p><em>x</em></p>', 3],
+    ['a link', '<p><a href="/x">b</a></p>', [1, 1], back, '', 0, '<p>x</p>', 1],
+    ['inline code', '<p><code>b</code></p>', [1, 1], back, '', 0, '<p>x</p>', 1],
+    ['bold text and plain text', '<p><strong>b</strong> c</p>', [0, 3], back, '', 0, '<p><strong>x</strong></p>', 1],
+    ['plain text and bold text', '<p>c <strong>b</strong></p>', [0, 3], back, '', 0, '<p>x</p>', 1],
+    ['a link, by typing over it', '<p>a <a href="/x">b</a> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['inline code, by typing over it', '<p>a <code>b</code> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['a word of the text in a table\'s only cell, after a space', ONE('a b'), [2, 3], back, null, null, ONE('a x'), 3],
+    ['bold text in a table\'s only cell', ONE('<strong>b</strong>'), [0, 1], back, ONE(''), 0, ONE('<strong>x</strong>'), 1],
+    ['a link in a table\'s only cell, by typing over it', ONE('a <a href="https://example.com/">b</a> c'), [2, 3], [], null, null, ONE('a x c'), 3],
+    ['highlighted bold text, by typing over it', '<p>a <mark><strong>b</strong></mark> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['struck text, by typing over it', '<p>a <s>b</s> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['highlighted text at the end, by typing over it', '<p>a <mark>b</mark></p>', [2, 3], [], null, null, '<p>a x</p>', 3],
+    ['bold text, by typing over it', '<p>a <strong>b</strong> c</p>', [2, 3], [], null, null, '<p>a <strong>x</strong> c</p>', 3],
+    // Backspace again.
+    ['a paragraph, and then the empty paragraph', '<p>a</p><p>b</p>', [3, 3], [KEY.Backspace, KEY.Backspace], '<p>a</p>', 1, '<p>ax</p>', 2],
+    ['a heading, and then the empty heading', '<p>a</p><h2>b</h2>', [3, 3], [KEY.Backspace, KEY.Backspace], '<p>a</p>', 1, '<p>ax</p>', 2],
+    ['an item, and then the empty item', '<ul><li>a</li><li>b</li></ul>', [3, 3], [KEY.Backspace, KEY.Backspace], '<ul><li>a</li></ul>', 1, '<ul><li>ax</li></ul>', 2],
+  ];
+  for (const [what, html, [start, end], keys, value, caret, typed, after] of cases) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start, end);
+      for (const key of keys) await test_driver.send_keys(ta, key);
+      if (value !== null) {
+        assert_equals(ta.value, value, 'the value after the deletion: a paragraph, heading, or quote with no text isn\'t in it (#empty-blocks)');
+        assert_less_than_equal(ta.selectionStart, ta.textLength, 'the caret\'s offset is in the visible text (#selection-offsets)');
+      }
+      const offsets = range(ta);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'text typed next goes where the deleted content was (#empty-blocks)');
+      assert_array_equals(range(ta), [after, after], 'and the caret is after it (#empty-blocks)');
+      if (caret !== null) assert_array_equals(offsets, [caret, caret], 'the caret\'s offset after the deletion (#empty-blocks)');
+    }, `deleting ${what}`);
+  }
+
+  // The same in the Markdown state.
+  for (const [what, html, [start, end], value, typed] of [
+    ['a paragraph', '<p>a</p><p>b</p><p>c</p>', [3, 3], 'a\n\nc', 'a\n\nx\n\nc'],
+    ['every paragraph', '<p>a</p><p>b</p>', [0, 3], '', 'x'],
+    ['a heading', '<p>a</p><h2>b</h2>', [3, 3], 'a', 'a\n\n## x'],
+    ['a heading and a paragraph', '<h2>a</h2><p>b</p><p>c</p>', [0, 3], 'c', '## x\n\nc'],
+    ['a quote', '<p>a</p><blockquote><p>b</p></blockquote>', [3, 3], 'a', 'a\n\n> x'],
+    ['a code block', `<p>a</p>${CODE('b')}`, [3, 3], null, 'a\n\n```\nx\n```'],
+    ['a list item', '<ul><li>a</li><li>b</li></ul>', [3, 3], '- a\n-', '- a\n- x'],
+    ['a table', `<p>a</p>${TABLE}<p>d</p>`, [2, 5], 'a\n\nd', 'a\n\nx\n\nd'],
+    ['a bold letter', '<p>a <strong>b</strong></p>', [3, 3], 'a', 'a **x**'],
+    ['a link', '<p><a href="/x">b</a></p>', [1, 1], '', 'x'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start, end, 'richtext="markdown"');
+      await test_driver.send_keys(ta, KEY.Backspace);
+      if (value !== null) assert_equals(ta.value, value, 'the value after the deletion (#empty-blocks)');
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'text typed next goes where the deleted content was (#empty-blocks)');
+    }, `Markdown: deleting ${what}`);
+  }
+
+  // With script's commands, which delete as the keys do (#exec-command).
+  for (const [command, html, start, end, typed, what = 'whole blocks'] of [
+    ['delete', '<p>a</p><p>b</p>', 0, 3, '<p>x</p>'],
+    ['cut', '<p>a</p><p>bcd</p><p>c</p>', 2, 5, '<p>a</p><p>x</p><p>c</p>'],
+    ['delete', `<p>a</p>${ONE('b')}`, 2, 3, `<p>a</p>${ONE('x')}`, 'the text of a table\'s only cell'],
+    ['cut', `<p>a</p>${ONE('b')}`, 2, 3, `<p>a</p>${ONE('x')}`, 'the text of a table\'s only cell'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start, end);
+      await test_driver.bless('execCommand', () => document.execCommand(command));
+      ta.focus();
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'text typed next goes where the deleted content was (#empty-blocks)');
+    }, `execCommand("${command}") on ${what}, and then typing`);
+  }
+
+  for (const [html, typed, what] of [[ONE('b'), ONE('x'), 'one cell leaves the cell'], [TABLE, '<p>x</p>', 'two cells removes the table']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, 0, 0);
+      ta.select();
+      await test_driver.send_keys(ta, KEY.Backspace);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'select() selects from the start of the first cell to the end of the last one (#empty-blocks)');
+    }, `select() and Backspace in a field that holds only a table of ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p><p>b</p>', 1);
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_equals(ta.value, '<p>a</p><p>b</p>', 'the new paragraph isn\'t in the value (#empty-blocks)');
+    assert_array_equals(range(ta), [1, 1], 'a caret in it has the offset of the end of the visible text before it (#empty-blocks)');
+    ta.setSelectionRange(ta.selectionStart, ta.selectionEnd);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>a</p><p>x</p><p>b</p>', 'setting that offset leaves the caret in the new paragraph (#selection-offsets)');
+  }, 'the offset of a caret in a new paragraph, and setting it');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p><p>b</p>', 1);
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.setSelectionRange(0, 0);
+    ta.setSelectionRange(1, 1);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>ax</p><p>b</p>', 'the caret was in the content, so the offset is there (#selection-offsets)');
+  }, 'setting the offset of a new paragraph when the caret isn\'t in it');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p><p>b</p>', 0);
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.setSelectionRange(0, 0);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>xa</p><p>b</p>', 'offset 0 is the start of the content (#selection-offsets)');
+  }, 'setting offset 0 with an empty paragraph before the content');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p><p>b</p>', 1);
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.setRangeText('x');
+    assert_equals(ta.value, '<p>a</p><p>x</p><p>b</p>', 'the text goes where the caret is (#selection-offsets)');
+  }, 'setRangeText() with the caret in a new paragraph');
+
+  for (const [what, html, start] of [['a paragraph', '<p>a</p>', 1], ['bold text', '<p><strong>a</strong></p>', 1]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      await test_driver.send_keys(ta, KEY.Enter);
+      assert_equals(ta.value, html, 'the new paragraph isn\'t in the value (#empty-blocks)');
+      assert_equals(ta.textLength, 1, 'or in the visible text (#empty-blocks)');
+    }, `Enter at the end of ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p>', 1);
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_true(ta.format('heading', { level: 2 }), 'format() changes an empty paragraph (#empty-blocks)');
+    assert_equals(ta.value, '<p>a</p>', 'the heading is still empty, so it isn\'t in the value (#empty-blocks)');
+    assert_array_equals(ta.formats, ['heading'], 'formats has the empty block\'s kind (#empty-blocks)');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>a</p><h2>x</h2>', 'text typed next is in the heading (#empty-blocks)');
+  }, 'format() with the caret in a new paragraph');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p>', 1);
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>a</p><p>x</p>', 'precondition: "x" is in the new paragraph (#empty-blocks)');
+    await undo();
+    assert_equals(ta.value, '<p>a</p>', 'undo takes the "x" away (#undo)');
+    await test_driver.send_keys(ta, 'y');
+    assert_equals(ta.value, '<p>a</p><p>y</p>', 'and brings back the empty paragraph, with the caret in it (#undo)');
+  }, 'undoing the first text in a new paragraph');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 3, 3, 'richtext="html" maxlength="3"');
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.maxLength = 4;
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>abcx</p>', 'the text length is maxlength, so Enter does nothing (#visible-text-section)');
+  }, 'maxlength stops Enter at the end of a paragraph');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 3, 3, 'richtext="html" maxlength="4"');
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>abc</p>', 'the text, the newline before the new paragraph, and "x" would make 5 (#visible-text-section)');
+    ta.maxLength = 5;
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>abc</p><p>x</p>', '5 fit');
+  }, 'maxlength counts the newline that an empty paragraph brings');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 3, 3, 'richtext="html" maxlength="4"');
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.maxLength = 5;
+    await test_driver.send_keys(ta, KEY.Backspace);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>abc</p><p>x</p>', 'the second Enter made a paragraph too, which Backspace removed (#visible-text-section)');
+  }, 'maxlength counts one newline for two empty paragraphs');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p><h2>b</h2>', 3);
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, '<p>a</p>', 'precondition: the heading is empty (#empty-blocks)');
+    await undo();
+    assert_equals(ta.value, '<p>a</p><h2>b</h2>', 'undo brings the text back (#undo)');
+    assert_array_equals(range(ta), [3, 3], 'and the caret (#undo)');
+  }, 'undoing a deletion that emptied a block');
+</script>

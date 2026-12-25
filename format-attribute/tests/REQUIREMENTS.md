@@ -161,6 +161,10 @@ Five existing subtests changed. No subtest was renamed or moved, and no other as
 | rendering.html: "The DOM is not changed" | Passed without the feature, where nothing is formatted. | First asserts that the element's `formattedValue` is the formatted amount. The assertions are unchanged. | Vacuous without the feature. Stricter. |
 | rendering.html: "An element that can't be formatted renders its children" | Passed without the feature, where every element renders its children. | First asserts that `formattedValue` is the empty string, and that the same element with a currency code is formatted. The assertion is unchanged. | Vacuous without the feature. Stricter. |
 
+Corrected on 2026-12-25, with the owner's approval: rendering.html, "The formatted text is real, selectable text …", no longer counts the span that its
+own helper adds to the paragraph and removes. idl.html, "Only HTMLDataElement and HTMLTimeElement have the attributes, …", doesn't check
+an element with a `formatter` attribute for `formattedValue`, because the formatter-attribute proposal gives it one. It still checks `displayFormat` there.
+
 ## Expected failures of the polyfill
 
 17 of the 186 subtests fail with the polyfill. "Limit of script" means that no script could pass the subtest;

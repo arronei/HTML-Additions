@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 24 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 1475 of 1541 pass in Chrome. The other 66 are 47 gaps and 19 bugs of the polyfill, and none is a limit of
+from the repository root. 1582 of 1652 pass in Chrome. The other 70 are 49 gaps and 21 bugs of the polyfill, and none is a limit of
 script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map
@@ -53,14 +53,15 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 | 3.6 Changing the state | `upgrade`, `destroy` |
 | 4 Editing | the `beforeinput` and `input` listeners in `create`, `apply`, `run` |
 | 4.1 Restricting formats | the `beforeinput` listener and `allowedOf` check in `format` |
-| 4.4 Keyboard | the browser's own `contenteditable` handling |
-| 4.5 Links in the field | `openLink`, and the `click`, `auxclick`, `mousedown`, `mousemove`, and `focusin` listeners in `create` |
-| 4.6 The `execCommand()` method | `TEXT_COMMANDS`, `exec`, and the `Document.prototype` patches |
-| 4.7 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
-| 4.8 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
-| 4.9 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, the `valueText` getter, and the `activeElement` patch |
-| 4.10 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
-| 4.11 Other textarea attributes | the attribute copying in `refresh`, the code attributes in `sync`, `onFormData`, and `white-space` on `.richtext-hidden` |
+| 4.3 Deleting, and blocks with no text | `isOpen`, `openBlocks`, `offsetOf`, `findPoint`, and the `beforeinput` and `input` listeners in `create` |
+| 4.5 Keyboard | the browser's own `contenteditable` handling |
+| 4.6 Links in the field | `openLink`, and the `click`, `auxclick`, `mousedown`, `mousemove`, and `focusin` listeners in `create` |
+| 4.7 The `execCommand()` method | `TEXT_COMMANDS`, `exec`, and the `Document.prototype` patches |
+| 4.8 Copy, cut, and drag | `putSelection` and the `copy`, `cut`, and `dragstart` listeners in `create` |
+| 4.9 The `format()` method | `format`, `apply`, `run`, `startNode`, `blocksOf`, `formats`, and `formatOptions` |
+| 4.10 Selection offsets | `offsetOf`, `pointAt`, `offsets`, `setOffsets`, `setRangeText`, the `valueText` getter, and the `activeElement` patch |
+| 4.11 Undo | `record`, `history`, `clearHistory`, and the `keydown` listener in `create` |
+| 4.12 Other textarea attributes | the attribute copying in `refresh`, the code attributes in `sync`, `onFormData`, and `white-space` on `.richtext-hidden` |
 | 5 Rendering | the `.richtext-editor` styles, and the `resize`, `field-sizing`, and font and color copying in `create` |
 
 ## Where the polyfill differs from the spec
@@ -79,8 +80,8 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
    Menus aren't changed, because the polyfill can't reach them.
 6. **Styling.** The editor copies the textarea's `class` and inline `style` once, when it's created, and has a small
    default style of its own. Later changes to the textarea's classes aren't copied.
-7. **Empty paragraphs.** Blank paragraphs the user types are kept in the editor, but aren't in `value`, which is what
-   Markdown would do too. Setting `value` removes them.
+7. **Empty paragraphs.** Paragraphs, headings, and quotes with no text are in the editor but not in `value`, as the spec says. A space or line
+   break at the end of a block isn't in `value` either, but the caret's offset after it still counts it.
 8. **Drag and drop.** Dropped content is sanitized, but dragging text inside the editor copies it instead of moving it.
 9. **Missing values.** The browser decides `valueMissing` and `:placeholder-shown` from whether the hidden `textarea`'s own string is empty, and the
    polyfill keeps the source there. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it

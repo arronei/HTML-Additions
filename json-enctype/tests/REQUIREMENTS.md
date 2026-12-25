@@ -202,6 +202,9 @@ every case that was added went into a new subtest. No existing subtest was wrong
 | Every existing subtest that reads a request (shared fixture) | `resources/echo-sw.js` reported `{method, type, body, query}`, decoded the body with a decoder that silently drops a byte order mark, and its page had no charset. `registerEcho()` threw outside a secure context. | The report also has `bytes` and `origin`; the body is decoded with `ignoreBOM`, so a byte order mark in a body would be seen; the echo page declares UTF-8; the worker gained the `resources/redirect` endpoint. `registerEcho()` returns early outside a secure context, and the subtest's own `isSecureContext` assertion reports it. | New subtests need the bytes, the origin, and a server that redirects. Nothing an existing assertion reads has changed, and the BOM change makes the body comparison stricter. |
 | submission.html, the comment "TODO: test that a 307 redirect…" | A TODO comment, no test. | The comment now points to redirects.https.html, which tests it. | The test exists now. |
 
+Corrected on 2026-12-25, with the owner's approval: encoding.https.html, paths.https.html, and method-and-submitter.https.html have `<meta name="timeout" content="long">`, as
+three siblings do, because each loads many frames and ran out of time in slow builds. No assertion changed.
+
 ## Polyfill differences found by the subtests
 
 `node tools/run-tests.mjs --polyfill json-enctype` passes 243 of 252. The 9 expected failures are in

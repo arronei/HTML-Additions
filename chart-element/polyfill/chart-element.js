@@ -27,19 +27,19 @@
     chart > legend, chart > axis { display: block; }
     chart > legend { text-align: center; caption-side: bottom; }
 
-    chart > data, series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: light-dark(#2a78d6, #6aa9f0); }
-    series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: light-dark(#eb6834, #f58a5c); }
-    series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: light-dark(#1baf7a, #3fcf9a); }
-    series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: light-dark(#eda100, #f5b82e); }
-    series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: light-dark(#e87ba4, #f09abb); }
-    series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: light-dark(#008300, #4fbf4f); }
-    series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: light-dark(#4a3aa7, #9a8cf0); }
-    series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: light-dark(#e34948, #f07a79); }
+    chart > data, chart > series:nth-of-type(8n+1), chart[type=pie i] data:nth-of-type(8n+1) { color: light-dark(#2a78d6, #6aa9f0); }
+    chart > series:nth-of-type(8n+2), chart[type=pie i] data:nth-of-type(8n+2) { color: light-dark(#eb6834, #f58a5c); }
+    chart > series:nth-of-type(8n+3), chart[type=pie i] data:nth-of-type(8n+3) { color: light-dark(#1baf7a, #3fcf9a); }
+    chart > series:nth-of-type(8n+4), chart[type=pie i] data:nth-of-type(8n+4) { color: light-dark(#eda100, #f5b82e); }
+    chart > series:nth-of-type(8n+5), chart[type=pie i] data:nth-of-type(8n+5) { color: light-dark(#e87ba4, #f09abb); }
+    chart > series:nth-of-type(8n+6), chart[type=pie i] data:nth-of-type(8n+6) { color: light-dark(#008300, #4fbf4f); }
+    chart > series:nth-of-type(8n+7), chart[type=pie i] data:nth-of-type(8n+7) { color: light-dark(#4a3aa7, #9a8cf0); }
+    chart > series:nth-of-type(8n+8), chart[type=pie i] data:nth-of-type(8n+8) { color: light-dark(#e34948, #f07a79); }
 
     chart { stroke: light-dark(#2a78d6, #6aa9f0); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; fill: none; }
-    series { stroke: currentColor; }
+    chart > series { stroke: currentColor; }
     chart[type=area i] { fill: light-dark(#2a78d6, #6aa9f0); fill-opacity: 0.1; }
-    chart[type=area i] series { fill: currentColor; }
+    chart[type=area i] > series { fill: currentColor; }
 
     chart data { content-visibility: hidden; }
     chart:not([type=pie i], [type=line i], [type=area i]) data { background: currentColor; transform-origin: 50% 100%; }

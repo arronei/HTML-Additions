@@ -45,8 +45,8 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom enabledby-attribute/
 All 9 tests pass in Chrome. Without the script tag, all 9 fail.
 
 The conformance tests in [../tests/](../tests/) pass with the polyfill too, except the 29 subtests listed in
-[expected-failures.json](expected-failures.json): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 93 of
-122. Each is a **limit of script** (impossible in JavaScript), a **polyfill gap** (possible, not done), or a **polyfill
+[expected-failures.json](expected-failures.json): `node tools/run-tests.mjs --polyfill enabledby-attribute` gives 97 of
+126. Each is a **limit of script** (impossible in JavaScript), a **polyfill gap** (possible, not done), or a **polyfill
 bug** (wrong); the differences below say which. 5 are limits of script, 22 polyfill gaps, and 2 polyfill bugs
 (differences 6 and 11).
 

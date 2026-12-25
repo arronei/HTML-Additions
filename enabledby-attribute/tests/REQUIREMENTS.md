@@ -24,7 +24,7 @@ Before this work the tests had 29 subtests, 3 of which passed in a browser witho
 first pass left 94. The spec then gained the `dormantchange` event (and moved most of its open issues into "Alternate
 proposals" and "For later"), with events.html and its first 6 subtests; the pass after that change checked every row
 against the new text and added 22 subtests (see [After the dormantchange event](#after-the-dormantchange-event)). Now
-there are 122, and only 1, a deliberate guard, passes without the feature.
+there are 126, and only 1, a deliberate guard, passes without the feature.
 
 IDs stay as they were given: rows EB-59 to EB-72 were added after the spec change, and sit beside the section they
 belong to.
@@ -73,7 +73,7 @@ Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passe
 | EB-37 | [#patch-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled), [#example-intro](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-intro) | "Values are kept. When the element stops being dormant, its controls come back with whatever the user entered." | forms.html: "dormant form controls are barred from constraint validation, and keep their values"; user-input.html: "what the user typed is kept while the section is dormant, and comes back" | automated, testdriver | covered |
 | EB-38 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | `:dormant` "must match any element that is dormant", and is a valid selector (in `CSS.supports()`, `matches()`, `querySelectorAll()`, `closest()`, and style sheets). | forms.html: ":dormant is a valid selector"; rendering.html: ":dormant matches every dormant element, and only those", ":dormant works in style sheets, as in the spec's examples" | automated | covered |
 | EB-39 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | "It matches only the element that has the enabledby attribute, not its descendants." | conditions.html: "a checkbox is on when it is checked"; rendering.html: ":dormant matches every dormant element, and only those"; native demo: ":dormant matches the element with the attribute, not its descendants" | automated | covered |
-| EB-40 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | The user agent rule `:dormant { display: none; }` hides a dormant element of any kind: no box. | forms.html: "the user agent style sheet hides dormant elements"; rendering.html: "the user agent rule hides a dormant element of any kind, and it has no box" | automated | covered |
+| EB-40 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | The user agent rule `:dormant { display: none; }` hides a dormant element of any kind: no box. That includes an open popover or dialog, whatever the user agent's own rules for those; it stays open, and no toggle or close event fires (#other-features). That a hidden modal dialog keeps the page inert and closes with Escape is HTML's own behavior, and isn't tested. | forms.html: "the user agent style sheet hides dormant elements"; rendering.html: "the user agent rule hides a dormant element of any kind, and it has no box", "an open … that becomes dormant is hidden, and stays open" (4) | automated | covered |
 | EB-41 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | The rule is in the user agent style sheet (its origin): `display: revert` rolls back to it. | rendering.html: "the rule is in the user agent style sheet: display: revert gives display: none"; native demo: "The hiding rule is in the user agent style sheet: display: revert gives display: none" | automated | covered |
 | EB-42 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class), [#example-show-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-show-disabled) | Any author rule that sets `display` wins, whatever its specificity (type selector, `:where()`, style attribute), and `:dormant`/`:not(:dormant)` author rules work, as in #example-show-disabled and the note's `.address:not(:dormant)`; the fields stay disabled. | forms.html: "an author display rule shows a dormant element, which stays disabled"; rendering.html: "any author rule that sets display wins over the user agent rule", ":dormant works in style sheets, as in the spec's examples" | automated | covered |
 | EB-60 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | Reported dormancy "is initially null", and the step fires nothing when the old value is null: no event for the state an element starts in, "whether it is parsed, inserted, or given the attribute by script. The first rendering update only records it", so a change made before that update isn't reported either. | events.html: "dormantchange fires at the element when it turns on and off, at the next rendering update", "adding the attribute fires nothing; changing what it names does", "no event fires for the state a parsed element starts in", "a change before the first rendering update is not reported: that update only records the state", "an element given the attribute by script gets no event for a change before the first rendering update" | automated | covered |
@@ -114,7 +114,7 @@ hidden attributes still apply when the condition is met" and "a disabled attribu
 condition is met". Each now first shows the feature working (the elements are dormant, then not), so it fails without
 it.
 
-Now 1 of 122 passes in stock Chromium, listed in [baseline-passes.json](baseline-passes.json) with a reason: idl.html
+Now 1 of 126 passes in stock Chromium, listed in [baseline-passes.json](baseline-passes.json) with a reason: idl.html
 "no interface other than HTMLElement gains enabledBy and enabledByElement". `node tools/run-tests.mjs --baseline
 enabledby-attribute` exits 0.
 
@@ -201,7 +201,7 @@ that says "State" is not shown at first could never pass. The rule is now writte
 Before this work the runner passed 28 of 29 subtests with the polyfill, and
 [expected-failures.json](../polyfill/expected-failures.json) listed one. It was regenerated with
 `--update-expectations` after every failure was triaged, in the first pass (72 of 94, 22 expected failures) and again
-after the `dormantchange` event: now 93 of 122 pass, and of the 29 expected failures, 28 are subtests added in this
+after the `dormantchange` event: now 97 of 126 pass, and of the 29 expected failures, 28 are subtests added in this
 work. Each is in the polyfill README's
 [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec), which says which kind each is:
 

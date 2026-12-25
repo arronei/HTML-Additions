@@ -61,7 +61,9 @@ are listed in [expected-failures.json](expected-failures.json), and each is name
    `querySelector()`, and `getComputedStyle()` don't (they could be patched the same way). Expected failures:
    activation.html "a click on a child updates the parent before click listeners run, and again when the click is
    canceled", and updates.html "the parent is updated at once: selectors and style see it without reading checked or
-   indeterminate first".
+   indeterminate first" and "emptying the element that holds the children removes them one by one". The last is because
+   changes made one after another are seen as one, so children that `replaceChildren()` or `innerHTML` removes one by one
+   count as leaving together.
 2. **Canceled clicks on a child** (polyfill gap). The spec updates the parent when the child toggles and again if the
    click is canceled. The polyfill updates it only once the click goes through. The end state is the same; the state a
    `click` listener sees isn't (difference 1).

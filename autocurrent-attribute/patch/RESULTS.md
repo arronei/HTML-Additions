@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-25 rebuilt this patch on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-25 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
 74/75 proposal tests; web_tests: 5 tests ran as expected, 2 didn't: New failures: wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html, wpt_internal/autocurrent-attribute/edge-cases.html
 
-Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 0.3 minutes.
+Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 14 tests: 10 passed, 1 skipped, 3 failed.
 
@@ -52,19 +52,19 @@ Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `autocurrent-attribute/tests/idl.html` (16/16 subtests)
 - `autocurrent-attribute/tests/matching.html` (22/22 subtests)
 - `autocurrent-attribute/tests/updates.html` (13/13 subtests)
-- `wpt_internal/autocurrent-attribute/updates.html`
 - `wpt_internal/autocurrent-attribute/matching.html`
-- `wpt_internal/autocurrent-attribute/examples.html`
-- `wpt_internal/autocurrent-attribute/author.html`
 - `wpt_internal/autocurrent-attribute/idl.html`
+- `wpt_internal/autocurrent-attribute/author.html`
+- `wpt_internal/autocurrent-attribute/updates.html`
+- `wpt_internal/autocurrent-attribute/examples.html`
 
 </details>
 
 ### Memory safety: Not passed
 
-158 tests ran as expected (157 passed, 1 didn't), 5 didn't: 1 of them also fail without the feature. New failures: wpt_internal/autocurrent-attribute/edge-cases.html, wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html
+159 tests ran as expected, 4 didn't: 1 of them also fail without the feature. New failures: wpt_internal/autocurrent-attribute/edge-cases.html, wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html
 
-Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 2.6 minutes.
+Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 168 tests: 157 passed, 5 skipped, 1 unexpected pass, 1 expected failure, 1 known failure, 1 flaky, 2 failed.
 
@@ -100,7 +100,7 @@ Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
+- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -110,187 +110,189 @@ Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/browsers/history/the-history-interface/001.html`: **unexpected pass** (PASS). Passes with the patch; Chromium's test expectations say it fails (FAIL).
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html`: **skipped**. Chromium's NeverFixTests skips it (`crbug.com/1488371 external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html [ Skip ]`)
-- `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html`: **skipped**. Chromium's NeverFixTests skips it (`crbug.com/1488371 external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html [ Skip ]`)
 - `wpt_internal/autocurrent-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>157 passed</summary>
 
-- `external/wpt/html/browsers/history/the-history-interface/006.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate-whitespace.html`
-- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-whitespace.html`
-- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate-base.html`
+- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate.html`
+- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-whitespace.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-base.html`
-- `external/wpt/html/browsers/history/the-history-interface/004.html`
 - `external/wpt/html/browsers/history/the-history-interface/joint_session_history/001.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_2.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_to_uri.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_err.html`
-- `external/wpt/html/browsers/history/the-history-interface/010.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_001.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_back.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_no_argument.html`
-- `external/wpt/html/browsers/history/the-history-interface/iframe_history_go_0.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse-during-beforeunload.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse-during-unload.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls_ordering.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_properties_only_fully_active.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_cross_realm_method.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_zero_which_document.window.html`
 - `external/wpt/html/browsers/history/the-history-interface/002.html`
-- `external/wpt/html/browsers/history/the-history-interface/012.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_back_1.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_err.html`
-- `external/wpt/html/browsers/history/the-history-interface/008.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_3.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_plus.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/back-pushstate-back-history-state.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_001.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_003.html`
+- `external/wpt/html/browsers/history/the-history-interface/replacestate-replaces-current-entry.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_minus.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_state.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls_ordering.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls.optional.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_replacestate.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_undefined.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_003.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_back_cross_realm_method.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_state.html`
-- `external/wpt/html/browsers/history/the-history-interface/back-pushstate-back-history-state.html`
-- `external/wpt/html/browsers/history/the-history-interface/005.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-state-after-bfcache.window.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_004.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_002.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_1.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url_rewriting.html`
-- `external/wpt/html/browsers/history/the-history-interface/007.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_nooptionalparam.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_007.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_nooptionalparam.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_5.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_minus.html`
-- `external/wpt/html/browsers/history/the-history-interface/011.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_after_load_2.html`
-- `external/wpt/html/browsers/history/the-history-interface/replacestate-replaces-current-entry.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_2.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_properties_only_fully_active.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_005.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_006.html`
-- `external/wpt/html/browsers/history/the-history-interface/009.html`
+- `external/wpt/html/browsers/history/the-history-interface/012.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_forward.html`
 - `external/wpt/html/browsers/history/the-history-interface/history-associated-with-document.window.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_zero.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls_ordering.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_forward_1.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-state-after-fragment-navigation.html`
 - `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_4.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_zero.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_err.html`
+- `external/wpt/html/browsers/history/the-history-interface/005.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_5.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse-during-unload.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url_rewriting.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-state-after-bfcache.window.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_004.html`
+- `external/wpt/html/browsers/history/the-history-interface/008.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_007.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_after_load_2.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_forward_cross_realm_method.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_empty.html`
+- `external/wpt/html/browsers/history/the-history-interface/007.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_002.html`
+- `external/wpt/html/browsers/history/the-history-interface/iframe_history_go_0.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_nooptionalparam.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_forward_1.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_nooptionalparam.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_plus.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-state-after-fragment-navigation.html`
+- `external/wpt/html/browsers/history/the-history-interface/004.html`
+- `external/wpt/html/browsers/history/the-history-interface/010.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_2.html`
+- `external/wpt/html/browsers/history/the-history-interface/006.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_back_1.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_005.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_to_uri.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_006.html`
+- `external/wpt/html/browsers/history/the-history-interface/009.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_err.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_3.html`
+- `external/wpt/html/browsers/history/the-history-interface/011.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_back.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_1.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_2.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls_ordering.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse-during-beforeunload.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_unspecified.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/crashtests/base-with-speculation-rules-onerror.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/crashtests/base-clone-with-speculation-rules-onerror.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_invalid.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_unspecified.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_iframe_src_navigation.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base-javascript.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_multiple.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_srcdoc.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base-data.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_specified.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_about_blank.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_location_assignment.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_invalid.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base-data.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base-javascript.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_iframe_src_navigation.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_empty.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_multiple.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_about_blank.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_srcdoc.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_specified.html`
 - `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
 - `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
 - `external/wpt/html/semantics/links/following-hyperlinks/active-document.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_noopener.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_getter.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-parsable-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener_base.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
 - `external/wpt/html/semantics/links/linktypes/alternate-css.html`
 - `external/wpt/html/semantics/links/linktypes/link-type-stylesheet/process-stylesheet-linked-resource-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_noopener.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_getter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener_base.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-parsable-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-redirect-to-javascript.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-type.historical.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click.html`
 - `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-getter-01.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html`
 - `external/wpt/html/semantics/text-level-semantics/the-a-element/a-stringifier.html`
 - `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-404.html`
 - `external/wpt/html/semantics/text-level-semantics/the-a-element/a-click-handler-with-null-browsing-context-crash.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-type.historical.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html`
-- `wpt_internal/autocurrent-attribute/author.html`
-- `wpt_internal/autocurrent-attribute/matching.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-redirect-to-javascript.html`
 - `wpt_internal/autocurrent-attribute/updates.html`
-- `wpt_internal/autocurrent-attribute/examples.html`
+- `wpt_internal/autocurrent-attribute/matching.html`
 - `wpt_internal/autocurrent-attribute/idl.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-host.html`
-- `fast/dom/HTMLAnchorElement/get-href-attribute-port.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-prevents-rebase.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-hash.html`
-- `fast/dom/HTMLAnchorElement/remove-and-add-href-from-focused-anchor.html`
-- `fast/dom/HTMLAnchorElement/get-text.html`
-- `fast/dom/HTMLAnchorElement/anchor-ismap-crash.html`
-- `fast/dom/HTMLAnchorElement/anchor-nodownload-set.html`
-- `fast/dom/HTMLAnchorElement/anchor-download-unset.html`
-- `fast/dom/HTMLAnchorElement/anchor-in-noscroll-iframe.html`
-- `fast/dom/HTMLAnchorElement/anchor-nodownload.html`
+- `wpt_internal/autocurrent-attribute/examples.html`
+- `wpt_internal/autocurrent-attribute/author.html`
 - `fast/dom/HTMLAnchorElement/set-href-attribute-pathname.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-search.html`
 - `fast/dom/HTMLAnchorElement/set-href-attribute-rebase.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-whitespace.html`
-- `fast/dom/HTMLAnchorElement/update-href-of-focused-anchor.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-hostname.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-port.html`
-- `fast/dom/HTMLAnchorElement/anchor-no-multiple-windows.html`
 - `fast/dom/HTMLAnchorElement/anchor-download.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-search.html`
+- `fast/dom/HTMLAnchorElement/anchor-nodownload-set.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-host.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-hostname.html`
+- `fast/dom/HTMLAnchorElement/anchor-no-multiple-windows.html`
 - `fast/dom/HTMLAnchorElement/set-href-attribute-protocol.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-whitespace.html`
+- `fast/dom/HTMLAnchorElement/anchor-nodownload.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-prevents-rebase.html`
+- `fast/dom/HTMLAnchorElement/remove-and-add-href-from-focused-anchor.html`
 - `fast/dom/HTMLAnchorElement/click-and-href-timing-with-javascript-urls.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-hash.html`
+- `fast/dom/HTMLAnchorElement/anchor-ismap-crash.html`
+- `fast/dom/HTMLAnchorElement/anchor-in-noscroll-iframe.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-port.html`
 - `fast/dom/HTMLAnchorElement/set-text.html`
+- `fast/dom/HTMLAnchorElement/get-text.html`
+- `fast/dom/HTMLAnchorElement/anchor-download-unset.html`
+- `fast/dom/HTMLAnchorElement/get-href-attribute-port.html`
+- `fast/dom/HTMLAnchorElement/update-href-of-focused-anchor.html`
 
 </details>
 
 ### Regressions: Passed
 
-154 tests ran as expected (153 passed, 1 didn't), 2 didn't: 1 of them also fail without the feature.
+154 tests ran as expected, 2 didn't: 1 of them also fail without the feature.
 
-Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 1.7 minutes.
+Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-160 tests: 153 passed, 4 skipped, 1 unexpected pass, 1 expected failure, 1 known failure.
+160 tests: 151 passed, 4 skipped, 1 unexpected pass, 1 expected failure, 1 known failure, 2 flaky.
 
 #### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
+- `fast/dom/HTMLAnchorElement/anchor-download.html`: **flaky** (TIMEOUT PASS). Passed on a retry: TIMEOUT PASS.
+- `fast/dom/HTMLAnchorElement/anchor-nodownload-set.html`: **flaky** (TIMEOUT PASS). Passed on a retry: TIMEOUT PASS.
+- `external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -300,168 +302,166 @@ Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/browsers/history/the-history-interface/001.html`: **unexpected pass** (PASS). Passes with the patch; Chromium's test expectations say it fails (FAIL).
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html`: **skipped**. Chromium's NeverFixTests skips it (`crbug.com/1488371 external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html [ Skip ]`)
-- `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_1-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html`: **skipped**. Chromium's NeverFixTests skips it (`crbug.com/1488371 external/wpt/html/browsers/history/the-history-interface/traverse_the_history_unload_1.html [ Skip ]`)
 
-<details markdown="1"><summary>153 passed</summary>
+<details markdown="1"><summary>151 passed</summary>
 
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_003.html`
-- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate-base.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_002.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls_ordering.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/joint_session_history/001.html`
+- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-whitespace.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-base.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate-whitespace.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate.html`
-- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/replacestate-whitespace.html`
 - `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_001.html`
-- `external/wpt/html/browsers/history/the-history-interface/joint_session_history/001.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_2.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_back.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_undefined.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_err.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_2.html`
-- `external/wpt/html/browsers/history/the-history-interface/008.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_plus.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-state-after-bfcache.window.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-associated-with-document.window.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_4.html`
-- `external/wpt/html/browsers/history/the-history-interface/002.html`
-- `external/wpt/html/browsers/history/the-history-interface/004.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_err.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_nooptionalparam.html`
-- `external/wpt/html/browsers/history/the-history-interface/007.html`
+- `external/wpt/html/browsers/history/the-history-interface/pushstate-replacestate-empty-string/pushstate-base.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_to_uri.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_5.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_2.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_nooptionalparam.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/012.html`
+- `external/wpt/html/browsers/history/the-history-interface/replacestate-replaces-current-entry.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-associated-with-document.window.html`
+- `external/wpt/html/browsers/history/the-history-interface/002.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse-during-unload.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_plus.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_4.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_back_cross_realm_method.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_back_1.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url_rewriting.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_forward_1.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_nooptionalparam.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse-during-beforeunload.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_007.html`
+- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_2.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_err.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-pushstate-should-compare-percent-encoded-username-and-password.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_zero_which_document.window.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_cross_realm_method.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/006.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_back.html`
+- `external/wpt/html/browsers/history/the-history-interface/008.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_state.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_001.html`
+- `external/wpt/html/browsers/history/the-history-interface/007.html`
 - `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_onload_1.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls_ordering.optional.html`
+- `external/wpt/html/browsers/history/the-history-interface/009.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_undefined.html`
+- `external/wpt/html/browsers/history/the-history-interface/005.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_forward.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_zero.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_back_cross_realm_method.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_005.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_002.html`
-- `external/wpt/html/browsers/history/the-history-interface/010.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_too_many_calls.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_zero_which_document.window.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url_rewriting.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_007.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_nooptionalparam.html`
-- `external/wpt/html/browsers/history/the-history-interface/012.html`
 - `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_3.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_forward_cross_realm_method.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_err.html`
 - `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_write_after_load_2.html`
-- `external/wpt/html/browsers/history/the-history-interface/005.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_state.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_back_1.html`
-- `external/wpt/html/browsers/history/the-history-interface/iframe_history_go_0.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse_the_history_5.html`
-- `external/wpt/html/browsers/history/the-history-interface/006.html`
-- `external/wpt/html/browsers/history/the-history-interface/replacestate-replaces-current-entry.html`
-- `external/wpt/html/browsers/history/the-history-interface/history-state-after-fragment-navigation.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_004.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse-during-beforeunload.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_minus.html`
-- `external/wpt/html/browsers/history/the-history-interface/back-pushstate-back-history-state.html`
-- `external/wpt/html/browsers/history/the-history-interface/combination_history_006.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate_too_many_calls_ordering.optional.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_replacestate.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_too_many_calls_ordering.optional.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_go_no_argument.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_go_cross_realm_method.html`
-- `external/wpt/html/browsers/history/the-history-interface/009.html`
-- `external/wpt/html/browsers/history/the-history-interface/traverse-during-unload.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_go_minus.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-state-after-bfcache.window.html`
 - `external/wpt/html/browsers/history/the-history-interface/history_properties_only_fully_active.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_006.html`
+- `external/wpt/html/browsers/history/the-history-interface/010.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_003.html`
 - `external/wpt/html/browsers/history/the-history-interface/011.html`
-- `external/wpt/html/browsers/history/the-history-interface/history_pushstate_url.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/crashtests/base-with-speculation-rules-onerror.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/crashtests/base-clone-with-speculation-rules-onerror.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base-javascript.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_empty.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_srcdoc.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_iframe_src_navigation.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_about_blank.html`
+- `external/wpt/html/browsers/history/the-history-interface/004.html`
+- `external/wpt/html/browsers/history/the-history-interface/history-state-after-fragment-navigation.html`
+- `external/wpt/html/browsers/history/the-history-interface/back-pushstate-back-history-state.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_004.html`
+- `external/wpt/html/browsers/history/the-history-interface/combination_history_005.html`
+- `external/wpt/html/browsers/history/the-history-interface/iframe_history_go_0.html`
+- `external/wpt/html/browsers/history/the-history-interface/history_pushstate.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base-data.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/base_href_specified.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/base_href_unspecified.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base-data.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/base_href_invalid.html`
-- `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_location_assignment.html`
 - `external/wpt/html/semantics/document-metadata/the-base-element/base_multiple.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
-- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
-- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_href_empty.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/crashtests/base-clone-with-speculation-rules-onerror.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/crashtests/base-with-speculation-rules-onerror.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_about_blank.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base-javascript.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_iframe_src_navigation.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_srcdoc.html`
+- `external/wpt/html/semantics/document-metadata/the-base-element/base_target_does_not_affect_location_assignment.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_attribute-getter-setter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener_base.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_getter.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener_base.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/htmlanchorelement_noopener.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
-- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-parsable-url-getter-setter.window.html`
 - `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_implicit_noopener.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-attribute-clearing.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/anchor-src-encoding.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/area-without-href-activation-crash.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-parsable-url-getter-setter.window.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/html-hyperlink-element-utils-href.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/rel-opener-prevents-browsing-context-group-change.tentative.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/a-href-javascript-url-carriage-return.html`
+- `external/wpt/html/semantics/links/links-created-by-a-and-area-elements/non-special-opaque-path-url-getter-setter.window.html`
 - `external/wpt/html/semantics/links/following-hyperlinks/active-document.window.html`
 - `external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html`
 - `external/wpt/html/semantics/links/linktypes/link-type-stylesheet/process-stylesheet-linked-resource-ascii-case-insensitive.html`
 - `external/wpt/html/semantics/links/linktypes/alternate-css.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-stringifier.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-getter-01.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-redirect-to-javascript.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-404.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click.html`
-- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-type.historical.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer-when-downgrade.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-strict-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-unsafe-url.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-same-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-strict-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-navigate-event.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-origin-when-cross-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin-no-referrer-when-downgrade.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-origin.html`
+- `external/wpt/html/semantics/links/downloading-resources/download-referrerpolicy-overrides-document-policy.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer.html`
+- `external/wpt/html/semantics/links/downloading-resources/header-referrer-no-referrer.html`
 - `external/wpt/html/semantics/text-level-semantics/the-a-element/a-click-handler-with-null-browsing-context-crash.html`
-- `fast/dom/HTMLAnchorElement/remove-and-add-href-from-focused-anchor.html`
-- `fast/dom/HTMLAnchorElement/get-text.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-stringifier.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-404.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-getter-01.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-type.historical.html`
+- `external/wpt/html/semantics/text-level-semantics/the-a-element/a-download-click-redirect-to-javascript.html`
+- `fast/dom/HTMLAnchorElement/get-href-attribute-port.html`
 - `fast/dom/HTMLAnchorElement/anchor-download-unset.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-hostname.html`
+- `fast/dom/HTMLAnchorElement/update-href-of-focused-anchor.html`
+- `fast/dom/HTMLAnchorElement/anchor-in-noscroll-iframe.html`
+- `fast/dom/HTMLAnchorElement/click-and-href-timing-with-javascript-urls.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-host.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-protocol.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-hash.html`
+- `fast/dom/HTMLAnchorElement/anchor-ismap-crash.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-pathname.html`
 - `fast/dom/HTMLAnchorElement/anchor-nodownload.html`
 - `fast/dom/HTMLAnchorElement/set-text.html`
-- `fast/dom/HTMLAnchorElement/anchor-in-noscroll-iframe.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-hash.html`
-- `fast/dom/HTMLAnchorElement/update-href-of-focused-anchor.html`
-- `fast/dom/HTMLAnchorElement/get-href-attribute-port.html`
-- `fast/dom/HTMLAnchorElement/anchor-download.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-pathname.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-rebase.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-whitespace.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-port.html`
-- `fast/dom/HTMLAnchorElement/click-and-href-timing-with-javascript-urls.html`
-- `fast/dom/HTMLAnchorElement/anchor-no-multiple-windows.html`
 - `fast/dom/HTMLAnchorElement/set-href-attribute-prevents-rebase.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-protocol.html`
-- `fast/dom/HTMLAnchorElement/anchor-nodownload-set.html`
-- `fast/dom/HTMLAnchorElement/anchor-ismap-crash.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-rebase.html`
+- `fast/dom/HTMLAnchorElement/remove-and-add-href-from-focused-anchor.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-port.html`
+- `fast/dom/HTMLAnchorElement/get-text.html`
+- `fast/dom/HTMLAnchorElement/anchor-no-multiple-windows.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-hostname.html`
+- `fast/dom/HTMLAnchorElement/set-href-attribute-whitespace.html`
 - `fast/dom/HTMLAnchorElement/set-href-attribute-search.html`
-- `fast/dom/HTMLAnchorElement/set-href-attribute-host.html`
 
 </details>
 
@@ -474,7 +474,7 @@ Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - No IPC, no fetching, nothing cross-origin; links in iframes and other documents are compared with their own document's URL.
 - All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled().
 
-Ran 2026-12-25 01:43 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch

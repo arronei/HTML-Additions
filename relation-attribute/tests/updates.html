@@ -66,7 +66,7 @@
     assert_state($, ['p', 'q', 'a'], '--x',
       'renaming the parent #q into #p\'s group makes it a child there, after #p in tree order, and it is unchecked, so #p is indeterminate (#checkbox-groups, #updating-the-parent)');
     $('b').click();
-    assert_state($, ['b', 'c'], 'oo', 'the u group has no parent now, so nothing changes there (#updating-the-parent)');
+    assert_state($, ['b', 'c'], 'oo', '#c has nothing to do with #b\'s click: the u group\'s parent, #q, is only updated from it (#propagating-the-checkedness)');
   }, 'an element that leaves one group and joins another updates both parents');
 
   test((t) => {
@@ -88,19 +88,116 @@
   test((t) => {
     const $ = fixture(t, `
       <input type="checkbox" id="p" name="t" relationfor="t">
-      <input type="checkbox" id="a" name="t">
-      <input type="checkbox" id="b" name="t" checked>`);
+      <div id="children">
+        <input type="checkbox" id="a" name="t">
+        <input type="checkbox" id="b" name="t" checked>
+      </div>`);
     assert_state($, ['p'], '-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
-    $('a').remove();
-    $('b').remove();
-    assert_state($, ['p'], '-',
-      'a parent with no children is left as it was: "If group has … no children, then return false" (#updating-the-parent, step 1)');
+    $('children').remove(); // Both at once.
+    assert_state($, ['p'], 'o', 'an indeterminate parent whose children all leave at once becomes unchecked, and isn\'t indeterminate (#updating-the-parent)');
     $('p').defaultChecked = true;
-    assert_state($, ['p'], '-',
+    assert_state($, ['p'], 'o',
       '"update the parent" set the parent\'s dirty checkedness flag, so adding its checked attribute later doesn\'t check it (#updating-the-parent)');
     $('p').click();
     assert_state($, ['p'], 'x', 'it toggles like any checkbox (#updating-the-parent, step 1)');
-  }, 'a parent whose children all leave keeps its state, and its dirty checkedness flag');
+  }, 'an indeterminate parent whose children all leave at once becomes unchecked, and keeps its dirty checkedness flag');
+
+  for (const [first, last, expected, now] of [['a', 'b', 'x', 'checked'], ['b', 'a', 'o', 'unchecked']]) {
+    test((t) => {
+      const $ = fixture(t, `
+        <input type="checkbox" id="p" name="t" relationfor="t">
+        <input type="checkbox" id="a" name="t">
+        <input type="checkbox" id="b" name="t" checked>`);
+      assert_state($, ['p'], '-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
+      const [one, two] = [$(first), $(last)];
+      one.remove();
+      assert_state($, ['p'], expected, `the parent shows the state of #${last}, its only child now (#updating-the-parent)`);
+      two.remove();
+      assert_state($, ['p'], expected, 'and keeps it once that child leaves too (#updating-the-parent)');
+    }, `a parent whose last child was ${now} stays ${now} when that child leaves`);
+  }
+
+  for (const [what, leave] of [
+    ['name', (c) => { c.name = 'z'; }],
+    ['type', (c) => { c.type = 'text'; }],
+    ['mirror attribute', (c) => { c.setAttribute('mirror', ''); }],
+    ['form owner', (c, form) => { c.setAttribute('form', form.id); }],
+  ]) {
+    test((t) => {
+      const $ = fixture(t, `
+        <form id="f"></form>
+        <input type="checkbox" id="p" relationfor="u">
+        <input type="checkbox" id="c" name="u" relationfor="t">
+        <input type="checkbox" name="t">
+        <input type="checkbox" name="t" checked>`);
+      assert_state($, ['p'], '-', 'precondition: the only child is mixed, so the parent is indeterminate (#nesting)');
+      leave($('c'), $('f'));
+      assert_state($, ['p'], 'o', 'its last child isn\'t its child anymore, so it becomes unchecked (#updating-the-parent)');
+    }, `an indeterminate parent becomes unchecked when its last child leaves through its ${what}`);
+  }
+
+  for (const [what, change] of [
+    ['relationfor changes', ($) => { $('p').removeAttribute('relationfor'); }],
+    ['form owner changes', ($) => { $('p').setAttribute('form', 'f'); }],
+    ['place in the tree changes', ($) => { $('f').append($('p')); }],
+    ['role goes to an earlier checkbox', ($) => { $('p').insertAdjacentHTML('beforebegin', '<input type="checkbox" relationfor="t">'); }],
+  ]) {
+    test((t) => {
+      const $ = fixture(t, `
+        <form id="f"></form>
+        <input type="checkbox" id="p" relationfor="t">
+        <input type="checkbox" name="t">
+        <input type="checkbox" name="t" checked>`);
+      assert_state($, ['p'], '-', 'precondition: the parent is indeterminate (#updating-the-parent)');
+      change($);
+      assert_state($, ['p'], '-', 'its children didn\'t leave, so it keeps its state (#updating-the-parent)');
+    }, `an indeterminate parent that loses its children because its ${what} keeps its state`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" relationfor="t">
+      <div id="children"><input type="checkbox" id="a" name="t"><input type="checkbox" id="b" name="t" checked></div>`);
+    assert_state($, ['p'], '-', 'precondition: the parent is indeterminate (#updating-the-parent)');
+    $('children').replaceChildren();
+    assert_state($, ['p'], 'x', 'the DOM removes them one by one in tree order, so #b, which is checked, is the last child (#example-last-child)');
+  }, 'emptying the element that holds the children removes them one by one');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="top" relationfor="top">
+      <input type="checkbox" id="p" name="top" relationfor="t">
+      <input type="checkbox" id="c" name="top" checked>
+      <div id="children">
+        <input type="checkbox" id="a" name="t">
+        <input type="checkbox" id="b" name="t" checked>
+      </div>`);
+    assert_state($, ['top', 'p'], '--', 'precondition: both parents are indeterminate (#updating-the-parent)');
+    $('c').remove();
+    assert_state($, ['top', 'p'], '--', 'precondition: the upper parent is indeterminate because its only child is mixed (#nesting)');
+    $('children').remove();
+    assert_state($, ['top', 'p'], 'oo', 'the lower parent becomes unchecked, and the upper one follows (#updating-the-parent)');
+  }, 'the parents above an indeterminate parent whose children all leave are updated');
+
+  test((t) => {
+    const $ = fixture(t, `
+      <input type="checkbox" id="p" name="t" relationfor="t">
+      <input type="checkbox" id="m" name="t" mirror>
+      <input type="checkbox" id="q" relationfor="u">
+      <div id="children">
+        <input type="checkbox" id="a" name="u">
+        <input type="checkbox" id="b" name="u" checked>
+      </div>`);
+    $('p').indeterminate = true;
+    $('m').remove();
+    assert_state($, ['p'], '-', 'a parent that never had children keeps the state that script set, also when a mirrored checkbox, which isn\'t a child, leaves its group (#updating-the-parent, #checkbox-groups)');
+    assert_state($, ['q'], '-', 'precondition: #q is indeterminate from its children (#updating-the-parent)');
+    $('children').remove();
+    assert_state($, ['q'], 'o', 'precondition: and unchecked without them (#updating-the-parent)');
+    $('q').indeterminate = true;
+    $('q').disabled = true;
+    assert_state($, ['q'], '-', 'script can set it again, since no child leaves after that (#updating-the-parent)');
+  }, 'a parent with no children that script made indeterminate stays indeterminate');
 
   test((t) => {
     const $ = fixture(t, `

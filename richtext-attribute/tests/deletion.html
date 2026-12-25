@@ -57,6 +57,11 @@
     ['a table and all of a heading', `${TABLE}<h2>d</h2>`, [0, 5], back, '', 0, '<p>x</p>', 1],
     ['a heading and a table', `<h2>a</h2>${TABLE}`, [0, 5], back, '', 0, '<h2>x</h2>', 1],
     ['parts of a paragraph and a cell', `<p>ab</p>${CELLS('cd', 'e')}`, [1, 4], back, `<p>a</p>${CELLS('d', 'e')}`, 1, `<p>ax</p>${CELLS('d', 'e')}`, 2],
+    ['paragraphs with a table of one cell between them', `<p>a</p>${ONE('b')}<p>d</p>`, [0, 5], back, '', 0, '<p>x</p>', 1],
+    ['a table of one cell and part of a paragraph', `<p>a</p>${ONE('b')}<p>de</p>`, [2, 5], back, '<p>a</p><p>e</p>', 2, '<p>a</p><p>xe</p>', 3],
+    ['parts of a cell and a paragraph after the table', `${CELLS('b', 'cd')}<p>ef</p>`, [3, 6], back, CELLS('b', 'cf'), 3, CELLS('b', 'cxf'), 4],
+    ['parts of cells of two tables', `${CELLS('b', 'cd')}<p>m</p>${CELLS('ef', 'g')}`, [3, 8], back, `${CELLS('b', 'c')}${CELLS('f', 'g')}`, 3, `${CELLS('b', 'cx')}${CELLS('f', 'g')}`, 4],
+    ['a last cell and part of a paragraph after the table', `${CELLS('b', 'c')}<p>de</p>`, [2, 5], back, CELLS('b', 'e'), 2, CELLS('b', 'xe'), 3],
     ['parts of two cells', CELLS('de', 'fg'), [1, 4], back, CELLS('d', 'g'), 1, CELLS('dx', 'g'), 2],
     ['a table that begins with an empty cell', `${CELLS('', 'c')}<p>d</p>`, [0, 2], back, '<p>d</p>', 0, '<p>x</p><p>d</p>', 1],
     ['a table with a bold cell', `<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><strong>b</strong></td></tr></tbody></table>`, [0, 3], back, '', 0, '<p>x</p>', 1],
@@ -72,6 +77,12 @@
     ['plain text and bold text', '<p>c <strong>b</strong></p>', [0, 3], back, '', 0, '<p>x</p>', 1],
     ['a link, by typing over it', '<p>a <a href="/x">b</a> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
     ['inline code, by typing over it', '<p>a <code>b</code> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['a word of the text in a table\'s only cell, after a space', ONE('a b'), [2, 3], back, null, null, ONE('a x'), 3],
+    ['bold text in a table\'s only cell', ONE('<strong>b</strong>'), [0, 1], back, ONE(''), 0, ONE('<strong>x</strong>'), 1],
+    ['a link in a table\'s only cell, by typing over it', ONE('a <a href="https://example.com/">b</a> c'), [2, 3], [], null, null, ONE('a x c'), 3],
+    ['highlighted bold text, by typing over it', '<p>a <mark><strong>b</strong></mark> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['struck text, by typing over it', '<p>a <s>b</s> c</p>', [2, 3], [], null, null, '<p>a x c</p>', 3],
+    ['highlighted text at the end, by typing over it', '<p>a <mark>b</mark></p>', [2, 3], [], null, null, '<p>a x</p>', 3],
     ['bold text, by typing over it', '<p>a <strong>b</strong> c</p>', [2, 3], [], null, null, '<p>a <strong>x</strong> c</p>', 3],
     // Backspace again.
     ['a paragraph, and then the empty paragraph', '<p>a</p><p>b</p>', [3, 3], [KEY.Backspace, KEY.Backspace], '<p>a</p>', 1, '<p>ax</p>', 2],
@@ -117,9 +128,11 @@
   }
 
   // With script's commands, which delete as the keys do (#exec-command).
-  for (const [command, html, start, end, typed] of [
+  for (const [command, html, start, end, typed, what = 'whole blocks'] of [
     ['delete', '<p>a</p><p>b</p>', 0, 3, '<p>x</p>'],
     ['cut', '<p>a</p><p>bcd</p><p>c</p>', 2, 5, '<p>a</p><p>x</p><p>c</p>'],
+    ['delete', `<p>a</p>${ONE('b')}`, 2, 3, `<p>a</p>${ONE('x')}`, 'the text of a table\'s only cell'],
+    ['cut', `<p>a</p>${ONE('b')}`, 2, 3, `<p>a</p>${ONE('x')}`, 'the text of a table\'s only cell'],
   ]) {
     promise_test(async (t) => {
       const ta = await editing(t, html, start, end);
@@ -127,7 +140,17 @@
       ta.focus();
       await test_driver.send_keys(ta, 'x');
       assert_equals(ta.value, typed, 'text typed next goes where the deleted content was (#empty-blocks)');
-    }, `execCommand("${command}") on whole blocks, and then typing`);
+    }, `execCommand("${command}") on ${what}, and then typing`);
+  }
+
+  for (const [html, typed, what] of [[ONE('b'), ONE('x'), 'one cell leaves the cell'], [TABLE, '<p>x</p>', 'two cells removes the table']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, 0, 0);
+      ta.select();
+      await test_driver.send_keys(ta, KEY.Backspace);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'select() selects from the start of the first cell to the end of the last one (#empty-blocks)');
+    }, `select() and Backspace in a field that holds only a table of ${what}`);
   }
 
   promise_test(async (t) => {

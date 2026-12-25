@@ -11,9 +11,9 @@ with a page in [manual/](manual/) or the [native demo](../demo/)).
 
 Summary: 149 requirements. **141 covered**, **5 partly** (by eye, or in part), **0 gaps**, **3 untestable**.
 
-Before this work there were 69 subtests in 7 files. Now there are 245 in 33 files (19 of them reftests), and 3 manual pages. Before,
+Before this work there were 69 subtests in 7 files. Now there are 246 in 33 files (19 of them reftests), and 3 manual pages. Before,
 5 passed in a browser without the feature and so proved nothing. Now none does, so [baseline-passes.json](baseline-passes.json) is
-empty. With the polyfill 212 pass and 33 are expected failures.
+empty. With the polyfill 213 pass and 33 are expected failures.
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
 
@@ -127,7 +127,7 @@ Subtest names are quoted exactly.
 | CH-90 | [#legend-position](https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-position) | Such a column is as wide as its fit-content size unless the author sets one, with each entry on its own line. | legend.html: "a legend at the side is a column as wide as its entries" | automated | covered |
 | CH-91 | [#legend-position](https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-position) | The caption stays at the block-start edge whatever its `caption-side`. | chart-areas.html: "caption-side on the caption doesn't move it" | automated | covered |
 | CH-92 | [#legend-position](https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-position) | `caption-side` on the chart doesn't reach the legend, since the style sheet sets it there. | legend.html: "caption-side on the chart doesn't move the legend"; ua-styles.html: "a chart legend's caption-side is bottom by default" | automated | covered |
-| CH-93 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles) | The rules are in the HTML namespace, and those for `data`, `figcaption`, `legend`, and `axis` apply in a chart only. | ua-styles.html: "the styles don't apply to data, figcaption, legend, and axis elements outside a chart" | automated | covered |
+| CH-93 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles) | The rules are in the HTML namespace, and those for `data`, `figcaption`, `legend`, `axis`, and `series` apply in a chart only. A series outside a chart is an ordinary inline element, whose content shows. | ua-styles.html: "the styles don't apply to data, figcaption, legend, and axis elements outside a chart", "a series outside a chart is an ordinary element, with no palette color" | automated | covered |
 | CH-94 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles) | The sizes and gaps of a chart and a pie. | ua-styles.html: "chart is a block 20em tall, with gaps of 25% between categories and 2px between series", "a pie chart is square" | automated | covered |
 | CH-95 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles) | The caption, legend, and axis titles are blocks. The caption is bold and centered, and the legend centered with `caption-side: bottom`. | ua-styles.html: "the caption, legend, and axis titles are blocks; the caption is bold and centered", "a chart legend's caption-side is bottom by default" | automated | covered |
 | CH-96 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles) | The palette: eight colors, light and dark, by `:nth-of-type()`. | ua-styles.html: "series and pie points take colors from the default palette, in order", "with a dark color scheme, the default palette uses its dark set"; [manual/drawing-manual.html](manual/drawing-manual.html) step 7 | automated + manual | covered |
@@ -363,8 +363,8 @@ it, so their "and 3 more" don't count later subtests. The other 54 are for the r
 
 ## What was run against what
 
-- **The polyfill** passes 212 of the 245.
-- **A reference model**, a scratch copy of the polyfill with about 20 changes toward the spec, passes 244. The one it fails is chart-areas.html
+- **The polyfill** passes 213 of the 246.
+- **A reference model**, a scratch copy of the polyfill with about 20 changes toward the spec, passed 244 of the 245 before the subtest for a series outside a chart was added. The one it fails is chart-areas.html
   "axes, tick labels, lines, and legend entries have no element", since it draws them as elements too. A copy that draws nothing but the
   marks passed that one. So each subtest has passed somewhere, but no one implementation has passed all of them at once.
 - Before the spec settled the ambiguities, the model also passed the tests of that time in an 800 by 600 window, with a monospace font, and in other styles: more ticks, a range that goes past the

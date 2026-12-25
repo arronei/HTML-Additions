@@ -58,6 +58,6 @@ their steps. Each one checks first that the browser has the feature, and fails a
 
 ## With the polyfill
 
-33 of the 245 subtests are expected failures: 26 are a **polyfill gap** (pointer events on lines, a side legend, the time and way elements are upgraded, focus on
+33 of the 246 subtests are expected failures: 26 are a **polyfill gap** (pointer events on lines, a side legend, the time and way elements are upgraded, focus on
 a removed or hidden point) and 7 a **polyfill bug**. None is a **limit of script**. [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-results) lists
 each one with its label, and the [polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec) says how the polyfill differs.

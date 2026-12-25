@@ -35,7 +35,7 @@ chrome --headless=new --virtual-time-budget=15000 --dump-dom chart-element/polyf
 
 All 15 tests pass in Chrome. Without the script tag, all 15 fail.
 
-With the polyfill, 212 of the 245 [conformance subtests](../tests/) pass, and 33 are expected failures
+With the polyfill, 213 of the 246 [conformance subtests](../tests/) pass, and 33 are expected failures
 (`node tools/run-tests.mjs --polyfill chart-element`). The numbers are the differences below that explain them, and
 [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) names the subtests.
 

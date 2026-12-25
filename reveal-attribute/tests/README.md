@@ -64,7 +64,7 @@ sees: `revealed`, `:revealed`, focus, and the events at the field.
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. 140 of the 193 subtests
+`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. 141 of the 194 subtests
 pass. The 53 subtests in [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each
 explained in the polyfill's [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
 

@@ -78,7 +78,7 @@ browser; in a browser without the elements every step fails at once, with the re
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill note-element` passes 137 of the 181 subtests. The other 44 are expected
+`node tools/run-tests.mjs --polyfill note-element` passes 138 of the 182 subtests. The other 44 are expected
 failures, listed in [the polyfill's expected-failures.json](../polyfill/expected-failures.json). None is a **limit of
 script**: scratch scripts have passed every one, though some only by wrapping platform APIs such as
 `getComputedStyle()` or by a different design. 31 are **polyfill gaps** (possible, not done) and 13 are **polyfill

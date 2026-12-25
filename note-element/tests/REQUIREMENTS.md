@@ -17,13 +17,13 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 clipboard, or an element's computed role and label, run by `tools/run-tests.mjs`), **manual** (a person, with a page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 72 requirements. **61 covered** (7 of them marked derived), **6 partly** (the call's and the
+Summary: 73 requirements. **62 covered** (7 of them marked derived), **6 partly** (the call's and the
 marker's role and name, a footnote's place in the accessibility tree, the user's language, the size of the call as a
 target, and printing: a person checks them, because no script or testdriver command can), **0 gaps**,
 **5 untestable** (authoring requirements, reader modes, and editorial changes to other specifications).
 
-The tests have 181 subtests in 12 files (each case of a loop counts as one). In a browser without the elements 7 pass:
-the no-regression guards in [baseline-passes.json](baseline-passes.json), all in parsing.html. With the polyfill 137
+The tests have 182 subtests in 12 files (each case of a loop counts as one). In a browser without the elements 7 pass:
+the no-regression guards in [baseline-passes.json](baseline-passes.json), all in parsing.html. With the polyfill 138
 pass, and the other 44 are expected failures: 0 limits of script, 31 polyfill gaps, and 13 polyfill bugs
 ([below](#polyfill-differences-found-by-the-subtests)).
 
@@ -74,6 +74,7 @@ four manual pages and the [native demo](../demo/).
 | NE-36 | [#calls-and-markers](https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers) | In both, "the value `normal` of the `content` property computes to the note mark". | calls.html: "content: normal on ::footnote-call and ::footnote-marker computes to the note mark" | automated | covered |
 | NE-37 | [#calls-and-markers](https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers) | In both, "the `footnote` counter has the value of the note's note number". | calls.html: "the footnote counter has the note number in the call and in the marker, and authors can restyle both" | automated | covered |
 | NE-38 | [#calls-and-markers](https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers) | "A note in place has no call and no marker." | calls.html: "a note in place has no call box and no marker box"; keyboard.html: "a note in place has no call to focus"; focus.html: "each footnote adds a call and a marker to the tab order, and a note in place adds nothing" | automated + testdriver | covered |
+| NE-73 | [#calls-and-markers](https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers) | Both pseudo-elements inherit from the note, so the call's `font-size: smaller` is relative to the note's font size. | calls.html: "the call's size is relative to the note's font size, not to that of the text around it" | automated | covered |
 | NE-39 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/note-element/spec/#user-agent-styles) | `note { float: footnote; list-style-type: decimal; }`, in the user agent origin: `revert` returns to it, and any author rule wins over it. | rendering.html: "the computed float and list-style-type of a note come from the user agent style sheet", ".case note { float: revert; } shows the note as a footnote", ".case note { float: none; } .case note { float: revert; } shows the note as a footnote", ".case note { all: revert; } shows the note as a footnote"; numbering.html: "a note's mark is decimal by default, whatever list-style-type its ancestors have", "list-style-type: revert on a note returns to the user agent style sheet's decimal" | automated + testdriver | covered |
 | NE-40 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/note-element/spec/#user-agent-styles) | `notes { display: block; }` | rendering.html: "a notes element is a block box, and one that is no note's notes area is rendered with no content" | automated | covered |
 | NE-41 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/note-element/spec/#user-agent-styles) | The rules are for the HTML namespace only (`@namespace`). | numbering.html: "an element named note in another namespace is not a note: it is not numbered and not moved" | testdriver | covered |
@@ -132,7 +133,7 @@ browser without the elements.
 
 ## Polyfill differences found by the subtests
 
-`node tools/run-tests.mjs --polyfill note-element` passes 137 of 181. The 44 expected failures are in
+`node tools/run-tests.mjs --polyfill note-element` passes 138 of 182. The 44 expected failures are in
 [polyfill/expected-failures.json](../polyfill/expected-failures.json), which is new (written only by
 `--update-expectations`), and each is in the
 [polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec). All 27 subtests from
@@ -145,7 +146,7 @@ style object, `insertRule()`, `attachShadow()` and `createElement()`, a `copy` l
 sheets, and fixes for the bugs below) passes 39 of the 44 and breaks none of the other 137. A second script, about 30
 lines, leaves the notes where they were written and positions them over space reserved in the notes area, all from one
 constructed style sheet; it passes the other 5, the subtests of dom.html. So none of the 44 is a limit of script, and
-every one of the 181 subtests has been seen to pass.
+every one of the 182 subtests has been seen to pass.
 
 - **Limit of script** (0).
 - **Polyfill gap** (possible in script, not done; 31).

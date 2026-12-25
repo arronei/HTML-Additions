@@ -804,12 +804,25 @@
   };
   Document.prototype.execCommand = function execCommand(command, showUI, value) {
     const f = focusedField(this), name = String(command).toLowerCase();
+    if (/^(forward)?delete$/.test(name)) { // It works on the selection, which a field keeps when a button takes the focus.
+      const n = getSelection().anchorNode, field = f ?? byEditor.get((n?.nodeType === 1 ? n : n?.parentElement)?.closest('.richtext-editor'));
+      if (field?.editor.isContentEditable && getSelection().rangeCount) {
+        const before = snapshot(field);
+        if (emptyOnlyCell(field)) {
+          field.undo.push(before);
+          field.redo.length = 0;
+          field.lastType = 'execCommand';
+          field.editor.dispatchEvent(new InputEvent('input', { inputType: name === 'delete' ? 'deleteContentBackward' : 'deleteContentForward', bubbles: false }));
+          return true;
+        }
+      }
+    }
     if (!f || DOCUMENT_COMMANDS.has(name)) return nativeExec.apply(this, arguments);
     if (!this.queryCommandEnabled(command)) return false;
     if (name === 'undo' || name === 'redo') { history(f, name === 'undo' ? 'historyUndo' : 'historyRedo'); return true; }
     if (name === 'cut') { // The browser runs no command inside another, so the delete comes after the copy.
       const copied = nativeExec.call(this, 'copy');
-      if (copied) apply(f, 'deleteByCut', null, () => exec('delete'));
+      if (copied) apply(f, 'deleteByCut', null, () => deleteSelection(f));
       return copied;
     }
     if (/^(copy|paste|selectall)$/.test(name)) return nativeExec.apply(this, arguments); // Their own events do the work.
@@ -992,6 +1005,39 @@
     if (f.table && !f.table.isConnected) for (const c of ['bold', 'italic']) if (document.queryCommandState(c)) exec(c);
     f.table = null;
   }
+  // #empty-blocks: a selection in a table's only cell leaves the cell, which a browser would remove. By offsets, because
+  // select-all starts and ends outside the table.
+  function onlyCell(f, range) {
+    if (!range || range.collapsed) return null;
+    const { editor } = f, start = offsetOf(editor, range.startContainer, range.startOffset), end = offsetOf(editor, range.endContainer, range.endOffset);
+    for (const table of editor.querySelectorAll('table')) {
+      const cells = table.querySelectorAll('th, td');
+      if (cells.length === 1 && start >= offsetOf(editor, cells[0], 0) && end <= offsetOf(editor, cells[0], cells[0].childNodes.length)) return cells[0];
+    }
+    return null;
+  }
+  const inCell = (cell, range) => cell.contains(range.startContainer) && cell.contains(range.endContainer);
+  function emptyOnlyCell(f, inputType) { // Returns whether the selection was all the text of one.
+    const { editor } = f, range = getSelection().rangeCount && getSelection().getRangeAt(0), cell = onlyCell(f, range);
+    if (!cell || offsetOf(editor, range.startContainer, range.startOffset) > offsetOf(editor, cell, 0)
+      || offsetOf(editor, range.endContainer, range.endOffset) < offsetOf(editor, cell, cell.childNodes.length)) return false;
+    // The text typed next is in the bold and italic spans that the deleted text began in, but not in those of a locked piece.
+    const first = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode(), spans = [];
+    for (let e = first?.parentElement; e && e !== cell; e = e.parentElement) {
+      if (LOCKED.has(e.localName)) spans.length = 0;
+      else if (e.localName === 'strong' || e.localName === 'em') spans.push(e.localName);
+    }
+    if (!inCell(cell, range)) range.selectNodeContents(cell);
+    range.deleteContents();
+    if (!cell.textContent && !cell.querySelector(VOID_SELECTOR)) {
+      const br = el('br');
+      cell.replaceChildren(spans.reduce((inner, name) => { const span = el(name); span.append(inner); return span; }, br));
+      getSelection().collapse(br.parentNode, 0);
+    }
+    if (inputType) editor.dispatchEvent(new InputEvent('input', { inputType, bubbles: false }));
+    return true;
+  }
+  const deleteSelection = (f) => emptyOnlyCell(f) || exec('delete');
   const snapshot = (f) => ({ html: f.editor.innerHTML, at: inField(() => offsets(f)) });
   function record(f, type) {
     if (type === 'insertText' && f.lastType === 'insertText') return;
@@ -1396,26 +1442,19 @@
       const outside = f.outside;
       f.outside = null;
       const range = getSelection().rangeCount && getSelection().getRangeAt(0);
-      const cell = range && !range.collapsed && ancestor(f, range.startContainer, 'th, td');
+      const only = onlyCell(f, range);
       f.table = range && !range.collapsed && ancestor(f, range.startContainer, 'table'); // For the input event below.
       if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true, composed: true }))) return e.preventDefault();
       record(f, e.inputType);
-      // #empty-blocks: deleting the text of a table's only cell leaves the cell, which a browser would remove.
-      if (cell && /^delete/.test(e.inputType) && f.table.querySelectorAll('th, td').length === 1 && cell.contains(range.endContainer)) {
-        e.preventDefault();
-        range.deleteContents();
-        if (!cell.textContent) { cell.replaceChildren(el('br')); getSelection().collapse(cell, 0); }
-        editor.dispatchEvent(new InputEvent('input', { inputType: e.inputType, bubbles: false }));
-        return;
-      }
+      if (only && /^delete/.test(e.inputType) && emptyOnlyCell(f, e.inputType)) return e.preventDefault();
       // Typing over a whole link, inline code, or table is deleting it and then typing. A browser would type in it.
-      if (range && !range.collapsed && e.inputType === 'insertText' && [...editor.querySelectorAll('a, :not(pre) > code, table')].some((x) => {
-        if (x === f.table && x.querySelectorAll('th, td').length === 1) return false;
+      if (range && !range.collapsed && e.inputType === 'insertText' && ((only && !inCell(only, range)) || [...editor.querySelectorAll('a, :not(pre) > code, table')].some((x) => {
+        if (only && x.contains(only)) return false;
         const text = (n) => offsetOf(editor, x, n);
         return offsetOf(editor, range.startContainer, range.startOffset) <= text(0) && offsetOf(editor, range.endContainer, range.endOffset) >= text(x.childNodes.length);
-      })) {
+      }))) {
         f.applying = true;
-        try { exec('delete'); plainAfterTable(f); } finally { f.applying = false; }
+        try { deleteSelection(f); plainAfterTable(f); } finally { f.applying = false; }
       }
       // Text typed right after a span that typed Markdown just made goes after the span, not in it.
       const sel = getSelection();
@@ -1481,7 +1520,7 @@
     editor.addEventListener('cut', (e) => {
       if (!putSelection(e.clipboardData)) return;
       e.preventDefault();
-      if (editor.isContentEditable) apply(f, 'deleteByCut', null, () => exec('delete'));
+      if (editor.isContentEditable) apply(f, 'deleteByCut', null, () => deleteSelection(f));
     });
     editor.addEventListener('dragstart', (e) => putSelection(e.dataTransfer));
     editor.addEventListener('paste', (e) => { e.preventDefault(); insertData(f, e.clipboardData, 'insertFromPaste'); });

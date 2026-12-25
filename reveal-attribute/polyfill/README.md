@@ -35,7 +35,7 @@ node tools/run-tests.mjs --polyfill reveal-attribute
 All 10 tests in `test.html` pass in Chrome. Without the script tag, 9 fail. The test that hiding a hidden password
 fires no events passes either way.
 
-With the polyfill, the conformance tests fail 53 of 193 subtests. Each is listed, with why, in
+With the polyfill, the conformance tests fail 53 of 194 subtests. Each is listed, with why, in
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map

@@ -57,7 +57,7 @@ once and its buttons are disabled.
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill relation-attribute` runs these tests against the polyfill: 116 of 122 pass. The 6
+`node tools/run-tests.mjs --polyfill relation-attribute` runs these tests against the polyfill: 117 of 123 pass. The 6
 subtests in [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each explained in the polyfill's
 [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 

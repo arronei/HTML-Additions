@@ -30,14 +30,15 @@ Each input draws its own thumb, laid over a track that the polyfill adds after t
 node tools/run-tests.mjs --polyfill range-multiple-v2
 ```
 
-141 of the 157 subtests pass in Chrome. The other 16 are expected to fail:
+145 of the 161 subtests pass in Chrome. The other 16 are expected to fail:
 
 - **Limits of script** (12): the pseudo-elements can't be added to CSS (7 in styling.html), an unknown element can't match
   `:enabled` and `:disabled` (3 in forms.html), events that script fires aren't trusted (1 in pointer.html), and
   `customElements.define()` can't extend an element that the browser doesn't know (1 in idl.html).
 - **Polyfill gaps** (4): it doesn't add the group to `form.elements` (1 in forms.html). It draws an input that is added
-  only once script yields (1 in styling.html). In values.html (2), it writes `min` and `max` attributes on inputs that lack them or go past the group's,
-  and it sees changes to the group's attributes only when script next reads a value or yields.
+  only once script yields (1 in styling.html). In values.html (2), it writes `min` and `max` attributes on inputs that
+  lack them or go past the group's, and it sees changes to the group's attributes only when script next reads a value or
+  yields.
 
 ## Where the polyfill differs from the spec
 

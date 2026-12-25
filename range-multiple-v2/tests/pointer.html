@@ -309,4 +309,51 @@
     await press(KEY.END);
     assert_array_equals($('group').values, [90, 90], 'and keys move it (#rendering)');
   }, 'an input in a positioned box works like any other');
+
+  // Moves the first thumb into a disabled fieldset in the group, which ends a drag of it.
+  const MOVE = (attributes = '') => BARE(`${thumb('a', 20)}${thumb('b', 90)}<fieldset id="off" disabled></fieldset>`, attributes);
+  const changes = (seen) => seen.filter((entry) => entry.startsWith('change'));
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MOVE());
+    const a = $('a');
+    let value;
+    const seen = await eventsAfter($, () => {
+      value = a.value;
+      $('off').moveBefore(a, null);
+      assert_true(a.matches(':disabled'), 'precondition: the move disables the input');
+      $('group').moveBefore(a, $('b'));
+      assert_false(a.matches(':disabled'), 'precondition: moving it back enables it');
+    }, 0.5, 0.6);
+    assert_equals(a.value, value, 'the drag has ended (#pointer)');
+    assert_equals(document.activeElement, a, 'precondition: the input kept the focus');
+    assert_array_equals(changes(seen), [], 'change doesn\'t fire while the input has the focus (#pointer)');
+    a.blur();
+    await settled();
+    assert_array_equals(changes(seen), ['change a'], 'it fires when the input loses the focus (#pointer)');
+  }, 'a move that disables the picked thumb for a moment leaves change until the focus is lost');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MOVE());
+    const a = $('a');
+    let value;
+    const seen = await eventsAfter($, () => { value = a.value; $('off').moveBefore(a, null); }, 0.5, 0.6);
+    assert_equals(a.value, value, 'the drag has ended (#pointer)');
+    if (document.activeElement === a) {
+      a.blur();
+      await settled();
+    }
+    assert_array_equals(changes(seen), ['change a'], 'change fires once, when the disabled input loses the focus (#pointer)');
+  }, 'a move that leaves the picked thumb disabled fires change once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, MOVE('collision="push" stepbetween="60"'));
+    const a = $('a');
+    const seen = await eventsAfter($, () => { $('off').moveBefore(a, null); $('group').moveBefore(a, $('b')); }, 0.5);
+    assert_greater_than(Number($('b').value), 90, 'precondition: the drag pushed the other thumb');
+    assert_array_equals(changes(seen), ['change b'], 'change fires at the pushed thumb at the end of the drag, and not yet at the picked one (#pointer)');
+    a.blur();
+    await settled();
+    assert_array_equals(changes(seen), ['change b', 'change a'], 'and then at the picked one when it loses the focus (#pointer)');
+  }, 'a move that disables the picked thumb doesn\'t delay change at a pushed thumb');
 </script>

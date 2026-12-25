@@ -525,7 +525,24 @@
       moveTo(at);
     };
     // A group or thumb that is removed or moved ends the drag.
-    endDragIfMoved = (node) => { if (node.contains(group) || (picked && node.contains(picked))) end(); };
+    endDragIfMoved = (node, records) => {
+      if (!node.contains(group) && !(picked && node.contains(picked))) return;
+      const disabling = records.some(({ target, addedNodes }) => [...addedNodes].includes(node) &&
+        target.nodeType === Node.ELEMENT_NODE && target.closest('fieldset:disabled, rangegroup[disabled]'));
+      // A move that disables a thumb with the focus leaves its change until it loses the focus.
+      if (disabling && picked && document.activeElement === picked) commitOnBlur(picked, before.get(picked));
+      end();
+    };
+    const commitOnBlur = (el, committed) => {
+      const done = ({ type }) => {
+        el.removeEventListener('blur', done);
+        el.removeEventListener('change', done);
+        if (type === 'blur' && getValue(el) !== committed) fire(el, 'change');
+      };
+      before.set(el, getValue(el)); // So that the end of the drag doesn't fire it.
+      el.addEventListener('blur', done);
+      el.addEventListener('change', done);
+    };
     endDragIfDisabled = () => { if (picked?.matches(':disabled')) end(); };
     // A thumb that loses the focus fires change if its value has changed, and the drag goes on.
     const blur = ({ target }) => {
@@ -560,7 +577,7 @@
   new MutationObserver((records) => {
     for (const { removedNodes } of records) {
       for (const node of removedNodes) {
-        endDragIfMoved(node);
+        endDragIfMoved(node, records);
         if (node.matches?.(CONTROLS)) updateDisabled(node);
         node.querySelectorAll?.(CONTROLS).forEach(updateDisabled);
         for (const el of node.querySelectorAll?.('input') ?? []) if (!groupOf(el)) release(el);

@@ -7,9 +7,9 @@ How each is checked: **automated** (testharness.js), **testdriver** (testdriver.
 **manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 requirement holds.
 
-Summary: 90 requirements. **77 covered**, **2 by a proxy**, **8 partly**, **1 gap**, **2 untestable**.
+Summary: 92 requirements. **79 covered**, **2 by a proxy**, **8 partly**, **1 gap**, **2 untestable**.
 
-There are 157 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
+There are 161 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -104,6 +104,8 @@ There are 157 subtests in 9 files, and two manual pages with 17 steps. None pass
 | RG-88 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box is up to date after a change of value, and after an input is added or shown. | styling.html: "the box of an input follows its value"; styling.html: "the box of an input is up to date after an input is added or shown" | automated | covered |
 | RG-89 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The center of an input's box is on its thumb, so a press there picks that thumb. | styling.html: "a press on the center of an input's box is on its thumb" | testdriver | covered |
 | RG-90 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The slider scrolls and is clipped with the group. | styling.html: "the thumbs scroll with the group" | automated | partly: clipping is not checked |
+| RG-91 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | If the move disables the picked thumb and it keeps the focus, `change` waits until it loses the focus. Pushed thumbs get theirs at the end of the drag. | pointer.html: "a move that disables the picked thumb for a moment leaves change until the focus is lost"; pointer.html: "a move that leaves the picked thumb disabled fires change once"; pointer.html: "a move that disables the picked thumb doesn't delay change at a pushed thumb" | testdriver | covered |
+| RG-92 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | By default a group has `position: relative`, so an absolutely positioned box in it is placed against it. | styling.html: "an absolutely positioned box in a group is placed against the group" | automated | covered |
 
 ## Changes to existing subtests
 

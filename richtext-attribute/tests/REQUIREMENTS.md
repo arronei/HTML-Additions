@@ -11,9 +11,9 @@ queries, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [ma
 
 Summary: 284 requirements. **261 covered**, **15 partly** (by eye or by hand, or in part), **2 gaps**, **6 untestable**.
 
-Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1561 in
+Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1563 in
 34 files, and 4 manual pages. None passes in a browser without the feature, so [baseline-passes.json](baseline-passes.json) is empty.
-With the polyfill 1495 pass and 66 are expected failures: 47 polyfill gaps and 19 polyfill bugs, and none that is a limit of script.
+With the polyfill 1497 pass and 66 are expected failures: 47 polyfill gaps and 19 polyfill bugs, and none that is a limit of script.
 See [the expected failures](#polyfill-expected-failures).
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
@@ -105,7 +105,7 @@ there are. Every subtest is in at least one row.
 | RT-80 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | A void piece is one U+FFFC, and any other piece its content's text. | locked.html: "visible text of …" (5) | automated | covered |
 | RT-81 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | Blocks, rows, cells, and runs of inline content are joined with one U+000A, also in locked blocks. | length.html: "the visible text of "…"" (14); locked-blocks.html: "the visible text of a locked block is the visible text of its parts, one per line" | automated | covered |
 | RT-82 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | `textLength` returns the length of it. | length.html: "html: textLength of "…" is …" (10) | automated | covered |
-| RT-83 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | User agents should stop an edit that goes over `maxlength`, counted in visible text. | editing.html: "maxlength stops typing at the limit, counted in visible text", "maxlength counts visible text, not markup"; keyboard.html: "maxlength and a selection", "maxlength stops text whose newlines before it at the end of a code block would go over it" | testdriver | covered (recommended: the spec says "should"). Whether a paste is cut isn't fixed, nor is ambiguity 35 |
+| RT-83 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | User agents should stop an edit that goes over `maxlength`, counted in visible text. | editing.html: "maxlength stops typing at the limit, counted in visible text", "maxlength counts visible text, not markup"; keyboard.html: "maxlength and a selection", "maxlength stops text whose newlines before it at the end of a code block would go over it", "maxlength stops Enter at the end of a code block", "newlines typed at the end of a code block don't count toward maxlength for text typed elsewhere" | testdriver | covered (recommended: the spec says "should"). Whether a paste is cut isn't fixed |
 | RT-84 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | Too long and too short: only after the user's edit, by the text length. | form-control.html: "after an edit, a value that is …" (4), "minlength doesn't make a field required" | testdriver | covered |
 | RT-85 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | The value is empty when the visible text has only U+000A. | length.html: "required: …" (10) | automated | covered |
 | RT-86 | [#visible-text-section](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#visible-text-section) | A required, mutable field whose value is empty is missing. | form-control.html: "only a mutable, required field can be missing", "a value with no visible text stops the form"; length.html: "the validity follows the value as it changes"; locked.html: "required: a field holding only … is not empty" (2) | automated | covered |
@@ -420,8 +420,8 @@ and a **polyfill bug** something it does wrong.
 
 ## What was run against what
 
-- **Without the feature**, in Chrome 158 on Linux: 1561 of 1561 fail, as they should.
-- **The polyfill** passes 1495 of the 1561.
+- **Without the feature**, in Chrome 158 on Linux: 1563 of 1563 fail, as they should.
+- **The polyfill** passes 1497 of the 1563.
 - **A scratch copy of an earlier polyfill with some of its gaps and bugs fixed**, never committed, passes 23 of the other 66. For rendering.html a second one,
   which answers for the hidden `textarea` with the box of the element that shows the content, passes 9 of its 10.
 - **Expected values for Markdown** were compared with cmark-gfm, the reference implementation of GFM, without its autolink extension: all 139 cases in markdown-reading.html and
@@ -455,7 +455,7 @@ and a **polyfill bug** something it does wrong.
 
 ## Ambiguities
 
-The numbers are the ones these had when they were found. Most are settled: the entry says what the spec says now, and the subtests for it are in the table above. Open are 23, 33, 34, and 35.
+The numbers are the ones these had when they were found. Most are settled: the entry says what the spec says now, and the subtests for it are in the table above. Open are 23, 33, and 34.
 
 Decided by the owner on 2026-12-23:
 
@@ -465,6 +465,7 @@ Decided by the owner on 2026-12-23:
 Decided by the owner on 2026-12-25:
 
 - **32. A code block that ends with newlines** loses all of them (#sanitizing), so its value reads back the same when it is set again.
+- **35. Enter at the end of a code block when the text is as long as `maxlength`** does nothing, as in a plain `textarea` (#visible-text-section).
 
 Still open:
 
@@ -473,7 +474,6 @@ Still open:
   What `source` is when `format()` or `setRangeText()` loses content. How a keyboard user reaches the controls of a video, if Tab always leaves the field.
 - **33. A control character in an `href`.** The spec keeps an allowed `href` as written, but a Markdown address can't hold a control character other than the whitespace that is percent-encoded. Recommended: percent-encode those too in Markdown.
 - **34. Which removed fallback content counts as lost.** The text in a `video` doesn't count, and its `source` and `track` elements do, but a link or a paragraph in it is "an element together with its content". Recommended: it doesn't count.
-- **35. Enter at the end of a code block when the text is as long as `maxlength`.** The newline isn't in the text length until text follows it, so the spec doesn't stop it, but no text can follow it then. Recommended: stop it there, as a plain `textarea` does. The tests accept both.
 
 Settled, where the spec contradicted itself or a value didn't read back the same:
 

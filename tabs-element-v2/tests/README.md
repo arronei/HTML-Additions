@@ -55,7 +55,7 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 218 of 297 subtests pass, and the 79 in
+`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 219 of 298 subtests pass, and the 79 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons. Each one is listed in
 [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-results).
 

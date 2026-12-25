@@ -11,7 +11,7 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 Summary: 118 requirements. **104 covered**, **0 covered by a proxy**, **9 partly** (the reason is in the row: 7 are manual or have a manual part, and 2 have a part
 that is a requirement on authors), **0 gaps**, and **5 untestable**.
 
-The tests had 77 subtests in 9 files. Now there are 297 subtests in 14 files (294 in 11 testharness.js files and 3 reftests) and three manual tests with 14
+The tests had 77 subtests in 9 files. Now there are 298 subtests in 14 files (295 in 11 testharness.js files and 3 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
 
 Subtest names are quoted exactly.
@@ -90,7 +90,7 @@ Subtest names are quoted exactly.
 | T2-69 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Move to a tab counts disabled tabs, focuses the target, then selects it for the user in the Automatic state only. | keyboard.html: "the arrow keys stop on a disabled tab without selecting it", "an arrow key moves focus, then fires the events of the switch", "after a canceled switch, focus stays on the tab the user moved to" | testdriver | covered |
 | T2-116 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Moving to a tab scrolls it into view, to the nearest edge. | keyboard.html: "moving to a tab scrolls it into view, and scrolls nothing when it already is", "moving to a tab in a strip that scrolls shows that tab, and scrolls no further"; examples.html: "the example of a strip that scrolls" | testdriver | covered |
 | T2-117 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The keys pass over a tab that isn't reachable (hidden, `visibility: hidden`, or inert), and the strip stop is never such a tab. | keyboard.html: "the arrow keys pass over …" (4), "when the open tab is …, the Tab key stops at the first one that can be reached" (3), "the strip stop moves as a style hides tabs and shows them" | testdriver | covered |
-| T2-118 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The keys go through the tabs in tree order, or in the order of the strip's `reading-flow`. | keyboard.html: "the keys go through the tabs in the order of reading-flow" | testdriver | covered |
+| T2-118 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The keys go through the tabs in tree order, or in the order of the strip's `reading-flow` when that applies to its layout. | keyboard.html: "the keys go through the tabs in the order of reading-flow", "a reading-flow that does not apply to the layout of the strip changes nothing" | testdriver | covered |
 | T2-70 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | Enter and Space fire a `click` event at the focused tab, so they do what a click does, and the page can cancel it. | keyboard.html: "with activation="manual" the arrow keys only move focus, and Enter or Space selects", "Enter and Space select the focused tab in the Automatic state, and do nothing when it is selected", "Enter and Space fire a click event, which the page can cancel" | testdriver | covered |
 | T2-113 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#keyboard) | The keys are the default action of `keydown`, and do nothing to the tabs while Ctrl, Alt, or Meta is held down. | keyboard.html: "canceling keydown stops the keys", "the keys do nothing to the tabs while Ctrl is held down", "the keys do nothing to the tabs while Alt or Meta is held down, and Shift changes nothing" | testdriver | covered |
 | T2-71 | [#leaving-the-strip](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#leaving-the-strip) | From any tab, Tab and Shift+Tab start from the selected tab, also when it is disabled, and stop at no other tab of the strip. | focus.html: "Tab and Shift+Tab start from the selected tab, whichever tab has focus", "Tab and Shift+Tab leave a strip whose selected tab is disabled, from any tab", "leaving the strip passes a tab with tabindex="0""; keyboard.html: "Tab and Shift+Tab from any tab leave the strip as if the selected tab had focus" | testdriver | covered |
@@ -157,7 +157,7 @@ The spec change of 2026-12-24, which made the keys follow the layout, came with 
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 218 of 297 subtests pass, and the 79 in
+`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 219 of 298 subtests pass, and the 79 in
 [expected-failures.json](../polyfill/expected-failures.json) fail.
 
 **Limit of script** (1): no script could pass it.

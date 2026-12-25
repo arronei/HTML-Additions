@@ -35,7 +35,7 @@ node tools/run-tests.mjs --polyfill reveal-attribute
 All 10 tests in `test.html` pass in Chrome. Without the script tag, 9 fail. The test that hiding a hidden password
 fires no events passes either way.
 
-With the polyfill, the conformance tests fail 50 of 189 subtests. Each is listed, with why, in
+With the polyfill, the conformance tests fail 53 of 193 subtests. Each is listed, with why, in
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
@@ -102,9 +102,9 @@ With the polyfill, the conformance tests fail 50 of 189 subtests. Each is listed
 ## Expected failures in the conformance tests
 
 `node tools/run-tests.mjs --polyfill reveal-attribute` runs [the conformance tests](../tests/) against the polyfill.
-The 50 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
+The 53 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
 
-- **Limit of script** (35; script can't do it at all):
+- **Limit of script** (38; script can't do it at all):
   - masked.html ":revealed matches a revealed masked text field" and "a reveal button hidden with ::reveal { display:
     none } is not a tab stop", and examples.html "the example that hides every reveal button": script can't add a
     pseudo-class or a pseudo-element (difference 2).
@@ -120,6 +120,9 @@ The 50 subtests in [expected-failures.json](expected-failures.json) fail for the
   - masked.html "pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no
     blur fires, and the password stays as it is": the polyfill's button is an element of its own, so it becomes
     `activeElement` and the field gets a `blur`; script can't make a focusable part of an `input` (difference 2).
+    For the same reason, masked.html "pasting while the reveal button has the focus fires a paste event at the field and
+    inserts nothing" (the event is fired at the polyfill's button), and "calling focus() on the field …" and "pressing
+    the pointer on the field's text moves the focus from its reveal button to its text".
   - css.html, all 8 subtests ("::reveal and :revealed are supported selectors", ":revealed matches while the password
     shows", ":revealed matches only input elements whose revealed state is true", ":revealed stops matching when the
     user agent hides the password again", "author rules with :revealed apply while the password shows", "the spec's

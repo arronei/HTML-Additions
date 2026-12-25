@@ -199,6 +199,8 @@
     findTheReportingElement(first)?.scrollIntoView({ block: 'nearest' });
   }
 
+  // Not form.elements, which can be a control with that name.
+  const { get: formElements } = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements');
   for (const { prototype } of [HTMLFormElement, HTMLFieldSetElement, HTMLButtonElement, HTMLInputElement, HTMLSelectElement,
     HTMLTextAreaElement, HTMLOutputElement, HTMLObjectElement, ElementInternals]) {
     const { checkValidity, reportValidity } = prototype;
@@ -210,7 +212,14 @@
       finishReporting();
       const outer = checking;
       checking = 0;
+      // Events in a tree that isn't in the document don't reach the window's listener above.
+      // TODO: arronei: not for a form-associated custom element, whose ElementInternals doesn't give its element.
+      const apart = !(this instanceof Element) || this.isConnected ? [] :
+        this instanceof HTMLFormElement ? [...formElements.call(this)] : [this];
+      const request = (event) => { if (!checking && !event.defaultPrevented) reportRequested.add(event.target); };
+      for (const control of apart) control.addEventListener('invalid', request);
       try { return reportValidity.call(this); } finally {
+        for (const control of apart) control.removeEventListener('invalid', request);
         checking = outer;
         finishReporting();
       }

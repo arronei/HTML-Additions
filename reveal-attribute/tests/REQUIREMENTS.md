@@ -25,7 +25,7 @@ and authoring advice). The security and privacy considerations restate other row
 
 Before the first pass the tests had 35 subtests in 5 files, and none passed in stock Chromium. That pass left 131
 subtests in 9 files and three manual tests. The spec change added masked.html and brought the suite to 160 subtests.
-Now there are 189 subtests in 10 files and four manual tests with 20 Pass/Fail steps and 2 informational steps (a
+Now there are 193 subtests in 10 files and four manual tests with 20 Pass/Fail steps and 2 informational steps (a
 "should" and a "may", with no Pass or Fail), and only the two no-regression guards in
 [baseline-passes.json](baseline-passes.json) pass without the feature.
 
@@ -62,7 +62,7 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks a s
 | RV-27 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | The user agent may stop drawing the button while the field cannot be revealed, and while the value is empty. | — | — | untestable: optional ("may") |
 | RV-28 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | While the field has `reveal`, and its button is rendered and can be activated, the button "must be a tab stop of its own", straight after the field: Tab in the field moves to the button, and Tab again moves on. | masked.html: "the reveal button of a field with reveal is a tab stop after the field", "the reveal button of a masked text field is a tab stop after the field", "a text field without reveal has no tab stop of its own, while a field with reveal has one"; manual/reveal-button-manual.html step 2; manual/masked-field-manual.html step 2; native demo look check "The button is a tab stop straight after the field, …" | testdriver + manual | covered (for the keys, see RV-102 and RV-103) |
 | RV-29 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Focusing the button doesn't move focus away from the element: `activeElement` is still the element, no `blur` fires, and the password stays as it is (also #hiding-again and #a11y). | masked.html: "pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no blur fires, and the password stays as it is" (a revealed field and a hidden one); the three tab stop subtests of RV-28 (the value stays revealed); manual/reveal-button-manual.html step 2 | testdriver + manual | covered |
-| RV-102 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | While the button has the focus, nothing is typed in the field: characters, Backspace, Delete, pasting, and input methods leave the value, and no `beforeinput` or `input` fires. Shift+Tab goes back to the field, whose selection is where it was. | masked.html: "keys other than Space, Enter, and Tab don't edit the field while its reveal button has the focus, and the caret stays in place"; manual/reveal-button-manual.html step 2 (pasting) | testdriver + manual | partly: input methods are not tested |
+| RV-102 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | While the button has the focus, nothing is typed in the field: characters, Backspace, Delete, pasting, and input methods leave the value, and no `beforeinput` or `input` fires. A paste command still fires `paste`, at the field. Other keys do what they do on any button: Page Down scrolls the page, and the arrow keys, Home, and End leave the caret. Shift+Tab, `focus()`, or a press on the text goes back to the field's text, with no `focus` or `blur`, and its selection is where it was. | masked.html: "keys other than Space, Enter, and Tab don't edit the field while its reveal button has the focus, and the caret stays in place", "pasting while the reveal button has the focus fires a paste event at the field and inserts nothing", "Page Down on the focused reveal button scrolls the page, …", "calling focus() on the field moves the focus from its reveal button to its text", "pressing the pointer on the field's text moves the focus from its reveal button to its text"; manual/reveal-button-manual.html step 2 (pasting) | testdriver + manual | partly: input methods, dropped text, and spelling suggestions are not tested |
 | RV-103 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Space and Enter press the focused button, and don't type in the field or submit its form. | masked.html: "keys other than Space, Enter, and Tab don't edit the field while its reveal button has the focus, and the caret stays in place", "Enter on the focused reveal button presses it and does not submit the form" | testdriver | covered |
 | RV-30 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Note: activating the button doesn't run the input activation behavior or fire `click`, `input`, or `change` at the element. | manual/reveal-button-manual.html step 1 (the status line lists the events at the field) | manual | partly: as above |
 | RV-31 | [#hiding-again](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again) | Hide when the field can no longer be revealed: `reveal` removed (content or IDL attribute), disabled (also by a fieldset), removed from the document (also with its form, or moved), at once, with a `reveal` event. Changing back doesn't reveal again. | hiding.html: "the password hides when the reveal attribute is removed", "… when the field is disabled", "… when a fieldset around the field is disabled", "… when the field is removed from the document", the "the password hides at once when …, and reveal fires" subtests for each change, and the "hiding when … fires beforereveal, then reveal" subtests (`reveal` removed, disabled, fieldset disabled, removed); masked.html: "a revealed masked text field hides when the reveal attribute is removed", "… when the field is disabled", "… when the type changes to a state that is not obscured" | testdriver | covered |
@@ -141,7 +141,7 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks a s
 
 `node tools/run-tests.mjs --baseline reveal-attribute`, run in a stock Chromium, fails if any subtest passes that isn't
 in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before the first pass, 0 of 35 subtests passed
-in stock Chromium, and the proposal had no baseline-passes.json. Now 2 of 189 pass, both guards, and `--baseline`
+in stock Chromium, and the proposal had no baseline-passes.json. Now 2 of 193 pass, both guards, and `--baseline`
 exits 0:
 
 | Subtest | Why it passes without the feature |
@@ -249,16 +249,17 @@ assistive-technology-manual.html.
 Before the first pass 32 of 35 subtests passed with the polyfill, and expected-failures.json listed the other 3. After
 it 99 of 131 passed. The spec change updated the polyfill (masked text fields, the warning, hiding on any change of
 `type`, and canceling `copy` and `cut`, which took "copying a revealed password …" off the list) and left 123 of 160
-passing. Now 139 of 189 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with
-`--update-expectations` after every failure was triaged, lists 50. Each is in the polyfill README's
+passing. Now 140 of 193 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with
+`--update-expectations` after every failure was triaged, lists 53. Each is in the polyfill README's
 [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind:
 
-- **Limit of script** (35): script can't add `::reveal` or `:revealed` (all 8 css.html subtests, masked.html
+- **Limit of script** (38): script can't add `::reveal` or `:revealed` (all 8 css.html subtests, masked.html
   ":revealed matches a revealed masked text field" and "a reveal button hidden with ::reveal { display: none } is not a
   tab stop", examples.html "the example that hides every reveal button"; difference 2); script can't add a CSS property
   (the 12 `masked-character` subtests in masked.html and examples.html "the masked-character example"; difference 15);
   the polyfill's button is an element of its own, so focusing it moves `activeElement` and blurs the field (masked.html
-  "pressing Tab in a field with reveal moves to its reveal button: …"; difference 2); events made by script aren't
+  "pressing Tab in a field with reveal moves to its reveal button: …", "pasting while the reveal button has the focus …",
+  and the two "… moves the focus from its reveal button to its text"; difference 2); events made by script aren't
   trusted (events.html "beforereveal and reveal fired by the user agent are trusted"; difference 9); script can't
   unmask a password field, so it switches the type to text (type.html "the type content attribute stays
   \"password\"" and "revealing changes no attribute and nothing else in the DOM"; difference 1); and the mutation

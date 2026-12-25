@@ -64,14 +64,14 @@ sees: `revealed`, `:revealed`, focus, and the events at the field.
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. 139 of the 189 subtests
-pass. The 50 subtests in [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each
+`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. 140 of the 193 subtests
+pass. The 53 subtests in [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each
 explained in the polyfill's [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
 
-- **Limit of script** (35): script can't add `::reveal` or `:revealed` (all 8 css.html subtests, 2 in masked.html, and
+- **Limit of script** (38): script can't add `::reveal` or `:revealed` (all 8 css.html subtests, 2 in masked.html, and
   1 in examples.html), can't add the `masked-character` property (12 in masked.html and 1 in examples.html), can't
   make its button a part of the field (after Tab, `activeElement` is the polyfill's button and the field got a
-  `blur`), can't fire trusted events, can't unmask a password field (so the `type` attribute and other attributes
+  `blur`; a paste fires its event at that button, and `focus()` or a press moves the focus between two elements), can't fire trusted events, can't unmask a password field (so the `type` attribute and other attributes
   change), and sees DOM mutations only a microtask late (7 "hides at once" subtests).
 - **Polyfill gaps** (13): the polyfill's own `reveal` setter doesn't hide at once when set to false; `form.submit()`, `setRangeText()`, `setAttribute('type', 'text')`, the `value` attribute, a
   field moved in the document, and focus in shadow trees aren't handled; no Web IDL brand checks; the handlers aren't

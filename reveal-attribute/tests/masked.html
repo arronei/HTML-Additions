@@ -466,6 +466,83 @@
   }, 'pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no blur fires, and the password stays as it is');
 
   promise_test(async (t) => {
+    const $ = fixture(t, '<input id="rv-mask-copied" value="copied"><button id="rv-mask-paste-button">b</button><input type="password" value="hunter2" reveal id="rv-mask-paste">');
+    const input = $('rv-mask-paste');
+    await nextTask(t);
+    const pastes = [];
+    const record = (event) => pastes.push(event.target.id);
+    document.addEventListener('paste', record);
+    t.add_cleanup(() => document.removeEventListener('paste', record));
+    const control = navigator.platform.includes('Mac') ? '\uE03D' : '\uE009';
+    const command = (key) => new test_driver.Actions().keyDown(control).keyDown(key).keyUp(key).keyUp(control).send();
+    const paste = () => command('v');
+    $('rv-mask-copied').select();
+    await command('c');
+    $('rv-mask-copied').value = '';
+    await paste();
+    assert_equals($('rv-mask-copied').value, 'copied', 'precondition: the clipboard has text, which pasting inserts in an ordinary field');
+    pastes.length = 0;
+    const edits = [];
+    for (const type of ['beforeinput', 'input']) input.addEventListener(type, () => edits.push(type));
+    $('rv-mask-paste-button').focus();
+    await paste();
+    assert_array_equals(pastes, ['rv-mask-paste-button'], 'precondition: Ctrl+V fires a paste event at an ordinary button that has the focus');
+    input.focus();
+    await pressFocused('\uE004');
+    await paste();
+    assert_array_equals(pastes, ['rv-mask-paste-button', 'rv-mask-paste'],
+      'Ctrl+V on the focused reveal button fires a paste event at the field, as at any focused button (#the-reveal-button)');
+    assert_equals(input.value, 'hunter2', 'and inserts nothing (#the-reveal-button)');
+    assert_array_equals(edits, [], 'and no beforeinput or input fires (#the-reveal-button)');
+    await pressFocused(' ');
+    assert_true(input.revealed, 'the reveal button had the focus: Space presses it (#the-reveal-button)');
+  }, 'pasting while the reveal button has the focus fires a paste event at the field and inserts nothing');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-scroll"><div style="height: 5000px"></div>');
+    t.add_cleanup(() => scrollTo(0, 0));
+    const input = $('rv-mask-scroll');
+    await nextTask(t);
+    input.focus();
+    input.setSelectionRange(2, 2);
+    await pressFocused('\uE004');
+    scrollTo(0, 0);
+    await pressFocused('\uE00F');
+    for (let i = 0; i < 40 && !scrollY; i++) await new Promise((resolve) => t.step_timeout(resolve, 50));
+    assert_greater_than(scrollY, 0, 'Page Down on the focused reveal button scrolls the page, as on any other button (#the-reveal-button)');
+    for (const key of ['\uE012', '\uE014', '\uE010', '\uE011']) await pressFocused(key);
+    assert_equals(input.selectionStart, 2, 'and the arrow keys, End, and Home don\'t move the caret in the field (#the-reveal-button)');
+    await pressFocused(' ');
+    assert_true(input.revealed, 'the button still has the focus: Space presses it (#the-reveal-button)');
+  }, 'Page Down on the focused reveal button scrolls the page, and the arrow keys leave the field\'s caret in place');
+
+  for (const [name, back] of [
+    ['calling focus() on the field', (input) => input.focus()],
+    ['pressing the pointer on the field\'s text', (input) => {
+      const { left, top, height } = input.getBoundingClientRect();
+      return new test_driver.Actions().pointerMove(Math.round(left + 12), Math.round(top + height / 2)).pointerDown().pointerUp().send();
+    }],
+  ]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-back" style="width: 300px">');
+      const input = $('rv-mask-back');
+      await nextTask(t);
+      input.focus();
+      await pressFocused('\uE004');
+      await pressFocused('x');
+      assert_equals(input.value, 'hunter2', 'precondition: the reveal button has the focus, so nothing is typed (#the-reveal-button)');
+      assert_equals(document.activeElement, input, 'precondition: and the field is activeElement (#the-reveal-button)');
+      const events = [];
+      for (const type of ['focus', 'blur']) input.addEventListener(type, () => events.push(type));
+      await back(input);
+      await pressFocused('y');
+      assert_equals(input.value.replace('y', ''), 'hunter2', 'typing leaves the other characters as they are');
+      assert_equals(input.value.length, 8, `after ${name}, typing works again: the focus is on the field's text (#the-reveal-button)`);
+      assert_array_equals(events, [], 'and no focus or blur fires, because focus never left the field (#the-reveal-button)');
+    }, `${name} moves the focus from its reveal button to its text`);
+  }
+
+  promise_test(async (t) => {
     const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-keys">');
     const input = $('rv-mask-keys');
     await nextTask(t);

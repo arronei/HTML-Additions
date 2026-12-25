@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=fielderror-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 20 of 213 tests.** See the Checks table and the results page. |
 | Runtime flag | `FieldErrorElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 20/213 proposal tests; web_tests: 2 tests ran as expected, 15 didn't: New failures: wpt_internal/fielderror-element/reset.html, wpt_internal/fielderror-element/report-validity.html, wpt_internal/fielderror-element/reftests/browser-message-direction.html, wpt_internal/fielderror-element/reftests/browser-message.html, wpt_internal/fielderror-element/focus.html, wpt_internal/fielderror-element/rendering.html, wpt_internal/fielderror-element/trees.html, wpt_internal/fielderror-element/submission.html, wpt_internal/fielderror-element/pointer.html, wpt_internal/fielderror-element/accessibility.html, wpt_internal/fielderror-element/live-updates.html, wpt_internal/fielderror-element/when.html, wpt_internal/fielderror-element/edge-cases.html, wpt_internal/fielderror-element/which.html, wpt_internal/fielderror-element/what.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 234 tests ran as expected, 15 didn't: New failures: wpt_internal/fielderror-element/trees.html, wpt_internal/fielderror-element/reftests/browser-message.html, wpt_internal/fielderror-element/reftests/browser-message-direction.html, wpt_internal/fielderror-element/pointer.html, wpt_internal/fielderror-element/focus.html, wpt_internal/fielderror-element/accessibility.html, wpt_internal/fielderror-element/edge-cases.html, wpt_internal/fielderror-element/submission.html, wpt_internal/fielderror-element/rendering.html, wpt_internal/fielderror-element/report-validity.html, wpt_internal/fielderror-element/which.html, wpt_internal/fielderror-element/reset.html, wpt_internal/fielderror-element/when.html, wpt_internal/fielderror-element/live-updates.html, wpt_internal/fielderror-element/what.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: All 232 tests ran as expected. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

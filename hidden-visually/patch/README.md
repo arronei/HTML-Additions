@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=hidden-visually), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-16: it applied, built, and passed 67 of 67 tests |
+| Status | **Latest run 2026-12-24 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-16. |
 | Runtime flag | `HiddenVisually,CSSRevealedPseudoClass` |
 
 ## Checks
@@ -22,10 +22,10 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 16/16 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: All 177 tests ran as expected (176 passed, 1 didn't). | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 67/67 proposal tests; web_tests: 9 tests ran as expected, 1 didn't: New failures: wpt_internal/hidden-visually/focus.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 180 tests ran as expected (179 passed, 1 didn't), 1 didn't: New failures: wpt_internal/hidden-visually/focus.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 171 tests ran as expected (170 passed, 1 didn't). | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.3% overall (slowest story MixinInvalidationOneShadow_html_1 8.3%); blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 2%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
@@ -192,3 +192,13 @@ Made `:revealed` the one pseudo-class shared with reveal-attribute.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "hidden-visually patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [Visually hidden content](https://github.com/arronei/HTML-Additions/tree/main/hidden-visually) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

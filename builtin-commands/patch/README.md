@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=builtin-commands), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-17: it applied, built, and passed 130 of 186 tests |
+| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory, regressions, review; see the results page. Last verified 2026-12-17. |
 | Runtime flag | `BuiltinCommands` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 48/48 proposal tests; web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 60 tests ran as expected (59 passed, 1 didn't), 2 didn't: New failures: external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: All 55 tests ran as expected (53 passed, 2 didn't). | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.1% overall (slowest story custom_element_default_style_html_1 1.2%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 130/186 proposal tests; web_tests: 6 tests ran as expected, 3 didn't: New failures: wpt_internal/builtin-commands/events.html, wpt_internal/builtin-commands/edge-cases.https.html, wpt_internal/builtin-commands/print.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 58 tests ran as expected (56 passed, 2 didn't), 6 didn't: New failures: wpt_internal/builtin-commands/events.html, wpt_internal/builtin-commands/edge-cases.https.html, wpt_internal/builtin-commands/print.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 52 tests ran as expected (50 passed, 2 didn't), 3 didn't: New failures: external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

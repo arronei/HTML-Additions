@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Status | **Latest run 2026-12-24 on Chromium 1e0e8cc03e:** didn't pass works, memory, review; see the results page. |
 | Runtime flag | `TabsElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 184/195 proposal tests on Chromium 82d80ef58c (one-off build, 96 minutes, 3:45 PM Pacific 2026-12-24). Fails: accessibility.html 2/8 (the open tab isn't exposed as a tabpanel; tabs with no label get no accessible name); label.html 7/9 (a tab with no label gets no visible label in the strip, and arrow keys don't move past it properly); pseudo-elements.html 10/12 (::before is laid out ahead of the tab strip; End doesn't focus the last label in a scrolling strip); keyboard.html 33/34 (arrow keys follow CSS direction); selection.html timed out (16 checks not counted). The other 9 files pass. Memory and regressions not run. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: The page crashed while running the proposal's tests. web_tests: 3 tests ran as expected, 12 didn't: New failures: wpt_internal/tabs-element/focus.html, wpt_internal/tabs-element/pseudo-elements.html, wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/selection.html, wpt_internal/tabs-element/edge-cases.html, wpt_internal/tabs-element/examples.html, wpt_internal/tabs-element/idl.html, wpt_internal/tabs-element/label.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/accessibility.html, wpt_internal/tabs-element/revealing.html, wpt_internal/tabs-element/events.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 389 tests ran as expected (387 passed, 2 didn't), 15 didn't: 3 of them also fail without the feature. New failures: wpt_internal/tabs-element/accessibility.html, wpt_internal/tabs-element/edge-cases.html, wpt_internal/tabs-element/selection.html, wpt_internal/tabs-element/revealing.html, wpt_internal/tabs-element/keyboard.html, wpt_internal/tabs-element/label.html, wpt_internal/tabs-element/events.html, wpt_internal/tabs-element/rendering.html, wpt_internal/tabs-element/idl.html, wpt_internal/tabs-element/focus.html, wpt_internal/tabs-element/pseudo-elements.html, wpt_internal/tabs-element/examples.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 386 tests ran as expected (385 passed, 1 didn't), 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.4% overall (slowest story deep_tree_clonenode_html_1 4.9%); blink_perf.css 1.9% overall (slowest story MixinInvalidationManyShadows_html_1 144.6%). Medians of 3 rounds on a shared PC; fails above 10%. Cut short so the full build could start: blink_perf.dom ran all 3 rounds, blink_perf.css only 1 round each way. | [Details](RESULTS.md#performance) |
+| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

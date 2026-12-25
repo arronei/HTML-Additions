@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=matchvalue-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-16: it applied, built, and passed 117 of 119 tests |
+| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-16. |
 | Runtime flag | `MatchValueAttribute` |
 
 ## Checks
@@ -22,10 +22,10 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 43/43 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 265 tests ran as expected (264 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 260 tests ran as expected; 3 others fail on this PC without any patch. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.7% overall (slowest story clone_node_containing_form_elements_inserted_into_collection_html_1 1.6%); blink_perf.parser -0.2% overall (slowest story query_selector_all_id_deep_html_1 8.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 117/119 proposal tests; web_tests: 6 tests ran as expected, 2 didn't: New failures: wpt_internal/matchvalue-attribute/validation-message.optional.html, wpt_internal/matchvalue-attribute/form-submission.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 268 tests ran as expected (267 passed, 1 didn't), 5 didn't: 3 of them also fail without the feature. New failures: wpt_internal/matchvalue-attribute/form-submission.html, wpt_internal/matchvalue-attribute/validation-message.optional.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 262 tests ran as expected (261 passed, 1 didn't), 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
@@ -187,3 +187,13 @@ Resynced the proposal's tests, with no code change.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "matchvalue-attribute patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [The `matchvalue` attribute](https://github.com/arronei/HTML-Additions/tree/main/matchvalue-attribute) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

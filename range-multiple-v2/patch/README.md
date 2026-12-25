@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple-v2), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`df21b948ef51927b0d777eb5c22d786389c0022d`](https://chromium.googlesource.com/chromium/src/+/df21b948ef51927b0d777eb5c22d786389c0022d) |
-| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Status | **Latest run 2026-12-24 on Chromium 1e0e8cc03e:** didn't pass works, memory; see the results page. |
 | Runtime flag | `RangeGroupV2` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 135/141 proposal tests; web_tests: 6 tests ran as expected, 4 didn't: New failures: wpt_internal/range-multiple-v2/idl.html, wpt_internal/range-multiple-v2/pointer.html, wpt_internal/range-multiple-v2/styling.html, wpt_internal/range-multiple-v2/edge-cases.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 92 tests ran as expected, 7 didn't: 2 of them also fail without the feature. New failures: wpt_internal/range-multiple-v2/idl.html, wpt_internal/range-multiple-v2/pointer.html, wpt_internal/range-multiple-v2/styling.html, wpt_internal/range-multiple-v2/edge-cases.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 87 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.2% overall (slowest story modify_element_classname_html_1 4.9%); blink_perf.events -0.3% overall (slowest story is_input_pending_default_events_html_1 0.4%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -229,3 +229,13 @@ First patch.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "range-multiple-v2 patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [Range inputs with several thumbs, version 2](https://github.com/arronei/HTML-Additions/tree/main/range-multiple-v2) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

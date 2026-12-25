@@ -18,6 +18,10 @@
 
   // ---- The element ----
 
+  function attributeChanged(filter, name) {
+    if (states.has(filter) && ['matchtype', 'minlength'].includes(String(name).toLowerCase())) update(filter);
+  }
+
   class HTMLSelectFilterElement extends HTMLElement {
     get value() { return states.get(this).input.value; }
     set value(value) {
@@ -34,6 +38,10 @@
       if (number < 0) throw new DOMException(`The value provided (${number}) is negative.`, 'IndexSizeError');
       this.setAttribute('minlength', number);
     }
+    // A change to matchtype or minlength filters at once. The observer sees it only later.
+    setAttribute(name, value) { super.setAttribute(name, value); attributeChanged(this, name); }
+    removeAttribute(name) { super.removeAttribute(name); attributeChanged(this, name); }
+    toggleAttribute(name, ...force) { const has = super.toggleAttribute(name, ...force); attributeChanged(this, name); return has; }
     get clearable() { return this.hasAttribute('clearable'); }
     set clearable(value) { this.toggleAttribute('clearable', !!value); }
     get labels() { return labelsOf(this); }
@@ -201,14 +209,23 @@
   const shown = (select) => [...select.options].filter((option) => option.checkVisibility());
   const available = (select) => shown(select).filter((option) => !option.matches(':disabled'));
 
-  function setActive(filter, option = null) {
+  function setActive(filter, option = null, byKey = false) {
     const state = states.get(filter);
     state.active?.removeAttribute('data-active-option');
     state.active = option;
     state.input.ariaActiveDescendantElement = option;
     if (!option) return;
     option.setAttribute('data-active-option', '');
-    option.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const select = option.closest('select');
+    if (byKey || isDropDown(select)) {
+      option.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+    // Only the list box scrolls, and not the page around it.
+    const [box, view] = [option.getBoundingClientRect(), select.getBoundingClientRect()];
+    const top = view.top + select.clientTop + (parseFloat(select.style.getPropertyValue('--filter-header-size')) || 0);
+    if (box.top < top) select.scrollTop += box.top - top;
+    else if (box.bottom > view.top + select.clientTop + select.clientHeight) select.scrollTop += box.bottom - (view.top + select.clientTop + select.clientHeight);
   }
 
   function showMessage(filter, select) {
@@ -295,6 +312,20 @@
     else if (event.type === 'focusin') apply(filter);
   }
 
+  // The keys that point to the next and the previous option.
+  function arrowsOf(select) {
+    const { writingMode } = getComputedStyle(select);
+    if (writingMode.startsWith('horizontal')) return { next: 'ArrowDown', previous: 'ArrowUp' };
+    return writingMode.endsWith('rl') ? { next: 'ArrowLeft', previous: 'ArrowRight' } : { next: 'ArrowRight', previous: 'ArrowLeft' };
+  }
+
+  // Whether the page hides the filter. That the picker is closed doesn't count.
+  function isHidden(filter, select) {
+    if (filter.closest('[inert]') || getComputedStyle(filter).visibility !== 'visible') return true;
+    for (let el = filter; el !== select; el = el.parentElement) if (getComputedStyle(el).display === 'none') return true;
+    return false;
+  }
+
   function onKeyDown(event) {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.composedPath()[0];
@@ -308,12 +339,12 @@
         event.preventDefault();
         const { active } = states.get(filter);
         if (active && available(select).includes(active)) pick(select, active);
-      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      } else if (Object.values(arrowsOf(select)).includes(event.key)) {
         event.preventDefault();
         const options = available(select);
         const at = options.indexOf(states.get(filter).active);
-        const next = event.key === 'ArrowDown' ? at + 1 : Math.max(at, 1) - 1;
-        if (options[next]) setActive(filter, options[next]);
+        const next = event.key === arrowsOf(select).next ? at + 1 : Math.max(at, 1) - 1;
+        if (options[next]) setActive(filter, options[next], true);
       }
       return;
     }
@@ -322,7 +353,7 @@
     if ([...event.key].length !== 1 || event.key === ' ') return;
     const select = target instanceof HTMLSelectElement ? target : target instanceof HTMLOptionElement ? target.closest('select') : null;
     const own = select && filterOf(select);
-    if (!own || !isInUse(own) || select.matches(':disabled') || getComputedStyle(own).display === 'none') return;
+    if (!own || !isInUse(own) || select.matches(':disabled') || isHidden(own, select)) return;
     event.preventDefault();
     if (isDropDown(select) && !select.matches(':open')) select.showPicker();
     states.get(own).input.focus();

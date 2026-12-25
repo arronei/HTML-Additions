@@ -26,12 +26,12 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 ## What was run against what
 
 No browser implements the spec. In December 2026, stock Chrome has base appearance for list boxes only with experimental web platform features on, so there are two sets
-of results for the 109 subtests:
+of results for the 117 subtests:
 
 | Browser | Without the polyfill | With the polyfill |
 | --- | --- | --- |
-| Chrome 159 | 1 passes | 87 pass |
-| Chrome 159 with `--enable-experimental-web-platform-features` | 1 passes | 89 pass |
+| Chrome 159 | 1 passes | 93 pass |
+| Chrome 159 with `--enable-experimental-web-platform-features` | 1 passes | 94 pass |
 
 The one that passes without the feature is a guard: a select with no filter works as before. [baseline-passes.json](baseline-passes.json) lists it. [The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why
-the others fail. With the flag, Chrome's own experiment with filtering changes two more. No one has run the manual test yet.
+the others fail. With the flag, Chrome's own experiment with filtering changes four more. No one has run the manual test yet.

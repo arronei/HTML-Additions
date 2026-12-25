@@ -50,7 +50,8 @@ Selects added later work without any setup. For styles, use what the polyfill se
 3. **The events.** *A limit of script.* `isTrusted` is false. Fails events.html "the events are trusted".
 4. **List boxes.** *A limit of the browser.* Chrome 159 has base appearance for them only with
    `chrome://flags/#enable-experimental-web-platform-features`. Without that flag, these fail, and with it they pass: filtering.html "a list box" and
-   "a list box that is hidden and shown", and keyboard.html "the keys in a list box" and "the filter of a disabled list box".
+   "a list box that is hidden and shown", and keyboard.html "the keys in a list box", "the filter of a disabled list box", and
+   "when the page scrolls to the highlighted option".
 5. **What scrolls.** There is no box around the options. The part of the picker with the filter, and what is before it, are `position: sticky`.
 6. **The message.** It is always "No matches", in English.
 7. **Accessibility.** *A limit of script*: the role and the name are the `<input>`'s, and not the filter's. Fails the three subtests in accessibility.html.
@@ -58,4 +59,5 @@ Selects added later work without any setup. For styles, use what the polyfill se
 8. **Closing the picker.** A select has no method for it. To close it after Enter, the polyfill opens another popover for a moment.
 9. **Shadow trees.** Only those made with `attachShadow()` after the polyfill loads are found, and not declarative ones.
 10. **Losing base appearance.** *A polyfill gap.* When a style sheet takes it away while the picker is closed, the polyfill doesn't notice until something else
-    changes. Fails filtering.html "a picker that loses base appearance".
+    changes. Fails filtering.html "a picker that loses base appearance" and
+    "when a filter that stops being in use fires beforefilter".

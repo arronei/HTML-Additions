@@ -417,4 +417,60 @@
     await open(select);
     assert_equals(document.activeElement.localName, 'option', 'an option has the focus in the picker (#opening)');
   }, 'a select with no filter works as before');
+
+  for (const [name, attributes, wrapper] of [
+    ['visibility: hidden', 'style="visibility: hidden"', ''],
+    ['inert', 'inert', ''],
+    ['a div with display: none', '', 'style="display: none"'],
+  ]) {
+    promise_test(async (t) => {
+      assert_true('HTMLSelectFilterElement' in self, 'the browser has the selectfilter element');
+      const $ = await fixture(t, `<select id="s"><div id="d" ${wrapper}><selectfilter id="f" ${attributes}></selectfilter></div>${FRUIT}</select>`);
+      $('#s').focus();
+      await press('g');
+      assert_equals($('#s').value, 'Grape', 'typing goes to an option (#typing)');
+      assert_false($('#s').matches(':open'), 'the picker stays closed (#typing)');
+      assert_equals($('#f').value, '', 'and nothing is in the filter (#typing)');
+      $('#f').removeAttribute('style');
+      $('#f').inert = false;
+      $('#d').removeAttribute('style');
+      await settle();
+      await press('b');
+      assert_equals($('#f').value, 'b', 'and it works when the filter is no longer hidden (#typing)');
+    }, `typing on a closed select with a filter hidden by ${name}`);
+  }
+
+  for (const [mode, next, previous] of [['vertical-rl', KEY.left, KEY.right], ['vertical-lr', KEY.right, KEY.left]]) {
+    promise_test(async (t) => {
+      const { select, filter } = await control(t, { after: `<style>#s { writing-mode: ${mode}; }</style>` });
+      await open(select);
+      await press('app', next, KEY.enter);
+      assert_equals(select.value, 'Pineapple', 'the key that points to the next option (#keyboard)');
+      await open(select);
+      await press('app', next, previous, KEY.enter);
+      assert_equals(select.value, 'Apple', 'and to the previous one (#keyboard)');
+      await open(select);
+      await press('app', KEY.up);
+      assert_equals(filter.selectionStart, 2, 'Up moves the text cursor (#keyboard)');
+      await press(KEY.down, KEY.enter);
+      assert_equals(select.value, 'Apple', 'and neither Up nor Down moves the highlight (#keyboard)');
+    }, `the arrow keys in ${mode}`);
+  }
+
+  promise_test(async (t) => {
+    const options = Array.from({ length: 60 }, (_, i) => `<option${i === 58 ? ' selected' : ''}>Item ${i + 1}</option>`).join('');
+    const { select, filter } = await control(t, { select: 'size="60"', options, after: '<style>#s { block-size: auto; }</style>' });
+    scrollTo(0, 0);
+    t.add_cleanup(() => scrollTo(0, 0));
+    await settle();
+    const top = () => select.options[57].getBoundingClientRect().top;
+    assert_greater_than(top(), innerHeight, 'precondition: the chosen option is below the window');
+    filter.focus({ preventScroll: true });
+    await settle();
+    assert_true(filter.matches(':focus-within'), 'precondition: the filter has the focus');
+    assert_equals(scrollY, 0, 'the page stays when an option is highlighted (#active-option)');
+    await press(KEY.up);
+    assert_greater_than(scrollY, 0, 'and scrolls when a key moves the highlight (#active-option)');
+    assert_true(top() >= 0 && top() < innerHeight, 'to show it (#active-option)');
+  }, 'when the page scrolls to the highlighted option');
 </script>

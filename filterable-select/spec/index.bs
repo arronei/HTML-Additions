@@ -27,6 +27,7 @@ spec:html; type:element; text:hr
 spec:html; type:dfn; text:reflect
 spec:html; type:element-attr; for:select; text:multiple
 spec:dom; type:dfn; text:fire an event
+spec:html; type:dfn; text:inert
 </pre>
 
 <pre class=anchors>
@@ -67,6 +68,12 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
             text: valid non-negative integer; url: #valid-non-negative-integer
             text: boolean attribute; url: #boolean-attribute
             text: enumerated attribute; url: #enumerated-attribute
+    urlPrefix: webappapis.html
+        type: dfn
+            text: update the rendering; url: #update-the-rendering
+    urlPrefix: imagebitmap-and-animations.html
+        type: dfn
+            text: run the animation frame callbacks; url: #run-the-animation-frame-callbacks
 spec: css-ui; urlPrefix: https://drafts.csswg.org/css-ui/
     type: dfn
         text: base appearance; url: #base-appearance
@@ -195,7 +202,8 @@ A <{selectfilter}> element that isn't [=selectfilter/in use=] isn't rendered, wh
 <code>beforefilter</code> when it stops being in use.
 
 When a <{selectfilter}> element starts being [=selectfilter/in use=], the user agent must [=update the filter=]. When it stops being in use, the user agent must set its [=selectfilter/value=] to the empty string and
-[=update the filter=], as when a picker closes. The user agent must check for these changes each time it updates the rendering.
+[=update the filter=], as when a picker closes. The user agent must check for these changes each time it [=update the rendering|updates the rendering=] of the document, right before it
+[=run the animation frame callbacks|runs the animation frame callbacks=]. Listeners for <code>beforefilter</code> can run then.
 
 Note: Other selects have nowhere to put it. Their pickers come from the platform, and show only options. Both the select and <code>::picker(select)</code> need <code>appearance: base-select</code>.
 
@@ -282,7 +290,7 @@ The <dfn element-attr for=selectfilter>minlength</dfn> attribute says how many c
 
 Note: On an <{input}>, <code>minlength</code> makes shorter text invalid. Here nothing is validated.
 
-A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string that is at first empty, and an <dfn for=selectfilter>applied filter</dfn>, which is what the options are compared with: null, or a query and a
+A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string that is at first empty; a <dfn for=selectfilter>query state</dfn>, a <{selectfilter/matchtype}> state that is at first Contains; and an <dfn for=selectfilter>applied filter</dfn>, which is what the options are compared with: null, or a query and a
 <{selectfilter/matchtype}> state. It is at first null.
 
 <div algorithm="update the filter">
@@ -292,22 +300,23 @@ A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string tha
 
     1. If |filter| isn't [=selectfilter/in use=], or the length of |query| is less than |filter|'s [=selectfilter/minimum length=], set |query| to the empty string.
 
-    1. If |query| is |filter|'s [=selectfilter/query=], and either it is the empty string or |filter|'s <{selectfilter/matchtype}> state is the same as when these steps last ran, return.
+    1. If |query| is |filter|'s [=selectfilter/query=], and either it is the empty string or |filter|'s <{selectfilter/matchtype}> state is |filter|'s [=selectfilter/query state=], return.
 
-    1. Set |filter|'s [=selectfilter/query=] to |query|.
+    1. Set |filter|'s [=selectfilter/query=] to |query|, and its [=selectfilter/query state=] to its <{selectfilter/matchtype}> state.
 
     1. Let |continue| be the result of [=fire an event|firing an event=] named <code>beforefilter</code> at |filter|, using {{BeforeFilterEvent}}, with the {{Event/cancelable}} attribute initialized to true and the
         {{BeforeFilterEvent/query}} attribute initialized to |query|.
 
     1. If a listener changed the text or an attribute, so that these steps ran again for |filter| and fired another event, return.
 
-    1. If |continue| is true and |query| isn't the empty string, set |filter|'s [=selectfilter/applied filter=] to |query| and |filter|'s <{selectfilter/matchtype}> state. Otherwise set it to null.
+    1. If |continue| is true and |query| isn't the empty string, set |filter|'s [=selectfilter/applied filter=] to |query| and |filter|'s [=selectfilter/query state=]. Otherwise set it to null.
 
     1. [=Reset the highlighted option=] of |filter|'s select, if it has one.
 </div>
 
-The user agent must [=update the filter=] after each edit by the user, once the <code>input</code> event has fired, and when the <{selectfilter/matchtype}> or <{selectfilter/minlength}> attribute changes. While the user
-composes text with an input method, it must wait until the composition ends.
+The user agent must [=update the filter=] after each edit by the user, once the <code>input</code> event has fired. It must also do so when the <{selectfilter/matchtype}> or <{selectfilter/minlength}> attribute is
+set, changed, or removed, at once, as part of that change. While the user
+composes text with an input method, it must wait with their edits until the composition ends.
 
 An <{option}> element in a <{select}>'s [=list of options=] is <dfn export>filtered</dfn> if the select has a [=select/filter=] whose [=selectfilter/applied filter=] isn't null, and the option doesn't [=match a query|match=] that query in that state. An <{optgroup}> element is [=filtered=] if it has <{option}> elements in it and all of them are.
 
@@ -427,7 +436,10 @@ An option is <dfn>available</dfn> if it is in the select's [=list of options=], 
 </div>
 
 The user agent must [=reset the highlighted option=] when the filter gets or loses the focus, when the [=highlighted option=] stops being [=available=], and when there is none and an [=available=] option that isn't
-[=filtered=] appears, such as one that a page got from its server. It must check for the last two each time it updates the rendering, and before it acts on a key. When it changes, the user agent must scroll it into view in the picker.
+[=filtered=] appears, such as one that a page got from its server. It must check for the last two each time it [=update the rendering|updates the rendering=], right after the check in [[#base-only]], and before it acts on a key.
+
+When the [=highlighted option=] changes, the user agent must scroll it into view, by as little as it takes. If a key moved it, that can scroll the page too, as focusing an option does. Otherwise only the picker or
+[=list box=] may scroll, so that a page doesn't jump when the user clicks in the filter or types.
 
 The <dfn selector export>:active-option</dfn> pseudo-class matches an <{option}> that is its select's [=highlighted option=].
 
@@ -438,20 +450,26 @@ While the filter has the focus, these keys have a meaning of their own, unless a
 <table class=data>
     <thead><tr><th>Key<th>What it does
     <tbody>
-    <tr><td><kbd>↓</kbd>, <kbd>↑</kbd><td>Moves the [=highlighted option=] to the next or previous [=available=] option. At the last or first one, it stays there. If there is no highlighted option, both keys highlight the first [=available=] one.
+    <tr><td><kbd>↓</kbd>, <kbd>↑</kbd> (see below)<td>Moves the [=highlighted option=] to the next or previous [=available=] option. At the last or first one, it stays there. If there is no highlighted option, both keys highlight the first [=available=] one.
     <tr><td><kbd>Enter</kbd><td>Chooses the [=highlighted option=], as a click on it does. If that doesn't change the choice, no <code>input</code> or <code>change</code> event fires. In a drop-down select without <{select/multiple}>, that closes the picker. With <{select/multiple}>, it selects or deselects the option, and the
         picker and the text stay. If there is no highlighted option, it does nothing. It never causes [=implicit submission=].
     <tr><td><kbd>Esc</kbd><td>Closes the picker, whether there is text or not. In a [=list box=], which has no picker, it does what it does in a text <{input}>.
 </table>
+
+<kbd>↓</kbd> and <kbd>↑</kbd> stand for the arrow keys that point to the block-end and block-start directions of the <{select}>, which is where the next and previous options are. In a vertical writing mode they are
+<kbd>←</kbd> and <kbd>→</kbd>: <kbd>←</kbd> goes to the next option in <code>vertical-rl</code>, and <kbd>→</kbd> in <code>vertical-lr</code>. <kbd>↑</kbd> and <kbd>↓</kbd> then move the text cursor.
 
 <h3 id=typing>Typing on the select</h3>
 
 Text that the user types while the focus is on a closed <{select}> whose [=select/filter=] is [=selectfilter/in use=] goes to the filter. The user agent must open the picker, focus the filter, and insert the text there, at the caret or in place of the selection, as an edit by the user. This takes
 the place of jumping to an option, so nothing is chosen until the user picks. A space opens the picker, as it does for any select, and isn't inserted.
 
-Text that is typed while the focus is on one of the select's options, in a picker or a [=list box=], goes to the filter in the same way. A space chooses the option, as it does without a filter.
+Text that is typed while the focus is on one of the select's options, in a picker or a [=list box=], goes to the filter in the same way. So does text that is typed while the focus is on a list box itself, in a browser where it can have the focus and not only its options can. There is no picker to open then. On an option, a space chooses it, as it does without a filter.
 
-If the <code>keydown</code> event is canceled, neither happens. If the filter can't have the focus, such as when a style sheet hides it, typing does what it does in a select without one.
+If the <code>keydown</code> event is canceled, none of this happens.
+
+If a page hides the filter, typing does what it does in a select without one. The user agent must decide this before it opens the picker, and a closed picker doesn't count as hiding what is in it. The filter is hidden if it is
+[=inert=], if its computed <code>visibility</code> isn't <code>visible</code>, or if the computed <code>display</code> of the filter, or of an element between it and the select, is <code>none</code>.
 
 <h3 id=clearing>The clear button</h3>
 
@@ -465,7 +483,7 @@ The <dfn element-attr for=selectfilter>clearable</dfn> attribute is a [=boolean 
 A <{select}> element <dfn>has no matches</dfn> if its [=select/filter=]'s [=selectfilter/query=] isn't the empty string and none of the options in its [=list of options=] is being rendered.
 
 The <dfn selector export>::no-matches</dfn> pseudo-element of a <{select}> element is a [=tree-abiding pseudo-element=] that all properties apply to. It generates a box only while the select [=has no matches=]. That is the first
-box in <code>::select-listbox</code>, before the options and any other elements there; see [[#rendering]]. For its <code>content</code> property, <code>normal</code> is a short text of the user agent's that says so, such as "No matches", in the language of the select.
+box in <code>::select-listbox</code>, before the options and any other elements there; see [[#rendering]]. For its <code>content</code> property, <code>normal</code> is a short text of the user agent's that says so, such as "No matches", in the language of the select. If its <code>content</code> computes to <code>none</code>, it generates no box.
 
 <div class=example id=example-no-matches>
     A page can use other words, or none:

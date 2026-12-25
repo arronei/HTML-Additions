@@ -61,8 +61,14 @@
 
   // 8.1 The strip stop, the one tab that the Tab key reaches: the selected tab, or the first that isn't disabled if the
   // selected one is.
+  // A tab that is hidden or inert is passed over, unless the whole strip is.
+  function inStrip(tabs) {
+    const all = tabsOf(tabs);
+    const reachable = all.filter((tab) => tab.checkVisibility({ visibilityProperty: true }) && !tab.closest('[inert]'));
+    return reachable.length ? reachable : all;
+  }
   function stripStop(tabs) {
-    const enabled = tabsOf(tabs).filter((tab) => !tab.hasAttribute('disabled'));
+    const enabled = inStrip(tabs).filter((tab) => !tab.hasAttribute('disabled'));
     const selected = selectedTab(tabs);
     return enabled.includes(selected) ? selected : enabled[0] ?? null;
   }
@@ -102,15 +108,29 @@
     const [inline, block] = SIDES[style.writingMode] ?? SIDES['horizontal-tb'];
     const flex = /flex$/.test(style.display);
     const column = flex ? style.flexDirection.startsWith('column') : vertical(strip);
-    const reversed = flex && style.flexDirection.endsWith('-reverse');
+    // With reading-flow: flex-visual the keys go through a reversed strip as it is seen.
+    const reversed = flex && style.flexDirection.endsWith('-reverse') && style.readingFlow !== 'flex-visual';
     const [back, forward] = column ? block : inline;
     return (!column && style.direction === 'rtl') !== reversed ? [forward, back] : [back, forward];
+  }
+  // The order the keys go through the tabs in: tree order, unless reading-flow says otherwise.
+  function inReadingFlow(strip, list) {
+    const style = getComputedStyle(strip);
+    if (!/flex$/.test(style.display) || !/^flex-(visual|flow)$/.test(style.readingFlow ?? '')) return list;
+    const sorted = list.toSorted((a, b) => getComputedStyle(a).order - getComputedStyle(b).order);
+    return style.readingFlow === 'flex-visual' && style.flexDirection.endsWith('-reverse') ? sorted.reverse() : sorted;
   }
   const showOrientation = (strip) =>
     set(strip, 'aria-orientation', /Up|Down/.test(keysOf(strip)[0]) ? 'vertical' : 'horizontal');
   // The keys are read when they are pressed, but a media query can change the layout with no change in the DOM.
   const layout = new ResizeObserver((entries) => {
-    for (const { target } of entries) if (target.getAttribute('role') === 'tablist') showOrientation(target);
+    for (const tabs of new Set(entries.map(({ target }) => target.closest('tabs')))) {
+      const strip = tabs && stripOf(tabs);
+      if (!strip) continue;
+      showOrientation(strip);
+      const stop = stripStop(tabs); // A style can hide a tab, or show it.
+      for (const tab of tabsOf(tabs)) set(tab, 'tabindex', tab === stop ? '0' : '-1');
+    }
   });
 
   const TABBABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], ' +
@@ -149,6 +169,7 @@
         mirrored.delete(tab);
       }
       set(tab, 'role', 'tab');
+      layout.observe(tab);
       set(tab, 'aria-selected', String(on));
       const panel = panelOf(tab);
       if (panel) set(tab, 'aria-controls', panel.id); else unset(tab, 'aria-controls');
@@ -336,12 +357,13 @@
     if (!step) return;
     event.preventDefault();
     // Disabled tabs are candidates too: the keys stop on them, and selectForUser leaves them unselected.
-    const candidates = tabsOf(tabs);
+    const candidates = inReadingFlow(strip, inStrip(tabs));
     let target;
     if (step === 'first') target = candidates[0];
     else if (step === 'last') target = candidates.at(-1);
     else target = candidates[(candidates.indexOf(tab) + step + candidates.length) % candidates.length];
-    target.focus();
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // The activation attribute: in the Manual state the keys only move focus.
     if (tabs.getAttribute('activation')?.toLowerCase() !== 'manual') selectForUser(target);
   });

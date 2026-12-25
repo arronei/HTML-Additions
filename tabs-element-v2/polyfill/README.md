@@ -42,7 +42,7 @@ node tools/run-tests.mjs --polyfill tabs-element-v2/
 
 All 13 tests in `test.html` pass in Chrome.
 
-With the polyfill, the [conformance tests](../tests/) pass 198 of 277 subtests. The 79 in [expected-failures.json](expected-failures.json) are
+With the polyfill, the [conformance tests](../tests/) pass 218 of 297 subtests. The 79 in [expected-failures.json](expected-failures.json) are
 1 **limit of script** (no script could pass it), 65 **polyfill gaps** (script could, the polyfill doesn't), and 13 **polyfill bugs** (what it does is
 wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each one with its label. The items below say which are which.
 
@@ -55,9 +55,10 @@ wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each 
 | 2.3 The selected tab | `explicit`, `selectedTab`, `activePanel` |
 | 2.4 Reflecting the selection | `reflect`, and `handle` for inserted tabs and changed attributes |
 | 3.1, 4, 5.1, 6.2 The interfaces | the `define` calls and `collection` |
+| 4 The axis and the forward key | `keysOf`, `showOrientation`, and a `ResizeObserver` for layout changes |
 | 7 Selecting a tab | `select`, `selectForUser` |
 | 7.1 Events | `queueToggle`, and `beforetoggle` and `change` in `selectForUser` |
-| 8.1 Focus and keyboard | `stripStop`, `reflect` (`tabindex`), the `keydown` listener |
+| 8.1 Focus and keyboard | `inStrip`, `stripStop`, `inReadingFlow`, `reflect` (`tabindex`), the `keydown` listener |
 | 8.1.2 A panel with nothing to focus | `hasTabbable`, and `tabindex` on the panel in `reflect` |
 | 8.2 Pointer | the `click` listener |
 | 8.3 Find-in-page and fragment links | `reveal`, the `beforematch` listener, `revealHash` |
@@ -108,6 +109,10 @@ style sheet and keeps the spec's own attributes, with no stand-ins for pseudo-el
     - A panel whose only link isn't rendered, or is hidden, is no Tab stop, and one whose only focusable element is
       `contenteditable` is one.
     - A click focuses a panel stop, and a panel that had focus when a link was added to it stays a Tab stop after focus moves.
+    - It writes over an `aria-orientation` that the page set, and that and the strip stop update only when a tab or the strip changes
+      size or an attribute, so not after `visibility` or a layout change with the same sizes. The keys are always right.
+    - `reading-flow` is followed only for `flex-visual` and `flex-flow`, by `order` and `-reverse`. A strip that wraps in reverse, a
+      grid, and `reading-order` keep the plain order.
     - `selectedIndex` doesn't convert its value to a long, so 4294967298 isn't 2.
 
 ## Notes for browser engines
@@ -124,7 +129,10 @@ style sheet and keeps the spec's own attributes, with no stand-ins for pseudo-el
 - **Focus.** The tabs' focusability and roving tab index are new, as is a panel that is a stop only while nothing in
   it can take focus. The strip's stop isn't always the selected tab: it is the first tab that isn't disabled when the
   selected one is. Leaving the strip still starts from the selected tab and must pass the other tabs, that stop
-  included, or the Tab key never gets out.
+  included, or the Tab key never gets out. A hidden or inert tab is no stop, and the keys pass over it.
+- **Keys.** The arrow keys come from the strip's computed style (`display`, `flex-direction`, `writing-mode`, `direction`,
+  `reading-flow`), so bring style up to date before handling a key, and update the accessible orientation when any
+  of them changes. Focus the target without scrolling, then scroll it to the nearest edge.
 - **Parser.** The start-tag and end-tag rules for the five elements in the "in body" insertion mode are the only parser
   work, and can sit behind their own flag. Without the end-tag rules, a `</tabpanel>` after an unclosed `<p>` is
   ignored, even with the wrappers written out.

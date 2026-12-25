@@ -279,8 +279,8 @@
     await pressAll($, [['Right', 'focus t1, selected t1'], ['Down', 'focus t2, selected t2'], ['Up', 'focus t1, selected t1']], 'the row runs down the screen, and so do the keys (#keyboard)');
   }, 'the arrow keys follow the writing mode');
 
-  // The strip's attributes, the key that goes forward, and the key that goes back.
-  for (const [name, attributes, forward, back] of [
+  // The strip's attributes, the key that goes forward, the key that goes back, and a writing mode that not every browser has.
+  for (const [name, attributes, forward, back, writingMode] of [
     ['a style that makes a column', 'style="flex-direction: column"', 'Down', 'Up'],
     ['a style that makes a row, with orientation=vertical', 'orientation="vertical" style="flex-direction: row"', 'Right', 'Left'],
     ['a reversed row', 'style="flex-direction: row-reverse"', 'Left', 'Right'],
@@ -288,17 +288,59 @@
     ['a reversed column', 'style="flex-direction: column-reverse"', 'Up', 'Down'],
     ['a column in vertical-rl', 'orientation="vertical" style="writing-mode: vertical-rl"', 'Left', 'Right'],
     ['a column in vertical-lr', 'orientation="vertical" style="writing-mode: vertical-lr"', 'Right', 'Left'],
+    ['a row in vertical-rl, right to left', 'dir="rtl" style="writing-mode: vertical-rl"', 'Up', 'Down'],
+    ['a row in sideways-lr', 'style="writing-mode: sideways-lr"', 'Up', 'Down', 'sideways-lr'],
+    ['a row in sideways-lr, right to left', 'dir="rtl" style="writing-mode: sideways-lr"', 'Down', 'Up', 'sideways-lr'],
+    ['a column in sideways-rl', 'orientation="vertical" style="writing-mode: sideways-rl"', 'Left', 'Right', 'sideways-rl'],
+    ['an inline-flex column', 'style="display: inline-flex; flex-direction: column"', 'Down', 'Up'],
+    ['a row that wraps upward', 'style="flex-wrap: wrap-reverse"', 'Right', 'Left'],
     ['a grid', 'style="display: grid"', 'Right', 'Left'],
+    ['a grid, where flex-direction has no effect', 'style="display: grid; flex-direction: column"', 'Right', 'Left'],
     ['a grid with orientation=vertical', 'orientation="vertical" style="display: grid"', 'Down', 'Up'],
   ]) {
     promise_test(async (t) => {
       assert_supported();
+      if (writingMode) assert_implements_optional(CSS.supports('writing-mode', writingMode), `writing-mode: ${writingMode} is supported`);
       const $ = await fixture(t, between(LINKS('', attributes)));
       await tabIn($);
       const others = ['Up', 'Down', 'Left', 'Right'].filter((key) => key !== forward && key !== back);
       await pressAll($, [[forward, 'focus t2, selected t2'], [others[0], 'focus t2, selected t2'], [others[1], 'focus t2, selected t2'], [back, 'focus t1, selected t1']], '(#the-tabstrip-element, #keyboard)');
     }, `the keys follow the layout: ${name}`);
   }
+
+  promise_test(async (t) => {
+    assert_supported();
+    assert_implements_optional(CSS.supports('reading-flow', 'flex-visual'), 'reading-flow is supported');
+    const $ = await fixture(t, between(LINKS('', 'style="flex-direction: row-reverse; reading-flow: flex-visual"')));
+    await tabIn($);
+    // On the screen, from left to right: t3, t2, t1.
+    await pressAll($, [['Left', 'focus t2, selected t2'], ['Right', 'focus t1, selected t1'], ['Home', 'focus t3, selected t3'], ['Right', 'focus t2, selected t2'], ['End', 'focus t1, selected t1'], ['Right', 'focus t3, selected t3']],
+      'with reading-flow: flex-visual the keys go through the tabs in the order they are seen (#keyboard, forward key and move to a tab)');
+    $('#strip').style.cssText = 'reading-flow: flex-flow';
+    $('#t1').style.order = 1;
+    await pressAll($, [['Left', 'focus t2, selected t2'], ['Home', 'focus t2, selected t2'], ['End', 'focus t1, selected t1']], 'with reading-flow: flex-flow they follow the order property: t2, t3, t1');
+    $('#strip').style.cssText = '';
+    await pressAll($, [['Home', 'focus t1, selected t1'], ['Right', 'focus t2, selected t2']], 'without reading-flow, tree order counts, whatever order says');
+    $('#strip').style.cssText = 'flex-direction: row-reverse; reading-flow: flex-flow';
+    $('#t1').style.order = 0;
+    await pressAll($, [['Left', 'focus t3, selected t3'], ['Home', 'focus t1, selected t1'], ['End', 'focus t3, selected t3']], 'with flex-flow a reversed row goes from the right: t1, t2, t3');
+    $('#strip').style.cssText = 'reading-flow: flex-visual';
+    $('#t3').style.order = -1;
+    await pressAll($, [['Right', 'focus t1, selected t1'], ['Left', 'focus t3, selected t3'], ['End', 'focus t2, selected t2']], 'with flex-visual the order property counts too: t3, t1, t2');
+  }, 'the keys go through the tabs in the order of reading-flow');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS()));
+    const style = document.createElement('style');
+    style.media = `(max-width: ${innerWidth - 1}px)`;
+    style.textContent = '#strip { flex-direction: column; }';
+    $('#strip').before(style);
+    await tabIn($);
+    await pressAll($, [['Right', 'focus t2, selected t2']], 'the media query doesn\'t match, so the strip is a row');
+    style.media = `(max-width: ${innerWidth}px)`;
+    await pressAll($, [['Down', 'focus t3, selected t3'], ['Left', 'focus t3, selected t3']], 'now it matches, so the strip is a column (#keyboard)');
+  }, 'a media query that starts to match changes the keys');
 
   promise_test(async (t) => {
     assert_supported();
@@ -332,7 +374,7 @@
     log.length = 0;
     await pressKeys(Key.Right);
     assert_array_equals(log.filter((entry) => !entry.includes(' toggle ')), ['t2 focus', 'p1 beforetoggle open>closed', 'p2 beforetoggle closed>open', 'tabs change'],
-      'the tab gets focus first, then it is selected as for a click (#keyboard, move to a tab, steps 3 and 4)');
+      'the tab gets focus first, then it is selected as for a click (#keyboard, move to a tab, steps 3 and 5)');
   }, 'an arrow key moves focus, then fires the events of the switch');
 
   promise_test(async (t) => {
@@ -425,6 +467,18 @@
 
   promise_test(async (t) => {
     assert_supported();
+    const $ = await fixture(t, between(LINKS()));
+    await tabIn($);
+    for (const [name, modifier] of [['Alt', '\uE00A'], ['Meta', '\uE03D']]) {
+      await pressKeys(`${modifier}${Key.Right}`);
+      assert_equals(focusAndSelection($), 'focus t1, selected t1', `${name}+Right keeps its usual meaning (#keyboard)`);
+    }
+    await pressKeys(`\uE008${Key.Right}`);
+    assert_equals(focusAndSelection($), 'focus t2, selected t2', 'Shift isn\'t one of those keys, so Shift+Right goes to the next tab (#keyboard)');
+  }, 'the keys do nothing to the tabs while Alt or Meta is held down, and Shift changes nothing');
+
+  promise_test(async (t) => {
+    assert_supported();
     const $ = await fixture(t, between(LINKS('activation="manual"')));
     const log = [];
     let cancel = true;
@@ -439,4 +493,113 @@
     await pressAll($, [['Space', 'focus t2, selected t2']], 'without preventDefault() the tab is selected');
     assert_equals(log.length, 3, 'after one more click event');
   }, 'Enter and Space fire a click event, which the page can cancel');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div style="height: 60vh"></div>${between(THREE_TABS)}<div style="height: 200vh"></div>`);
+    t.add_cleanup(() => scrollTo(0, 0));
+    scrollTo(0, 0);
+    await tabIn($);
+    scrollTo(0, 10);
+    await rendered();
+    await pressKeys(Key.Right);
+    await rendered();
+    assert_equals(document.activeElement, $('#t2'), 'precondition: Right moves focus to the second tab');
+    assert_equals(scrollY, 10, 'a tab that is already in view scrolls nothing, not even to the center (#keyboard, move to a tab: "nearest")');
+    scrollTo(0, innerHeight * 1.5);
+    await rendered();
+    assert_less_than($('#t2').getBoundingClientRect().bottom, 0, 'precondition: the strip is scrolled out of view');
+    // Not pressKeys(): sending keys to an element scrolls it into view first.
+    await new test_driver.Actions().keyDown(Key.Right).keyUp(Key.Right).send();
+    await rendered();
+    assert_approx_equals($('#t3').getBoundingClientRect().top, 0, 1, 'from below it, the page scrolls up until the tab is just in view, at the top (#keyboard, move to a tab, step 4)');
+    scrollTo(0, 0);
+    $('#before').previousElementSibling.style.height = '150vh';
+    await rendered();
+    scrollTo(0, 0);
+    await rendered();
+    assert_greater_than($('#t1').getBoundingClientRect().top, innerHeight, 'precondition: the strip is below what shows');
+    await new test_driver.Actions().keyDown(Key.Right).keyUp(Key.Right).send();
+    await rendered();
+    assert_equals(document.activeElement, $('#t1'), 'precondition: Right wraps around to the first tab');
+    assert_approx_equals($('#t1').getBoundingClientRect().bottom, innerHeight, 1, 'from above it, the page scrolls down until the tab is just in view, at the bottom');
+  }, 'moving to a tab scrolls it into view, and scrolls nothing when it already is');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS.replace('<tabstrip id="strip"', '<tabstrip id="strip" style="width: 250px; overflow-x: auto"')));
+    for (const id of ['t1', 't2', 't3']) $(`#${id}`).style.cssText = 'box-sizing: border-box; flex: none; width: 200px';
+    await tabIn($);
+    const box = (id) => $(`#${id}`).getBoundingClientRect();
+    const strip = () => $('#strip').getBoundingClientRect();
+    assert_equals($('#strip').scrollLeft, 0, 'precondition: the strip starts at its first tab');
+    await new test_driver.Actions().keyDown(Key.Right).keyUp(Key.Right).send();
+    await rendered();
+    assert_equals(document.activeElement, $('#t2'), 'precondition: Right moves to the second tab');
+    assert_approx_equals(box('t2').right, strip().right, 1, 'the strip scrolls until the end of the second tab shows, and no further (#keyboard, move to a tab, step 4)');
+    await new test_driver.Actions().keyDown(Key.Left).keyUp(Key.Left).send();
+    await rendered();
+    assert_approx_equals(box('t1').left, strip().left, 1, 'and back until the start of the first tab shows');
+  }, 'moving to a tab in a strip that scrolls shows that tab, and scrolls no further');
+
+  for (const [name, hide] of [
+    ['a hidden tab', ($) => $('#t2').hidden = true],
+    ['a tab with display: none', ($) => $('#t2').style.display = 'none'],
+    ['a tab with visibility: hidden', ($) => $('#t2').style.visibility = 'hidden'],
+    ['an inert tab', ($) => $('#t2').inert = true],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, between(THREE_TABS));
+      hide($);
+      await rendered();
+      $('#t2').focus();
+      assert_not_equals(document.activeElement, $('#t2'), 'precondition: the second tab can\'t have focus');
+      await tabIn($);
+      await pressKeys(Key.Right);
+      assert_equals(document.activeElement, $('#t3'), 'Right passes over it (#keyboard, move to a tab: only tabs that are reachable)');
+      assert_equals($('#tabs').selectedTab, $('#t3'), 'and does not open it');
+      await pressKeys(Key.Left);
+      assert_equals(document.activeElement, $('#t1'), 'and so does Left');
+    }, `the arrow keys pass over ${name}`);
+  }
+
+  for (const [name, attributes] of [
+    ['hidden', 'hidden'],
+    ['visibility: hidden', 'style="visibility: hidden"'],
+    ['inert', 'inert'],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, between(THREE_TABS.replace('<tab id="t1"', `<tab ${attributes} id="t1"`)));
+      assert_equals($('#tabs').selectedTab, $('#t1'), 'precondition: the tab that is open is the one that can\'t be reached');
+      await tabIn($);
+      assert_equals(document.activeElement, $('#t2'), 'the strip stop is then the first tab that can be reached (#keyboard, strip stop)');
+      assert_equals($('#tabs').selectedTab, $('#t1'), 'and focusing it opens nothing');
+      $('#t2').disabled = true;
+      await rendered();
+      await tabIn($);
+      assert_equals(document.activeElement, $('#t3'), 'and it isn\'t a disabled tab either');
+    }, `when the open tab is ${name}, the Tab key stops at the first one that can be reached`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(LINKS()));
+    const style = document.createElement('style');
+    style.textContent = '.gone { display: none; }';
+    $('#strip').before(style);
+    $('#t1').className = 'gone';
+    await rendered();
+    await tabIn($);
+    assert_equals(where(), 't2', 'the strip stop follows the style that applies now (#keyboard, strip stop)');
+    $('#t1').className = '';
+    await rendered();
+    await tabIn($);
+    assert_equals(where(), 't1', 'and goes back to the open tab when that shows again');
+    for (const id of ['t1', 't2', 't3']) $(`#${id}`).className = 'gone';
+    await rendered();
+    await tabIn($);
+    assert_equals(where(), 'a1', 'with no tab to reach, the strip isn\'t a stop');
+  }, 'the strip stop moves as a style hides tabs and shows them');
 </script>

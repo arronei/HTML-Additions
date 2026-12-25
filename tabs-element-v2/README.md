@@ -33,7 +33,7 @@ names for different things, so only one of them could ship. They are kept side b
   appear twice on a page. A tab whose panel hasn't arrived yet can still be selected, which keeps the selection steady
   while a page loads and allows panels fetched on demand.
 - The tablist, tab, and tabpanel roles, `aria-selected`, `aria-controls`, and the keyboard come built in. The strip is
-  one tab stop, at the selected tab or, when that is disabled, at the first tab that isn't. The arrow keys move between
+  one tab stop, at the selected tab or, when that is disabled, hidden, or inert, at the first tab that isn't. The arrow keys move between
   tabs and stop on disabled ones without selecting them, Home and End go to the ends, and Tab goes on into the active
   panel. `orientation="vertical"` on the strip stacks the tabs, with `flex-direction: column` in the default style sheet.
   The arrow keys and `aria-orientation` follow the layout, so a media query that sets `flex-direction` changes them too.

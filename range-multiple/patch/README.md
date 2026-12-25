@@ -218,6 +218,10 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+**Test refresh (2026-12-24)**
+
+- `wpt_internal` resynced from the proposal: `value.html` now expects "50,50" from markup and "50,100" when script sets min and then max (f30e0be), and `mingap.html` is added. No code change.
+
 Brought up to the spec and tests at 9104e99.
 
 **What changed**

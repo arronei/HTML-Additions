@@ -49,24 +49,37 @@
   const spec = (anchor) => `../spec/index.html#${anchor}`;
   const buttons = (...names) => names.map((name) => `<button type="button">${name}</button>`).join(' ');
 
-  // Each check builds its own toolbar and removes it when it is done.
-  function scratch(html, fn) {
+  // Each check builds its own toolbar, waits until it has been laid out, and removes it when it is done.
+  async function scratch(html, fn) {
     const host = document.createElement('div');
     host.className = 'scratch';
     host.innerHTML = html;
     document.body.append(host);
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     try { return fn(host.querySelector('toolbar'), host); } finally { host.remove(); }
   }
 
   const E = { in: '#element-checks' };
+  D.check('The properties reflect the attributes', spec('the-toolbar-element'), () => scratch('<toolbar for="x" overflow="MENU" orientation="other"></toolbar>',
+    (bar) => D.same('HTMLToolbarElement, x, menu, horizontal, false', [bar.constructor.name, bar.htmlFor, bar.overflow, bar.orientation, bar.disabled].join(', '))), E);
   D.check('orientation="vertical" sets flex-direction', spec('orientation'), () => scratch(`<toolbar orientation="vertical">${buttons('A', 'B')}</toolbar>`,
     (bar) => D.same('vertical, column', `${bar.orientation}, ${getComputedStyle(bar).flexDirection}`)), E);
   D.check('Groups have a line between them', spec('groups'), () => scratch(`<toolbar><fieldset>${buttons('A')}</fieldset>${buttons('B')}</toolbar>`,
     (bar) => D.same('solid', getComputedStyle(bar).columnRuleStyle)), E);
   D.check('disabled turns off the controls, except in the legend', spec('disabled'), () => scratch(`<toolbar disabled><legend>${buttons('A')}</legend>${buttons('B')}</toolbar>`,
     (bar) => D.same('A: false, B: true', [...bar.querySelectorAll('button')].map((b) => `${b.textContent}: ${b.matches(':disabled')}`).join(', '))), E);
+  D.check(':disabled matches a disabled toolbar, the groups in it, and one in a disabled fieldset', spec('disabled'), () => scratch(`<toolbar disabled><fieldset>${buttons('A')}</fieldset></toolbar><fieldset disabled><toolbar id="scratch-inner"></toolbar></fieldset><toolbar id="scratch-other"></toolbar>`,
+    (bar, host) => D.same('true, true, true, false', [bar, bar.firstChild, host.querySelector('#scratch-inner'), host.querySelector('#scratch-other')].map((e) => e.matches(':disabled')).join(', '))), E);
+  D.check('Disabling a toolbar changes no attributes of its controls', spec('disabled'), () => scratch(`<toolbar disabled>${buttons('A')}</toolbar>`,
+    (bar) => D.same('disabled: true, attribute: false', `disabled: ${bar.firstChild.matches(':disabled')}, attribute: ${bar.firstChild.hasAttribute('disabled')}`)), E);
+  D.check('A legend has a row of its own', spec('rendering'), () => scratch(`<toolbar><legend>Title</legend>${buttons('A')}</toolbar>`,
+    (bar) => D.same('inline-flex, below: true', `${getComputedStyle(bar).display}, below: ${bar.querySelector('button').getBoundingClientRect().top >= bar.querySelector('legend').getBoundingClientRect().bottom}`)), E);
   D.check('What does not fit is not in the row', spec('what-fits'), () => scratch(`<div style="width: 120px"><toolbar overflow="menu">${buttons('First', 'Second', 'Third', 'Fourth')}</toolbar></div>`,
-    (bar) => D.same('First: true, Fourth: false', ['First', 'Fourth'].map((name) => `${name}: ${[...bar.children].find((b) => b.textContent === name).getClientRects().length > 0}`).join(', '))), E);
+    (bar) => D.same('First: true, Fourth: false', ['First', 'Fourth'].map((name) => `${name}: ${[...bar.querySelectorAll('button')].find((b) => b.textContent === name).getClientRects().length > 0}`).join(', '))), E);
+
+  D.check('The controls that do not fit stay where they are in the document', spec('what-fits'), () => scratch(`<div style="width: 120px"><toolbar overflow="menu">${buttons('First', 'Second', 'Third', 'Fourth')}</toolbar></div>`,
+    (bar) => D.same('4 children, Fourth in the toolbar, not in the row', `${bar.children.length} children, ${bar.lastElementChild.textContent} ${bar.lastElementChild.parentNode === bar ? 'in the toolbar' : 'elsewhere'}, ${bar.lastElementChild.getClientRects().length ? 'in the row' : 'not in the row'}`)), E);
+  D.check('The More button and menu are pseudo-elements that can be styled', spec('styling-more'), () => D.same('true, true', ['::overflow-button', '::overflow-menu'].map((name) => CSS.supports(`selector(toolbar${name})`)).join(', ')), E);
 
   const box = (html) => `<div style="display:inline-block;padding:.25em;border:1px solid">${html}</div>`;
   const U = { in: '#using-checks', precondition: () => D.supported };
@@ -86,10 +99,27 @@
     instruction: 'The last control in the row is a ⋮ button. Rest the mouse on it: its tooltip says “More”, in your language. Click it: the others are in a box under it. Press <kbd>Esc</kbd>: the box closes.',
     live: `<div style="inline-size: 9rem"><toolbar aria-label="Style" overflow="menu">${buttons('Bold', 'Italic', 'Underline', 'Strike')}</toolbar></div>`, reference: `${box('Bold | Italic | ⋮')}<br>${box('Underline | Strike')}`, ...U,
   });
+  D.look('The keys in the More menu', spec('using-more'), {
+    instruction: 'Click Bold, and press <kbd>End</kbd>: the focus goes to the ⋮ button. Press <kbd>Enter</kbd>, and then <kbd>→</kbd>: the menu opens, and the first control in it has the focus. Press <kbd>Tab</kbd>: the focus leaves the toolbar, and the menu closes.',
+    live: `<div style="inline-size: 9rem"><toolbar aria-label="Style" overflow="menu">${buttons('Bold', 'Italic', 'Underline', 'Strike')}</toolbar></div>`, reference: `${box('Bold | Italic | ⋮')}<br>${box('<b>[Underline]</b> | Strike')}`, ...U,
+  });
+  D.look('A disabled toolbar with a More button', spec('using-more'), {
+    instruction: 'Click the ⋮ button: nothing opens. <kbd>Tab</kbd> skips the whole toolbar.',
+    live: `<div style="inline-size: 9rem"><toolbar aria-label="Style" overflow="menu" disabled>${buttons('Bold', 'Italic', 'Underline', 'Strike')}</toolbar></div>`, reference: box('<span style="color: GrayText">Bold | Italic | ⋮</span>'), ...U,
+  });
+  D.look('Right to left', spec('keys'), {
+    instruction: 'Click the first button, on the right, and press <kbd>←</kbd> twice: the focus goes to the last one, on the left. <kbd>End</kbd> stays there, and <kbd>Home</kbd> goes to the right.',
+    live: `<toolbar aria-label="Style" dir="rtl">${buttons('One', 'Two', 'Three')}</toolbar>`, reference: box('<b>[Three]</b> | Two | One'), ...U,
+  });
   D.look('Keeping the selection', spec('target-focus'), {
     instruction: 'Select a word in the text and click Bold. The word is still selected, and typing replaces it.',
     live: '<toolbar for="live-editor" aria-label="Format"><button type="button">Bold</button></toolbar><div id="live-editor" contenteditable>Select a word here.</div>',
     reference: `${box('Bold')}<div>Select a <mark>word</mark> here.</div>`, ...U,
+  });
+  D.look('Going back with Esc', spec('target-focus'), {
+    instruction: 'Click in the middle of the text. Press <kbd>Shift</kbd>+<kbd>Tab</kbd>: Bold has the focus. Press <kbd>Esc</kbd>: the caret is back where it was in the text.',
+    live: '<toolbar for="live-editor-2" aria-label="Format"><button type="button">Bold</button></toolbar><div id="live-editor-2" contenteditable>Some text to edit.</div>',
+    reference: `${box('Bold')}<div>Some te|xt to edit.</div>`, ...U,
   });
 </script>
 </html>

@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Toolbar: the keys</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#keyboard">
 <script src="/resources/testharness.js"></script>
@@ -119,4 +120,86 @@
     assert_false($('#b').hasAttribute('tabindex'), 'there is no tabindex attribute on the controls');
     assert_equals($('#b').tabIndex, 0);
   }, 'the toolbar changes no attributes');
+
+  for (const modifier of ['Shift', 'Control', 'Alt', 'Meta']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t);
+      $('#b').focus();
+      // Left and right with a modifier can go back in the history.
+      $('#bar').addEventListener('keydown', (event) => { seen.push(event.key); });
+      const seen = [];
+      assert_equals(await path(`${modifier}+End`, `${modifier}+Home`), 'b b', `${modifier} is held down (#keys)`);
+      assert_true(seen.includes('End'), 'precondition: the key arrived');
+      assert_equals(await path('End'), 'c', 'without it, the key works');
+    }, `Home and End with ${modifier}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    $('#a').focus();
+    $('#a').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39, bubbles: true, cancelable: true }));
+    await settle();
+    assert_equals(where(), 'a', 'an event from script has no default action (#keys, note)');
+    assert_equals(await path('Right'), 'b', 'and the key itself works');
+  }, 'a keydown event from script');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    const cancel = (event) => event.preventDefault();
+    $('#a').focus();
+    document.addEventListener('keydown', cancel);
+    t.add_cleanup(() => document.removeEventListener('keydown', cancel));
+    assert_equals(await path('Right'), 'a', 'it is the default action, so it comes after every listener (#keys)');
+    document.removeEventListener('keydown', cancel);
+    assert_equals(await path('Right'), 'b');
+  }, 'canceling the event late');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<div style="block-size: 3000px"></div>' + button('b'), { attributes: 'orientation="vertical"' });
+    t.add_cleanup(() => scrollTo(0, 0));
+    $('#a').focus({ preventScroll: true });
+    assert_equals(scrollY, 0, 'precondition');
+    assert_equals(await path('Down'), 'b');
+    const box = $('#b').getBoundingClientRect();
+    assert_greater_than_equal(box.top, 0, 'it is scrolled into view (#keys)');
+    assert_approx_equals(box.bottom, innerHeight, 20, 'and no further than needed (#keys)');
+  }, 'the next control is out of view');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'orientation="vertical"', after: '<div style="block-size: 3000px"></div>' });
+    t.add_cleanup(() => scrollTo(0, 0));
+    $('#a').focus();
+    assert_equals(await path('Down', 'Down'), 'b c');
+    await new Promise((resolve) => t.step_timeout(resolve, 300));
+    assert_equals(scrollY, 0, 'the key does nothing else (#keys)');
+    await press('Down');
+    await t.step_wait(() => scrollY > 0, 'at the end it scrolls the page, as it would without a toolbar (#keys)');
+    assert_equals(where(), 'c');
+  }, 'the arrow keys scroll only at the end');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + `<toolbar>${button('x')}${button('y')}</toolbar>` + button('b'));
+    $('#y').focus();
+    assert_equals(await path('Right', 'Home', 'End'), 'y x y', 'the outer toolbar does not take over at the ends (#keys)');
+  }, 'the keys in an inner toolbar stay in it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'tabindex="0"' });
+    $('#bar').focus();
+    assert_equals(where(), 'bar', 'precondition');
+    assert_equals(await path('Right', 'End'), 'bar bar', 'the keys are for what is in it (#keys)');
+    $('#a').focus();
+    assert_equals(await path('Right'), 'b');
+  }, 'focus on the toolbar itself');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + `<dialog id="d">${button('x')}${button('y')}</dialog>` + button('b'));
+    $('#d').showModal();
+    $('#x').focus();
+    assert_equals(await path('Right', 'End'), 'x x', 'a modal dialog is independent (#items)');
+    $('#d').close();
+    $('#d').show();
+    $('#x').focus();
+    assert_equals(await path('Right', 'End'), 'y b', 'and one that is not modal is a part of the toolbar like any other');
+  }, 'a dialog in the toolbar');
 </script>

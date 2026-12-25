@@ -1,0 +1,118 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Toolbar: which controls are items</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#items">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toolbar.js"></script>
+<body>
+<script>
+  'use strict';
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + button('x', 'inert') + button('y', 'style="visibility: hidden"') + `<span inert>${button('z')}</span>` + button('b'));
+    await tabIn($);
+    assert_equals(await path('Right', 'Right', 'Left', 'Tab'), 'b b a after', 'they could not take the focus (#items)');
+  }, 'inert and invisible controls are passed over');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + button('b', 'tabindex="3"') + button('c', 'tabindex="1"') + button('d'));
+    await tabIn($);
+    assert_equals(where(), 'a', 'the first item is the first in the tree (#items)');
+    assert_equals(await path('Right', 'Right', 'Right', 'Left', 'Left'), 'b c d c b', 'and so are the arrow keys (#items)');
+    assert_equals(await path('Tab', 'Shift+Tab', 'Shift+Tab'), 'after b before', 'nor does it change the place of the toolbar in the page (#current-item)');
+  }, 'a tabindex above 0 does not change the order');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + `<div role="tablist">${button('x', 'role="tab"')}${button('y', 'role="tab"')}</div><div role="menubar">${button('z', 'role="menuitem"')}</div>` + button('b'));
+    await tabIn($);
+    assert_equals(await path('Right', 'Right', 'Right', 'Right', 'Tab'), 'x y z b after', 'they are items like any others (#items, notes)');
+  }, 'an ARIA role changes nothing');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<div id="slider" role="slider" tabindex="0" aria-valuenow="1">1</div>' + button('b'));
+    $('#slider').addEventListener('keydown', (event) => { if (event.key === 'ArrowRight') event.preventDefault(); });
+    await tabIn($);
+    assert_equals(await path('Right', 'Right', 'Left', 'Right', 'End'), 'slider slider a slider b', 'the widget has the keys that it cancels, and the toolbar the others (#items, notes)');
+  }, 'a widget of the page that handles a key itself');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + `<div focusgroup="toolbar">${button('x')}${button('y')}</div>` + button('b'));
+    assert_implements_optional('focusGroup' in HTMLElement.prototype || 'focusgroup' in HTMLElement.prototype || await hasFocusgroup(), 'the browser has focusgroup');
+    await tabIn($);
+    assert_equals(await path('Right', 'Left'), 'b a', 'the arrow keys pass over it (#items)');
+    assert_equals(await path('Tab', 'Right', 'Tab'), 'x y after', 'and it is a tab stop of its own (#items)');
+  }, 'an element with focusgroup in the toolbar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'focusgroup="toolbar wrap"' });
+    await tabIn($);
+    assert_equals(await path('Left', 'Right', 'Right', 'Right', 'Tab'), 'a b c c after', 'it does not make the keys go around (#items)');
+  }, 'focusgroup on the toolbar has no effect');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<input type="radio" name="r" id="r1"><input type="radio" name="r" id="r2"><input type="radio" name="r" id="r3">' + button('b'));
+    await tabIn($);
+    assert_equals(await path('Right'), 'r1', 'the first if none is checked (#items)');
+    assert_false($('#r1').checked, 'moving to it does not choose it');
+    $('#b').focus();
+    assert_equals(await path('Left'), 'r1', 'also from the other side (#items)');
+    $('#b').focus();
+    $('#r3').checked = true;
+    await settle();
+    assert_equals(await path('Left'), 'r3', 'the one that is checked (#items)');
+    $('#r2').focus();
+    assert_equals(await path('Tab', 'Left'), 'b r3', 'the one with the focus counts only while it has it (#items)');
+  }, 'which radio button is the item');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<input type="radio" name="r" id="r1"><input type="radio" name="r" id="r2">' + button('b'));
+    $('#r1').focus();
+    $('#before').focus();
+    $('#r2').checked = true;
+    await settle();
+    assert_equals(await path('Tab'), 'r2', 'the current item is the button of the group that is an item now (#current-item)');
+  }, 'the choice in a radio group changes while the group is the current item');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + '<details id="d"><summary id="s">x</summary></details><a id="none">no link</a><span contenteditable id="e">x</span>' + button('b'));
+    $('#a').focus();
+    assert_equals(await path('Right', 'Right'), 's e', 'a summary and editable text are items, and a link with no address is not (#items)');
+  }, 'other things that the Tab key reaches');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a') + `<div id="host">${button('x', 'slot="two"')}${button('y', 'slot="one"')}</div>` + button('b'));
+    $('#host').attachShadow({ mode: 'open' }).innerHTML = '<slot name="one"></slot><slot name="two"></slot>';
+    await settle();
+    await tabIn($);
+    assert_equals(await path('Right', 'Right', 'Right'), 'y x b', 'the order is that of the flat tree (#items)');
+  }, 'controls in slots');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t);
+    await tabIn($);
+    $('#b').before(...Array.from({ length: 1 }, () => Object.assign(document.createElement('button'), { id: 'n', type: 'button' })));
+    await settle();
+    assert_equals(await path('Right', 'Right'), 'n b', '(#items)');
+    $('#n').inert = true;
+    await settle();
+    assert_equals(await path('Left'), 'a', '(#items)');
+  }, 'the items change as the page does');
+
+  // Whether focusgroup works in this browser, without the toolbar.
+  async function hasFocusgroup() {
+    const probe = document.createElement('div');
+    probe.setAttribute('focusgroup', 'toolbar');
+    probe.innerHTML = '<button id="fg1">1</button><button id="fg2">2</button>';
+    document.body.append(probe);
+    probe.firstChild.focus();
+    await press('Right');
+    const works = where() === 'fg2';
+    probe.remove();
+    return works;
+  }
+</script>

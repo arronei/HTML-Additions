@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Toolbar: the More menu</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu">
 <script src="/resources/testharness.js"></script>
@@ -105,4 +106,369 @@
     assert_equals(shown($), 'abcdef');
     assert_greater_than($('#f').getBoundingClientRect().top, $('#a').getBoundingClientRect().bottom - 1, '(#overflow)');
   }, 'without overflow=menu, the controls wrap');
+
+  // Opens the menu with the keyboard, and returns how many controls are in the row. The focus is on the More button.
+  const open = async ($) => {
+    const count = shown($).length;
+    assert_less_than(count, 6, 'precondition: something does not fit (#what-fits)');
+    $('#a').focus();
+    await press(...Array(count).fill('Right'), 'Enter');
+    assert_equals(shown($), 'abcdef', 'precondition: the menu is open (#using-more)');
+    return count;
+  };
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 390);
+    assert_equals(shown($), 'abcdef', 'six of 60px, five gaps of 4px, and 10px of padding and border fit in 390px (#what-fits)');
+    await resize($, 389);
+    assert_less_than(shown($).length, 6, 'and not in 389px (#what-fits)');
+    let last = 6;
+    for (const width of [340, 290, 240, 190, 140, 90]) {
+      await resize($, width);
+      const now = shown($);
+      assert_equals(now, 'abcdef'.slice(0, now.length), 'the first ones stay (#what-fits)');
+      assert_less_than_equal(now.length, last, 'with less room there are fewer');
+      assert_less_than_equal(now.length * 64 - 4 + 10, width, 'they are all in the box');
+      last = now.length;
+    }
+    assert_less_than_equal(last, 1);
+  }, 'the exact width');
+
+  // The smallest width, in whole pixels, in which the given number of controls is in the row.
+  const widthFor = async ($, count) => {
+    let [low, high] = [10, 390];
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      $('#box').style.inlineSize = `${middle}px`;
+      await settle();
+      if (shown($).length >= count) high = middle; else low = middle;
+    }
+    return high;
+  };
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 1000);
+    const widths = [];
+    for (const count of [1, 2, 5]) widths.push(await widthFor($, count));
+    assert_approx_equals(widths[1] - widths[0], 64, 1, 'one more goes in the row for each 60px and gap (#what-fits)');
+    assert_approx_equals(widths[2] - widths[1], 3 * 64, 1, '(#what-fits)');
+    assert_between_inclusive(widths[0], 10 + 64 + 5, 10 + 64 + 50, 'and there is room for the More button beside it (#what-fits)');
+  }, 'how many fit beside the button');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 1000);
+    const one = await widthFor($, 1);
+    await resize($, 1000);
+    $('#bar').style.inlineSize = 'min-content';
+    await settle();
+    assert_approx_equals($('#bar').getBoundingClientRect().width, one - 64, 1, 'the min-content size is that of the More button alone (#what-fits)');
+    $('#bar').style.inlineSize = 'max-content';
+    await settle();
+    assert_equals($('#bar').getBoundingClientRect().width, 390, 'the max-content size has room for all, and no button (#what-fits)');
+  }, 'the min-content and max-content sizes');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, `<legend id="l" style="inline-size: 100px">Tools</legend>${SIX}`);
+    const few = shown($).length;
+    assert_true($('#l').checkVisibility() && $('#l').getClientRects().length > 0, 'the legend never goes in the menu (#what-fits)');
+    assert_less_than_equal(few * 64 + 100 + 10, 250, 'and its size counts (#what-fits)');
+    $('#l').remove();
+    await settle(); await settle();
+    assert_greater_than(shown($).length, few);
+  }, 'the legend');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = shown($).length;
+    assert_less_than(count, 6, 'precondition');
+    $('#f').style.order = '-1';
+    await settle(); await settle();
+    assert_equals(shown($), `${'abcde'.slice(0, count - 1)}f`, 'the units are in order-modified document order, so f is the first (#what-fits)');
+    $('#a').focus();
+    await press(...Array(count).fill('Right'));
+    assert_false('abcdef'.includes(where()), 'the button comes after all that are in the row (#using-more)');
+    await press('Enter');
+    assert_equals(await path('Right'), 'abcde'[count - 1], 'and then those in the menu (#using-more)');
+  }, 'the order property changes which ones fit');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 70, `<legend id="l" style="inline-size: 100px">Tools</legend>${SIX}`);
+    assert_equals(shown($), '', 'precondition: no control fits');
+    assert_true($('#l').getClientRects().length > 0, 'the legend is there also when it does not fit itself (#what-fits)');
+    const box = $('#l').getBoundingClientRect();
+    assert_true($('#l').contains(document.elementFromPoint(box.left + 5, box.top + box.height / 2)), 'in the row, and not in a closed menu (#what-fits)');
+  }, 'no room for anything but the legend');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = shown($).length;
+    assert_less_than(count, 6, 'precondition');
+    for (const style of ['flex-wrap: wrap', 'display: grid; grid-auto-flow: column', 'display: block']) {
+      $('#bar').style = style;
+      await settle(); await settle();
+      assert_equals(shown($), 'abcdef', `with ${style}, there is no menu (#more-menu)`);
+      $('#a').focus();
+      assert_equals(await path('End'), 'f', 'nor a button (#more-menu)');
+    }
+    $('#bar').style = '';
+    await settle(); await settle();
+    assert_equals(shown($).length, count, 'and here there is again');
+    $('#bar').overflow = 'wrap';
+    await settle(); await settle();
+    assert_equals(shown($), 'abcdef', 'without the attribute, there is none (#overflow)');
+  }, 'other layouts have no menu');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = await open($);
+    await press('Enter');
+    assert_equals(shown($).length, count, 'Enter closes it again (#using-more)');
+    const actions = new test_driver.Actions().keyDown(' ');
+    await actions.send();
+    await settle();
+    assert_equals(shown($).length, count, 'Space does nothing when it is pressed (#using-more)');
+    await new test_driver.Actions().keyUp(' ').send();
+    await settle();
+    assert_equals(shown($), 'abcdef', 'but when it is released (#using-more)');
+  }, 'when Enter and Space open and close it');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = await open($);
+    await press('Right');
+    assert_equals(where(), 'abcdef'[count], 'precondition: the focus is in the menu');
+    $('#before').focus();
+    await settle();
+    assert_equals(shown($).length, count, 'it closes when the focus leaves the toolbar (#using-more)');
+    assert_equals(where(), 'before', 'and the focus stays where it went (#using-more)');
+  }, 'the focus leaves the toolbar');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = await open($);
+    assert_equals(await path('Left'), 'abcdef'[count - 1], 'the back key goes to the row (#using-more, notes)');
+    assert_equals(shown($), 'abcdef', 'and the menu stays open while the focus is in the toolbar (#using-more)');
+    assert_equals(await path('Tab'), 'after', 'the toolbar is still one tab stop (#current-item)');
+    assert_equals(shown($).length, count, '(#using-more)');
+  }, 'the focus goes back to the row, and then away');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = await open($);
+    await press('Right');
+    const id = where();
+    await resize($, 1000);
+    assert_equals(shown($), 'abcdef');
+    assert_equals(where(), id, 'a control that is in the row now keeps the focus (#using-more)');
+    await resize($, 250);
+    assert_equals(shown($).length, count, 'the menu closed when nothing was left in it (#using-more)');
+    assert_equals(where() === id, false, 'and the focus is on the More button (#what-fits)');
+  }, 'the toolbar gets more room while the menu is open');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = shown($).length;
+    $('#a').focus();
+    await press(...Array(count).fill('Right'));
+    assert_false('abcdef'.includes(where()), 'precondition: the focus is on the More button (#using-more)');
+    await resize($, 1000);
+    assert_equals(where(), 'abcdef'[count], 'the first one that was behind it gets the focus (#what-fits)');
+  }, 'the More button goes away while it has the focus');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = await open($);
+    $('#bar').disabled = true;
+    await settle(); await settle();
+    assert_equals(shown($).length, count, 'the menu closes (#using-more)');
+    $('#before').focus();
+    assert_equals(await path('Tab'), 'after', 'and the button is disabled (#using-more)');
+    $('#bar').disabled = false;
+    await settle(); await settle();
+    assert_equals(shown($).length, count, 'it stays closed');
+  }, 'the toolbar is disabled while the menu is open');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, SIX, { attributes: 'overflow="menu"', before: '<fieldset disabled style="inline-size: 250px; min-inline-size: 0">', after: '</fieldset>' });
+    assert_less_than(shown($).length, 6, 'precondition');
+    $('#before').focus();
+    assert_equals(await path('Tab'), 'after', 'the button is disabled there too (#using-more)');
+  }, 'a toolbar in a disabled fieldset');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, `${SIX}<div popover id="inner">x</div>`);
+    $('#f').popoverTargetElement = $('#inner');
+    const other = document.createElement('div');
+    other.popover = 'auto';
+    $('#box').after(other);
+    other.showPopover();
+    await open($);
+    assert_false(other.matches(':popover-open'), 'opening it closes other popovers (#using-more)');
+    await path('End');
+    await press('Enter');
+    assert_true($('#inner').matches(':popover-open'), 'precondition: the control opened its popover');
+    assert_equals(shown($), 'abcdef', 'the menu stays open under a popover from a control in it (#using-more)');
+  }, 'other popovers');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, SIX.replace('id="f"', 'id="f" name="f" value="1"') + '<input type="checkbox" name="x" checked>');
+    assert_less_than(shown($).length, 6, 'precondition');
+    const form = document.createElement('form');
+    $('#box').before(form);
+    form.append($('#box'));
+    await settle(); await settle();
+    assert_equals(new FormData(form).get('x'), 'on', 'a control in the closed menu is still in the form (#what-fits)');
+    assert_equals($('#f').form, form);
+  }, 'controls in the closed menu belong to their form');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    assert_false($('#bar').matches(':open'), 'closed (#styling-more)');
+    await open($);
+    assert_true($('#bar').matches(':open'), 'open (#styling-more)');
+    await press('Escape');
+    assert_false($('#bar').matches(':open'), 'closed again (#styling-more)');
+  }, ':open matches the toolbar while its menu is open');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const count = shown($).length;
+    $('#a').focus();
+    await press(...Array(count).fill('Right'));
+    assert_equals(document.activeElement, $('#bar'), 'the active element is the toolbar (#using-more)');
+    assert_true($('#bar').matches(':focus'), '(#using-more)');
+    assert_false($('#bar').matches(':focus-visible'), 'the ring is around the button alone (#using-more)');
+    const seen = [];
+    for (const type of ['keydown', 'click']) $('#bar').addEventListener(type, (event) => { seen.push(`${type} ${event.target.id}`); });
+    const cancel = (event) => event.preventDefault();
+    $('#bar').addEventListener('click', cancel);
+    await press('Enter');
+    assert_equals(seen.join(), 'keydown bar,click bar', 'its events are the toolbar\'s (#using-more)');
+    assert_equals(shown($).length, count, 'canceling the click keeps it closed (#using-more)');
+    $('#bar').removeEventListener('click', cancel);
+    await press('Enter');
+    assert_equals(shown($), 'abcdef');
+    $('#before').focus();
+    $('#bar').focus();
+    assert_equals(where(), 'before', 'focus() on the toolbar does not focus the button (#using-more)');
+  }, 'the focus and the events of the More button');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    const style = (name, pseudo = '::overflow-button') => getComputedStyle($('#bar'), pseudo)[name];
+    assert_true(CSS.supports('selector(toolbar::overflow-button)'), '(#styling-more)');
+    assert_true(CSS.supports('selector(toolbar::overflow-menu)'), '(#styling-more)');
+    for (const state of [':hover', ':active', ':focus', ':focus-visible']) assert_true(CSS.supports(`selector(toolbar::overflow-button${state})`), `${state} (#styling-more)`);
+    assert_true(style('content').startsWith('"\u22EE"'), 'a vertical ellipsis (#styling-more)');
+    assert_equals([style('display', '::overflow-menu'), style('flexWrap', '::overflow-menu'), style('position', '::overflow-menu')].join(' '), 'flex wrap fixed', '(#rendering)');
+    const sheet = document.createElement('style');
+    sheet.textContent = '#bar::overflow-button { inline-size: 100px; box-sizing: border-box; margin: 0; }';
+    $('#box').before(sheet);
+    await settle(); await settle();
+    // 250 - 10 - 100 leaves 140px, for two controls of 60px and the gaps.
+    assert_equals(shown($), 'ab', 'the size of the button counts (#what-fits)');
+    for (const none of ['display: none', 'content: none']) {
+      sheet.textContent = `#bar::overflow-button { ${none}; }`;
+      await settle(); await settle();
+      assert_equals(shown($), 'abcdef', `with ${none}, nothing could open a menu, so there is none (#more-menu)`);
+    }
+  }, 'the pseudo-elements');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, SIX, 'style="overflow-items: hide"');
+    assert_implements_optional(CSS.supports('overflow-items', 'hide'), 'the browser has CSS Fit Priority');
+    const count = await open($);
+    assert_equals(await path('Right'), 'abcdef'[count], 'the property has no effect: the rest are in the menu (#what-fits)');
+  }, 'overflow-items has no effect');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 1000, SIX.replace(/inline-size/g, 'block-size'), 'orientation="vertical" style="max-block-size: 200px"');
+    const count = shown($).length;
+    assert_between_inclusive(count, 1, 2, 'as many as fit in 200px of height (#what-fits)');
+    $('#a').focus();
+    await press(...Array(count).fill('Down'), 'Enter');
+    assert_equals(shown($), 'abcdef', 'the button opens the menu');
+    assert_equals(await path('Down'), 'abcdef'[count], '(#using-more, notes)');
+  }, 'a toolbar in a column');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, `<legend>${SIX.slice(0, 0)}x</legend>${SIX}`, 'for="editor"');
+    $('#after').insertAdjacentHTML('beforebegin', '<div contenteditable id="editor" style="margin-block-start: 200px">some text</div>');
+    await settle();
+    const count = await open($);
+    $('#editor').focus();
+    await settle();
+    assert_equals(shown($).length, count, 'precondition: it closed');
+    getSelection().setBaseAndExtent($('#editor').firstChild, 0, $('#editor').firstChild, 4);
+    // The button comes after the last control in the row.
+    const row = $('#bar').getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(row.right - 12), Math.round(row.top + row.height / 2)).pointerDown().pointerUp().send();
+    await settle();
+    assert_equals(shown($), 'abcdef', 'the click opens the menu (#using-more)');
+    assert_equals(where(), 'editor', 'and the focus stays in the target (#target-focus)');
+    await test_driver.click($('#f'));
+    await settle();
+    assert_equals(`${where()} ${getSelection()}`, 'editor some', 'also for a control in the menu (#target-focus)');
+    assert_equals(shown($), 'abcdef', 'and the menu stays open (#using-more, notes)');
+  }, 'the menu of a toolbar with a target');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    let events = 0;
+    const count = () => events++;
+    for (const type of ['beforetoggle', 'toggle']) {
+      document.addEventListener(type, count, true);
+      t.add_cleanup(() => document.removeEventListener(type, count, true));
+    }
+    await open($);
+    await press('Escape');
+    assert_less_than(shown($).length, 6, 'precondition: it closed');
+    assert_equals(events, 0, '(#using-more)');
+  }, 'the menu fires no toggle events');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250);
+    $('#after').insertAdjacentHTML('beforebegin', `<div popover id="palette" style="inset: 200px auto auto 0">${button('p1', 'popovertarget="second"')}</div><div popover id="second" style="inset: 300px auto auto 0"><input id="p2" autofocus></div>`);
+    $('#f').popoverTargetElement = $('#palette');
+    const count = await open($);
+    await press('End', 'Enter');
+    assert_true($('#palette').matches(':popover-open'), 'precondition: the control opened a popover outside the toolbar');
+    $('#p1').focus();
+    await settle();
+    assert_equals(`${where()} ${shown($)}`, 'p1 abcdef', 'the focus is in a popover from the menu, so that stays open (#using-more)');
+    await press('Enter');
+    assert_equals(`${where()} ${shown($)}`, 'p2 abcdef', 'also through another popover (#using-more)');
+    await test_driver.click($('#before'));
+    await settle();
+    assert_equals(shown($).length, count, 'a press outside all of them closes the menu');
+    assert_false($('#palette').matches(':popover-open'), 'and the popovers from it');
+  }, 'a popover outside the toolbar that is opened from the menu');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, `${SIX}<input id="x" style="inline-size: 60px">`, 'for="editor"');
+    $('#after').insertAdjacentHTML('beforebegin', '<div contenteditable id="editor" style="margin-block-start: 200px">some text</div>');
+    const count = shown($).length;
+    $('#editor').focus();
+    const row = $('#bar').getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(row.right - 12), Math.round(row.top + row.height / 2)).pointerDown().pointerUp().send();
+    await settle();
+    assert_equals(`${where()} ${shown($)}`, 'editor abcdef', 'precondition: the menu is open and the focus is in the target');
+    await test_driver.click($('#x'));
+    assert_equals(where(), 'x', 'precondition: the focus is in the menu');
+    await press('Escape');
+    assert_equals(shown($).length, count, 'precondition: it closed');
+    assert_not_equals(where(), 'editor', 'the focus does not go back to where it was when the menu opened (#using-more)');
+    assert_equals(await path('Left'), 'abcdef'[count - 1], 'it goes to the More button (#using-more)');
+  }, 'the menu closes around the focus, which came from the target');
+
+  promise_test(async (t) => {
+    const $ = await menu(t, 250, SIX, 'style="flex-direction: row-reverse; reading-flow: flex-visual"');
+    assert_implements_optional(CSS.supports('reading-flow', 'flex-visual'), 'the browser has reading-flow');
+    const count = shown($).length;
+    assert_less_than(count, 6, 'precondition');
+    await tabIn($);
+    assert_false('abcdef'.includes(where()), 'the button is seen first, so it is the first item (#using-more)');
+    assert_equals(await path('Right'), 'abcdef'[count - 1], 'then the ones in the row (#using-more)');
+    assert_equals(await path('End'), 'a', '(#using-more)');
+  }, 'the More button in a reversed toolbar');
 </script>

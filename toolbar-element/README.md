@@ -21,7 +21,7 @@ A `<toolbar>` element: a row of controls that is one stop for the Tab key, with 
 
 - **The keyboard** needs no script. Tab goes to the control that was used last. The arrow keys, Home, and End move, also in right-to-left
   text. A text field keeps its arrow keys, and Tab goes from it to the next control.
-- **`<legend>`** names the toolbar, and **`disabled`** turns off everything in it, both as in a `<fieldset>`.
+- **`<legend>`** names the toolbar, and **`disabled`** turns off the form controls in it, both as in a `<fieldset>`.
 - **`orientation="vertical"`** makes a column. It only sets `flex-direction`, and the arrow keys and screen readers follow that. So a media
   query that sets `flex-direction` is enough too.
 - **Groups** are `<fieldset>` elements in the toolbar. The default style draws a line in the gap between them, with `column-rule`.

@@ -10,7 +10,7 @@ Local Boilerplate: copyright yes
 Abstract: This specification adds a <code>toolbar</code> element to HTML, for a row of controls that
     belong together, such as the formatting buttons above an editor. The whole toolbar is one stop
     for the Tab key, and the arrow keys move between its controls. A <code>legend</code> names it,
-    <code>disabled</code> turns off everything in it, <code>orientation</code> makes it vertical,
+    <code>disabled</code> turns off the form controls in it, <code>orientation</code> makes it vertical,
     <code>overflow</code> puts what doesn't fit behind a More button, and <code>for</code> names the
     editor it works on, which then keeps its focus and its selection.
 Markup Shorthands: markdown yes, css no
@@ -55,9 +55,13 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: form-control-infrastructure.html
         type: dfn
             text: disabled; for: fe; url: #concept-fe-disabled
+    urlPrefix: form-elements.html
+        type: dfn
+            text: disabled fieldset; url: #concept-fieldset-disabled
     urlPrefix: interaction.html
         type: dfn
             text: focusable area; url: #focusable-area
+            text: DOM anchor; url: #dom-anchor
             text: sequential focus navigation; url: #sequential-focus-navigation
             text: sequential focus navigation order; url: #sequential-focus-navigation-order
             text: sequential focus navigation starting point; url: #sequential-focus-navigation-starting-point
@@ -79,6 +83,9 @@ spec: css-flexbox-1; urlPrefix: https://drafts.csswg.org/css-flexbox-1/
         text: flex container; url: #flex-container
         text: main axis; url: #main-axis
         text: main-end; url: #main-end
+        text: single-line flex container; url: #single-line-flex-container
+        text: hypothetical main size; url: #hypothetical-main-size
+        text: order-modified document order; url: #order-modified-document-order
     type: property
         text: flex-direction; url: #flex-direction-property
 spec: css-display-4; urlPrefix: https://drafts.csswg.org/css-display-4/
@@ -90,6 +97,9 @@ spec: css-position-4; urlPrefix: https://drafts.csswg.org/css-position-4/
 spec: css-scoping-1; urlPrefix: https://drafts.csswg.org/css-scoping-1/
     type: dfn
         text: flat tree; url: #flat-tree
+spec: cssom-view-1; urlPrefix: https://drafts.csswg.org/cssom-view-1/
+    type: dfn
+        text: scroll a target into view; url: #scroll-a-target-into-view
 spec: wai-aria-practices; urlPrefix: https://www.w3.org/WAI/ARIA/apg/
     type: dfn
         text: toolbar pattern; url: patterns/toolbar/
@@ -211,7 +221,8 @@ The <dfn attribute for=HTMLToolbarElement>disabled</dfn> IDL attribute must [=re
 <h3 id=legend>The legend</h3>
 
 A <{toolbar}> element's <dfn for=toolbar>legend</dfn> is its first <{legend}> element child, if it
-has one. It is a caption for the toolbar, and gives the toolbar its accessible name.
+has one. It is a caption for the toolbar, and gives the toolbar its accessible name. It can come after other
+content, as in a <{fieldset}>, but authors must put it first.
 
 Authors should give a toolbar a name if the page has more than one. If there is no room for a visible
 one, use <code>aria-label</code>.
@@ -237,12 +248,23 @@ in addition to the conditions that HTML has.
     <code>disabled</code> attribute is untouched, so a button that was disabled by itself stays so.
 </div>
 
-The <code>:disabled</code> pseudo-class must match a <{toolbar}> element that has a
-<{toolbar/disabled}> attribute or is a descendant of another that has one, unless it is in that one's
-[=toolbar/legend=]. The <code>:enabled</code> pseudo-class must match every other <{toolbar}> element.
+A <{toolbar}> element is a <dfn>disabled toolbar</dfn> if either of these is true:
 
-Note: These are the rules of <{fieldset}>. As there, links are not form controls, so they keep
-working.
+* it has a <{toolbar/disabled}> attribute;
+* it is a descendant of a <{toolbar}> or <{fieldset}> element that has a <code>disabled</code> attribute, and is not a
+    descendant of that element's [=toolbar/legend=], or first <{legend}> element child.
+
+A <{fieldset}> element is a [=disabled fieldset=] also if it is a descendant of a <{toolbar}> element that has a
+<{toolbar/disabled}> attribute, and is not a descendant of that element's [=toolbar/legend=].
+
+The <code>:disabled</code> pseudo-class must match every [=disabled toolbar=]. The <code>:enabled</code> pseudo-class must
+match every other <{toolbar}> element. In HTML's terms, a [=disabled toolbar=] is <em>actually disabled</em>, so one with a
+<code>tabindex</code> attribute can't be focused, as a disabled <{fieldset}> can't.
+
+Notes:
+
+* These are the rules of <{fieldset}>. As there, links are not form controls, so they keep working.
+* A group in a toolbar is a <{fieldset}>, so its own <code>disabled</code> attribute turns off that group alone.
 
 <h3 id=orientation>Orientation</h3>
 
@@ -305,7 +327,8 @@ wrote and not how the toolbar is laid out now.
     }
     </xmp>
 
-    If the toolbar has [[#groups|groups]], add <code>column-rule: none; row-rule: 1px solid</code>, which turns the
+    A toolbar with <code>overflow="menu"</code> also needs <code>margin-inline-start: 0</code> on its <code>::overflow-button</code>. If the
+    toolbar has [[#groups|groups]], add <code>column-rule: none; row-rule: 1px solid</code>, which turns the
     lines between them.
 
     On the narrow screen the up and down arrow keys move between the controls, and a screen
@@ -420,28 +443,39 @@ such attribute.
 <h3 id=items>The items</h3>
 
 A <{toolbar}> element's <dfn for=toolbar>items</dfn> are the [=focusable areas=] for which all of these
-are true, in the order in which [=sequential focus navigation=] would visit them:
+are true, in the order in which [=sequential focus navigation=] would visit them if every <code>tabindex</code> above 0
+were 0:
 
 * it would be in the [=sequential focus navigation order=] if the toolbar did not exist;
 * it is a descendant of the toolbar in the [=flat tree=];
 * neither it nor any [=flat tree=] ancestor of it below the toolbar is
     [=toolbar/independent=].
 
+Of the buttons in a radio button group that meet these conditions, only one is among the [=toolbar/items=]: the one that is
+focused; if none is, the one that is checked; and if none is, the first.
+
 An element is <dfn for=toolbar>independent</dfn> if any of these is true:
 
 * it is a <{toolbar}> element;
 * it is in the [=top layer=], such as an open popover or modal dialog;
-* it has an ARIA role or HTML semantics for which the user agent provides arrow key navigation among
-    several descendants, such as a <code>menubar</code> element;
+* it is another HTML element in which the user agent moves the focus among several descendants with the arrow keys, such as
+    a <code>menubar</code> or <code>tabstrip</code> element in a user agent that has one;
 * it has a <code>focusgroup</code> attribute, in a user agent that supports that.
+
+A <code>focusgroup</code> attribute on a <{toolbar}> element itself has no effect.
 
 Notes:
 
 * Any control can be an item: buttons, links, selects, text fields, checkboxes, and elements with
     <code>tabindex="0"</code>, also in the shadow tree of a custom element.
-* Disabled controls, hidden ones, and those with <code>tabindex="-1"</code> are not items.
-* A group of radio buttons is one item, because it is one tab stop: the checked button, or the first or
-    last if none is checked. Which button that is changes with the choice.
+* Disabled controls, hidden ones, inert ones, and those with <code>tabindex="-1"</code> are not items.
+* A <code>tabindex</code> above 0 makes a control an item and doesn't change its place, either among the items or
+    in the page.
+* An ARIA role changes nothing here. A page with a widget of its own in a toolbar, such as a <code>div</code> with
+    <code>role="slider"</code>, cancels the <code>keydown</code> events of the keys that the widget uses.
+* A control with several tab stops inside it, such as a date field, is one item, and <kbd>Tab</kbd> goes through its parts
+    as it does without a toolbar.
+* A radio button group is one item because it is one tab stop.
 * While the [=toolbar/More menu=] is open, the controls in it are items. While it is closed they aren't, because they
     aren't rendered.
 * A toolbar in another one is a tab stop of its own, and the arrow keys of the outer one pass over
@@ -449,16 +483,34 @@ Notes:
 
 <h3 id=current-item>The current item</h3>
 
-A <{toolbar}> element that has [=toolbar/items=] has a <dfn for=toolbar>current item</dfn>, which is
-one of them. It is initially the first.
+A <{toolbar}> element remembers its <dfn for=toolbar>last used item</dfn>: the one that was most recently among its
+[=toolbar/items=] and got focus, in any way. At first there is none.
 
-* When one of the [=toolbar/items=] gets focus, in any way, it becomes the [=toolbar/current item=].
-* When the [=toolbar/current item=] stops being one of the [=toolbar/items=], the next one after the
-    place where it was becomes the [=toolbar/current item=], or if there is none, the last one before
-    it. This does not move focus.
+<div algorithm="find the current item">
+    The <dfn for=toolbar>current item</dfn> of a <{toolbar}> element |toolbar| that has [=toolbar/items=] is:
+
+    1. If |toolbar| has no [=toolbar/last used item=], the first of its [=toolbar/items=].
+
+    1. Otherwise, if the [=toolbar/last used item=] is one of the [=toolbar/items=], that one.
+
+    1. Otherwise, if the [=toolbar/last used item=] is a radio button and another one in its group is one of the
+        [=toolbar/items=], that other one.
+
+    1. Otherwise, the first of the [=toolbar/items=] after the place of the [=toolbar/last used item=], or if there is none,
+        the last one before that place. If the [=toolbar/last used item=] is no longer in the toolbar, its place is where it was
+        when it left, and anything that is inserted there later comes after it.
+</div>
+
+A change of the [=toolbar/current item=] doesn't move focus.
+
+Notes:
+
+* So a toolbar that is disabled and enabled again, or hidden and shown again, still has the same
+    [=toolbar/current item=].
+* A control that the page puts at the start of a toolbar nobody has used yet is the first stop.
 
 Of the [=toolbar/items=], only the [=toolbar/current item=] is in the [=sequential focus navigation
-order=], except as [[#leaving-a-field]] says.
+order=], except as [[#leaving-a-field]] says. A <code>tabindex</code> above 0 counts as 0 there.
 
 <div class=example id=example-undo>
     A user presses Undo until there is nothing left to undo, and the page disables the button. It
@@ -501,6 +553,9 @@ user agent must do this as the event's default action. It must also do so when t
 
     1. Let |destination| be null.
 
+    1. If the target isn't one of the toolbar's [=toolbar/items=], such as a control with <code>tabindex="-1"</code>, its place among
+        them is where it would be if it were.
+
     1. If the key is the toolbar's [=toolbar/forward key=], set |destination| to the first of its
         [=toolbar/items=] after the target. If the key is its [=toolbar/back key=], set |destination|
         to the last of its [=toolbar/items=] before the target.
@@ -512,13 +567,18 @@ user agent must do this as the event's default action. It must also do so when t
 
     1. Run the [=focusing steps=] for |destination|, and do nothing else that the key would do, such as
         scrolling.
+
+    1. If |destination|'s [=DOM anchor=] is an element, [=scroll a target into view|scroll=] it into view, with behavior
+        "<code>auto</code>", block "<code>nearest</code>", and inline "<code>nearest</code>".
+        For the [=toolbar/More button=], that is the button's own box and not the toolbar's.
 </div>
 
 At either end of the toolbar the arrow key that points outward does what it would without a
 toolbar. Focus doesn't go around to the other end; see [[#alt-wrap]].
 
 Note: Focus that moves this way comes from the keyboard, so <code>:focus-visible</code> matches. A
-page can call <code>preventDefault()</code> on the <code>keydown</code> event to handle a key itself.
+page can call <code>preventDefault()</code> on the <code>keydown</code> event to handle a key itself. A <code>keydown</code>
+event that script dispatches has no default action, so it moves nothing.
 
 <h4 id=used-keys>Controls that use the keys themselves</h4>
 
@@ -530,12 +590,12 @@ A [=focusable area=] <dfn>uses the key</dfn> if the table has the key for it:
         <tr><td>An <{input}> element with a text field in it, such as text, search, number, or date; a
                 <{textarea}> element; and editable content
             <td>All arrow keys, <kbd>Home</kbd>, <kbd>End</kbd>
-        <tr><td>A range or color control
+        <tr><td>A range control
             <td>All arrow keys, <kbd>Home</kbd>, <kbd>End</kbd>
-        <tr><td>A radio button in a group with another one
+        <tr><td>A radio button in a group with another one that isn't disabled
             <td>All arrow keys
         <tr><td>A <{select}> element that is a drop-down box
-            <td>Up and down
+            <td>Up and down, and while its picker is open also left, right, <kbd>Home</kbd>, and <kbd>End</kbd>
         <tr><td>A <{select}> element that is a list box
             <td>Up, down, <kbd>Home</kbd>, <kbd>End</kbd>
         <tr><td>A media element with controls, or a nested document
@@ -544,11 +604,11 @@ A [=focusable area=] <dfn>uses the key</dfn> if the table has the key for it:
             <td>The arrow keys along the axes in which it can scroll, <kbd>Home</kbd>, <kbd>End</kbd>
 </table>
 
-Any other [=focusable area=] uses none of these keys.
+Any other [=focusable area=] uses none of these keys, such as a button, a link, a checkbox, or a file or color control.
 
 Note: On some platforms the left and right arrow keys change the value of a closed drop-down box. In
 a horizontal toolbar they move to the next control instead, and up and down still work the
-select. In a vertical toolbar the select keeps up and down.
+select. <kbd>Home</kbd> and <kbd>End</kbd> go to the ends of the toolbar and not to the first and last option. In a vertical toolbar the select keeps up and down.
 
 <h4 id=leaving-a-field>Leaving a field</h4>
 
@@ -580,12 +640,19 @@ key=] or its [=toolbar/back key=], the items right before and right after it are
 
 A <{toolbar}> element that has a [=toolbar/target=] leaves the focus there:
 
-* **The pointer.** When the user presses the pointer on the toolbar while the focus is in the
-    toolbar's [=toolbar/target=], the user agent must not move the focus or change the selection. The exception
-    is a press on one of the [=toolbar/items=] that [=uses the key|uses=] any key in [[#used-keys]], such as a text field or
-    a <{select}>. It gets focus as it would without a toolbar. The click goes to the control either way.
+* **The pointer.** When the user presses the pointer on a [=flat tree=] descendant of the toolbar or on the toolbar itself, while the
+    focus is in the toolbar's [=toolbar/target=], the user agent must not move the focus or change the selection. The exception is a
+    press on or in a [=focusable area=] that [=uses the key|uses=] any key in [[#used-keys]], such as a text field or a <{select}>.
+    It gets focus as it would without a toolbar. The click goes to the control either way.
+
+    A press on a <{label}> counts as a press on its labeled control, and the activation of the <{label}> doesn't move the
+    focus either.
+
+    This includes the [=toolbar/More button=], and what is in a popover or another toolbar in the toolbar, such as a palette
+    of colors.
 * **The keyboard.** When a <code>keydown</code> event for <kbd>Esc</kbd> has a target as in [[#keys]], and the key does nothing
-    else, such as close a popover or empty a search field, the user agent must run these steps as its default action.
+    else, such as close a popover or a modal dialog or empty a search field, and no modifier key is held down, the user agent must
+    run these steps as its default action.
 
 <div algorithm="return to the target">
     To go back to the target of a <{toolbar}> element |toolbar|:
@@ -593,7 +660,7 @@ A <{toolbar}> element that has a [=toolbar/target=] leaves the focus there:
     1. Let |target| be |toolbar|'s [=toolbar/target=]. If it is null, return.
 
     1. Let |destination| be the [=focusable area=] that last had focus in |target|, counting |target|
-        itself, if there is one and it is still there and focusable.
+        itself, if there is one and it is still in |target| and focusable.
 
     1. Otherwise, let |destination| be |target| if it is a [=focusable area=], and the first
         [=focusable area=] in it if not.
@@ -601,7 +668,8 @@ A <{toolbar}> element that has a [=toolbar/target=] leaves the focus there:
     1. If there is a |destination|, run the [=focusing steps=] for it.
 </div>
 
-An element has the focus in it if it or a [=flat tree=] descendant of it is focused.
+The [=toolbar/target=] has the focus in it if it or a [=flat tree=] descendant of it is focused. If the toolbar is
+itself in its [=toolbar/target=], what is in the toolbar doesn't count, here and in the steps above.
 
 Note: Many controls on a page move the focus on a press and some browsers don't focus buttons at all. With
 <{toolbar/for}>, all of them do the same thing.
@@ -610,71 +678,110 @@ Note: Many controls on a page move the focus on a press and some browsers don't 
 <h2 id=more-menu>The More menu</h2>
 
 A <{toolbar}> element whose <{toolbar/overflow}> attribute is in the [=toolbar/overflow/Menu=] state,
-and that is a [=flex container=], can have a <dfn for=toolbar>More button</dfn> and a <dfn for=toolbar>More
-menu</dfn>. The user agent makes both. They are the pseudo-elements
+and that is a [=single-line flex container=], has a <dfn for=toolbar>More button</dfn> and a <dfn for=toolbar>More
+menu</dfn> while there are controls that don't fit. The user agent makes both. They are the pseudo-elements
 <dfn selector for=toolbar>::overflow-button</dfn> and <dfn selector for=toolbar>::overflow-menu</dfn>. No element
 is added to the document or moved in it.
 
+A toolbar with any other layout has no [=toolbar/More button=] and no [=toolbar/More menu=], and lays out its controls as its styles
+say. So does one whose <a selector for=toolbar>::overflow-button</a> has a computed <code>display</code> or <code>content</code> of
+<code>none</code>, because nothing could open the menu. Its controls can then stick out of it, as the default style doesn't let them wrap.
+
 <h3 id=what-fits>What goes in the menu</h3>
 
-The toolbar's <dfn for=toolbar>units</dfn> are its flex items, except its [=toolbar/legend=]. A group is one unit, so
-it moves as a whole.
+The toolbar's <dfn for=toolbar>units</dfn> are its flex items, except its [=toolbar/legend=], in [=order-modified document order=]. A group is one unit, so it moves as a whole. The [=toolbar/legend=] never goes in the menu.
 
 <div algorithm="lay out the More menu">
     To lay out such a toolbar:
 
-    1. If all of its [=toolbar/units=] fit in its content box along its [=toolbar/axis=], at their flex base sizes and with their
-        gaps, lay them out as usual. There is no [=toolbar/More button=].
+    1. If its [=toolbar/legend=] and all of its [=toolbar/units=] fit in its content box along its [=toolbar/axis=], at their outer
+        [=hypothetical main size|hypothetical main sizes=] and with their gaps, lay them out as usual. There is no [=toolbar/More button=].
 
-    1. Otherwise, let |shown| be the largest number, which may be 0, for which the first |shown| units and the
-        [=toolbar/More button=] after them fit.
+    1. Otherwise, let |shown| be the largest number, less than the number of units, for which the legend, the first |shown| units,
+        and the [=toolbar/More button=] after them fit in the same way. If they fit for no number, let |shown| be 0.
 
     1. Lay out the first |shown| units and the [=toolbar/More button=] in the toolbar.
 
     1. The rest of the units are the contents of the [=toolbar/More menu=].
 </div>
 
-The min-content size of such a toolbar along its [=toolbar/axis=] is the size it has when <var ignore>shown</var> is 0, so that it can get narrower than its controls.
+The min-content size of such a toolbar along its [=toolbar/axis=] is the size it has when <var ignore>shown</var> is 0, so that it can
+get narrower than its controls. Its max-content size is the size it has with all of its [=toolbar/units=] and no [=toolbar/More button=].
+
+The <code>overflow-items</code> property of <a href="https://arronei.github.io/CSS-Additions/fit-priority/spec/">CSS Fit
+Priority</a> has no effect on such a toolbar.
 
 The box of the <a selector for=toolbar>::overflow-menu</a> is in the [=top layer=] while it is open, and is not rendered while it is
 closed. The boxes of the units in it are laid out as its children. The elements stay where they are in the tree, so
 selectors, events, and forms work as before, and a <{select}> is still a <{select}>.
 
-When a unit that has focus goes into a closed [=toolbar/More menu=], focus goes to the
-[=toolbar/More button=].
+The layout can take away what has the focus. The user agent must then run the [=focusing steps=] for another
+[=focusable area=], when it next updates the rendering:
+
+* When the focus is in a unit that goes into a closed [=toolbar/More menu=], for the [=toolbar/More button=], unless that is
+    disabled.
+* When the [=toolbar/More button=] has the focus and goes away because everything fits now, for the first of the
+    [=toolbar/items=] that were behind it, or if there is none, for the toolbar's [=toolbar/current item=].
+
+Note: So the user keeps their place when a window changes size. A press of <kbd>Space</kbd> that has already begun does nothing, because
+a button acts only if it had the focus when the key went down.
 
 <h3 id=using-more>Opening and closing it</h3>
 
-The [=toolbar/More button=] is a [=focusable area=] and one of the toolbar's [=toolbar/items=], after the ones in the row and
-before the ones in the [=toolbar/More menu=]. While it has focus, <code>document.activeElement</code> is the
-<{toolbar}>. If the toolbar has a <{toolbar/disabled}> attribute, the button is disabled too.
+The [=toolbar/More button=] is a [=focusable area=] and one of the toolbar's [=toolbar/items=]. All of the ones in the row come first, then
+the button, and then the ones in the [=toolbar/More menu=]. Each of the two parts keeps the order that [[#items]] gives it. In a toolbar whose
+computed 'flex-direction' is <code>row-reverse</code> or <code>column-reverse</code> and whose computed 'reading-flow' is
+<code>flex-visual</code>, the button is seen first, so the order is the button, the ones in the menu, and the ones in the row.
+
+The button's [=DOM anchor=] is the <{toolbar}>, so while it has focus,
+<code>document.activeElement</code> is the <{toolbar}>, which matches <code>:focus</code>. Only the button matches
+<code>:focus-visible</code> then, so there is no focus ring around the toolbar. The keyboard and pointer events of the button have the
+<{toolbar}> as their target. The <code>focus()</code> method of the <{toolbar}> doesn't focus the button.
+
+In a [=disabled toolbar=] the button is disabled too, as a <{button}> element there is. It can't be focused or activated, and it isn't
+one of the [=toolbar/items=].
+
+Note: So a link that is in the menu can't be reached while the toolbar is disabled, though one in the row can. A page
+that needs it then should put it in the row or outside the toolbar.
 
 Activating the button, with a click, <kbd>Enter</kbd>, or <kbd>Space</kbd>, opens the menu, and closes it if it is
-open. The menu also closes:
+open. The keys fire a <code>click</code> event when they do for a <{button}> element, <kbd>Enter</kbd> when it is pressed and <kbd>Space</kbd> when it is
+released. Opening and closing is the default action of the <code>click</code> event, so a page can cancel it.
+
+The open menu is like a popover in the Auto state whose invoker is the button: opening it closes other such popovers that it isn't in, and a
+popover that is opened from a control in it doesn't close it. It fires no <code>beforetoggle</code> or <code>toggle</code> events. It closes:
 
 * on <kbd>Esc</kbd> and on a press outside it, as a popover does by [=light dismiss=];
-* when focus moves to somewhere outside the toolbar;
-* when nothing is left in it, because the toolbar has more room now.
+* when focus moves from the toolbar to somewhere outside it, unless that is in a popover that was opened from a control in the menu, directly or
+    through other popovers;
+* when the toolbar has no [=toolbar/More button=] any more, because it has more room now, or its attributes or styles changed, or it isn't
+    rendered;
+* when the toolbar becomes a [=disabled toolbar=].
 
-If focus was in the menu when it closes and the user didn't move it elsewhere, focus goes to the [=toolbar/More button=].
+If the focus was in the menu when it closes, the user didn't move it elsewhere, and there still is a [=toolbar/More button=] that isn't disabled, the focus
+goes to that. A control that is in the row now keeps the focus.
 
 Notes:
 
 * Opening the menu doesn't move the focus. The [=toolbar/forward key=] goes on into the menu, as if the controls were
     still in the row, and the [=toolbar/back key=] goes back out to the button.
+* A click on the button while the focus is in the [=toolbar/target=] leaves it there, and the menu stays open.
 * Activating a control in the menu doesn't close it. The user may want both Bold and Italic.
 * It is called a menu because that is what people call it. It doesn't have the ARIA <code>menu</code> role, whose
     children must be menu items. A text field can't be one.
 
 <h3 id=styling-more>Styling it</h3>
 
-The <code>content</code> property of <a selector for=toolbar>::overflow-button</a> sets what is in the button. By default it is a
-vertical ellipsis, with the word "More" in the user's language as its alternative text. The alternative text is the
+The <code>content</code> property of <a selector for=toolbar>::overflow-button</a> sets what is in the button. By default, and for
+<code>normal</code>, it is a vertical ellipsis, with the word "More" in the user's language as its alternative text. The alternative text is the
 button's accessible name. It is also the button's tooltip, which the user agent shows as it does for a <code>title</code> attribute. If
 an author's <code>content</code> has no alternative text, the name and the tooltip are still "More".
 
 The <a selector for=toolbar>::overflow-menu</a> pseudo-element is the box around the controls in the menu. It can be styled and positioned
-like a popover. The <code>:open</code> pseudo-class matches a <{toolbar}> whose [=toolbar/More menu=] is open.
+like a popover.
+
+Selectors such as <code>::overflow-button:hover</code>, <code>:active</code>, <code>:focus</code>, and <code>:focus-visible</code> match the button when it
+is in that state. The <code>:open</code> pseudo-class matches a <{toolbar}> whose [=toolbar/More menu=] is open.
 
 <div class=example id=example-style-more>
     A round button with a name of its own, that is darker while the menu is open, and a menu with its controls in a column:
@@ -689,7 +796,7 @@ like a popover. The <code>:open</code> pseudo-class matches a <{toolbar}> whose 
 
 <h2 id=rendering>Rendering</h2>
 
-A toolbar is an ordinary box, and so are its legend and separators. CSS that exists today can
+A toolbar is an ordinary box, and so are its legend and its groups. Apart from the two pseudo-elements, CSS that exists today can
 describe all of it. This is the suggested default style sheet:
 
 <div class=example id=example-default-style>
@@ -743,12 +850,20 @@ describe all of it. This is the suggested default style sheet:
       appearance: auto;
       margin-inline-start: auto;
     }
+    toolbar[orientation=vertical i]::overflow-button {
+      margin-inline-start: 0;
+      margin-block-start: auto;
+    }
     toolbar::overflow-menu {
       display: flex;
       flex-flow: inherit;
       flex-wrap: wrap;
       align-items: inherit;
       gap: inherit;
+      column-rule: inherit;
+      row-rule: inherit;
+      box-sizing: border-box;
+      max-inline-size: 100vi;
       position: fixed;
       position-area: block-end span-inline-start;
       position-try-fallbacks: flip-block, flip-inline;
@@ -790,13 +905,13 @@ Note: The orientation is the one behavior here that CSS decides, and one declara
             <td><code>toolbar</code>
             <td><code>aria-orientation</code>: <code>vertical</code> if the [=toolbar/axis=] runs up
                 and down on the screen, and <code>horizontal</code> otherwise.
-                <code>aria-disabled</code> if it matches <code>:disabled</code>.
+                <code>aria-disabled</code> if it is a [=disabled toolbar=].
                 If the author gives no name with <code>aria-labelledby</code> or <code>aria-label</code>,
                 the [=toolbar/legend=] names it.
                 <code>aria-controls</code> points to the [=toolbar/target=], if there is one.
         <tr><td>The [=toolbar/More button=]
             <td><code>button</code>
-            <td><code>aria-expanded</code> says whether the [=toolbar/More menu=] is open. Its name is the alternative text of its <code>content</code>, by default "More" in the user's language.
+            <td><code>aria-expanded</code> says whether the [=toolbar/More menu=] is open. Its name is the alternative text of its <code>content</code>, by default "More" in the user's language. <code>aria-disabled</code> in a [=disabled toolbar=].
         <tr><td>The [=toolbar/More menu=]
             <td><code>group</code>
             <td>It has the same name. It comes after the button, and is not exposed while it is closed.
@@ -805,7 +920,8 @@ Note: The orientation is the one behavior here that CSS decides, and one declara
             <td>Their own
 </table>
 
-An author's <code>role</code> on a <{toolbar}> changes the role and not the keys.
+An author's <code>role</code> or <code>aria-*</code> attribute on a <{toolbar}> overrides these, as on any element, and changes
+nothing about the keys.
 
 
 <h2 id=fallback>Browsers without support</h2>
@@ -826,8 +942,8 @@ disable the controls one by one, or put a <{fieldset}> inside.
 1. Add the <{toolbar}> element and its interface, as in [[#the-toolbar-element]].
 1. Add "as the first child of a <{toolbar}> element" to the contexts in which a <{legend}> can be
     used.
-1. Add the condition in [[#disabled]] to the definition of [=fe/disabled=], and <{toolbar}> to
-    those of <code>:disabled</code> and <code>:enabled</code>.
+1. Add the conditions in [[#disabled]] to the definitions of [=fe/disabled=] and [=disabled fieldset=], and <{toolbar}> to
+    those of <code>:disabled</code> and <code>:enabled</code>. A [=disabled toolbar=] is also one of the elements that are actually disabled.
 1. Add [[#keyboard]] to the section on focus. If <code>focusgroup</code> is standardized, define the
     two together; see [[#alt-focusgroup]].
 1. Add <{toolbar}> to the elements that <code>:open</code> matches, while its [=toolbar/More menu=] is open.
@@ -850,7 +966,9 @@ with script. The keys never reach into another document: one in a toolbar keeps 
 <h3 id=later-priority class=no-num>Which controls go first</h3>
 
 The controls at the end go into the [=toolbar/More menu=] first. An author may want Undo to stay in the row however narrow it
-gets, or Help to go first wherever it is. A CSS property on the units could give each a priority.
+gets, or Help to go first wherever it is. The <code>fit-priority</code> property of <a
+href="https://arronei.github.io/CSS-Additions/fit-priority/spec/">CSS Fit Priority</a> ranks flex items in that way, and hides those that don't
+fit. The menu could take the units in the same order.
 
 <h3 id=later-more class=no-num>More elsewhere</h3>
 

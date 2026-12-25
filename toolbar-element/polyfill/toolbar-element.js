@@ -6,9 +6,10 @@
   if ('HTMLToolbarElement' in globalThis) return;
 
   const TOOLBAR = 'toolbar';
-  const FORM_CONTROLS = 'button, input, select, textarea';
+  const FORM_CONTROLS = 'button, input, select, textarea, fieldset';
 
-  // toolbar -> { items, current, legend, disabled, more }, where more is null or { button, menu }
+  // toolbar -> { items, radios, order, used, previous, disabled, written, more }: its items; other radio buttons; everything in it, in order; the item used
+  // last, and what came before that when it left; the controls it disables; its own ARIA attributes; and null or { button, menu }
   const states = new WeakMap();
   const toolbars = new Set();
 
@@ -51,23 +52,24 @@
     const { inline, block } = sides(style);
     if (!/flex$/.test(style.display)) return isVertical(toolbar) ? block : inline;
     const keys = style.flexDirection.startsWith('column') ? block : inline;
-    return style.flexDirection.endsWith('-reverse') ? keys.reverse() : keys;
+    return style.flexDirection.endsWith('-reverse') && style.readingFlow !== 'flex-visual' ? keys.reverse() : keys;
   }
 
   const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const ALL = [...ARROWS, 'Home', 'End'];
-  const NOT_FIELDS = ['button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'file'];
+  const NOT_FIELDS = ['button', 'submit', 'reset', 'image', 'checkbox', 'file', 'color'];
 
   // The keys that a control uses itself.
   function usedKeys(element) {
     if (element.isContentEditable) return ALL;
     switch (element.localName) {
       case 'input':
-        if (element.type === 'radio') return radioGroup(element).length > 1 ? ARROWS : [];
+        if (element.type === 'radio') return radioGroup(element).filter((radio) => !radio.matches(':disabled')).length > 1 ? ARROWS : [];
         return NOT_FIELDS.includes(element.type) ? [] : ALL;
       case 'textarea': case 'iframe': case 'audio': case 'video':
         return ALL;
       case 'select': {
+        if (matchesAny(element, ':open')) return ALL;
         const dropDown = (element.size || (element.multiple ? 4 : 1)) === 1;
         return dropDown ? ['ArrowUp', 'ArrowDown'] : ['ArrowUp', 'ArrowDown', 'Home', 'End'];
       }
@@ -103,8 +105,8 @@
 
   function setTabStop(element, isStop) {
     const own = ownTabIndex(element);
-    const value = isStop ? own : '-1';
-    if (isStop) tabIndexes.delete(element);
+    const value = !isStop ? '-1' : parseInt(own, 10) > 0 ? '0' : own;
+    if (value === own) tabIndexes.delete(element);
     else tabIndexes.set(element, { own, written: value });
     if (element.getAttribute('tabindex') === value) return;
     if (value === null) element.removeAttribute('tabindex');
@@ -114,8 +116,8 @@
   const matchesAny = (element, ...selectors) => selectors.some((selector) => {
     try { return element.matches(selector); } catch { return false; }
   });
-  const isIndependent = (element) => !element.hasAttribute('data-overflow-menu') && matchesAny(element, TOOLBAR, '[focusgroup]', 'menubar', '[role=menubar]', '[role=tablist]',
-    '[role=toolbar]', '[role=radiogroup]:not(:has(input))', ':popover-open', ':modal', ':fullscreen');
+  const isIndependent = (element) => !element.hasAttribute('data-overflow-menu') && matchesAny(element, TOOLBAR, '[focusgroup]',
+    ':popover-open', ':modal', ':fullscreen');
 
   const flatChildren = (element) => {
     if (element.shadowRoot) return element.shadowRoot.children;
@@ -123,9 +125,20 @@
     return assigned.length ? assigned : element.children;
   };
 
+  // The children of a toolbar, in the order that reading-flow gives them.
+  function childrenOf(toolbar) {
+    const children = [...flatChildren(toolbar)];
+    const { display, readingFlow, flexDirection } = getComputedStyle(toolbar);
+    if (!/flex$/.test(display) || !readingFlow?.startsWith('flex-')) return children;
+    const isMore = (child) => child.matches('[data-overflow-button], [data-overflow-menu]');
+    const units = children.filter((child) => !isMore(child)).sort((a, b) => getComputedStyle(a).order - getComputedStyle(b).order);
+    const more = children.filter(isMore);
+    return readingFlow === 'flex-visual' && flexDirection.endsWith('-reverse') ? [...more, ...units.reverse()] : [...units, ...more];
+  }
+
   // Every element of a toolbar that can be an item or have focus, in order.
   function* contents(element) {
-    for (const child of flatChildren(element)) {
+    for (const child of states.has(element) ? childrenOf(element) : flatChildren(element)) {
       if (isIndependent(child)) continue;
       yield child;
       yield* contents(child);
@@ -133,20 +146,23 @@
   }
 
   const FOCUSABLE = 'a[href], button, input:not([type=hidden i]), select, textarea, iframe, audio[controls], video[controls], details > summary:first-of-type';
-  function isItem(element) {
+  // An area that scrolls and has no controls in it can have the focus.
+  const isScroller = (element) => !element.querySelector(FOCUSABLE) && scrollKeys(element).length > 0;
+  function canBeItem(element) {
     const own = ownTabIndex(element);
     const number = own === null ? NaN : parseInt(own, 10);
     if (number < 0) return false;
     const editingHost = element.isContentEditable && !element.parentElement?.isContentEditable;
-    if (Number.isNaN(number) && !element.matches(FOCUSABLE) && !editingHost) return false;
+    if (Number.isNaN(number) && !element.matches(FOCUSABLE) && !editingHost && !isScroller(element)) return false;
     if (element.matches(':disabled') || element.closest('[inert]')) return false;
-    if (!element.checkVisibility({ visibilityProperty: true })) return false;
-    if (element.localName === 'input' && element.type === 'radio') {
-      const group = radioGroup(element).filter((radio) => !radio.matches(':disabled'));
-      const stop = group.find((radio) => radio === deepActive()) ?? group.find((radio) => radio.checked) ?? group[0];
-      return element === stop;
-    }
-    return true;
+    return element.checkVisibility({ visibilityProperty: true });
+  }
+
+  function isItem(element) {
+    if (!canBeItem(element)) return false;
+    if (element.localName !== 'input' || element.type !== 'radio') return true;
+    const group = radioGroup(element).filter(canBeItem);
+    return element === (group.find((radio) => radio === deepActive()) ?? group.find((radio) => radio.checked) ?? group[0]);
   }
 
   function deepActive() {
@@ -162,49 +178,74 @@
     syncDisabled(toolbar, state);
     syncAria(toolbar, state);
 
-    const before = state.items;
-    state.items = toolbar.isConnected ? [...contents(toolbar)].filter(isItem) : [];
+    const before = [...state.items, ...state.radios];
+    const order = toolbar.isConnected ? [...contents(toolbar)] : [];
+    state.items = order.filter(isItem);
     const { items } = state;
+    // The other buttons of a radio group, which the browser can make tab stops when one has the focus.
+    state.radios = order.filter((element) => element.localName === 'input' && element.type === 'radio' && !items.includes(element) && canBeItem(element));
     const active = deepActive();
-    if (items.includes(active)) {
-      state.current = active;
-    } else if (!items.includes(state.current)) {
-      const place = before.indexOf(state.current);
-      const still = (item) => items.includes(item);
-      state.current = (place < 0 ? null : before.slice(place + 1).find(still) ?? before.slice(0, place).findLast(still)) ?? items[0] ?? null;
-    }
+    if (items.includes(active)) state.used = active;
+    const current = currentItem(state, order);
 
-    const stops = new Set([state.current]);
-    if (state.current && state.current === active) {
+    const stops = new Set([current]);
+    if (current && current === active) {
       const used = usedKeys(active);
       if (keysOf(toolbar).some((key) => used.includes(key))) {
         const i = items.indexOf(active);
         stops.add(items[i - 1]).add(items[i + 1]);
       }
     }
-    for (const item of items) setTabStop(item, stops.has(item));
+    for (const item of [...items, ...state.radios]) setTabStop(item, stops.has(item));
     for (const item of before) {
-      if (!items.includes(item) && tabIndexes.has(item) && !isInAnotherToolbar(item, toolbar)) setTabStop(item, true);
+      if (!items.includes(item) && !state.radios.includes(item) && tabIndexes.has(item) && !isInAnotherToolbar(item, toolbar)) setTabStop(item, true);
     }
   }
+
+  function currentItem(state, order) {
+    const { items, used, order: oldOrder } = state;
+    if (toolbarIsGone(order)) return null;
+    state.order = order;
+    if (!used) return items[0] ?? null;
+    let place = order.indexOf(used);
+    if (place >= 0) {
+      state.previous = undefined;
+      if (items.includes(used)) return used;
+      const inGroup = used.type === 'radio' && items.find((item) => item.type === 'radio' && radioGroup(used).includes(item));
+      if (inGroup) return inGroup;
+    } else {
+      // It has left the toolbar. Its place is after the element before it that is still there, or at the start if that is null.
+      const left = state.previous === undefined ? used : state.previous;
+      if (!order.includes(left)) state.previous = left && (oldOrder.slice(0, oldOrder.indexOf(left)).findLast((element) => order.includes(element)) ?? null);
+      place = order.indexOf(state.previous) + 0.5; // -0.5 for null
+    }
+    return items.find((item) => order.indexOf(item) > place) ?? items.findLast((item) => order.indexOf(item) < place) ?? null;
+  }
+
+  // A toolbar that is out of the document keeps what it had.
+  const toolbarIsGone = (order) => order.length === 0;
 
   const isInAnotherToolbar = (element, toolbar) => {
     const other = element.closest(TOOLBAR);
     return other !== null && other !== toolbar;
   };
 
+  // Whether an element is in one that is disabled, and not in its legend.
+  const isInDisabled = (element, selector) => {
+    for (let bar = element.parentElement?.closest(selector); bar; bar = bar.parentElement?.closest(selector)) {
+      if (bar.hasAttribute('disabled') && !legendOf(bar)?.contains(element)) return true;
+    }
+    return false;
+  };
+  const isDisabled = (toolbar) => toolbar.hasAttribute('disabled') || isInDisabled(toolbar, `${TOOLBAR}, fieldset`);
+
   // Controls that are disabled only because of a toolbar.
   const disabledByToolbar = new WeakSet();
   function syncDisabled(toolbar, state) {
-    const isOff = (element) => {
-      for (let bar = element.parentElement?.closest(TOOLBAR); bar; bar = bar.parentElement?.closest(TOOLBAR)) {
-        if (bar.hasAttribute('disabled') && !legendOf(bar)?.contains(element)) return true;
-      }
-      return false;
-    };
-    const controls = new Set([...toolbar.querySelectorAll(FORM_CONTROLS), ...state.disabled]);
+    const isCustom = (element) => element.localName.includes('-') && customElements.get(element.localName)?.formAssociated;
+    const controls = new Set([...toolbar.querySelectorAll(FORM_CONTROLS), ...[...toolbar.querySelectorAll('*')].filter(isCustom), ...state.disabled]);
     for (const control of controls) {
-      if (isOff(control)) {
+      if (isInDisabled(control, TOOLBAR)) {
         if (control.hasAttribute('disabled')) continue;
         control.setAttribute('disabled', '');
         disabledByToolbar.add(control);
@@ -214,6 +255,7 @@
         if (disabledByToolbar.delete(control)) control.removeAttribute('disabled');
       }
     }
+    if (isDisabled(toolbar) && state.more?.menu.matches(':popover-open')) state.more.menu.hidePopover();
   }
 
   // ---- Accessibility ----
@@ -222,25 +264,22 @@
   function syncAria(toolbar, state) {
     if (!toolbar.hasAttribute('role')) toolbar.setAttribute('role', 'toolbar');
     const isUpDown = keysOf(toolbar).includes('ArrowUp');
-    const target = targetOf(toolbar);
-    if (target && !toolbar.hasAttribute('aria-controls')) toolbar.setAttribute('aria-controls', target.id);
-    setOwn(toolbar, 'aria-orientation', isUpDown ? 'vertical' : 'horizontal');
-    setOwn(toolbar, 'aria-disabled', toolbar.matches('toolbar[disabled], toolbar[disabled] toolbar') ? 'true' : null);
     const legend = legendOf(toolbar);
-    if (legend && !toolbar.hasAttribute('aria-label')) {
-      if (!legend.id) legend.id = `toolbar-legend-${++ids}`;
-      if (!toolbar.hasAttribute('aria-labelledby') || state.legend) setOwn(toolbar, 'aria-labelledby', legend.id);
-      state.legend = legend;
-    } else if (state.legend) {
-      toolbar.removeAttribute('aria-labelledby');
-      state.legend = null;
-    }
+    if (legend && !legend.id) legend.id = `toolbar-legend-${++ids}`;
+    setOwn(toolbar, state, 'aria-controls', targetOf(toolbar)?.id ?? null);
+    setOwn(toolbar, state, 'aria-orientation', isUpDown ? 'vertical' : 'horizontal');
+    setOwn(toolbar, state, 'aria-disabled', isDisabled(toolbar) ? 'true' : null);
+    setOwn(toolbar, state, 'aria-labelledby', legend && !toolbar.hasAttribute('aria-label') ? legend.id : null);
   }
 
-  function setOwn(element, name, value) {
-    if (element.getAttribute(name) === value) return;
-    if (value === null) element.removeAttribute(name);
-    else element.setAttribute(name, value);
+  // Sets an attribute, unless the page has set it.
+  function setOwn(toolbar, { written }, name, value) {
+    const now = toolbar.getAttribute(name);
+    if (now !== null && now !== written[name]) return;
+    written[name] = value;
+    if (now === value) return;
+    if (value === null) toolbar.removeAttribute(name);
+    else toolbar.setAttribute(name, value);
   }
 
   // ---- The More menu ----
@@ -284,6 +323,7 @@
     state.more ??= makeMore(toolbar);
     const { button, menu } = state.more;
     const active = deepActive();
+    const wereInMenu = [...contents(menu)];
 
     // Everything goes back in the row, to see what fits.
     const before = button.parentNode === toolbar ? button : null;
@@ -301,7 +341,19 @@
     }
     button.hidden = true;
     const isUpDown = keysOf(toolbar).includes('ArrowUp');
-    const fits = () => (isUpDown ? toolbar.scrollHeight <= toolbar.clientHeight : toolbar.scrollWidth <= toolbar.clientWidth);
+    // Whether what is in the row, from one end to the other, is no longer than the room there is.
+    const fits = () => {
+      const style = getComputedStyle(toolbar);
+      const boxes = [...toolbar.children].filter((child) => child !== menu && child.getClientRects().length).map((child) => {
+        const box = child.getBoundingClientRect();
+        const { marginTop, marginBottom, marginLeft, marginRight } = getComputedStyle(child);
+        return isUpDown ? [box.top - parseFloat(marginTop), box.bottom + parseFloat(marginBottom)]
+          : [box.left - (child === button ? 0 : parseFloat(marginLeft)), box.right + (child === button ? 0 : parseFloat(marginRight))];
+      });
+      const room = isUpDown ? toolbar.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        : toolbar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return Math.max(...boxes.map(([, end]) => end)) - Math.min(...boxes.map(([start]) => start)) <= room + 0.5;
+    };
     const units = [...toolbar.children].filter((child) => child !== button && child !== menu && child !== legendOf(toolbar));
     if (toolbar.checkVisibility() && !fits()) {
       button.hidden = false;
@@ -311,7 +363,7 @@
     // A control that went into the closed menu, or a browser that drops the focus in a move.
     if (active && active !== deepActive() && toolbar.contains(active)) active.focus();
     if (menu.contains(active) && !menu.matches(':popover-open')) button.focus();
-    else if (active === button && button.hidden) units.at(-1)?.focus();
+    else if (active === button && button.hidden) (wereInMenu.find(isItem) ?? [...contents(toolbar)].find(isItem))?.focus();
   }
 
   // ---- The element that the toolbar works on ----
@@ -321,42 +373,72 @@
     return id ? toolbar.getRootNode().querySelector(`[id="${CSS.escape(id)}"]`) : null;
   }
 
-  // The last element that had focus in each target: target -> element
+  const isIn = (node, element) => {
+    for (; node; node = node.assignedSlot ?? node.parentNode ?? node.host) if (node === element) return true;
+    return false;
+  };
+
+  // The last element that had focus in each target: target -> element. What is in a toolbar that is in its own target doesn't count.
   const lastFocused = new WeakMap();
   window.addEventListener('focusin', (event) => {
     const path = event.composedPath();
     for (const toolbar of toolbars) {
       const target = targetOf(toolbar);
-      if (target && path.includes(target)) lastFocused.set(target, path[0]);
+      if (target && path.includes(target) && !path.includes(toolbar)) lastFocused.set(target, path[0]);
     }
   }, true);
 
-  const hasFocus = (element) => {
-    for (let node = deepActive(); node; node = node.assignedSlot ?? node.parentNode ?? node.host) if (node === element) return true;
-    return false;
+  const usesAKey = (element) => {
+    if (element.matches(':disabled') || !usedKeys(element).length) return false;
+    // An area that scrolls can have the focus only if it has a tabindex, or nothing in it can.
+    return element.matches(FOCUSABLE) || element.isContentEditable || element.hasAttribute('tabindex') || isScroller(element);
   };
+  const labelIn = (path) => path.find((node) => node.localName === 'label' && node.control);
+
+  // Whether a press leaves the focus and the selection in a toolbar's target.
+  function keepsFocus(path) {
+    const active = deepActive();
+    const outer = path.findLast((node) => {
+      const target = states.has(node) && targetOf(node);
+      return target && isIn(active, target) && !isIn(active, node);
+    });
+    if (!outer) return false;
+    const inside = path.slice(0, path.indexOf(outer)).filter((node) => node instanceof Element);
+    const label = labelIn(inside);
+    return !inside.some(usesAKey) && !(label && usesAKey(label.control));
+  }
 
   window.addEventListener('mousedown', (event) => {
-    if (event.defaultPrevented) return;
+    if (!event.defaultPrevented && keepsFocus(event.composedPath())) event.preventDefault();
+  });
+
+  // A label's own click would focus the control.
+  window.addEventListener('click', (event) => {
+    if (event.defaultPrevented || !event.isTrusted) return;
     const path = event.composedPath();
-    const toolbar = path.find((node) => states.has(node));
-    const target = toolbar && targetOf(toolbar);
-    if (!target || !hasFocus(target)) return;
-    const inside = path.slice(0, path.indexOf(toolbar)).filter((node) => node instanceof Element);
-    if (!inside.some((element) => usedKeys(element).length)) event.preventDefault();
+    const label = labelIn(path);
+    if (!label || !keepsFocus(path) || path.slice(0, path.indexOf(label)).some((node) => node.matches?.(FOCUSABLE))) return;
+    event.preventDefault();
+    label.control.click();
   });
 
   function returnToTarget(toolbar) {
     const target = targetOf(toolbar);
     if (!target) return false;
     const last = lastFocused.get(target);
-    const candidates = [last && target.getRootNode().contains(last) ? last : null, target, ...target.querySelectorAll(`${FOCUSABLE}, [tabindex], [contenteditable]`)];
+    const candidates = [last && isIn(last, target) ? last : null, target, ...target.querySelectorAll(`${FOCUSABLE}, [tabindex], [contenteditable]`)];
     for (const candidate of candidates) {
-      candidate?.focus({ focusVisible: true });
-      if (candidate && deepActive() === candidate) return true;
+      if (!candidate || isIn(candidate, toolbar)) continue;
+      candidate.focus({ focusVisible: true });
+      if (deepActive() === candidate) return true;
     }
     return false;
   }
+
+  // Whether Esc has something else to do, as far as script can tell.
+  const escDoesMore = (target) => (target.type === 'search' && target.value) || matchesAny(target, 'select:open')
+    || [...document.querySelectorAll(':popover-open')].some((element) => element.popover !== 'manual')
+    || document.querySelector(':modal, :fullscreen, dialog[open][closedby=any i]');
 
   // ---- Focus and keys ----
 
@@ -375,25 +457,36 @@
   // Styles can change with no event. What counts is how things are when a key is pressed.
   window.addEventListener('keydown', syncAll, true);
   window.addEventListener('focusin', syncAll, true);
+  // What opened each popover.
+  const openers = new WeakMap();
+  window.addEventListener('beforetoggle', (event) => {
+    if (event.newState === 'open') openers.set(event.target, event.source);
+  }, true);
+  // Whether a node is in an element, or in a popover that was opened from it, directly or through others.
+  const cameFrom = (node, element) => {
+    for (; node; node = (node.matches?.(':popover-open') && openers.get(node)) || (node.assignedSlot ?? node.parentNode ?? node.host)) if (node === element) return true;
+    return false;
+  };
+
   window.addEventListener('focusout', (event) => {
     queueMicrotask(syncAll);
     const { menu } = states.get(toolbarOf(event))?.more ?? {};
     const to = event.relatedTarget;
-    if (to && menu?.matches(':popover-open') && !toolbarOf(event).contains(to)) menu.hidePopover();
+    if (to && menu?.matches(':popover-open') && !cameFrom(to, toolbarOf(event))) menu.hidePopover();
   }, true);
   window.addEventListener('change', syncAll, true);
+  window.addEventListener('blur', () => queueMicrotask(syncAll)); // The focus went into a nested document.
 
   window.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!event.isTrusted || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (!ALL.includes(event.key) && event.key !== 'Escape') return;
     const toolbar = toolbarOf(event);
     const target = event.composedPath()[0];
     if (event.key === 'Escape') {
-      const doesMore = document.querySelector(':popover-open') || (target.type === 'search' && target.value);
-      if (toolbar && !doesMore && returnToTarget(toolbar)) event.preventDefault();
+      if (toolbar && !escDoesMore(target) && returnToTarget(toolbar)) event.preventDefault();
       return;
     }
-    if (!toolbar || usedKeys(target).includes(event.key)) return;
+    if (!toolbar || usedKeys(target).includes(event.key) || target.closest('select:open')) return;
     const { items } = states.get(toolbar);
     const [back, forward] = keysOf(toolbar);
     const order = [...contents(toolbar)];
@@ -426,7 +519,7 @@
   function upgrade(toolbar) {
     if (states.has(toolbar)) return;
     Object.setPrototypeOf(toolbar, HTMLToolbarElement.prototype);
-    states.set(toolbar, { items: [], current: null, legend: null, disabled: new Set(), more: null });
+    states.set(toolbar, { items: [], radios: [], order: [], used: null, previous: undefined, disabled: new Set(), written: {}, more: null });
   }
 
   function find(root) {
@@ -440,7 +533,7 @@
 
   // Laying out a More menu moves its controls, and a control that moves during a click doesn't get it. So that is done only
   // for changes that can make a difference to what fits.
-  const NO_LAYOUT = ['tabindex', 'disabled', 'inert', 'name', 'href', 'for', 'id', 'role', 'aria-label', 'aria-labelledby', 'aria-orientation', 'aria-disabled'];
+  const NO_LAYOUT = ['tabindex', 'disabled', 'inert', 'name', 'href', 'for', 'id', 'role', 'aria-label', 'aria-labelledby', 'aria-orientation', 'aria-disabled', 'aria-controls'];
   function update(records) {
     find(document);
     const changesLayout = !records || records.some(({ attributeName }) => !NO_LAYOUT.includes(attributeName));
@@ -458,7 +551,7 @@
   observer.observe(document, {
     subtree: true, childList: true, attributes: true, characterData: true,
     attributeFilter: ['disabled', 'hidden', 'inert', 'tabindex', 'contenteditable', 'type', 'name', 'href', 'controls', 'open', 'class', 'style',
-      'orientation', 'overflow', 'for', 'id', 'role', 'aria-label', 'aria-labelledby', 'aria-orientation', 'aria-disabled', 'focusgroup'],
+      'orientation', 'overflow', 'for', 'id', 'role', 'aria-label', 'aria-labelledby', 'aria-orientation', 'aria-disabled', 'aria-controls', 'focusgroup'],
   });
 
   // ---- The default style sheet ----
@@ -476,6 +569,7 @@
       toolbar[overflow=menu i] > * { flex-shrink: 0; }
       toolbar[overflow=menu i] > legend:first-of-type { inline-size: auto; contain: none; }
       toolbar > [data-overflow-button]:not([hidden]) { margin-inline-start: auto; anchor-name: --toolbar-more; }
+      toolbar[orientation=vertical i] > [data-overflow-button]:not([hidden]) { margin-inline-start: 0; margin-block-start: auto; }
       toolbar { anchor-scope: --toolbar-more; }
       toolbar > [data-overflow-menu]:popover-open { display: flex; flex-flow: inherit; flex-wrap: wrap; align-items: inherit; gap: inherit;
         column-rule: inherit; row-rule: inherit; box-sizing: border-box; max-inline-size: 100vi; position: fixed; inset: auto; margin: 0; position-anchor: --toolbar-more; position-area: block-end span-inline-start;

@@ -47,4 +47,66 @@
     const $ = await fixture(t, ABC, { before: '<style>toolbar { border: 5px dotted; }</style>' });
     assert_equals(getComputedStyle($('#bar')).borderTopWidth, '5px');
   }, 'a page can restyle it');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<legend id="one">First</legend><legend>Second</legend>${ABC}`, { before: '<span id="name">Other</span>' });
+    const label = () => test_driver.get_computed_label($('#bar'));
+    assert_equals(await label(), 'First', 'the first legend child (#legend)');
+    $('#one').textContent = 'Changed';
+    await settle();
+    assert_equals(await label(), 'Changed', 'as it is now');
+    $('#bar').setAttribute('aria-labelledby', 'name');
+    await settle();
+    assert_equals(await label(), 'Other', 'aria-labelledby wins (#accessibility)');
+    $('#bar').removeAttribute('aria-labelledby');
+    $('#one').remove();
+    await settle();
+    assert_equals(await label(), 'Second', 'the next one takes over (#legend)');
+  }, 'which legend names it, and aria-labelledby');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<div><legend>Inner</legend></div>${ABC}`);
+    assert_equals(await test_driver.get_computed_role($('#bar')), 'toolbar', 'precondition');
+    assert_equals(await test_driver.get_computed_label($('#bar')), '', 'only a child counts (#legend)');
+  }, 'a legend that is not a child');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'role="group"' });
+    assert_equals(await test_driver.get_computed_role($('#bar')), 'group', 'the author wins (#accessibility)');
+    await tabIn($);
+    assert_equals(await path('Right', 'Tab'), 'b after', 'and the keys are the same (#accessibility)');
+    $('#bar').setAttribute('aria-orientation', 'vertical');
+    await settle();
+    assert_equals(await path('Shift+Tab', 'Down', 'Right'), 'b b c', '(#accessibility)');
+  }, 'an author\'s role and aria-orientation do not change the keys');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<legend id="l">A long legend, longer than the controls are wide</legend>${button('a')}`);
+    const style = getComputedStyle($('#bar'));
+    const have = ['display', 'flexDirection', 'flexWrap', 'alignItems', 'columnGap', 'rowGap', 'boxSizing', 'paddingLeft', 'paddingTop', 'borderTopWidth', 'borderTopStyle'].map((name) => style[name]).join(' ');
+    assert_equals(have, 'inline-flex row wrap center 4px 4px border-box 4px 4px 1px solid', 'the default style (#rendering)');
+    assert_greater_than($('#a').getBoundingClientRect().top, $('#l').getBoundingClientRect().bottom - 1, 'the legend has a row of its own (#rendering)');
+    assert_less_than($('#bar').getBoundingClientRect().width, 100, 'and does not widen the toolbar (#rendering)');
+    $('#bar').overflow = 'menu';
+    assert_equals(style.flexWrap, 'nowrap', '(#rendering)');
+    $('#bar').orientation = 'vertical';
+    assert_equals(style.alignItems, 'stretch', '(#rendering)');
+  }, 'the default style');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<fieldset id="f">${button('a')}${button('b')}</fieldset>${button('c')}`, { attributes: 'orientation="vertical"' });
+    const style = getComputedStyle($('#bar'));
+    assert_equals(style.rowRuleStyle, 'solid', 'the line is across a column (#rendering)');
+    assert_equals(style.columnRuleStyle, 'none', '(#rendering)');
+    assert_equals(style.rowGap, '12px', '(#rendering)');
+    const group = getComputedStyle($('#f'));
+    assert_equals([group.display, group.flexDirection, group.rowGap, group.paddingTop, group.marginLeft].join(' '), 'flex column 4px 0px 0px', 'the group goes the same way (#rendering)');
+  }, 'groups in a column');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'hidden' });
+    assert_equals(getComputedStyle($('#bar')).display, 'none');
+    $('#bar').hidden = false;
+    assert_equals(getComputedStyle($('#bar')).display, 'inline-flex', 'precondition: it is shown without the attribute (#rendering)');
+  }, 'a hidden toolbar');
 </script>

@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Toolbar: more controls, and the keys they use</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#used-keys">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toolbar.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const around = (html) => button('a') + button('b') + html + button('c') + button('d');
+
+  const frame = '<iframe id="x" srcdoc="<button>x</button>" style="inline-size: 60px; block-size: 30px"></iframe>';
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<input type="date" id="x">'));
+    $('#b').focus();
+    assert_equals(await path('Right', 'Right', 'Left', 'Up', 'Home', 'End'), 'x x x x x x', 'it keeps the keys (#used-keys)');
+    let count = 0;
+    while (where() === 'x' && count++ < 6) await press('Tab');
+    assert_equals(where(), 'c', 'Tab goes through its parts and then to the next control (#items, notes; #leaving-a-field)');
+  }, 'a date field');
+
+  for (const [name, html] of [['a color control', '<input type="color" id="x">'], ['a file control', '<input type="file" id="x">'], ['a link', '<a href="#" id="x">x</a>'],
+    ['a radio button on its own', '<input type="radio" name="r" id="x">'], ['a radio button whose group is disabled', '<input type="radio" name="r" id="x"><input type="radio" name="r" disabled>']]) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, around(html));
+      $('#b').focus();
+      assert_equals(await path('Right', 'Right', 'Left', 'Left'), 'x c x b', 'it uses none of the keys (#used-keys)');
+      $('#x').focus();
+      assert_equals(await path('Home'), 'a', '(#used-keys)');
+      $('#x').focus();
+      assert_equals(await path('End'), 'd', '(#used-keys)');
+      $('#x').focus();
+      assert_equals(await path('Tab'), 'after', 'so its neighbors are not tab stops (#leaving-a-field)');
+    }, name);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<input id="x" readonly value="ab">'));
+    $('#b').focus();
+    assert_equals(await path('Right', 'Right', 'Tab'), 'x x c', '(#used-keys)');
+  }, 'a readonly text field');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<select id="x"><option>1<option selected>2<option>3</select>'));
+    for (const [key, end] of [['Home', 'a'], ['End', 'd']]) {
+      $('#x').focus();
+      assert_equals(await path(key), end, `${key} belongs to the toolbar (#used-keys)`);
+      assert_equals($('#x').value, '2', 'and leaves the value alone (#used-keys, note)');
+    }
+  }, 'Home and End on a drop-down box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<select id="x"><option>1<option>2</select>'), { attributes: 'orientation="vertical"' });
+    $('#b').focus();
+    assert_equals(await path('Down', 'Tab'), 'x c', 'it keeps up and down, so Tab leaves it (#used-keys, note; #leaving-a-field)');
+    $('#x').focus();
+    assert_equals(await path('Shift+Tab'), 'b', '(#leaving-a-field)');
+  }, 'a drop-down box in a column');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<select id="x"><option>1<option selected>2<option>3</select>'), { before: '<style>#x, #x::picker(select) { appearance: base-select; }</style>' });
+    assert_implements_optional(CSS.supports('appearance', 'base-select'), 'the browser can put the picker in the page');
+    $('#x').focus();
+    await press('Space');
+    assert_true($('#x').matches(':open'), 'precondition: the picker is open');
+    for (const key of ['Right', 'Left', 'Home', 'End']) {
+      await press(key);
+      assert_true($('#x').contains(document.activeElement), `${key} stays in the picker (#used-keys)`);
+    }
+    await press('Escape');
+    $('#x').focus();
+    assert_equals(await path('Right'), 'c', 'and with the picker closed, the key is the toolbar\'s (#used-keys)');
+  }, 'a drop-down box whose picker is open');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<select id="x" size="3"><option>1<option selected>2<option>3</select>'));
+    $('#x').focus();
+    assert_equals(await path('Home', 'End', 'Up'), 'x x x', 'it keeps Home, End, up, and down (#used-keys)');
+    assert_equals($('#x').value, '2', 'which choose, as they do anywhere');
+    assert_equals(await path('Right', 'Left', 'Tab'), 'c x after', 'and gives up the others (#used-keys)');
+  }, 'a list box in a row');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<select id="x" multiple><option>1<option>2</select>'), { attributes: 'orientation="vertical"' });
+    $('#x').focus();
+    assert_equals(await path('Home', 'Down', 'Tab'), 'x x c', '(#used-keys)');
+  }, 'a select with multiple is a list box');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<div id="x" tabindex="0" style="overflow: auto; width: 40px; height: 40px"><div style="width: 200px; height: 10px"></div></div>'));
+    $('#b').focus();
+    assert_equals(await path('Right', 'Right', 'Tab'), 'x x c', 'it scrolls sideways (#used-keys, #leaving-a-field)');
+    $('#x').firstChild.style.width = '10px';
+    await settle();
+    $('#x').focus();
+    assert_equals(await path('Right'), 'c', 'and when nothing is left to scroll, it uses no keys (#used-keys)');
+  }, 'an area that scrolls sideways');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<div id="x" style="overflow: auto; width: 40px; height: 40px"><div style="width: 40px; height: 200px"></div></div>'));
+    assert_implements_optional(await (async () => { $('#x').focus(); return where() === 'x'; })(), 'the browser lets the keyboard focus an area that scrolls');
+    $('#b').focus();
+    assert_equals(await path('Right', 'Right'), 'x c', 'it is a focusable area, so it is an item (#items)');
+  }, 'an area that scrolls, with no tabindex');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around(frame));
+    await new Promise((resolve) => { if ($('#x').contentDocument?.querySelector('button')) resolve(); else $('#x').onload = resolve; });
+    $('#x').contentDocument.querySelector('button').focus();
+    assert_equals(where(), 'x', 'precondition');
+    assert_equals(await path('Right', 'Home', 'Left'), 'x x x', 'the keys in a nested document stay in it (#used-keys, #security-privacy)');
+    assert_equals(await path('Tab'), 'c', 'and Tab goes to the next control (#leaving-a-field)');
+  }, 'a nested document');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, around('<video id="x" controls style="inline-size: 100px; block-size: 50px"></video>'));
+    $('#b').focus();
+    assert_equals(await path('Right', 'Right', 'Left', 'Home'), 'x x x x', 'it keeps the keys (#used-keys)');
+  }, 'a video with controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="x">' + button('a') + '<input id="y">');
+    await tabIn($);
+    assert_equals(where(), 'x');
+    assert_equals(await path('Shift+Tab', 'Tab', 'Tab', 'Right', 'Tab'), 'before x a y after', 'with no neighbor on one side, Tab leaves the toolbar (#leaving-a-field)');
+  }, 'fields at the ends');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="x"><input id="y">' + button('a'));
+    await tabIn($);
+    assert_equals(await path('Tab', 'Tab', 'Tab', 'Shift+Tab'), 'y a after a', '(#leaving-a-field)');
+  }, 'two fields next to each other');
+</script>

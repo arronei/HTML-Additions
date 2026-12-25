@@ -21,7 +21,7 @@ async function fixture(t, contents = ABC, { attributes = '', before = '', after 
 
 // The character that WebDriver sends for each key.
 const KEY = {
-  Tab: '\uE004', Shift: '\uE008', Control: '\uE009', Escape: '\uE00C', Enter: '\uE007', Space: ' ',
+  Tab: '\uE004', Shift: '\uE008', Control: '\uE009', Alt: '\uE00A', Meta: '\uE03D', Escape: '\uE00C', Enter: '\uE007', Space: ' ',
   Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010',
 };
 
@@ -29,6 +29,7 @@ const KEY = {
 async function press(...keys) {
   for (const key of keys) {
     const parts = key.split('+').map((name) => KEY[name] ?? name);
+    assert_true(parts.every((part) => part.length === 1), `${key} is made of keys that WebDriver has`);
     const actions = new test_driver.Actions();
     for (const part of parts) actions.keyDown(part);
     for (const part of parts.reverse()) actions.keyUp(part);

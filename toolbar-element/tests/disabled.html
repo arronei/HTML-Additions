@@ -44,4 +44,91 @@
     $('#bar').disabled = false;
     assert_true($('#bar').matches(':enabled'), ':enabled matches others');
   }, ':disabled and :enabled match toolbars');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<fieldset id="f">${button('a')}</fieldset><fieldset id="g" disabled>${button('b')}</fieldset>` + button('c'));
+    assert_false($('#f').matches(':disabled'), 'precondition');
+    await tabIn($);
+    assert_equals(await path('Right'), 'c', 'a disabled group turns off only what is in it (#disabled, notes)');
+    $('#bar').disabled = true;
+    await settle();
+    assert_true($('#f').matches(':disabled'), 'a group in a disabled toolbar is a disabled fieldset (#disabled)');
+    $('#bar').disabled = false;
+    await settle();
+    assert_false($('#f').matches(':disabled'));
+    assert_true($('#g').matches(':disabled'), 'its own attribute still counts');
+  }, 'disabled groups');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { before: `<fieldset id="f"><legend id="l"></legend>`, after: '</fieldset>' });
+    assert_true($('#bar').matches(':enabled'), ':enabled (#disabled)');
+    $('#f').disabled = true;
+    await settle();
+    assert_true($('#a').matches(':disabled'), 'the controls are, as in HTML');
+    assert_true($('#bar').matches(':disabled'), 'a toolbar in a disabled fieldset is disabled (#disabled)');
+    assert_false($('#bar').disabled, 'the property is about the attribute (#the-toolbar-element)');
+    $('#l').append($('#bar'));
+    await settle();
+    assert_true($('#bar').matches(':enabled'), 'but not in its legend (#disabled)');
+  }, 'a toolbar in a disabled fieldset');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'tabindex="0"' });
+    $('#bar').focus();
+    assert_equals(where(), 'bar', 'precondition');
+    $('#before').focus();
+    $('#bar').disabled = true;
+    await settle();
+    $('#bar').focus();
+    assert_equals(where(), 'before', 'it can not be focused, as a disabled fieldset can not (#disabled)');
+  }, 'a disabled toolbar with a tabindex');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<legend>${button('a')}</legend><legend>${button('b')}</legend><div><legend>${button('c')}</legend></div>`, { attributes: 'disabled' });
+    assert_false($('#a').matches(':disabled'), 'in the first legend (#disabled)');
+    assert_true($('#b').matches(':disabled'), 'in the second (#legend)');
+    assert_true($('#c').matches(':disabled'), 'in one that is not a child (#legend)');
+  }, 'only the first legend child counts');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('x') + `<legend>${button('a')}</legend>` + button('b'), { attributes: 'disabled' });
+    assert_false($('#a').matches(':disabled'), 'the legend need not be the first child (#legend)');
+    assert_true($('#b').matches(':disabled'), '(#disabled)');
+  }, 'a legend after other content');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<toolbar id="inner"><legend>${button('a')}</legend>${button('b')}</toolbar>`, { attributes: 'disabled' });
+    assert_true($('#a').matches(':disabled'), 'the legend of an inner toolbar is not the legend of the disabled one (#disabled)');
+    $('#bar').disabled = false;
+    $('#inner').disabled = true;
+    await settle();
+    assert_false($('#a').matches(':disabled'), '(#disabled)');
+    assert_true($('#b').matches(':disabled'), '(#disabled)');
+  }, 'a legend in an inner toolbar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('a'), { attributes: 'disabled' });
+    $('#bar').insertAdjacentHTML('beforeend', button('n'));
+    await settle();
+    assert_true($('#n').matches(':disabled'), 'a control that is added (#disabled)');
+    $('#after').before($('#n'));
+    await settle();
+    assert_false($('#n').matches(':disabled'), 'and one that is taken out (#disabled)');
+  }, 'controls that come and go');
+
+  promise_test(async (t) => {
+    const name = 'toolbar-test-control';
+    if (!customElements.get(name)) {
+      customElements.define(name, class extends HTMLElement {
+        static formAssociated = true;
+        constructor() { super(); this.attachInternals(); }
+        formDisabledCallback(disabled) { (this.calls ??= []).push(disabled); }
+      });
+    }
+    const $ = await fixture(t, `<${name} id="x"></${name}>`);
+    $('#bar').disabled = true;
+    await settle();
+    assert_true($('#x').matches(':disabled'), 'it is a form control (#disabled)');
+    assert_array_equals($('#x').calls, [true], 'and is told');
+  }, 'a form-associated custom element');
 </script>

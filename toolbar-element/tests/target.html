@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Toolbar: the element that the toolbar works on</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#target-focus">
 <script src="/resources/testharness.js"></script>
@@ -67,4 +68,168 @@
     $('#a').focus();
     assert_equals(await path('Escape', 'Right'), 'a b', '(#for)');
   }, 'a target that is not there');
+
+  const word = () => getSelection().toString();
+  const stays = async ($, id, message) => {
+    selectWord($);
+    await test_driver.click($(id));
+    await settle();
+    assert_equals(where(), 'editor', `${message}: the focus stays (#target-focus)`);
+    assert_equals(word(), 'some', `${message}: so does the selection (#target-focus)`);
+  };
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<legend id="l">Tools</legend><input type="checkbox" id="c"><a href="#" id="link">x</a>${button('z', 'tabindex="-1"')}`, editor);
+    for (const id of ['#l', '#c', '#link', '#z']) await stays($, id, id);
+    assert_true($('#c').checked, 'the click goes to the control');
+    history.replaceState(null, '', location.pathname + location.search);
+  }, 'clicks on other things that use no keys');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="x" disabled>${button('y', 'disabled')}`, editor);
+    await stays($, '#y', 'a disabled button');
+    await stays($, '#x', 'a disabled field, which is not a focusable area');
+  }, 'clicks on disabled controls');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input type="range" id="r"><textarea id="ta"></textarea><input type="radio" name="n" id="r1"><input type="radio" name="n" id="r2"><select id="s" size="2"><option>1<option>2</select>', editor);
+    for (const id of ['r', 'ta', 'r2', 's']) {
+      selectWord($);
+      await test_driver.click($(`#${id}`));
+      assert_equals(where(), id, 'a control that uses a key gets the focus (#target-focus)');
+    }
+  }, 'clicks on other controls that use keys');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<label id="l1"><input type="checkbox" id="c"><span id="text">Bold</span></label><label for="x" id="l2">Size</label><input id="x">', editor);
+    await stays($, '#text', 'a label of a checkbox');
+    assert_true($('#c').checked, 'the click goes to the checkbox (#target-focus)');
+    selectWord($);
+    await test_driver.click($('#l2'));
+    assert_equals(where(), 'x', 'a press on a label counts as one on its control (#target-focus)');
+  }, 'clicks on labels');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, button('open', 'popovertarget="p"') + `<div popover id="p" style="inset: 200px auto auto 0">${button('swatch')}<input id="x"></div>`, editor);
+    let clicks = 0;
+    $('#swatch').addEventListener('click', () => clicks++);
+    await stays($, '#open', 'the button that opens it');
+    assert_true($('#p').matches(':popover-open'), 'precondition: it opened');
+    await stays($, '#swatch', 'a button in the popover');
+    assert_equals(clicks, 1);
+    await test_driver.click($('#x'));
+    assert_equals(where(), 'x', 'a text field in it gets the focus (#target-focus)');
+  }, 'clicks in a popover in the toolbar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<toolbar>${button('a')}<input id="x"></toolbar>`, editor);
+    await stays($, '#a', 'a button in an inner toolbar');
+    await test_driver.click($('#x'));
+    assert_equals(where(), 'x', '(#target-focus)');
+  }, 'clicks in an inner toolbar');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { ...editor, after: `${editor.after}<input id="other">` });
+    $('#other').focus();
+    await test_driver.click($('#bar'));
+    assert_not_equals(where(), 'editor', 'a click does not move the focus to the target (#target-focus)');
+    await stays($, '#a', 'but keeps it there');
+    $('#bar').removeAttribute('for');
+    await settle();
+    selectWord($);
+    await test_driver.click($('#bar'));
+    assert_not_equals(where(), 'editor', 'with no target, it is as without a toolbar (#for)');
+  }, 'clicks while the focus is not in the target, or with no target');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<legend id="l">Tools</legend>${ABC}<input id="x">`, { before: '<div id="box">', attributes: 'for="box"', after: '<input id="field"></div>' });
+    $('#field').focus();
+    await test_driver.click($('#l'));
+    assert_equals(where(), 'field', 'precondition: the focus was in the target (#target-focus)');
+    $('#x').focus();
+    await test_driver.click($('#l'));
+    assert_not_equals(where(), 'x', 'what is in the toolbar does not count as in the target (#target-focus)');
+    $('#a').focus();
+    assert_equals(await path('Escape'), 'field', 'nor for Esc (#target-focus)');
+  }, 'a toolbar in its own target');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'for="one"', after: '<input id="one"><div><input id="one" class="second"><input id="two"></div>' });
+    $('#a').focus();
+    await press('Escape');
+    assert_equals(document.activeElement, $('input#one'), 'the first one with the ID (#for)');
+    $('#bar').htmlFor = 'two';
+    $('#a').focus();
+    assert_equals(await path('Escape'), 'two', 'the attribute changed (#for)');
+    $('#two').id = 'three';
+    $('#a').focus();
+    assert_equals(await path('Escape'), 'a', 'the ID is gone (#for)');
+  }, 'which element is the target');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'for="inside"', after: '<div id="host"></div>' });
+    $('#host').attachShadow({ mode: 'open' }).innerHTML = '<input id="inside">';
+    $('#a').focus();
+    assert_equals(await path('Escape', 'Right'), 'a b', 'the target is in the same tree (#for)');
+    $('#host').insertAdjacentHTML('afterend', '<input id="inside">');
+    assert_equals(await path('Escape'), 'inside', 'precondition: Esc works with a target');
+  }, 'an ID in a shadow tree');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { attributes: 'for="box"', after: `<div id="box">${button('x')}${button('y')}${button('z')}</div>` });
+    $('#y').focus();
+    $('#a').focus();
+    $('#y').disabled = true;
+    assert_equals(await path('Escape'), 'x', 'it can not be focused any more (#target-focus)');
+    $('#z').focus();
+    $('#a').focus();
+    $('#after').before($('#z'));
+    assert_equals(await path('Escape'), 'x', 'it is not in the target any more (#target-focus)');
+  }, 'the control that had the focus last is gone');
+
+  for (const modifier of ['Shift', 'Control', 'Alt']) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, ABC, editor);
+      $('#a').focus();
+      assert_equals(await path(`${modifier}+Escape`, 'Escape'), 'a editor', '(#target-focus)');
+    }, `Esc with ${modifier}`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, editor);
+    const cancel = (event) => event.preventDefault();
+    $('#bar').addEventListener('keydown', cancel);
+    $('#a').focus();
+    assert_equals(await path('Escape'), 'a', 'it is the default action (#target-focus)');
+    $('#bar').removeEventListener('keydown', cancel);
+    $('#a').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert_equals(where(), 'a', 'an event from script has none (#keys, note)');
+    assert_equals(await path('Escape'), 'editor');
+  }, 'a page can cancel Esc');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { before: '<dialog id="d">', attributes: 'for="field"', after: '<input id="field"></dialog>' });
+    $('#d').showModal();
+    $('#a').focus();
+    await press('Escape');
+    assert_false($('#d').open, 'Esc closes the dialog, which is something else (#target-focus)');
+    $('#d').show();
+    $('#a').focus();
+    assert_equals(await path('Escape'), 'field', 'in a dialog that it does not close, it goes to the target (#target-focus)');
+  }, 'Esc in a dialog');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, ABC, { ...editor, after: `${editor.after}<div popover="manual" id="toast">x</div>` });
+    $('#toast').showPopover();
+    $('#a').focus();
+    assert_equals(await path('Escape'), 'editor', 'Esc does nothing to a manual popover (#target-focus)');
+  }, 'Esc while a manual popover is open');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `${button('a')}<input id="x"><toolbar>${button('n')}</toolbar>`, editor);
+    $('#x').focus();
+    assert_equals(await path('Escape'), 'editor', 'also from a field (#target-focus)');
+    $('#n').focus();
+    assert_equals(await path('Escape'), 'n', 'an inner toolbar with no target has nowhere to go (#keys, #target-focus)');
+  }, 'Esc in a field and in an inner toolbar');
 </script>

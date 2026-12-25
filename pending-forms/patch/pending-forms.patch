@@ -1,4 +1,4 @@
-From bbb085ccf442411c1147af21580c1ac18a44071b Mon Sep 17 00:00:00 2001
+From 824b6f5b300c1b0fc797e17cc9cc0aab7349a86f Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 02:45:36 -0800
 Subject: [PATCH] [Project Incubator] Pending forms: singlesubmit, :submitting,
@@ -59,7 +59,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../pending-forms/replaced.https.html         | 137 +++
  .../pending-forms/resources/back.html         |   4 +
  .../pending-forms/resources/form.html         |   8 +
- .../pending-forms/resources/helpers.js        | 253 ++++++
+ .../pending-forms/resources/helpers.js        | 256 ++++++
  .../pending-forms/resources/next.html         |   4 +
  .../pending-forms/resources/restored.html     |  45 +
  .../pending-forms/resources/server-sw.js      |  53 ++
@@ -72,7 +72,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../pending-forms/time-limit.html             |  87 ++
  .../pending-forms/wait-until.html             | 197 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 59 files changed, 5138 insertions(+)
+ 59 files changed, 5141 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/README.md
@@ -1992,7 +1992,7 @@ index 90770fa9e1fa2..3529feb8d2638 100644
        // PaymentRequest::Complete() and rejecting canMakePayment() /
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/README.md b/third_party/blink/web_tests/wpt_internal/pending-forms/README.md
 new file mode 100644
-index 0000000000000..121fa4ccafd24
+index 0000000000000..69640f349e430
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/pending-forms/README.md
 @@ -0,0 +1,68 @@
@@ -2016,7 +2016,7 @@ index 0000000000000..121fa4ccafd24
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a test
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a test
 +to read it. Each new assertion message says what the spec expects and which section says so.
 +
 +| Test | What it checks |
@@ -4283,10 +4283,10 @@ index 0000000000000..b1ce8b716c5ca
 +<body>
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/pending-forms/resources/helpers.js
 new file mode 100644
-index 0000000000000..2d911b3d2c6ff
+index 0000000000000..ce8b01836d0ec
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/pending-forms/resources/helpers.js
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,256 @@
 +// Shared by the pending-forms tests.
 +'use strict';
 +
@@ -4454,8 +4454,9 @@ index 0000000000000..2d911b3d2c6ff
 +
 +// A place to submit to whose answers the test decides. In a page in resources/, a form submits there with
 +// action="server" and the hidden field that server().field has. Each request waits for its answer.
++// A request that has no answer when the test ends, such as when an assertion failed first, gets the "unanswered" one.
 +let servers = 0;
-+function server(t) {
++function server(t, unanswered = NO_CONTENT) {
 +  assert_true(isSecureContext, 'precondition: the test answers requests with a service worker, which needs a secure context');
 +  assert_supported();
 +  const id = `pending-forms-${++servers}-${performance.now()}`;
@@ -4479,7 +4480,7 @@ index 0000000000000..2d911b3d2c6ff
 +  };
 +  t.add_cleanup(async () => {
 +    for (const request of requests) {
-+      if (!request.answered) request.answer({ status: 204 });
++      if (!request.answered) request.answer(unanswered);
 +      request.finish();
 +    }
 +    await wait(20);
@@ -4515,6 +4516,8 @@ index 0000000000000..2d911b3d2c6ff
 +
 +const HTML_PAGE = { headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>Next page</title><p id="next">Next page' };
 +const NO_CONTENT = { status: 204 };
++// For a form that opens a new tab, which the test can't close itself.
++const CLOSES_ITS_TAB = { ...HTML_PAGE, body: '<!doctype html><title>New tab</title><script>window.close()</script>' };
 +const DOWNLOAD = {
 +  // Without nosniff, a browser may wait for more of the body before it decides that this is a download.
 +  headers: {
@@ -5170,7 +5173,7 @@ index 0000000000000..ffcc989bfac5d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/pending-forms/targets-tab.https.html b/third_party/blink/web_tests/wpt_internal/pending-forms/targets-tab.https.html
 new file mode 100644
-index 0000000000000..6cc1a6078d8a3
+index 0000000000000..bdf3af101e969
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/pending-forms/targets-tab.https.html
 @@ -0,0 +1,119 @@
@@ -5206,7 +5209,7 @@ index 0000000000000..6cc1a6078d8a3
 +  }
 +
 +  promise_test(async (t) => {
-+    const to = server(t);
++    const to = server(t, CLOSES_ITS_TAB);
 +    const $ = fixture(t, `<form id="f" action="resources/server" target="_blank" singlesubmit>${to.field}<button id="b">Go</button></form>`);
 +    const submits = count_submits($('f'));
 +    await test_driver.click($('b'));
@@ -5216,18 +5219,18 @@ index 0000000000000..6cc1a6078d8a3
 +    assert_submitting($('f').parentNode, [$('f'), $('b')], 'while the new tab waits for the response');
 +    $('b').click();
 +    assert_equals(submits.length, 1, 'and singlesubmit ignores a new submission (#the-singlesubmit-attribute)');
-+    request.answer({ ...HTML_PAGE, body: '<!doctype html><title>New tab</title><script>window.close()<\/script>' });
++    request.answer(CLOSES_ITS_TAB);
 +    await no_longer_submitting($('f'), 'the new tab has its new document (#submission-over)');
 +    assert_submitting($('f').parentNode, [], 'once the new tab has its new document');
 +  }, 'a form that opens a new tab is submitting until the new tab has the response');
 +
 +  promise_test(async (t) => {
-+    const to = server(t);
++    const to = server(t, CLOSES_ITS_TAB);
 +    const $ = fixture(t, `<form id="f" action="resources/server" target="_blank" singlesubmit>${to.field}<button id="b">Go</button></form>`);
 +    await test_driver.click($('b'));
 +    const request = await to.request();
 +    await keeps_submitting($('f'), 1500, 'the state has no time limit: the form is submitting for as long as the new tab waits for the response (#submission-over)');
-+    request.answer({ ...HTML_PAGE, body: '<!doctype html><title>New tab</title><script>window.close()<\/script>' });
++    request.answer(CLOSES_ITS_TAB);
 +    await no_longer_submitting($('f'), 'the new tab has its new document (#submission-over)');
 +  }, 'a form that opens a new tab is submitting for as long as the response takes');
 +

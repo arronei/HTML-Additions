@@ -1,4 +1,4 @@
-From 1a869e1af4a54f89d08aea5b41d4854171af04ca Mon Sep 17 00:00:00 2001
+From b54e6ee02bf8fa7dcfcc0f848d8404c86db0dcfb Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:36:49 -0800
 Subject: [PATCH] [Project Incubator] More built-in commands for button command
@@ -23,31 +23,35 @@ Not upstreamed: an experiment published by Project Incubator.
  third_party/blink/renderer/core/dom/element.h |   5 +
  .../core/events/event_type_names.json5        |   2 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../renderer/core/html/builtin_commands.cc    | 323 ++++++++++++
- .../renderer/core/html/builtin_commands.h     |  57 ++
+ .../renderer/core/html/builtin_commands.cc    | 375 +++++++++++++
+ .../renderer/core/html/builtin_commands.h     |  65 +++
+ .../core/html/forms/html_input_element.cc     |  25 +
+ .../core/html/forms/html_select_element.cc    |  12 +-
  .../core/html/html_details_element.cc         |   4 +-
  .../blink/renderer/core/html/html_element.cc  |  66 ++-
  .../blink/renderer/core/html/keywords.json5   |   7 +
  .../core/html/media/html_media_element.cc     |   4 +-
  .../platform/runtime_enabled_features.json5   |  14 +
- .../wpt_internal/builtin-commands/README.md   |  68 +++
- .../builtin-commands/REQUIREMENTS.md          | 350 +++++++++++++
+ .../wpt_internal/builtin-commands/README.md   |  71 +++
+ .../builtin-commands/REQUIREMENTS.md          | 390 ++++++++++++++
  .../builtin-commands/baseline-passes.json     |  11 +
  .../builtin-commands/copy.https.html          | 464 +++++++++++++++++
  .../builtin-commands/details.html             | 198 +++++++
  .../builtin-commands/edge-cases.https.html    | 191 +++++++
- .../wpt_internal/builtin-commands/events.html | 330 ++++++++++++
+ .../wpt_internal/builtin-commands/events.html | 346 ++++++++++++
  .../builtin-commands/fullscreen.html          | 491 ++++++++++++++++++
- .../wpt_internal/builtin-commands/idl.html    |  87 ++++
- .../manual/accessibility-manual.html          | 142 +++++
+ .../wpt_internal/builtin-commands/idl.html    |  88 ++++
+ .../manual/accessibility-manual.html          | 149 ++++++
  .../manual/share-print-manual.html            | 132 +++++
  .../wpt_internal/builtin-commands/media.html  | 176 +++++++
+ .../builtin-commands/pickers.html             | 139 +++++
  .../wpt_internal/builtin-commands/print.html  | 227 ++++++++
  .../builtin-commands/resources/commands.js    | 164 ++++++
  .../builtin-commands/resources/frame.html     |  13 +
  .../share.optional.https.html                 | 254 +++++++++
+ .../wpt_internal/builtin-commands/steps.html  | 228 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 30 files changed, 3796 insertions(+), 4 deletions(-)
+ 34 files changed, 4326 insertions(+), 5 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/builtin_commands.cc
  create mode 100644 third_party/blink/renderer/core/html/builtin_commands.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/README.md
@@ -62,10 +66,12 @@ Not upstreamed: an experiment published by Project Incubator.
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/manual/accessibility-manual.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/manual/share-print-manual.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/media.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/print.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/resources/commands.js
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/resources/frame.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/share.optional.https.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/steps.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
 index a306559577d2c..0ba67e04fdbd6 100644
@@ -160,15 +166,17 @@ index 4f06276fb30f3..cd9cb5ee70d94 100644
    "canvas/canvas_context_creation_attributes_core.cc",
 diff --git a/third_party/blink/renderer/core/html/builtin_commands.cc b/third_party/blink/renderer/core/html/builtin_commands.cc
 new file mode 100644
-index 0000000000000..f89b9db68bd2b
+index 0000000000000..2efdea4a64598
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/builtin_commands.cc
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,375 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/builtin_commands.h"
++
++#include <limits>
 +
 +#include "base/task/single_thread_task_runner.h"
 +#include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
@@ -192,8 +200,10 @@ index 0000000000000..f89b9db68bd2b
 +#include "third_party/blink/renderer/core/html/html_details_element.h"
 +#include "third_party/blink/renderer/core/html/html_element.h"
 +#include "third_party/blink/renderer/core/html/html_iframe_element.h"
++#include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/keywords.h"
++#include "third_party/blink/renderer/platform/bindings/exception_state.h"
 +#include "third_party/blink/renderer/platform/heap/persistent.h"
 +#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 +#include "third_party/blink/renderer/platform/weborigin/kurl.h"
@@ -386,6 +396,9 @@ index 0000000000000..f89b9db68bd2b
 +      {keywords::kMute, CommandEventType::kToggleMuted},
 +      {keywords::kToggle, CommandEventType::kToggle},
 +      {keywords::kOpen, CommandEventType::kOpen},
++      {keywords::kShowPicker, CommandEventType::kShowPicker},
++      {keywords::kStepUp, CommandEventType::kStepUp},
++      {keywords::kStepDown, CommandEventType::kStepDown},
 +      // "close" is already a dialog command; HTMLDetailsElement accepts it.
 +  };
 +  for (const Keyword& entry : kKeywords) {
@@ -434,6 +447,9 @@ index 0000000000000..f89b9db68bd2b
 +    case CommandEventType::kToggleMuted:
 +    case CommandEventType::kToggle:
 +    case CommandEventType::kOpen:
++    case CommandEventType::kShowPicker:
++    case CommandEventType::kStepUp:
++    case CommandEventType::kStepDown:
 +      return true;
 +    case CommandEventType::kClose:
 +      return IsA<HTMLDetailsElement>(target);
@@ -486,13 +502,55 @@ index 0000000000000..f89b9db68bd2b
 +  }
 +}
 +
++// static
++void BuiltinCommands::StepInput(HTMLInputElement& input,
++                                HTMLElement& invoker,
++                                CommandEventType command) {
++  DCHECK(RuntimeEnabledFeatures::BuiltinCommandsEnabled());
++  DCHECK(command == CommandEventType::kStepUp ||
++         command == CommandEventType::kStepDown);
++  // Range ignores readonly; isMutable() knows that.
++  if (!input.isMutable()) {
++    return;
++  }
++  // The count is the button's value: missing, invalid or 0 means 1, and a
++  // larger number, however many digits, is clamped so it never wraps.
++  unsigned count = 0;
++  if (!ParseHTMLClampedNonNegativeInteger(
++          invoker.FastGetAttribute(html_names::kValueAttr), 0,
++          std::numeric_limits<int>::max(), count) ||
++      !count) {
++    count = 1;
++  }
++  const String old_value = input.Value();
++  // stepUp() and stepDown() throw when the type has no steps or step="any";
++  // the command does nothing then. An empty date field starts from 1970, as
++  // stepUp() does.
++  if (command == CommandEventType::kStepUp) {
++    input.stepUp(static_cast<int>(count), IGNORE_EXCEPTION);
++  } else {
++    input.stepDown(static_cast<int>(count), IGNORE_EXCEPTION);
++  }
++  if (input.Value() == old_value) {
++    return;
++  }
++  // stepUp() set the dirty value flag. Set user validity first, so that
++  // :user-valid already applies in input listeners, then fire input and
++  // change, which bubble and aren't cancelable. The new value is announced to
++  // assistive technology as for any other value change.
++  input.SetUserHasEditedTheField();
++  input.SetUserHasEditedTheFieldAndBlurred();
++  input.DispatchInputEvent();
++  input.DispatchChangeEvent();
++}
++
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/builtin_commands.h b/third_party/blink/renderer/core/html/builtin_commands.h
 new file mode 100644
-index 0000000000000..50853c3970c7b
+index 0000000000000..f4c2257550e35
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/builtin_commands.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,65 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -507,6 +565,7 @@ index 0000000000000..50853c3970c7b
 +namespace blink {
 +
 +class HTMLElement;
++class HTMLInputElement;
 +
 +// Project Incubator: more built-in commands for the command attribute.
 +// https://arronei.github.io/HTML-Additions/builtin-commands/
@@ -541,6 +600,13 @@ index 0000000000000..50853c3970c7b
 +  // https://arronei.github.io/HTML-Additions/builtin-commands/spec/#fullscreen
 +  static bool IsShownFullscreen(Element& target);
 +
++  // Runs step-up or step-down for `input`, by the count in `invoker`'s value
++  // attribute.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps
++  static void StepInput(HTMLInputElement& input,
++                        HTMLElement& invoker,
++                        CommandEventType command);
++
 +  // Runs copy, share, or print for `target`, invoked by `invoker`.
 +  static void RunCommand(HTMLElement& target,
 +                         HTMLElement& invoker,
@@ -550,6 +616,86 @@ index 0000000000000..50853c3970c7b
 +}  // namespace blink
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_BUILTIN_COMMANDS_H_
+diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+index 33f5d0b637b86..f7fd14ebb2bb3 100644
+--- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
+@@ -69,6 +69,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/web_feature.h"
++#include "third_party/blink/renderer/core/html/builtin_commands.h"
+ #include "third_party/blink/renderer/core/html/forms/color_chooser.h"
+ #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
+ #include "third_party/blink/renderer/core/html/forms/email_input_type.h"
+@@ -2740,6 +2741,15 @@ bool HTMLInputElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                              CommandEventType command) {
+   bool parent_is_valid =
+       TextControlElement::IsValidBuiltinCommand(invoker, command);
++  // Project Incubator: show-picker on any input, and step-up and step-down on
++  // any input; they do nothing where stepUp() doesn't apply.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/
++  if (RuntimeEnabledFeatures::BuiltinCommandsEnabled() && !parent_is_valid &&
++      (command == CommandEventType::kShowPicker ||
++       command == CommandEventType::kStepUp ||
++       command == CommandEventType::kStepDown)) {
++    return true;
++  }
+   if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled() ||
+       parent_is_valid) {
+     return parent_is_valid;
+@@ -2765,6 +2775,21 @@ bool HTMLInputElement::HandleCommandInternal(HTMLElement& invoker,
+     return true;
+   }
+ 
++  // Project Incubator: show-picker makes showPicker()'s checks but returns
++  // quietly where it throws; step-up and step-down step by the button's value.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers
++  if (RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
++    if (command == CommandEventType::kShowPicker) {
++      showPicker(IGNORE_EXCEPTION);
++      return true;
++    }
++    if (command == CommandEventType::kStepUp ||
++        command == CommandEventType::kStepDown) {
++      BuiltinCommands::StepInput(*this, invoker, command);
++      return true;
++    }
++  }
++
+   // Step 1. If this is not mutable, then return.
+   if (!isMutable()) {
+     return false;
+diff --git a/third_party/blink/renderer/core/html/forms/html_select_element.cc b/third_party/blink/renderer/core/html/forms/html_select_element.cc
+index ce7288d882c45..ca00ac6948219 100644
+--- a/third_party/blink/renderer/core/html/forms/html_select_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_select_element.cc
+@@ -2064,7 +2064,9 @@ bool HTMLSelectElement::IsValidBuiltinCommand(HTMLElement& invoker,
+                                               CommandEventType command) {
+   bool parent_is_valid =
+       HTMLFormControlElementWithState::IsValidBuiltinCommand(invoker, command);
+-  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled()) {
++  // Project Incubator: BuiltinCommands also enables show-picker.
++  if (!RuntimeEnabledFeatures::HTMLCommandActionsV2Enabled() &&
++      !RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
+     return parent_is_valid;
+   }
+   return parent_is_valid || command == CommandEventType::kShowPicker;
+@@ -2084,6 +2086,14 @@ bool HTMLSelectElement::HandleCommandInternal(HTMLElement& invoker,
+     return false;
+   }
+ 
++  // Project Incubator: showPicker()'s checks, returning quietly where it
++  // throws.
++  // https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers
++  if (RuntimeEnabledFeatures::BuiltinCommandsEnabled()) {
++    showPicker(IGNORE_EXCEPTION);
++    return true;
++  }
++
+   // Step 1. If this is not mutable, then return.
+   if (IsDisabledFormControl()) {
+     return false;
 diff --git a/third_party/blink/renderer/core/html/html_details_element.cc b/third_party/blink/renderer/core/html/html_details_element.cc
 index 5165516c079ab..04ef22b5961b1 100644
 --- a/third_party/blink/renderer/core/html/html_details_element.cc
@@ -756,10 +902,10 @@ index 90770fa9e1fa2..678b230d568bf 100644
      // iterations. This shipped in M148 and the flag can be removed in M150.
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/README.md b/third_party/blink/web_tests/wpt_internal/builtin-commands/README.md
 new file mode 100644
-index 0000000000000..dc2342831283c
+index 0000000000000..cb69b07af43ea
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/README.md
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,71 @@
 +# Built-in commands: tests
 +
 +Conformance tests for the [More Built-in Commands spec](../spec/), for browsers that implement it. They test the spec,
@@ -783,7 +929,7 @@ index 0000000000000..dc2342831283c
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 +test to read it. Tests that need user activation click the button with `testdriver.js`; a test that needs a page
 +without activation, or a document of its own, uses a new same-origin frame,
 +[resources/frame.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/resources/frame.html).
@@ -800,11 +946,13 @@ index 0000000000000..dc2342831283c
 +| [fullscreen.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/fullscreen.html) | `fullscreen`, `request-fullscreen`, and `exit-fullscreen`: entering and leaving, when the target or an element inside it (also in a shadow tree) is the fullscreen element, one level at a time ("one use brings the target back, and a second leaves fullscreen"), the `html` element, `fullscreenerror` and no fullscreen from a click in script, leaving fullscreen without activation, nothing for a target inside or beside the fullscreen element, `request-fullscreen` doing nothing only when the target itself is the fullscreen element, a frame's own document, no unhandled rejection when a request fails, canceling, and the `fullscreen` permissions policy. |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/idl.html) | `button.command` returns each new keyword in lowercase, only for an ASCII case-insensitive match (not with another hyphen character or white space around it), still returns `""` for other keywords such as Open UI's longer names, and keeps the existing and custom commands; the spec's feature detection. |
 +| [media.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/media.html) | `play-pause`, `play`, `pause`, and `mute` on `<audio>` and `<video>`: playing an unmuted element after a real click, following the `paused` attribute, the `muted` IDL attribute (not the content attribute or the volume), no activation needed to pause or mute, no unhandled rejection when playing fails, and canceling. |
++| [pickers.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/pickers.html) | `show-picker` shows a select's picker after a click, consumes the user activation, and does nothing without activation, on a disabled, read-only, or unrendered control, or for a date in a cross-origin frame. |
 +| [print.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/print.html) | `print` prints the button's document, or an iframe's document (also a cross-origin one) and not the page, watched through `beforeprint`; a frame sandboxed without `allow-modals` doesn't print; a click from script prints; canceling stops it. In a browser with a print dialog, each subtest that prints opens one. With no `commandfor` attribute it prints the page and the `command` event fires at the `html` element, where canceling it stops the print; a `commandfor` that names nothing does nothing. |
 +| [share.optional.https.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/share.optional.https.html) | The link `share` builds: the page's URL with the target's `id` as the fragment, or no fragment; a link's or area's own URL, resolved; not for an `<a>` without a valid `href` or another element with an `href` attribute; the document's URL, not its base URL, for an element, and the base URL for a link. Each button is in a frame whose `web-share` permissions policy is `'none'`, so the browser can't share and should copy the link instead, which script can read. That step is a "should", so the file is `.optional`. Also: no user activation, an expired (only sticky) activation, canceling, and the `clipboard-write` policy. With no `commandfor` attribute it shares the page's URL with no fragment. The fallback copy fires `copied` at the button (bubbling, not cancelable), and no `copied` event fires when share neither shares nor copies. |
++| [steps.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/steps.html) | `step-up` and `step-down` on every type with steps: the button's `value` as the number of steps, `min` and `max`, `input` and `change` events only when the value changed, user validity, and nothing on a control that is disabled, read-only, or has no steps. |
 +
-+Without the feature, in stock Chromium, 5 of the 153 subtests pass, all guards in baseline-passes.json. With the
-+polyfill, the runner passes 148 of 153. The 5 in [expected-failures.json](../polyfill/expected-failures.json) are
++Without the feature, in stock Chromium, 5 of the 207 subtests pass, all guards in baseline-passes.json. With the
++polyfill, the runner passes 201 of 207. The 6 in [expected-failures.json](../polyfill/expected-failures.json) are
 +listed in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 +
 +| Subtest | Kind |
@@ -812,6 +960,7 @@ index 0000000000000..dc2342831283c
 +| events.html: "The command event for a new keyword is trusted" | limit of script: script can't fire a trusted event |
 +| copy.https.html: "The copied event is trusted" | limit of script: the same |
 +| print.html: "print on a cross-origin iframe prints the frame's document" | limit of script: script can't print a cross-origin frame |
++| steps.html: "A step sets the control's user validity" | polyfill gap: the polyfill doesn't set user validity |
 +| events.html: "The command event for a new keyword is composed, like the event for an existing one" | polyfill gap: the polyfill's event isn't composed |
 +| events.html: "A print button in a shadow tree, with no commandfor attribute, targets the document element" | polyfill gap: the polyfill doesn't see buttons in shadow trees |
 +
@@ -827,13 +976,13 @@ index 0000000000000..dc2342831283c
 +| Test | What it checks |
 +| --- | --- |
 +| [manual/share-print-manual.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/manual/share-print-manual.html) | The share sheet gets the page's URL with the section's `id` and the page's title, or a link's URL and text; copying needs no permission prompt and is announced; the print dialog prints the whole page, or only an iframe's document; a print button with no `commandfor` prints the whole page, and a share button with none shares the page's URL with no fragment. |
-+| [manual/accessibility-manual.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/manual/accessibility-manual.html) | With the accessibility inspector or a screen reader: details buttons are expanded or collapsed, `play-pause`, `mute`, and `fullscreen` buttons are pressed, every command button controls its target, author ARIA wins, and copying is announced without changing the button's label; a `fullscreen` button is pressed while an element inside its target is fullscreen; a print or share button with no `commandfor` exposes no controlled element. |
++| [manual/accessibility-manual.html](https://github.com/arronei/HTML-Additions/blob/main/builtin-commands/tests/manual/accessibility-manual.html) | With the accessibility inspector or a screen reader: details buttons are expanded or collapsed, `play-pause`, `mute`, and `fullscreen` buttons are pressed, every command button controls its target, author ARIA wins, and copying is announced without changing the button's label; a `fullscreen` button is pressed while an element inside its target is fullscreen; a print or share button with no `commandfor` exposes no controlled element; and a step button's new value is announced. |
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/builtin-commands/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..246465f20a231
+index 0000000000000..465b89244330d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/REQUIREMENTS.md
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,390 @@
 +# More built-in commands: requirements and tests
 +
 +Every testable requirement in the [More Built-in Commands spec](https://arronei.github.io/HTML-Additions/builtin-commands/spec/),
@@ -856,8 +1005,14 @@ index 0000000000000..246465f20a231
 +> "shown fullscreen", rows BC-81 to BC-95 are new, and the subtests that the change renamed or reversed are in the
 +> [approval table](#changes-to-existing-subtests-needs-owner-approval).
 +
-+Summary: 95 requirements. **74 covered** (the links `share` builds are seen through the spec's own "should"
-+fallback, which copies them where the page can't share; the tests force that case), **0 proxy**, **15 partly** (the
++> **Updated 2026-12-24:** `show-picker`, `step-up`, and `step-down` moved into the spec. Rows BC-96 to BC-108 are new, with
++> the files pickers.html and steps.html. The `openable` attribute was in this spec for a short time, and has
++> [its own proposal](../../openable-attribute/) now, so its rows, BC-104 to BC-106, and the file openable.html moved to
++> [its tests](../../openable-attribute/tests/). The idl.html guard "Other keywords, including Open UI's longer names and later commands, are still
++> unknown" now checks `toggle-details`, `share-file`, and `copy-html` in place of `show-picker` and `step-up`.
++
++Summary: 105 requirements. **83 covered** (the links `share` builds are seen through the spec's own "should"
++fallback, which copies them where the page can't share; the tests force that case), **0 proxy**, **16 partly** (the
 +share sheet's contents, the print dialog, the announcements, the permission prompt, and the accessibility mappings
 +have no web-exposed or WebDriver API, so they are manual; playing with sound from a script click depends on the
 +browser's autoplay policy), **0 gaps**, **6 untestable** (an unreachable branch, a read of the clipboard by the user
@@ -865,8 +1020,8 @@ index 0000000000000..246465f20a231
 +
 +Before the template work the tests had 52 subtests, 12 of which passed in a browser without the feature (they
 +checked that a command did nothing, which is also what a browser without it does). After it there were 123; the spec
-+change's own update brought them to 130; now there are 153 (each case of a loop counts as a subtest), and only 5,
-+deliberate guards, pass without the feature. With the polyfill, 148 pass; the 5 expected failures are
++change's own update brought them to 130, and later work to 153; now there are 207 (each case of a loop counts as a
++subtest), and only 5, deliberate guards, pass without the feature. With the polyfill, 201 pass; the 6 expected failures are
 +[below](#polyfill-results).
 +
 +Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
@@ -874,12 +1029,12 @@ index 0000000000000..246465f20a231
 +
 +| ID | Section | Requirement | Test and subtest | How | Status |
 +| --- | --- | --- | --- | --- | --- |
-+| BC-1 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | The `command` attribute gains the keywords `copy`, `share`, `fullscreen`, `request-fullscreen`, `exit-fullscreen`, `print`, `play-pause`, `play`, `pause`, `mute`, `toggle`, and `open`, each with its state. | idl.html: "command returns ${keyword}" (13); events.html: "${keyword} is valid for any HTML element" (6), "${keyword} is valid only for media elements" (4), "${keyword} is valid for details elements" (3) | automated | covered |
++| BC-1 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | The `command` attribute gains the keywords `copy`, `share`, `fullscreen`, `request-fullscreen`, `exit-fullscreen`, `print`, `play-pause`, `play`, `pause`, `mute`, `toggle`, and `open`, each with its state. | idl.html: "command returns ${keyword}" (19); events.html: "${keyword} is valid for any HTML element" (6), "${keyword} is valid only for media elements" (4), "${keyword} is valid for details elements" (3) | automated | covered |
 +| BC-2 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "Each keyword is matched ASCII case-insensitively": any ASCII case matches; Unicode case folding (ſ, ı), a zero-width space, another hyphen character (U+2010, U+2011, U+2212), an underscore or a space in place of the hyphen, or white space around the keyword don't. | idl.html: "command returns ${keyword}", "Only an ASCII case-insensitive match is a keyword", "The setter stores a keyword as given, and the getter returns it in lowercase", "A keyword with another hyphen character, or with white space around it, is not a keyword"; events.html: "Only an ASCII case-insensitive match is a keyword", "The command event carries the lowercased command and the button", "command=\"${attribute}\" with no commandfor attribute fires the command event at the document element" (`PRINT`, `Share`) | automated | covered |
 +| BC-3 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "The existing `close` keyword and its Close state gain `details` as a valid target", and `close` still closes dialogs. | events.html: "close is valid for details elements"; details.html: "open and close set one state", "close closes an open details element, with the usual toggle event", "close still closes dialogs" (guard), "close on a dialog still runs the dialog's own steps, with the button's value as the return value" (guard) | automated | covered |
 +| BC-4 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "A media element is a `video` or `audio` element." | media.html: "The media commands work on video elements", and the other subtests (on `audio`); events.html: "${keyword} is valid only for media elements" | testdriver | covered |
-+| BC-5 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | Note: the keywords have no `--` prefix, so they can't collide with custom commands; `--copy` stays a custom command, and the existing keywords are unchanged. Only the keywords in the table are added: Open UI's longer names (`copy-text`, `toggle-fullscreen`, `toggle-muted`; #alt-names) and the later commands (`show-picker`, `step-up`; #later) aren't keywords. | idl.html: "Existing and custom commands are unchanged" (guard), "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard), "command returns close" (guard) | automated | covered (guards) |
-+| BC-6 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Copy, Share, the three fullscreen states, and Print "are valid for any HTML element": `div`, `span`, `video`. | events.html: "${keyword} is valid for any HTML element" (6), "Commands for any HTML element aren't valid for SVG or MathML elements" (the `span` positive controls) | automated | covered |
++| BC-5 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | Note: the keywords have no `--` prefix, so they can't collide with custom commands; `--copy` stays a custom command, and the existing keywords are unchanged. Only the keywords in the table are added: Open UI's longer names (`copy-text`, `toggle-fullscreen`, `toggle-muted`; #alt-names), `toggle-details` (#alt-details-names), and the later commands (`share-file`, `copy-html`; #later) aren't keywords. | idl.html: "Existing and custom commands are unchanged" (guard), "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard), "command returns close" (guard) | automated | covered (guards) |
++| BC-6 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Copy, Share, the three fullscreen states, and Print "are valid for any HTML element": `div`, `span`, `video`. | events.html: "${keyword} is valid for any HTML element" (9, with the three of BC-97), "Commands for any HTML element aren't valid for SVG or MathML elements" (the `span` positive controls) | automated | covered |
 +| BC-7 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Derived: "any HTML element" excludes SVG and MathML elements. | events.html: "Commands for any HTML element aren't valid for SVG or MathML elements" | automated | covered (see ambiguity 2) |
 +| BC-8 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Play Pause, Play, Pause, and Mute are valid only when the target is a media element (not `div`, `span`, `img`, `details`). | events.html: "${keyword} is valid only for media elements" (4), "Details and media commands are valid only for their own elements, and other dialog commands aren't added to details" | automated | covered |
 +| BC-9 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Toggle, Open, and Close are valid when the target is a `details` element; `toggle` and `open` aren't valid for `dialog`, and no other dialog command (`show-modal`, `request-close`) is added for `details`. | events.html: "${keyword} is valid for details elements" (3), "Details and media commands are valid only for their own elements, and other dialog commands aren't added to details" | automated | covered |
@@ -891,7 +1046,7 @@ index 0000000000000..246465f20a231
 +| BC-15 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | The earlier steps are unchanged: a disabled button runs no command, and a submit button with a form owner submits instead. | events.html: "A disabled button runs no command", "A submit button in a form submits instead of running the command" | automated | covered |
 +| BC-16 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | "The steps that handle custom commands and the popover commands are unchanged", and the new step comes before "the target's command steps, such as a dialog's"; the details row applies only "when target is a `details` element". | details.html: "toggle on a details element that is also a popover opens the details element, not the popover", "close on a dialog still runs the dialog's own steps, with the button's value as the return value" (guard); idl.html: "Existing and custom commands are unchanged" (guard) | automated | covered |
 +| BC-17 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | "Otherwise, if command is in one of the states in the table below, then run that state's steps given target and element": each state runs its own algorithm. | every subtest in BC-20 to BC-66 that sees a command's effect | automated + testdriver | covered |
-+| BC-18 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | Note: the button's document has transient activation when the user clicked the button "or pressed a key on it"; "A script that calls `button.click()` without activation gets the event but not the effect", for copying, sharing, and fullscreen. | copy.https.html: "A click from script, without user activation, doesn't copy", "Pressing ${label} on the button copies" (Enter, Space); share.optional.https.html: "A click from script, without user activation, doesn't share or copy", "A click from script after the user activation expired doesn't share or copy"; copy.https.html: "A click from script after the user activation expired doesn't copy"; fullscreen.html: "A click from script, without user activation, doesn't enter fullscreen", "request-fullscreen from a click in script requests fullscreen, which fails with fullscreenerror" | testdriver | covered |
++| BC-18 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | Note: the button's document has transient activation when the user clicked the button "or pressed a key on it"; "A script that calls `button.click()` without activation gets the event but not the effect", for copying, sharing, fullscreen, and showing a picker (BC-98). | copy.https.html: "A click from script, without user activation, doesn't copy", "Pressing ${label} on the button copies" (Enter, Space); share.optional.https.html: "A click from script, without user activation, doesn't share or copy", "A click from script after the user activation expired doesn't share or copy"; copy.https.html: "A click from script after the user activation expired doesn't copy"; fullscreen.html: "A click from script, without user activation, doesn't enter fullscreen", "request-fullscreen from a click in script requests fullscreen, which fails with fullscreenerror" | testdriver | covered |
 +| BC-19 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation), [#media](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#media) | Note: "playing media with sound" needs the activation, and "Because the user activated the button, autoplay policies let the media play with sound". | media.html: "play-pause plays an unmuted element when the user clicks, and pauses it"; native demo: "“Play / pause” plays the tone with sound after a click" | testdriver + manual | partly: a real click plays an unmuted element; whether a click from script may play one depends on the browser's autoplay policy (Chromium lets a frame play once the top page has had any click), so no test can require it to fail |
 +| BC-20 | [#copy](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy) | Step 1: without transient activation, return; sticky activation (an earlier click whose transient activation expired) isn't enough. | copy.https.html: "A click from script, without user activation, doesn't copy", "A click from script after the user activation expired doesn't copy" | testdriver | covered |
 +| BC-21 | [#copy](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copy) | Step 2.1: a button that targets itself and has a `value` attribute copies that value (an empty one copies nothing, not its label); without one, it copies its text like any element; a button with a value that targets another element, or a target button with a value, copies the target's text. | copy.https.html: "A button that targets itself copies its value", "A button that targets itself with an empty value attribute copies nothing, not its label", "A button that targets itself without a value attribute copies its text", "A button that targets another button copies that button's text, not its value", "A button with a value that targets another element copies the target's text, not its own value" | testdriver | covered |
@@ -969,6 +1124,16 @@ index 0000000000000..246465f20a231
 +| BC-93 | [#copied-event](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#copied-event) | Derived: the user agent fires the event with only `bubbles` set, so `isTrusted` is true and `composed` is false. | copy.https.html: "The copied event is trusted", "The copied event is not composed, and carries no clipboard contents" | testdriver | covered |
 +| BC-94 | [#security-privacy](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#security-privacy) | The `copied` event "carries no clipboard contents": it is a plain `Event`, with no `clipboardData`, `detail`, or `data`. | copy.https.html: "The copied event is not composed, and carries no clipboard contents", "A successful copy fires a copied event at the button" (the `Event` interface) | testdriver | covered |
 +| BC-95 | [#a11y](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#a11y) | Authoring: "A page that changes the label itself, in a `copied` listener, should make sure the change is announced only once." | — | — | untestable: an authoring statement |
++| BC-96 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | The keywords `show-picker`, `step-up`, and `step-down`, each with its state. | idl.html: "command returns ${keyword}" (3 more) | automated | covered |
++| BC-97 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Show Picker is valid for `input` and `select`, Step Up and Step Down for `input`, whatever the element's type or attributes. | events.html: "show-picker is valid for input elements and select elements", "${keyword} is valid for input elements" (2) | automated | covered |
++| BC-98 | [#pickers](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers) | A mutable control shows its picker after a click, which consumes the transient activation; there is none without activation. Only a `select` must be rendered, so a hidden `input` works, and the command never clicks the control. | pickers.html: "show-picker shows a select element's picker", "show-picker on a date input consumes the user activation", "A click from script, without user activation, shows no picker", "show-picker works on a hidden ${type} input" (3) | testdriver | covered (the picker itself is browser UI, seen through `:open` and the activation) |
++| BC-99 | [#pickers](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers) | Nothing on a control that isn't mutable, or a `select` that isn't rendered, and no exception. | pickers.html: "show-picker does nothing on ${name}" (4), "show-picker does nothing on an input in a disabled fieldset" | testdriver | covered |
++| BC-100 | [#pickers](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers) | In a cross-origin frame, only file and color pickers open. | pickers.html: "show-picker shows no date picker in a cross-origin frame", "show-picker shows no select picker in a cross-origin frame", "show-picker shows a ${type} picker in a cross-origin frame" (2) | testdriver | covered |
++| BC-101 | [#steps](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps) | The value moves by one step, or by the button's `value` in steps, for every type with steps, within `min` and `max`. | steps.html: "step-up and step-down work on type=${type}" (7), "The button's value is the number of steps", "A button value that isn't a positive integer means one step", "Steps stay within min and max", "Steps count from min", "A step does nothing when min is greater than max", "A step on an empty number field starts from 0", "A step on an empty date field starts from 1970, as stepUp() does", "A very large number of steps never turns around", "A command listener can change the type before the step" | automated | covered |
++| BC-102 | [#steps](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps) | `input`, then `change`, fire only when the value changed, and the dirty value flag and user validity become true. | steps.html: "A step that changes the value fires input and change", "step-down fires plain input and change events", "A step sets the dirty value flag", "A step sets the control's user validity", "Focus stays on the step button" | automated | covered |
++| BC-103 | [#steps](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps) | Nothing on a control that isn't mutable, a type with no steps, or `step="any"`. | steps.html: "step-up does nothing on ${name}" (5), "Neither step command does anything on ${name}" (4), "readonly doesn't stop a step on a range input" | automated | covered |
++| BC-107 | [#patch-activation](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#patch-activation) | Canceling the `command` event stops the new commands too. | pickers.html: "Canceling the command event shows no picker"; steps.html: "Canceling the command event stops a step" | automated + testdriver | covered |
++| BC-108 | [#a11y](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#a11y) | A step button's new value is announced. | manual/accessibility-manual.html step 9 | manual | partly, as BC-69 |
 +
 +## Subtests that pass in a browser without the feature
 +
@@ -982,7 +1147,7 @@ index 0000000000000..246465f20a231
 +unknown" (since renamed, see the approval table), "Existing and custom commands are unchanged". The eight that weren't guards now first show the
 +feature working (the command event fired, or a positive control), so they fail without it.
 +
-+Now 5 of 153 pass in stock Chromium, all listed in [baseline-passes.json](baseline-passes.json) with a reason: the
++Now 5 of 207 pass in stock Chromium, all listed in [baseline-passes.json](baseline-passes.json) with a reason: the
 +four guards above (the third is now "Other keywords, including Open UI's longer names and later commands, are still
 +unknown") and details.html "close on a dialog still runs the dialog's own steps, with the button's value as the
 +return value". `node tools/run-tests.mjs --baseline builtin-commands` exits 0. Each of the 23 subtests added for the
@@ -1024,13 +1189,15 @@ index 0000000000000..246465f20a231
 +| fullscreen.html: "exit-fullscreen does nothing when its target is fullscreen under another element" | With #stage fullscreen and #inner, inside it, fullscreen on top, `exit-fullscreen` on #stage did nothing and #inner stayed fullscreen. | Renamed "exit-fullscreen on a target under a fullscreen element inside it leaves only the top one": it now leaves fullscreen one level, and #stage is the fullscreen element again. | Wrong per the current spec: #stage is shown fullscreen (#shown-fullscreen), and "one use of the command brings the target back" (#fullscreen, note). |
 +| fullscreen.html: "exit-fullscreen does nothing when the target isn't fullscreen" | Message: "exit-fullscreen exits only if the target is the fullscreen element". | Message: "exits only if the target is shown fullscreen, and nothing is fullscreen" (#fullscreen step 3). | Message only (this reconcile): the old wording stated the earlier rule. |
 +| manual/share-print-manual.html: "Printing the page prints the whole page" (step 4) | The script gave the `html` element `id="html"`, and the button named it with `commandfor="html"`. | The `html` element has no `id`; the script points the button at it with `commandForElement`. The step's instructions and its precondition are the same. | This reconcile: the new step 7 on the same page ("A share button with no commandfor shares the page") expects a link with no fragment, and share puts the target's `id` in the fragment (#share step 5), so the root can't have one (see ambiguity 16). |
++| idl.html: "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard, 2026-12-24, by the spec change's own update in 250c16d; listed here afterward) | Asserted that `show-picker` and `step-up`, among others, read as `""`. | Asserts it for `toggle-details`, `share-file`, and `copy-html` instead. | `show-picker` and `step-up` are keywords now (#keywords). |
++| pickers.html: "show-picker shows no date picker in a cross-origin frame" | Clicked the frame as soon as it loaded. | Uses the helper of the new cross-origin subtests, which first waits until the frame has painted. The assertions are the same. | A click can miss a frame in another process that hasn't painted yet, which made the new subtests time out now and then. |
 +| copy.html and share.optional.html (approved by the owner 2026-12-22; **files renamed**) | The files were served over plain http in Chromium's web tests, where `navigator.clipboard` doesn't exist. | Renamed copy.https.html and share.optional.https.html. Every subtest keeps its name and assertions; `clipboardWrite()` gained a secure-context precondition. | The async clipboard API is only exposed in secure contexts, and a web test is one only when its file name has `.https`. |
 +
 +## Polyfill results
 +
 +`polyfill/expected-failures.json` didn't exist before the template work; it was created with `--update-expectations`
 +and has only been changed that way. Before the template work the runner passed 48 of 52 subtests with the polyfill;
-+after it, 120 of 123; after the spec change's own update, 127 of 130. Now 148 of 153 pass. The 5 expected failures,
++after it, 120 of 123; after the spec change's own update, 127 of 130. Now 201 of 207 pass. The 6 expected failures,
 +each in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 +
 +| Subtest | Kind | Why |
@@ -1038,6 +1205,7 @@ index 0000000000000..246465f20a231
 +| events.html: "The command event for a new keyword is trusted" | limit of script | Script can't fire a trusted event (difference 1). |
 +| copy.https.html: "The copied event is trusted" (new) | limit of script | The same, for the `copied` event (difference 9). |
 +| print.html: "print on a cross-origin iframe prints the frame's document" | limit of script | Script can't call `print()` on a cross-origin window (difference 5). |
++| steps.html: "A step sets the control's user validity" | polyfill gap | The polyfill doesn't set it (difference 13). Script has no direct way, but submitting a temporary form that holds the control would. |
 +| events.html: "The command event for a new keyword is composed, like the event for an existing one" | polyfill gap | The polyfill creates the event without `composed: true` (difference 8); possible in script, not done. |
 +| events.html: "A print button in a shadow tree, with no commandfor attribute, targets the document element" (new) | polyfill gap | The polyfill finds the clicked button from the click event's target, which at `window` is the shadow host, so it runs no command for any button in a shadow tree (difference 12). Reading `event.composedPath()` would close it for open shadow trees; a closed one stays a limit of script. |
 +
@@ -1090,6 +1258,27 @@ index 0000000000000..246465f20a231
 +an ordinary descendant check, which misses a fullscreen element in a shadow tree (script sees the shadow host as the
 +fullscreen element, so the polyfill is right by construction). fullscreen.html: "exit-fullscreen and fullscreen leave
 +fullscreen when the fullscreen element is in a shadow tree inside the target" is there for that.
++
++### For show-picker, step-up, and step-down (2026-12-24)
++
++Fourteen more, each a small change to a copy of the polyfill in /tmp, run against pickers.html and steps.html. Twelve
++were caught. The other two led to an assertion each, marked *, that catches them.
++
++| Mutant | Caught by |
++| --- | --- |
++| A count over 2147483647 wraps around, as in a plain `stepUp()` call | steps.html: "A very large number of steps never turns around" |
++| A count is at most 100 | the same |
++| Steps count from 0 instead of from `min` | steps.html: "Steps count from min" |
++| `readonly` stops only `step-up`; only the control's own `disabled` attribute counts | steps.html: "Neither step command does anything on ${name}" |
++| `step-down` fires no events; `change` is cancelable; `input` is an `InputEvent` | steps.html: "step-down fires plain input and change events" |
++| The control takes focus | steps.html: "Focus stays on the step button" |
++| The step also writes the `value` attribute | steps.html: "A step sets the dirty value flag" * |
++| A step leaves an empty number field empty | steps.html: "A step on an empty number field starts from 0" |
++| A hidden input shows no picker | pickers.html: "show-picker works on a hidden ${type} input" |
++| No picker is shown in any cross-origin frame | pickers.html: "show-picker shows a ${type} picker in a cross-origin frame" |
++| The command clicks the control instead of showing its picker | pickers.html: "show-picker works on a hidden ${type} input" * |
++
++The openable commands weren't in this pass, because they were moving to [a proposal of their own](../../openable-attribute/).
 +
 +## Ambiguities and possible problems in the spec
 +
@@ -1186,7 +1375,7 @@ index 0000000000000..246465f20a231
 +    is related).
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/baseline-passes.json b/third_party/blink/web_tests/wpt_internal/builtin-commands/baseline-passes.json
 new file mode 100644
-index 0000000000000..8a4c077ab181a
+index 0000000000000..00767d9a2e569
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/baseline-passes.json
 @@ -0,0 +1,11 @@
@@ -1198,7 +1387,7 @@ index 0000000000000..8a4c077ab181a
 +  "idl.html": {
 +    "command returns close": "No-regression guard: close is an existing keyword, which the spec keeps (#keywords); button.command returns it in lowercase with or without the feature.",
 +    "Existing and custom commands are unchanged": "No-regression guard: show-modal, toggle-popover, request-close, and custom commands such as --copy read as before; the new keywords have no -- prefix, so they can't collide with custom ones (#keywords, note).",
-+    "Other keywords, including Open UI's longer names and later commands, are still unknown": "No-regression guard: Open UI's longer names, which the spec lists as alternates (copy-text, toggle-fullscreen, toggle-muted), and the later commands (show-picker, step-up) aren't keywords, so button.command returns \"\" for them with or without the feature."
++    "Other keywords, including Open UI's longer names and later commands, are still unknown": "No-regression guard: Open UI's longer names, which the spec lists as alternates (copy-text, toggle-fullscreen, toggle-muted, toggle-details), and the later commands (share-file, copy-html) aren't keywords, so button.command returns \"\" for them with or without the feature."
 +  }
 +}
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/copy.https.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/copy.https.html
@@ -2074,10 +2263,10 @@ index 0000000000000..53dcf58c0a591
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/events.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/events.html
 new file mode 100644
-index 0000000000000..6efe780313967
+index 0000000000000..127a9f046a0c2
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/events.html
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,346 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Built-in commands: valid targets and the command event</title>
@@ -2110,6 +2299,7 @@ index 0000000000000..6efe780313967
 +  const ANY = ['copy', 'share', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print'];
 +  const MEDIA = ['play-pause', 'play', 'pause', 'mute'];
 +  const DETAILS = ['toggle', 'open', 'close'];
++  const STEPS = ['step-up', 'step-down'];
 +  const VALID = 'a valid command fires a command event at its target (#valid-commands)';
 +  const INVALID = 'a command that isn\'t valid for its target fires no command event (#valid-commands)';
 +
@@ -2135,6 +2325,20 @@ index 0000000000000..6efe780313967
 +      assert_array_equals(commandsFor(t, '<video id="t"></video>', keyword), [], `${keyword} on a <video>: ${INVALID}`);
 +      if (keyword !== 'close') assert_array_equals(commandsFor(t, '<dialog id="t"></dialog>', keyword), [], `${keyword} on a <dialog>: ${INVALID}`);
 +    }, `${keyword} is valid for details elements`);
++  }
++
++  for (const keyword of ['show-picker', ...STEPS]) {
++    test((t) => {
++      for (const type of ['number', 'date', 'text', 'checkbox']) {
++        assert_array_equals(commandsFor(t, `<input id="t" type="${type}">`, keyword), [keyword],
++          `${keyword} on an <input type=${type}>: validity depends on the element, not on its type, so ${VALID}`);
++      }
++      const select = keyword === 'show-picker' ? [keyword] : [];
++      assert_array_equals(commandsFor(t, '<select id="t"></select>', keyword), select, `${keyword} on a <select>: ${select.length ? VALID : INVALID}`);
++      for (const html of ['<textarea id="t"></textarea>', '<div id="t"></div>', '<details id="t"></details>']) {
++        assert_array_equals(commandsFor(t, html, keyword), [], `${keyword} on ${html}: ${INVALID}`);
++      }
++    }, `${keyword} is valid for input elements${keyword === 'show-picker' ? ' and select elements' : ''}`);
 +  }
 +
 +  test((t) => {
@@ -2370,7 +2574,8 @@ index 0000000000000..6efe780313967
 +    const $ = fixture(t, '<button id="b" command="print">Print</button>');
 +    assert_array_equals(described(commandsAnywhere($('b'))), ['print at <html>'],
 +      'positive control: a print button with no commandfor attribute fires its command event at the document element (#no-target)');
-+    for (const keyword of ['copy', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', ...MEDIA, ...DETAILS]) {
++    for (const keyword of ['copy', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', ...MEDIA, ...DETAILS,
++      'show-picker', ...STEPS]) {
 +      $('b').setAttribute('command', keyword);
 +      assert_array_equals(described(commandsAnywhere($('b'))), [],
 +        `${keyword} with no commandfor attribute: "Every other command needs a commandfor attribute", so the button has no ` +
@@ -2907,10 +3112,10 @@ index 0000000000000..18685968f444d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html
 new file mode 100644
-index 0000000000000..95e58be65cc94
+index 0000000000000..5f77a0c55dedb
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/idl.html
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,88 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Built-in commands: the command IDL attribute</title>
@@ -2921,7 +3126,8 @@ index 0000000000000..95e58be65cc94
 +<script>
 +  'use strict';
 +  const KEYWORDS = ['copy', 'share', 'fullscreen', 'request-fullscreen', 'exit-fullscreen', 'print',
-+    'play-pause', 'play', 'pause', 'mute', 'toggle', 'open', 'close'];
++    'play-pause', 'play', 'pause', 'mute', 'toggle', 'open', 'close',
++    'show-picker', 'step-up', 'step-down'];
 +
 +  for (const keyword of KEYWORDS) {
 +    test(() => {
@@ -2938,7 +3144,7 @@ index 0000000000000..95e58be65cc94
 +
 +  test(() => {
 +    const button = document.createElement('button');
-+    for (const value of ['copy-text', 'copytext', 'copy ', 'toggle-fullscreen', 'toggle-muted', 'show-picker', 'step-up']) {
++    for (const value of ['copy-text', 'copytext', 'copy ', 'toggle-fullscreen', 'toggle-muted', 'toggle-details', 'share-file', 'copy-html']) {
 +      button.setAttribute('command', value);
 +      assert_equals(button.command, '', `command="${value}" isn't a keyword (Open UI's longer names are alternates, #alt-names, and later commands are in #later)`);
 +    }
@@ -3000,10 +3206,10 @@ index 0000000000000..95e58be65cc94
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/manual/accessibility-manual.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/manual/accessibility-manual.html
 new file mode 100644
-index 0000000000000..4e865c1f010f4
+index 0000000000000..9fed46becb04b
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/manual/accessibility-manual.html
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,149 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Built-in commands: the states that command buttons expose (manual)</title>
@@ -3097,6 +3303,13 @@ index 0000000000000..4e865c1f010f4
 +  <p>Inspect both buttons. They have no <code>commandfor</code> attribute, so they control the page, and should
 +    expose no controlled element (Chrome: no "Controls" line), unlike "Copy" in step 5, which lists the
 +    <code>pre</code> element (#a11y).</p>
++</div>
++<div class="step" data-step="steps" data-target="qty" data-command="step-up">
++  <h2>9. The new value is announced after a step</h2>
++  <label for="qty">Quantity</label> <input id="qty" type="number" value="1">
++  <button commandfor="qty" command="step-up" aria-label="One more">+</button>
++  <p>With a screen reader on, press "One more". Focus stays on the button, and the screen reader should announce the new
++    quantity (#a11y).</p>
 +</div>
 +
 +<script>
@@ -3465,6 +3678,151 @@ index 0000000000000..6f79bfaf5c4c6
 +    assert_array_equals(rejections.map(String), [],
 +      'the command ignores the promise that playing returns, so its rejection isn\'t reported as unhandled (#media step 5)');
 +  }, 'play on an element that can\'t play reports no unhandled rejection');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
+new file mode 100644
+index 0000000000000..cac5aef978e7a
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
+@@ -0,0 +1,139 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: show-picker</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // A picker is browser UI, but showing one has two effects that script can see: a select element matches :open, and the
++  // page's transient activation is consumed ("show the picker, if applicable", HTML).
++
++  // This runs before any real click, while the page has no user activation.
++  test((t) => {
++    const $ = fixture(t, `<select id="s"><option>A</select><button id="b" commandfor="s" command="show-picker">Pick</button>`);
++    const events = recordCommands($('s'));
++    assert_false(navigator.userActivation.isActive, 'precondition: the page has no transient activation');
++    $('b').click();
++    assert_command_fired(events, 'show-picker', 'show-picker from a click in script');
++    assert_false($('s').matches(':open'), 'without transient activation, no picker is shown (#pickers)');
++  }, 'A click from script, without user activation, shows no picker');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<select id="s"><option>A<option>B</select><button id="b" commandfor="s" command="show-picker">Pick</button>`);
++    await test_driver.click($('b'));
++    assert_true($('s').matches(':open'), 'show-picker on a select element shows its picker after a click (#pickers)');
++  }, 'show-picker shows a select element\'s picker');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="d" type="date"><button id="b" commandfor="d" command="show-picker">Pick</button>');
++    const events = recordCommands($('d'));
++    await test_driver.click($('b'));
++    assert_command_fired(events, 'show-picker', 'show-picker on a date input');
++    assert_false(navigator.userActivation.isActive, 'showing the picker consumes the transient activation (#pickers, note)');
++  }, 'show-picker on a date input consumes the user activation');
++
++  const NOTHING = {
++    'a disabled select element': '<select id="x" disabled><option>A</select>',
++    'a select element that is not rendered': '<select id="x" hidden><option>A</select>',
++    'a disabled date input': '<input id="x" type="date" disabled>',
++    'a read-only date input': '<input id="x" type="date" readonly>',
++  };
++  for (const [name, html] of Object.entries(NOTHING)) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `${html}<button id="b" commandfor="x" command="show-picker">Pick</button>`);
++      const events = recordCommands($('x'));
++      const errors = [];
++      const listener = (event) => errors.push(event.message);
++      addEventListener('error', listener);
++      t.add_cleanup(() => removeEventListener('error', listener));
++      await test_driver.click($('b'));
++      assert_command_fired(events, 'show-picker', `show-picker on ${name}`);
++      assert_true(navigator.userActivation.isActive, `on ${name} the command returns before it shows a picker, so the activation is left (#pickers)`);
++      assert_false($('x').matches(':open'), `no picker is shown for ${name} (#pickers)`);
++      assert_array_equals(errors, [], 'where showPicker() throws, the command does nothing (#pickers, note)');
++    }, `show-picker does nothing on ${name}`);
++  }
++
++  for (const type of ['file', 'color', 'date']) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `<input id="x" type="${type}" hidden><button id="b" commandfor="x" command="show-picker">Pick</button>`);
++      const events = recordCommands($('x'));
++      let clicks = 0;
++      $('x').addEventListener('click', () => clicks++);
++      await test_driver.click($('b'));
++      assert_command_fired(events, 'show-picker', `show-picker on a hidden ${type} input`);
++      assert_equals(clicks, 0, 'the command shows the picker without clicking the control (#pickers)');
++      assert_false(navigator.userActivation.isActive,
++        'only a select element must be rendered, so a hidden input shows its picker, which consumes the activation (#pickers, #example-show-picker)');
++    }, `show-picker works on a hidden ${type} input`);
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<fieldset disabled><input id="x" type="date"></fieldset><button id="b" commandfor="x" command="show-picker">Pick</button>');
++    const events = recordCommands($('x'));
++    await test_driver.click($('b'));
++    assert_command_fired(events, 'show-picker', 'show-picker on an input in a disabled fieldset');
++    assert_true(navigator.userActivation.isActive, 'a control in a disabled fieldset isn\'t mutable, so no picker is shown and the activation is left (#pickers)');
++  }, 'show-picker does nothing on an input in a disabled fieldset');
++
++  // A sandboxed frame has an opaque origin, so it is cross-origin with this page. Its one button fills it, and it reports
++  // each command event, and whether the activation is still there afterward.
++  async function activeAfterPickerInCrossOriginFrame(t, control) {
++    const polyfill = new URLSearchParams(location.search).has('polyfill')
++      ? `<script src="${new URL('../polyfill/builtin-commands.js', location.href)}"><\/script>` : '';
++    const frame = document.createElement('iframe');
++    frame.sandbox = 'allow-scripts';
++    frame.style.cssText = 'width: 200px; height: 100px; border: 0';
++    frame.srcdoc = `<!doctype html>${polyfill}<body style="margin: 0">${control}
++      <button commandfor="d" command="show-picker" style="position: absolute; inset: 0">Pick</button>
++      <script>
++        const commands = [];
++        document.getElementById('d').addEventListener('command', (event) => commands.push(event.command));
++        document.querySelector('button').addEventListener('click', () => setTimeout(() =>
++          parent.postMessage({ commands, origin, active: navigator.userActivation.isActive }, '*')));
++        requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('painted', '*')));
++      <\/script>`;
++    const message = () => new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
++    const painted = message();
++    document.body.append(frame);
++    t.add_cleanup(() => frame.remove());
++    // The frame can be in another process, where a click reaches it only once both documents have painted.
++    await painted;
++    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++    const answer = message();
++    await test_driver.click(frame);
++    const { commands, origin, active } = await answer;
++    assert_equals(origin, 'null', 'precondition: the frame has an opaque origin');
++    assert_array_equals(commands, ['show-picker'], 'precondition: the command event fires in the frame (#valid-commands)');
++    return active;
++  }
++  for (const type of ['file', 'color']) {
++    promise_test(async (t) => {
++      assert_false(await activeAfterPickerInCrossOriginFrame(t, `<input id="d" type="${type}" style="position: absolute; opacity: 0">`),
++        `a ${type} picker is allowed in a cross-origin frame, and showing it consumes the activation (#pickers)`);
++    }, `show-picker shows a ${type} picker in a cross-origin frame`);
++  }
++  promise_test(async (t) => {
++    assert_true(await activeAfterPickerInCrossOriginFrame(t, '<select id="d" style="position: absolute; opacity: 0"><option>A</select>'),
++      'a select element\'s picker isn\'t shown in a cross-origin frame, so the activation is left (#pickers)');
++  }, 'show-picker shows no select picker in a cross-origin frame');
++
++  promise_test(async (t) => {
++    assert_true(await activeAfterPickerInCrossOriginFrame(t, '<input id="d" type="date" style="position: absolute; opacity: 0">'),
++      'a date picker isn\'t shown in a cross-origin frame, so the activation isn\'t consumed (#pickers)');
++  }, 'show-picker shows no date picker in a cross-origin frame');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<select id="s"><option>A</select><button id="b" commandfor="s" command="show-picker">Pick</button>`);
++    const events = recordCommands($('s'), { cancel: true });
++    await test_driver.click($('b'));
++    assert_command_fired(events, 'show-picker', 'a canceled show-picker');
++    assert_false($('s').matches(':open'), 'canceling the command event stops the command (#patch-activation)');
++  }, 'Canceling the command event shows no picker');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/print.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/print.html
 new file mode 100644
@@ -4147,6 +4505,240 @@ index 0000000000000..0123c3fe568d7
 +    r = await share(frame, frame.$('t'));
 +    await t.step_wait(() => seen.length === 1, 'positive control: a real click copies the link and fires copied (#share, #copied-event)', 3000, 50);
 +  }, 'No copied event fires when share neither shares nor copies');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/steps.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/steps.html
+new file mode 100644
+index 0000000000000..e35234de0f81f
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/steps.html
+@@ -0,0 +1,228 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Built-in commands: step-up and step-down</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#steps">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/commands.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // An input with the attributes given, and a step-up and a step-down button; value sets the buttons' value attribute.
++  const setup = (t, attributes, value = null) => fixture(t, `<input id="i" ${attributes}>
++    <button id="up" commandfor="i" command="step-up" ${value === null ? '' : `value="${value}"`}></button>
++    <button id="down" commandfor="i" command="step-down" ${value === null ? '' : `value="${value}"`}></button>`);
++
++  for (const [type, value, up] of [
++    ['number', '1', '2'],
++    ['range', '50', '51'],
++    ['date', '2026-12-31', '2027-01-01'],
++    ['month', '2026-12', '2027-01'],
++    ['week', '2026-W10', '2026-W11'],
++    ['time', '10:59', '11:00'],
++    ['datetime-local', '2026-12-31T23:59', '2027-01-01T00:00'],
++  ]) {
++    test((t) => {
++      const $ = setup(t, `type="${type}" value="${value}"`);
++      $('up').click();
++      assert_equals($('i').value, up, `step-up raises a ${type} input by one step, with no user activation needed (#steps)`);
++      $('down').click();
++      assert_equals($('i').value, value, `step-down lowers a ${type} input by one step (#steps)`);
++    }, `step-up and step-down work on type=${type}`);
++  }
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="0" step="0.5"', '10');
++    $('up').click();
++    assert_equals($('i').value, '5', 'the button\'s value is a number of steps, so 10 steps of 0.5 are 5 (#steps, #example-step)');
++    $('down').click();
++    assert_equals($('i').value, '0', 'step-down uses the button\'s value too (#steps)');
++  }, 'The button\'s value is the number of steps');
++
++  test((t) => {
++    for (const [value, expected] of [['', '1'], ['0', '1'], ['-3', '1'], ['abc', '1'], ['3', '3'], [' 3', '3'], ['3.9', '3'], ['3px', '3']]) {
++      const $ = setup(t, 'type="number" value="0"', value);
++      $('up').click();
++      assert_equals($('i').value, expected,
++        `value="${value}": parsed with the rules for parsing non-negative integers, and an error or 0 means one step (#steps)`);
++      $('i').parentNode.remove();
++    }
++  }, 'A button value that isn\'t a positive integer means one step');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="8" min="0" max="10"', '5');
++    $('up').click();
++    assert_equals($('i').value, '10', 'the value stays within max, as stepUp() keeps it (#steps)');
++    for (let n = 0; n < 3; n++) $('down').click();
++    assert_equals($('i').value, '0', 'the value stays within min, as stepDown() keeps it (#steps)');
++  }, 'Steps stay within min and max');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="1" max="2"');
++    const seen = [];
++    for (const type of ['input', 'change']) {
++      $('i').parentNode.addEventListener(type, (event) => {
++        assert_equals(event.target, $('i'), `${type} fires at the input, and bubbles (#steps)`);
++        assert_equals(event.composed, type === 'input', `${type}: composed is ${type === 'input'} (#steps)`);
++        seen.push(`${type}: ${$('i').value}`);
++      });
++    }
++    $('up').click();
++    assert_array_equals(seen, ['input: 2', 'change: 2'], 'a step fires input, then change, after the value changed (#steps)');
++    $('up').click();
++    assert_array_equals(seen, ['input: 2', 'change: 2'], 'a step that changes nothing, here at max, fires nothing (#steps)');
++  }, 'A step that changes the value fires input and change');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="7" max="5"');
++    assert_false($('i').matches(':user-invalid'), 'precondition: the user has not changed the control');
++    $('down').click();
++    $('i').max = '1';
++    assert_true($('i').matches(':user-invalid'), 'a step sets user validity to true, so an invalid control matches :user-invalid (#steps)');
++  }, 'A step sets the control\'s user validity');
++
++  for (const [name, attributes] of Object.entries({
++    'a disabled input': 'type="number" value="1" disabled',
++    'a read-only input': 'type="number" value="1" readonly',
++    'an input with step="any"': 'type="number" value="1" step="any"',
++    'a text input': 'type="text" value="1"',
++    'a checkbox': 'type="checkbox" value="1"',
++  })) {
++    test((t) => {
++      const $ = setup(t, attributes);
++      const events = recordCommands($('i'));
++      let changed = false;
++      $('i').addEventListener('input', () => { changed = true; });
++      $('up').click();
++      assert_command_fired(events, 'step-up', `step-up on ${name}`);
++      assert_equals($('i').value, '1', `step-up leaves ${name} alone (#steps)`);
++      assert_false(changed, `step-up fires no input event on ${name} (#steps)`);
++    }, `step-up does nothing on ${name}`);
++  }
++
++  test((t) => {
++    const $ = setup(t, 'type="range" value="50" readonly');
++    $('up').click();
++    assert_equals($('i').value, '51', 'readonly doesn\'t apply to a range, so it is still mutable (HTML, #steps)');
++  }, 'readonly doesn\'t stop a step on a range input');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="1"');
++    const events = recordCommands($('i'), { cancel: true });
++    $('up').click();
++    assert_command_fired(events, 'step-up', 'a canceled step-up');
++    assert_equals($('i').value, '1', 'canceling the command event stops the command (#patch-activation)');
++  }, 'Canceling the command event stops a step');
++
++  test((t) => {
++    for (const value of ['2147483647', '2147483648', '4294967295', '4294967296', '99999999999999999999']) {
++      const $ = setup(t, 'type="number" value="5" min="0" max="10"', value);
++      $('up').click();
++      assert_equals($('i').value, '10', `step-up with value="${value}" goes up to max: a count over 2147483647 becomes 2147483647, and never wraps around (#steps)`);
++      $('down').click();
++      assert_equals($('i').value, '0', `step-down with value="${value}" goes down to min (#steps)`);
++      $('i').parentNode.remove();
++    }
++    const $ = setup(t, 'type="number" value="0"', '500');
++    $('up').click();
++    assert_equals($('i').value, '500', 'a count below the limit is used as it is (#steps)');
++  }, 'A very large number of steps never turns around');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="1" min="1" step="10"');
++    $('up').click();
++    assert_equals($('i').value, '11', 'steps count from the step base, which is min here, so the next value is 11, not 10 (#steps)');
++    $('down').click();
++    assert_equals($('i').value, '1', 'and back (#steps)');
++  }, 'Steps count from min');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="20" min="15" max="10"');
++    const events = recordCommands($('i'));
++    $('up').click();
++    assert_command_fired(events, 'step-up', 'step-up on a field whose min is over its max');
++    assert_equals($('i').value, '20', 'stepUp() does nothing when min is greater than max, so the command does nothing either (#steps)');
++  }, 'A step does nothing when min is greater than max');
++
++  test((t) => {
++    const $ = setup(t, 'type="number"');
++    $('up').click();
++    assert_equals($('i').value, '1', 'an empty number field counts as 0, as stepUp() counts it (#steps)');
++    $('i').value = '';
++    $('down').click();
++    assert_equals($('i').value, '-1', 'also for step-down (#steps)');
++  }, 'A step on an empty number field starts from 0');
++
++  test((t) => {
++    for (const [type, up, down] of [['date', '1970-01-02', '1969-12-31'], ['month', '1970-02', '1969-12'],
++      ['datetime-local', '1970-01-01T00:01', '1969-12-31T23:59']]) {
++      const $ = setup(t, `type="${type}"`);
++      $('up').click();
++      assert_equals($('i').value, up, `step-up on an empty ${type} field starts from 1970, as stepUp() does (#steps)`);
++      $('i').value = '';
++      $('down').click();
++      assert_equals($('i').value, down, `step-down on an empty ${type} field starts from 1970, as stepDown() does (#steps)`);
++      $('i').parentNode.remove();
++    }
++    const $ = setup(t, 'type="date" min="2026-12-24"');
++    $('up').click();
++    assert_equals($('i').value, '2026-12-24', 'with a later min, step-up on an empty date field gives min (#steps)');
++  }, 'A step on an empty date field starts from 1970, as stepUp() does');
++
++  for (const [name, html] of Object.entries({
++    'a disabled input': '<input id="i" type="number" value="5" disabled>',
++    'an input in a disabled fieldset': '<fieldset disabled><input id="i" type="number" value="5"></fieldset>',
++    'a read-only input': '<input id="i" type="number" value="5" readonly>',
++    'an input with step="any"': '<input id="i" type="number" value="5" step="any">',
++  })) {
++    test((t) => {
++      const $ = fixture(t, `${html}<button id="up" commandfor="i" command="step-up"></button><button id="down" commandfor="i" command="step-down"></button>`);
++      const events = recordCommands($('i'));
++      const seen = [];
++      for (const type of ['input', 'change']) $('i').addEventListener(type, () => seen.push(type));
++      for (const id of ['up', 'down']) {
++        $(id).click();
++        assert_command_fired(events.splice(0), `step-${id}`, `step-${id} on ${name}`);
++        assert_equals($('i').value, '5', `step-${id} leaves ${name} alone (#steps)`);
++      }
++      assert_array_equals(seen, [], 'and no input or change event fires (#steps)');
++    }, `Neither step command does anything on ${name}`);
++  }
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="5"');
++    const seen = [];
++    for (const type of ['input', 'change']) $('i').addEventListener(type, (event) => seen.push(event));
++    $('down').click();
++    assert_array_equals(seen.map((event) => event.type), ['input', 'change'], 'step-down fires input, then change (#steps)');
++    for (const event of seen) {
++      assert_equals(Object.getPrototypeOf(event), Event.prototype, `${event.type} is a plain Event (#steps: "fire an event")`);
++      assert_false(event.cancelable, `${event.type} isn't cancelable (#steps)`);
++    }
++  }, 'step-down fires plain input and change events');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="5"');
++    $('up').click();
++    assert_equals($('i').value, '6', 'precondition: the step changed the value (#steps)');
++    assert_equals($('i').getAttribute('value'), '5', 'the step changes the value, not the value attribute (#steps)');
++    $('i').setAttribute('value', '50');
++    assert_equals($('i').value, '6', 'a step sets the dirty value flag, so the value no longer follows the value attribute (#steps)');
++  }, 'A step sets the dirty value flag');
++
++  test((t) => {
++    const $ = setup(t, 'type="number" value="5"');
++    $('up').focus();
++    $('up').click();
++    assert_equals($('i').value, '6', 'precondition: the step changed the value (#steps)');
++    assert_equals(document.activeElement, $('up'), 'focus stays on the step button, not on the control (#a11y)');
++  }, 'Focus stays on the step button');
++
++  test((t) => {
++    const $ = setup(t, 'type="text" value="5"');
++    $('i').addEventListener('command', () => { $('i').type = 'number'; }, { once: true });
++    $('up').click();
++    assert_equals($('i').value, '6', 'the step runs after the command event, so it sees the type that a listener set (#patch-activation, #steps)');
++  }, 'A command listener can change the type before the step');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
 index 275d25563a328..05a61187de221 100644

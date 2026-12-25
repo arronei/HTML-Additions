@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element-v2), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 271 of 300 tests.** See the Checks table and the results page. |
 | Runtime flag | `TabsElementV2` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 271/300 proposal tests; web_tests: 12 tests ran as expected, 3 didn't: New failures: wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/keyboard.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 421 tests ran as expected, 7 didn't: 4 of them also fail without the feature. New failures: wpt_internal/tabs-element-v2/keyboard.html, wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/examples.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 409 tests ran as expected, 4 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -65,6 +65,9 @@ Adds the `tabs`, `tabstrip`, `tab`, `tabpanels` and `tabpanel` elements, gated o
 - Every tabpanel gets a display-lock context marked as a details slot so find-in-page can reveal it; revealing a panel reports itself as `revealed_details`, so it counts in the details use counters.
 - Level 2 parts of the proposal get no code.
 - At the parser's maximum tree depth, a parser-made tab strip is dropped (content is lost, no crash).
+- Position in set and set size follow reading-flow order.
+- tabIndex and the strip stop read layout without updating it, so they can be stale before the next layout.
+- A selection change marks every tab dirty for accessibility, which is quadratic in the number of tabs.
 
 ## Before you start
 
@@ -140,6 +143,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/page/focus_controller.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.h`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`

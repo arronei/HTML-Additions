@@ -1,4 +1,4 @@
-From 8f99ccce26728c03e0fed83e450df8983a9c1363 Mon Sep 17 00:00:00 2001
+From 7487a5ca861cf86afbf20aebddf4bb0167cf6fa3 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:36:03 -0800
 Subject: [PATCH] [Project Incubator] The autosave attribute on <form>
@@ -22,14 +22,14 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/dom/global_event_handlers.idl        |   3 +
  .../core/events/event_type_names.json5        |   1 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../renderer/core/html/forms/form_autosave.cc | 747 ++++++++++++++++++
+ .../renderer/core/html/forms/form_autosave.cc | 761 ++++++++++++++++++
  .../renderer/core/html/forms/form_autosave.h  | 110 +++
  .../core/html/forms/form_controller.cc        |  29 +
  .../core/html/forms/form_controller.h         |   5 +
  .../html/forms/html_form_control_element.cc   |  11 +
  .../html_form_control_element_with_state.h    |  10 +
- .../core/html/forms/html_form_element.cc      | 140 ++++
- .../core/html/forms/html_form_element.h       |  44 ++
+ .../core/html/forms/html_form_element.cc      | 150 ++++
+ .../core/html/forms/html_form_element.h       |  46 ++
  .../core/html/forms/html_form_element.idl     |   5 +
  .../core/html/forms/html_input_element.cc     |  29 +
  .../core/html/forms/html_input_element.h      |   5 +
@@ -43,13 +43,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/loader/document_loader.cc   |   9 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/autosave-attribute/README.md |  66 ++
- .../autosave-attribute/REQUIREMENTS.md        | 349 ++++++++
+ .../autosave-attribute/REQUIREMENTS.md        | 354 ++++++++
  .../autosave-attribute/baseline-passes.json   |   5 +
  .../autosave-attribute/clearing.html          | 198 +++++
  .../autosave-attribute/edge-cases.html        | 326 ++++++++
  .../autosave-attribute/exclusions.html        | 159 ++++
  .../wpt_internal/autosave-attribute/idl.html  | 131 +++
- .../wpt_internal/autosave-attribute/keys.html | 263 ++++++
+ .../wpt_internal/autosave-attribute/keys.html | 332 ++++++++
  .../autosave-attribute/late-controls.html     | 378 +++++++++
  .../manual/persistence-manual.html            | 101 +++
  .../recommendations.optional.html             |  48 ++
@@ -61,12 +61,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../resources/submitted.html                  |   4 +
  .../autosave-attribute/restore-timing.html    | 247 ++++++
  .../autosave-attribute/restore-values.html    | 382 +++++++++
- .../autosave-attribute/restore.html           | 190 +++++
+ .../autosave-attribute/restore.html           | 254 ++++++
  .../autosave-attribute/saving.html            | 365 +++++++++
  .../autosave-attribute/session-history.html   | 162 ++++
  .../autosave-attribute/stale.html             | 157 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 53 files changed, 4974 insertions(+)
+ 53 files changed, 5138 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
@@ -291,10 +291,10 @@ index 4f06276fb30f3..d50d92aefc855 100644
    "forms/form_controller.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/form_autosave.cc b/third_party/blink/renderer/core/html/forms/form_autosave.cc
 new file mode 100644
-index 0000000000000..ef8930512960a
+index 0000000000000..66d4ecefa29c2
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/form_autosave.cc
-@@ -0,0 +1,747 @@
+@@ -0,0 +1,761 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -416,6 +416,10 @@ index 0000000000000..ef8930512960a
 +    builder.Append("name:");
 +    builder.Append(value);
 +    return builder.ToString();
++  }
++  // A form outside the page has no place in its order, so it has no key.
++  if (!form.isConnected()) {
++    return String();
 +  }
 +  KURL page = form.GetDocument().Url();
 +  page.SetQuery(String());
@@ -763,15 +767,19 @@ index 0000000000000..ef8930512960a
 +  bool has_store = !key.IsNull() && !store_key.IsNull();
 +  // The draft is still to be restored, and saving now would replace it. The
 +  // pending flag stays true, so the form saves once it has been restored.
-+  if (has_store && !form.autosave_restored_ &&
-+      !form.GetDocument().AutosaveDraftsRestored() &&
-+      HasDraft(store_key, key)) {
++  if (form.autosave_restoring_ ||
++      (has_store && !form.autosave_restored_ &&
++       (!form.isConnected() ||
++        !form.GetDocument().AutosaveDraftsRestored()) &&
++       HasDraft(store_key, key))) {
 +    return;
 +  }
-+  form.autosave_pending_ = false;
++  // With no key (an empty autosave value outside the page) the form stays
++  // pending, and saves once it has a key again.
 +  if (!has_store) {
 +    return;
 +  }
++  form.autosave_pending_ = false;
 +  // From here on the draft is this form's own, so it isn't restored to it.
 +  form.autosave_restored_ = true;
 +  Vector<DraftEntry> entries;
@@ -846,8 +854,14 @@ index 0000000000000..ef8930512960a
 +  // Copy the entries: the restore event's listeners can change the store.
 +  Vector<DraftEntry> entries = found->value.entries;
 +
-+  if (form.DispatchEvent(*Event::CreateCancelableBubble(
-+          event_type_names::kRestore)) != DispatchEventResult::kNotCanceled) {
++  // While the restore event fires, saving would replace the draft.
++  DispatchEventResult result = DispatchEventResult::kNotCanceled;
++  {
++    base::AutoReset<bool> restoring(&form.autosave_restoring_, true);
++    result = form.DispatchEvent(
++        *Event::CreateCancelableBubble(event_type_names::kRestore));
++  }
++  if (result != DispatchEventResult::kNotCanceled) {
 +    return;
 +  }
 +
@@ -1283,7 +1297,7 @@ index 74179b1c6564c..0f06bd3f4af81 100644
    // instrument, or one-time code) was filled into this form control.
    bool sensitive_value_filled_ = false;
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.cc b/third_party/blink/renderer/core/html/forms/html_form_element.cc
-index 3449111456082..33a8cee5ee7ea 100644
+index 3449111456082..b37fb5d43b71f 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_form_element.cc
 @@ -56,6 +56,7 @@
@@ -1302,7 +1316,7 @@ index 3449111456082..33a8cee5ee7ea 100644
    HTMLElement::Trace(visitor);
  }
  
-@@ -517,10 +519,122 @@ Node::InsertionNotificationRequest HTMLFormElement::InsertedInto(
+@@ -517,10 +519,132 @@ Node::InsertionNotificationRequest HTMLFormElement::InsertedInto(
      GetDocument().DidChangeFormRelatedElementDynamically(
          this, WebFormRelatedChangeType::kAdd);
      ScheduleDeclarativeWebMCPToolRegistration();
@@ -1310,9 +1324,14 @@ index 3449111456082..33a8cee5ee7ea 100644
 +    // their post-connection steps.
 +    // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-post-connection
 +    if (RuntimeEnabledFeatures::AutosaveAttributeEnabled() &&
-+        !autosave_restored_ &&
 +        FastHasAttribute(html_names::kAutosaveAttr)) {
-+      return kInsertionShouldCallDidNotifySubtreeInsertions;
++      if (!autosave_restored_) {
++        return kInsertionShouldCallDidNotifySubtreeInsertions;
++      }
++      // A form that stayed pending while it had no key saves now.
++      if (autosave_pending_) {
++        ScheduleAutosaveSave();
++      }
 +    }
    }
    return kInsertionDone;
@@ -1339,9 +1358,10 @@ index 3449111456082..33a8cee5ee7ea 100644
 +      !FastHasAttribute(html_names::kAutosaveAttr)) {
 +    return;
 +  }
-+  // While the parser builds the page it gives controls their first values,
-+  // and a select its first selected option. Those aren't edits: an edit made
-+  // while the page loads makes the control changed. Some setters set the dirty
++  // A change made by the parser, as it inserts the markup that gives the
++  // control its value (attributes, a textarea's text, a select's options),
++  // doesn't set the flag. An edit made while the page loads makes the control
++  // changed, which the parser's changes don't. Some setters set the dirty
 +  // flags just after the change (and the parser clears the dirty checkedness
 +  // flag just after applying a checked attribute), so check in a microtask.
 +  if (GetDocument().Parsing()) {
@@ -1372,18 +1392,25 @@ index 3449111456082..33a8cee5ee7ea 100644
 +void HTMLFormElement::ScheduleAutosaveSave() {
 +  // TODO: arronei: saves in a microtask after each change, rather than within
 +  // a second.
-+  GetDocument().GetAgent().event_loop()->EnqueueMicrotask(
-+      BindOnce(&HTMLFormElement::SaveAutosaveDraftIfPending,
-+               WrapWeakPersistent(this)));
++  GetDocument().GetAgent().event_loop()->EnqueueMicrotask(BindOnce(
++      &HTMLFormElement::SaveAutosaveDraftSoon, WrapWeakPersistent(this)));
++}
++
++void HTMLFormElement::SaveAutosaveDraftSoon() {
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving
++  // Only while the node document is fully active.
++  if (!GetDocument().IsActive() || !GetDocument().GetFrame()) {
++    return;
++  }
++  SaveAutosaveDraftIfPending();
 +}
 +
 +void HTMLFormElement::SaveAutosaveDraftIfPending() {
-+  // While the draft is being restored, saving would leave out the entries it
-+  // hasn't restored yet. RestoreAutosaveDraft() saves afterward.
-+  if (!autosave_pending_ || autosave_restoring_draft_) {
++  if (!autosave_pending_) {
 +    return;
 +  }
-+  // Clears the pending flag, unless the draft is still to be restored.
++  // Clears the pending flag, unless the draft is still to be restored or the
++  // form has no key.
 +  FormAutosave::SaveDraft(*this);
 +}
 +
@@ -1411,12 +1438,9 @@ index 3449111456082..33a8cee5ee7ea 100644
 +    return;
 +  }
 +  autosave_restored_ = true;
-+  {
-+    base::AutoReset<bool> restoring(&autosave_restoring_draft_, true);
-+    FormAutosave::RestoreDraft(*this);
-+  }
-+  // A change made while the draft waited to be restored, or by a listener of
-+  // its events, left the pending flag set; save it now.
++  FormAutosave::RestoreDraft(*this);
++  // A change made while the draft waited to be restored, or while the restore
++  // event fired, left the pending flag set; save it now.
 +  if (autosave_pending_) {
 +    ScheduleAutosaveSave();
 +  }
@@ -1425,7 +1449,7 @@ index 3449111456082..33a8cee5ee7ea 100644
  template <class T>
  void NotifyFormRemovedFromTree(const T& elements, Node& root) {
    for (const auto& element : elements)
-@@ -1018,6 +1132,13 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
+@@ -1018,6 +1142,13 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
    Frame* target_frame = form_submission->TargetFrame();
  
    if (form_submission->Method() == FormSubmission::kDialogMethod) {
@@ -1439,7 +1463,7 @@ index 3449111456082..33a8cee5ee7ea 100644
      SubmitDialog(form_submission);
      return;
    }
-@@ -1055,6 +1176,15 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
+@@ -1055,6 +1186,15 @@ void HTMLFormElement::ScheduleFormSubmission(const Event* event,
    if (!target_frame)
      return;
  
@@ -1455,7 +1479,7 @@ index 3449111456082..33a8cee5ee7ea 100644
    if (form_submission->Action().ProtocolIsJavaScript()) {
      // For javascript urls, don't post a task to execute the form submission
      // because we already get another task posted for it in
-@@ -1160,6 +1290,12 @@ void HTMLFormElement::reset() {
+@@ -1160,6 +1300,12 @@ void HTMLFormElement::reset() {
                          "Tool execution cancelled by a form reset")));
    }
  
@@ -1468,7 +1492,7 @@ index 3449111456082..33a8cee5ee7ea 100644
    is_in_reset_function_ = false;
    if (frame->GetPage())
      frame->GetPage()->GetChromeClient().FormElementReset(*this);
-@@ -1255,6 +1391,10 @@ void HTMLFormElement::Associate(ListedElement& e) {
+@@ -1255,6 +1401,10 @@ void HTMLFormElement::Associate(ListedElement& e) {
      InvalidateAncestorFormsForAutofill(parentNode());
    }
    ScheduleWebMCPSchemaUpdateIfActive();
@@ -1480,7 +1504,7 @@ index 3449111456082..33a8cee5ee7ea 100644
  
  void HTMLFormElement::Disassociate(ListedElement& e) {
 diff --git a/third_party/blink/renderer/core/html/forms/html_form_element.h b/third_party/blink/renderer/core/html/forms/html_form_element.h
-index 7146b3929b134..b1fd21747de9e 100644
+index 7146b3929b134..f5d99d775b850 100644
 --- a/third_party/blink/renderer/core/html/forms/html_form_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_form_element.h
 @@ -30,6 +30,7 @@
@@ -1499,7 +1523,7 @@ index 7146b3929b134..b1fd21747de9e 100644
  #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
  #include "third_party/blink/renderer/platform/scheduler/public/post_cancellable_task.h"
  
-@@ -188,10 +190,39 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
+@@ -188,10 +190,41 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
  
    std::optional<ToolInvocationToken> GetActiveWebMCPToolInvocationId() const;
  
@@ -1528,6 +1552,8 @@ index 7146b3929b134..b1fd21747de9e 100644
   private:
 +  // Project Incubator: saves a pending draft in a microtask.
 +  void ScheduleAutosaveSave();
++  // The microtask: saves only while the document is fully active.
++  void SaveAutosaveDraftSoon();
 +  // Sets the pending flag if `element` is a changed control of this form.
 +  void MarkAutosavePendingIfChanged(HTMLElement* element);
    friend class HTMLFormMcpToolTest;
@@ -1539,7 +1565,7 @@ index 7146b3929b134..b1fd21747de9e 100644
    void RemovedFrom(ContainerNode&) override;
    void FinishParsingChildren() override;
    void ChildrenChanged(const ChildrenChange&) override;
-@@ -373,6 +404,19 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
+@@ -373,6 +406,19 @@ class CORE_EXPORT HTMLFormElement final : public HTMLElement {
    bool is_submitting_ = false;
    bool in_user_js_submit_event_ = false;
    bool is_constructing_entry_list_ = false;
@@ -1550,8 +1576,8 @@ index 7146b3929b134..b1fd21747de9e 100644
 +  TaskHandle autosave_waiting_task_;
 +  // True while session history restores state to one of the controls.
 +  bool autosave_restoring_persisted_state_ = false;
-+  // True while RestoreAutosaveDraft() restores the draft.
-+  bool autosave_restoring_draft_ = false;
++  // The restoring flag: true while the restore event fires.
++  bool autosave_restoring_ = false;
 +  // The controls that were saveable controls of this form when it restored
 +  // waiting entries: session history doesn't restore state to them.
 +  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history
@@ -1856,7 +1882,7 @@ index 90770fa9e1fa2..1e1f05dc57262 100644
      // iterations. This shipped in M148 and the flag can be removed in M150.
 diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md b/third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
 new file mode 100644
-index 0000000000000..dbb0462a25570
+index 0000000000000..27ad0026971d4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
 @@ -0,0 +1,66 @@
@@ -1914,7 +1940,7 @@ index 0000000000000..dbb0462a25570
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill autosave-attribute` runs these tests against the polyfill: 163 of the 184
++`node tools/run-tests.mjs --polyfill autosave-attribute` runs these tests against the polyfill: 169 of the 190
 +subtests pass, and 21 fail, as [expected-failures.json](../polyfill/expected-failures.json) lists. Eight are
 +limits of script: the `restore`, `input`, and `change` events aren't trusted (3, one of them for controls that join
 +later), a 404 response or a network error clears the draft because script can't see the response to a navigation
@@ -1928,10 +1954,10 @@ index 0000000000000..dbb0462a25570
 +[the polyfill's notes](../polyfill/#where-the-polyfill-differs-from-the-spec).
 diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/autosave-attribute/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..c145322d1e109
+index 0000000000000..352c9f4f0b237
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/REQUIREMENTS.md
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,354 @@
 +# The autosave attribute: requirements and tests
 +
 +Every testable requirement in the [Autosave Attribute spec](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/),
@@ -1944,7 +1970,7 @@ index 0000000000000..c145322d1e109
 +or the [native demo](../demo/)). A "should" is tested in [recommendations.optional.html](recommendations.optional.html),
 +which a conforming browser may fail.
 +
-+Summary: 95 requirements. **74 covered** (2 of them "should"s, in the optional file), **1 proxy** (the user agent
++Summary: 98 requirements. **77 covered** (2 of them "should"s, in the optional file), **1 proxy** (the user agent
 +must not ask before it restores: script sees that the draft isn't held back, not whether a question was shown),
 +**10 partly** (drafts across a browser restart, private browsing, sync, clearing site data, and the user agent's own
 +notice need a person; the runner's static server can't send `Clear-Site-Data`, 5xx responses, or redirects; two steps
@@ -1958,9 +1984,10 @@ index 0000000000000..c145322d1e109
 +added 17 subtests and rows AS-72 to AS-80. The audit of that update against the spec added 27 more and rows AS-81 to
 +AS-86, and corrected one subtest that the update had made wrong (see the approval table). That made 169.
 +The 2026-12-25 update (the draft wins over session history, and typing while the page loads; [spec](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history))
-+added 15 subtests and rows AS-87 to AS-95. Now there are 184 (each
++added 15 subtests and rows AS-87 to AS-95, and the rules that writing the Chromium patch asked for (which changes
++count, saving during a restore, and forms outside the page) 6 subtests and rows AS-96 to AS-98. Now there are 190 (each
 +case of a loop counts), and only the one deliberate guard passes without the feature:
-+`node tools/run-tests.mjs --baseline autosave-attribute` reports 1/184 and exits 0. With the polyfill 163 pass and 21
++`node tools/run-tests.mjs --baseline autosave-attribute` reports 1/190 and exits 0. With the polyfill 169 pass and 21
 +are expected failures.
 +
 +The update moved the steps that put values back from "restore a draft" into "restore waiting entries", and added a
@@ -1968,7 +1995,8 @@ index 0000000000000..c145322d1e109
 +the update still use the old ones: "#restoring, step 12.1" is now "restore waiting entries" step 2.2, "step 12.2" to
 +"12.4" are its steps 2.6 to 2.8, and "step 13" is its step 3; "#saving, step 2" (the key) is now step 1, "step 6" and "step 6.3"
 +(which controls are saved) are steps 8 and 8.3, and "step 7" is step 9 where it is about waiting entries, and step 10
-+where it is about a draft with no entries. The 2026-12-25 update added steps 3 and 6 there.
++where it is about a draft with no entries. The 2026-12-25 update added steps 3 and 6 there. "#autosave-keys,
++step 7" (the index) is now step 8.
 +
 +Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
 +"type=${type} is saved". "(guard)" marks the subtest in [baseline-passes.json](baseline-passes.json).
@@ -1984,8 +2012,8 @@ index 0000000000000..c145322d1e109
 +| AS-7 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 1: no `autosave` attribute → null key: nothing is saved or restored. | restore.html: "a form with another key, a key in another case, or no autosave attribute restores nothing"; keys.html: "a form whose autosave attribute is removed saves nothing" | testdriver | covered |
 +| AS-8 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 3: a document with an opaque origin → null key. | keys.html: "documents with an opaque origin, such as sandboxed frames, never save or restore drafts" | automated (frame script, postMessage) | covered |
 +| AS-9 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 5: a non-empty value gives (value, null, null): the value as written (case-sensitive, not trimmed), whatever the page. | keys.html: "autosave values are compared as they are, without trimming", "a non-empty autosave value shares one draft between pages at different URLs"; restore.html: "a form with another key, a key in another case, …" | testdriver | covered |
-+| AS-10 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 6: the page is the document's URL with its query and fragment set to null. | keys.html: "an empty autosave value keys the draft on the page's URL, whatever its query", "… whatever its fragment" | testdriver + automated | covered |
-+| AS-11 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 7: the index counts the forms before it, in tree order, whose `autosave` is the empty string (not forms with a non-empty value, nor forms without the attribute); so adding a form above changes which draft each gets (note). | keys.html: "the index of a form with an empty autosave value counts only earlier forms whose autosave value is empty"; restore.html: "an empty autosave attribute keeps a draft for the page, one for each form by position" | testdriver | covered |
++| AS-10 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 7: the page is the document's URL with its query and fragment set to null. | keys.html: "an empty autosave value keys the draft on the page's URL, whatever its query", "… whatever its fragment" | testdriver + automated | covered |
++| AS-11 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 8: the index counts the forms before it, in tree order, whose `autosave` is the empty string (not forms with a non-empty value, nor forms without the attribute); so adding a form above changes which draft each gets (note). | keys.html: "the index of a form with an empty autosave value counts only earlier forms whose autosave value is empty"; restore.html: "an empty autosave attribute keeps a draft for the page, one for each form by position" | testdriver | covered |
 +| AS-12 | [#saveable-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls) | A saveable control is a listed element whose form owner is the form, including through the `form` attribute. | exclusions.html: "controls are saved with their form owner, including through the form attribute" | testdriver | covered |
 +| AS-13 | [#saveable-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls) | It has a `name` attribute that isn't empty. | exclusions.html: "a control with no name attribute is not saved", "a control with an empty name is not saved", "a control with an id but no name attribute is not saved" (an `id` is no name) | testdriver | covered |
 +| AS-14 | [#saveable-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saveable-controls) | It is a `textarea`, a `select`, or an `input` in the Text, Search, Telephone, URL, Email, Date, Month, Week, Time, Local Date and Time, Number, Range, Color, Checkbox, or Radio Button state. | saving.html: "type=${type} is saved" (13 subtests); restore.html: "typed values come back …" (textarea, checkbox, select); restore-values.html: "a radio button group is restored: …" | automated + testdriver | covered |
@@ -2004,8 +2032,8 @@ index 0000000000000..c145322d1e109
 +| AS-27 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Should: while pending, save a draft soon, "such as within a second". | recommendations.optional.html: "a draft is saved within a second of a change, while the page stays open" | testdriver (optional) | covered (a "should", in an .optional file) |
 +| AS-28 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Must: when a document is unloaded or destroyed, save a draft of each pending form (also #patch-unloading). | every subtest that closes a frame and opens the form again, e.g. restore.html: "typed values come back …"; saving.html: "navigating away from the page saves the draft" | testdriver | covered |
 +| AS-29 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Should: drafts survive the user agent exiting or crashing. | manual/persistence-manual.html step 1; native demo: "The draft survives quitting the browser" | manual | partly: needs a browser restart |
-+| AS-30 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Save a draft, step 4: set the pending flag to false. | — | — | untestable: saving the same draft again later has no visible effect (only the saved time changes) |
-+| AS-31 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Steps 1, 2, and 5: a null key or store → nothing is saved. | keys.html: "a form whose autosave attribute is removed saves nothing", "documents with an opaque origin, …" | testdriver | covered |
++| AS-30 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Save a draft, step 5: set the pending flag to false. | — | — | untestable: saving the same draft again later has no visible effect (only the saved time changes) |
++| AS-31 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Steps 1, 2, and 4: a null key or store → nothing is saved. | keys.html: "a form whose autosave attribute is removed saves nothing", "documents with an opaque origin, …" | testdriver | covered |
 +| AS-32 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Steps 7–8: entries are the changed saveable controls, in tree order, with their name, their index among saveable controls of that name, their saved value, and their page value (row AS-72). | restore.html: "controls are matched by name and by position among the saveable controls with that name"; restore-values.html: "input and change events follow the draft's order, …" | testdriver | covered |
 +| AS-33 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Step 10: no entries → the draft is removed. | saving.html: "saving a form with no changed control removes its draft" | automated + testdriver | covered |
 +| AS-34 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Step 11: the draft is set to a new draft, which replaces the old one; the key is the one the form has when it is saved. (Entries still waiting are kept: row AS-75.) | saving.html: "saving keeps the entries of the restored draft that the saving page has no control for", "when two pages hold the same form, the last one to save wins"; keys.html: "a draft is saved under the autosave value the form has when it is saved" | testdriver | covered |
@@ -2016,8 +2044,8 @@ index 0000000000000..c145322d1e109
 +| AS-39 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Step 2: nothing happens in a document that isn't fully active, and the restored flag stays false. | restore-timing.html: "a form inserted into a document that isn't fully active is restored when it is inserted into one that is" | testdriver | covered |
 +| AS-40 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Step 3: the restored flag is set before the draft is looked up and before restore fires, so a form with no draft at first, or a canceled restore, isn't retried. | restore-timing.html: "a form whose restore was canceled isn't restored when it is inserted again", "a form that had no draft when it was inserted isn't restored when it is inserted again after a draft is saved" | testdriver | covered |
 +| AS-41 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Steps 4–6: no key, no store, or no draft → no restore event. | restore.html: "a form with another key, a key in another case, or no autosave attribute restores nothing"; saving.html: "saving a form with no changed control removes its draft" | testdriver | covered |
-+| AS-42 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Step 9: `restore` fires at the form, bubbles, is cancelable, isn't composed, is trusted, and comes before any value changes (note); it fires whenever a draft exists, even if no control matches or every entry is then dropped. | restore.html: "restore is an Event that bubbles, can be canceled, and fires before any value changes", "restore is trusted"; restore-values.html: "the restore, input, and change events have the interface and flags the spec gives them", "restore fires for a draft that no control on the page matches, and the draft is kept"; stale.html: "when every page value changed, nothing is restored" | testdriver | covered |
-+| AS-43 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Step 10: a canceled restore leaves the form alone, and keeps the draft (note). | restore.html: "canceling restore leaves the form as it is and keeps the draft" | testdriver | covered |
++| AS-42 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Step 10: `restore` fires at the form, bubbles, is cancelable, isn't composed, is trusted, and comes before any value changes (note); it fires whenever a draft exists, even if no control matches or every entry is then dropped. | restore.html: "restore is an Event that bubbles, can be canceled, and fires before any value changes", "restore is trusted"; restore-values.html: "the restore, input, and change events have the interface and flags the spec gives them", "restore fires for a draft that no control on the page matches, and the draft is kept"; stale.html: "when every page value changed, nothing is restored" | testdriver | covered |
++| AS-43 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Step 12: a canceled restore leaves the form alone, and keeps the draft (note). | restore.html: "canceling restore leaves the form as it is and keeps the draft" | testdriver | covered |
 +| AS-44 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.2: each entry goes to the saveable control with that name and index, counting only saveable controls; no such control → skipped. | restore.html: "controls are matched by name and by position …"; restore-values.html: "restore fires for a draft that no control on the page matches, …"; exclusions.html: "a draft entry is restored only into a saveable control with its name, …" | testdriver | covered |
 +| AS-45 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.6: checkbox or radio: a value that isn't a boolean, or is the current checkedness, is skipped; otherwise checkedness and the dirty checkedness flag are set, and checking a radio button unchecks its group. | restore-values.html: "a radio button group is restored: …", "a checkbox the user unchecked is restored unchecked over its checked attribute", "a saved value of another kind than the control's is skipped", "controls that already have the saved value aren't restored, …", "restored controls are dirty, …", "a restored text input and checkbox are dirty, …", "controls that already have the saved value, and the page value it was saved with, get no input or change events" | testdriver | covered |
 +| AS-46 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.7: select: a value that isn't a list, or has no option's value, is skipped; with `multiple`, exactly the saved options are selected, and nothing changed → skipped; without, the first option in its own list whose value was saved is selected, unless it already is; then every option is dirty. | restore-values.html: "a select with multiple gets exactly the saved options selected", "a select without multiple selects the first of its own options whose value was saved", "a select with none of the saved values is left alone", "a saved value of another kind …", "controls that already have the saved value …" (single and multiple), "restored controls are dirty, …", "controls that already have the saved value, and the page value it was saved with, get no input or change events" | testdriver | covered |
@@ -2059,7 +2087,7 @@ index 0000000000000..c145322d1e109
 +| AS-82 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring), [#stale-values](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values) | Step 2.3: an entry is removed from the waiting entries when it finds its control, before the control is looked at. So an entry that is then skipped, because the control was changed or its page value differs ("that entry is dropped"), is not given to a later control, and is not saved again. | late-controls.html: "an entry is used up by the control it finds, even when that control keeps its own value", "a control that joins later with another page value than the draft's keeps the page's value, and its entry is dropped"; stale.html: "an entry that was dropped because the page's value changed is not saved again" | testdriver | covered |
 +| AS-83 | [#late-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls) | Must: the waiting entries are restored in a queued element task: not while the script that adds the control runs, and not in its microtasks. One task serves every control that joined ("unless such a task is already queued"), so all their values are in place before the first `input`, and the events follow the draft's order. | late-controls.html: "a control added to an inserted form after the draft was restored gets its saved value" (not at once), "a control that joins later takes its value in a task, not in a microtask", "controls added together are restored together, in the draft's order, before any of their events fire" | testdriver | covered |
 +| AS-84 | [#late-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls) | That task runs "restore waiting entries" as the first restore does: only saveable controls take entries, matched by name and position; checkboxes, selects, and textareas too; the page value is checked; `input` and `change` have the same flags and are trusted, and the control gets user validity. | late-controls.html: "a control that isn't saveable takes nothing when it joins, and the entry waits for a saveable one", "later controls with the same name are matched by their position among the saveable controls with that name", "a checkbox, a select, and a textarea that join later get their saved values", "a control that joins later with another page value than the draft's keeps the page's value, and its entry is dropped", "the input and change events at a control that joined later have the flags the spec gives them", "the input and change events at a control that joined later are trusted", "a control that joined later and took a value gets user validity" | testdriver | covered |
-+| AS-85 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore a draft, step 11: the waiting entries are a clone of the draft's entries as they are when the form is restored, so later controls take their values "from the same draft", not from one that another page has saved since. | late-controls.html: "a later control takes its value from the draft that the form restored, not from a draft saved since" | testdriver | covered |
++| AS-85 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore a draft, step 13: the waiting entries are a clone of the draft's entries as they are when the form is restored, so later controls take their values "from the same draft", not from one that another page has saved since. | late-controls.html: "a later control takes its value from the draft that the form restored, not from a draft saved since" | testdriver | covered |
 +| AS-86 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute) | `onrestore` is the event handler for `restore`, which bubbles: handlers on the form, its ancestors, the document, and the window run for a form's restore event, and a handler that returns false cancels it, as with any event handler. | restore.html: "onrestore handlers on the form, its ancestors, the document, and the window hear the restore event", "returning false from an onrestore handler cancels the restore" | testdriver | covered |
 +| AS-87 | [#session-history](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history) | Must not: session history isn't restored to a control that the user, or a script, has set since the page loaded, nor to a radio button in a group where another one was checked, before or after the draft is restored. | session-history.html: "going back to a page, an edit made before the page has finished loading is not overwritten by session history", "going back to a page, an edit made while the page is being parsed is not overwritten by session history or the draft" | automated (edits from script, with their events) | covered |
 +| AS-88 | [#session-history](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history), [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Must: restoring persisted user state makes the control changed, so it is in the next draft that is saved, also when session history had already given it the draft's value. | session-history.html: "controls that session history gave the draft's own value stay in the draft when it is saved again" | automated | covered |
@@ -2067,6 +2095,9 @@ index 0000000000000..c145322d1e109
 +| AS-93 | [#patch-the-end](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-the-end) | When the page is stopped while it is loading, its drafts are restored in a task, and later edits are saved. | saving.html: "a page that is stopped while it is loading restores its draft, and saves later edits" | testdriver | covered |
 +| AS-94 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Save a draft, step 6: a saved draft is the form's own, so a page that is still loading, with no earlier draft, goes on saving. | saving.html: "with no earlier draft, everything typed into a page that is still loading is saved" | testdriver | covered |
 +| AS-95 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.7: an empty saved list deselects every option of a select with multiple. | restore-values.html: "a select with multiple in which the user deselected everything is restored with nothing selected" | automated | covered |
++| AS-96 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | A change that a parser makes, and setting a value, checkedness, or selectedness to what it already is, don't set the pending flag; so a page that cancels the restore and isn't edited keeps the draft. | restore.html: "after a canceled restore, values from the markup, or set again by script, don't replace the draft" | testdriver | covered |
++| AS-97 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving), [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Save a draft, step 3: nothing is saved while the restoring flag is true, which it is while `restore` fires; the pending flag stays true, so the form is saved after the event, canceled or not. | restore.html: "an edit made while the restore event is firing doesn't replace the draft that is being restored", "an edit made while the restore event is firing is saved after it" | testdriver | covered |
++| AS-98 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys), [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Step 6: a form with an empty `autosave` that isn't connected has no key, so it saves and clears nothing; an edit made then stays pending until it is back in the page. A form with any `autosave` that isn't inserted yet doesn't save over the draft it has still to restore. | keys.html: "a form with an empty autosave value that isn't in the page has no draft", "an edit to a form that was taken out of the page is saved once it is back", "a form that script fills in before inserting it doesn't replace its draft" | testdriver + automated | covered |
 +| AS-89 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | A change made by restoring persisted user state doesn't set the pending flag, so going back to a form that was sent doesn't save a draft of it again. | session-history.html: "values from session history are not saved as a draft" | automated | covered |
 +| AS-90 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Save a draft, step 3: until the document's drafts were restored (its drafts restored flag), a draft that is in the store isn't replaced, and the pending flag stays true, so what the user typed is saved once the draft was restored. | saving.html: "typing into a page that is still loading doesn't replace the draft it hasn't restored yet", "an edit made by a deferred script doesn't replace the draft the page hasn't restored yet" (after parsing, when readyState is "interactive"), "what the user types while the page is loading is saved after the draft is restored", "a listener that edits the next form while the first is restored doesn't replace the next form's draft" | testdriver | covered |
 +| AS-91 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.6: a radio button isn't checked by the draft when the user, or a script, has checked another one in its group. | saving.html: "a draft doesn't uncheck the radio button that the user checked before it was restored" | testdriver + automated | covered |
@@ -2113,8 +2144,8 @@ index 0000000000000..c145322d1e109
 +
 +## Polyfill results
 +
-+Before the template work the runner passed 37 of 39 subtests with the polyfill, with 2 expected failures. Now 163 of
-+184 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with `--update-expectations`
++Before the template work the runner passed 37 of 39 subtests with the polyfill, with 2 expected failures. Now 169 of
++190 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with `--update-expectations`
 +after every failure was triaged, lists 21: the 2 old ones, 11 from the template work, 1 from the 2026-12-22 update,
 +5 from the audit of it, and 2 from the 2026-12-25 update. Each is in the polyfill README's
 +[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind and difference:
@@ -3132,10 +3163,10 @@ index 0000000000000..e562987debce0
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/keys.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/keys.html
 new file mode 100644
-index 0000000000000..100b75f07ff9a
+index 0000000000000..706c417c4a0e2
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/keys.html
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,332 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>autosave attribute: autosave keys and draft stores</title>
@@ -3398,6 +3429,75 @@ index 0000000000000..100b75f07ff9a
 +    assert_equals(firstParty.restored, '',
 +      'the same origin as a top-level page should not get the draft its third-party frame saved: "a third-party iframe gets separate drafts on each top-level site" (#security-privacy)');
 +  }, 'a frame embedded by another site has drafts of its own');
++
++  // A page with one form that has an empty autosave value. Its draft is cleared when the test ends.
++  const EMPTY_KEY = '<form autosave><input name="a"></form>';
++  async function clearEmptyKey(t) {
++    let cleaner; // Stays open until then. Its cleanup is added first, so it runs before the one that closes the frame.
++    t.add_cleanup(() => { cleaner.contentDocument.forms[0].clearDraft?.(); });
++    cleaner = await openFrame(t, EMPTY_KEY);
++    cleaner.contentDocument.forms[0].clearDraft?.(); // In case an earlier run left one.
++  }
++  const edit = (control, value) => {
++    control.value = value;
++    control.dispatchEvent(new Event('input', { bubbles: true }));
++  };
++
++  promise_test(async (t) => {
++    await clearEmptyKey(t);
++    let frame = await openFrame(t, EMPTY_KEY);
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'in the page');
++    frame.remove();
++    frame = await openFrame(t, EMPTY_KEY);
++    const loose = frame.contentDocument.createElement('form');
++    loose.setAttribute('autosave', '');
++    loose.innerHTML = '<input name="a">';
++    edit(loose.elements.a, 'never inserted');
++    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
++    loose.clearDraft?.();
++    frame.remove();
++    frame = await openFrame(t, EMPTY_KEY);
++    const { value } = frame.contentDocument.forms[0].elements.a;
++    frame.contentDocument.forms[0].clearDraft?.(); // Restoring made it pending, so closing it would save it again.
++    assert_equals(value, 'in the page',
++      'a form with an empty autosave value that isn\'t connected has no autosave key, so it neither saves over nor clears the draft of the first form in the page (#autosave-keys)');
++  }, 'a form with an empty autosave value that isn\'t in the page has no draft');
++
++  promise_test(async (t) => {
++    await clearEmptyKey(t);
++    let frame = await openFrame(t, EMPTY_KEY);
++    const form = frame.contentDocument.forms[0];
++    form.remove();
++    edit(form.elements.a, 'edited while out of the page');
++    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
++    frame.contentDocument.body.append(form);
++    await settle(frame);
++    frame.remove();
++    frame = await openFrame(t, EMPTY_KEY);
++    const { value } = frame.contentDocument.forms[0].elements.a;
++    frame.contentDocument.forms[0].clearDraft?.(); // Restoring made it pending, so closing it would save it again.
++    assert_equals(value, 'edited while out of the page',
++      'an edit made while the form had no autosave key stays pending, and is saved once the form is back in the page (#saving)');
++  }, 'an edit to a form that was taken out of the page is saved once it is back');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    const html = `<form autosave="${key}"><input name="a"><input name="b"></form>`;
++    let frame = await openFrame(t, html);
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
++    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
++    frame.remove();
++    frame = await openFrame(t, '<p>Loaded</p>');
++    const form = frame.contentDocument.createElement('form');
++    form.setAttribute('autosave', key);
++    form.innerHTML = '<input name="a"><input name="b">';
++    edit(form.elements.a, 'set by script');
++    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
++    frame.contentDocument.body.append(form);
++    await settle(frame);
++    assert_array_equals(values(frame.contentDocument), ['set by script', 'draft b'],
++      'a form that script builds should not save over its draft before it is inserted and restored, also when its autosave value isn\'t empty (#saving, "save a draft", step 3)');
++  }, 'a form that script fills in before inserting it doesn\'t replace its draft');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/late-controls.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/late-controls.html
 new file mode 100644
@@ -4810,10 +4910,10 @@ index 0000000000000..3a2921ed932ba
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html
 new file mode 100644
-index 0000000000000..026eea75f6b43
+index 0000000000000..80d0824479bae
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,254 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>autosave attribute: saving and restoring a draft</title>
@@ -5003,6 +5103,70 @@ index 0000000000000..026eea75f6b43
 +    frame = await openFrame(t, FORM(key));
 +    assert_array_equals(values(frame.contentDocument), ['Ada', 'Ring twice', true, 'air'], 'canceling keeps the draft (#restoring)');
 +  }, 'returning false from an onrestore handler cancels the restore');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    // Every control gets its value from the markup, which the parser inserts.
++    const html = `<form autosave="${key}"><input name="a" value="A"><textarea name="b">B</textarea>
++      <select name="c"><option>x</option><option selected>y</option></select><input type="checkbox" name="d" checked></form>`;
++    let frame = await openFrame(t, html);
++    await typeInto(frame.contentDocument.forms[0].elements.b, '!');
++    frame.remove();
++    frame = await openFrame(t, `<script>document.addEventListener("restore", (event) => event.preventDefault());<\/script>${html}`);
++    assert_array_equals(values(frame.contentDocument), ['A', 'B', 'y', true], 'precondition: the restore was canceled');
++    const { a, d } = frame.contentDocument.forms[0].elements;
++    a.value = 'A'; // The values they already have.
++    d.checked = true;
++    await new Promise((resolve) => t.step_timeout(resolve, 1500)); // Longer than a user agent should wait to save.
++    frame.remove();
++    frame = await openFrame(t, html);
++    assert_array_equals(values(frame.contentDocument), ['A', 'B!', 'y', true],
++      'nothing was edited after the restore was canceled, so the draft should be kept: a change made by the parser doesn\'t set the pending flag, and setting the value a control already has is no change (#saving)');
++  }, 'after a canceled restore, values from the markup, or set again by script, don\'t replace the draft');
++
++  // Runs `listener(form)` in the page's restore event listener.
++  const LISTENING = (key, listener) => `<script>document.addEventListener("restore", (event) => (${listener})(event.target, event));<\/script>
++    <form autosave="${key}"><input name="a"><input name="b"></form>`;
++  const EDIT = 'form.elements.a.value = "edit"; form.elements.a.dispatchEvent(new Event("input", { bubbles: true }));';
++  const PLAIN = (key) => `<form autosave="${key}"><input name="a"><input name="b"></form>`;
++  async function saveTwo(t, key) {
++    const frame = await openFrame(t, PLAIN(key));
++    await typeInto(frame.contentDocument.forms[0].elements.a, 'draft a');
++    await typeInto(frame.contentDocument.forms[0].elements.b, 'draft b');
++    frame.remove();
++  }
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await saveTwo(t, key);
++    const closed = document.createElement('iframe');
++    const done = new Promise((resolve) => { window.closeFrame = () => { closed.remove(); resolve(); }; });
++    t.add_cleanup(() => { closed.remove(); delete window.closeFrame; });
++    closed.srcdoc = POLYFILL + LISTENING(key, `(form) => { ${EDIT} parent.closeFrame(); }`);
++    closed.addEventListener('load', () => window.closeFrame?.()); // When no restore event fires.
++    document.body.append(closed);
++    await done;
++    const frame = await openFrame(t, PLAIN(key));
++    assert_array_equals(values(frame.contentDocument), ['draft a', 'draft b'],
++      'the page was closed while its restore event was firing, so the draft should be as it was: while the restoring flag is true, nothing is saved (#saving, "save a draft", step 3)');
++  }, 'an edit made while the restore event is firing doesn\'t replace the draft that is being restored');
++
++  promise_test(async (t) => {
++    const key = uniqueKey();
++    await saveTwo(t, key);
++    let frame = await openFrame(t, LISTENING(key, `(form) => { ${EDIT} }`));
++    assert_array_equals(values(frame.contentDocument), ['edit', 'draft b'], 'the edit is kept, and the rest is restored (#restoring)');
++    frame.remove();
++    frame = await openFrame(t, PLAIN(key));
++    assert_array_equals(values(frame.contentDocument), ['edit', 'draft b'], 'the form is saved once the draft was restored (#saving)');
++    frame.remove();
++    frame = await openFrame(t, LISTENING(key, `(form, event) => { event.preventDefault(); form.elements.b.value = "own"; form.elements.b.dispatchEvent(new Event("input", { bubbles: true })); }`));
++    assert_array_equals(values(frame.contentDocument), ['', 'own'], 'precondition: the restore was canceled');
++    frame.remove();
++    frame = await openFrame(t, PLAIN(key));
++    assert_array_equals(values(frame.contentDocument), ['', 'own'],
++      'an edit made in the listener of a canceled restore is pending too, and is saved after the event: the new draft replaces the old one (#saving)');
++  }, 'an edit made while the restore event is firing is saved after it');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/autosave-attribute/saving.html b/third_party/blink/web_tests/wpt_internal/autosave-attribute/saving.html
 new file mode 100644

@@ -62,15 +62,12 @@ Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` ru
 
 ### Not implemented yet
 
-- Rendering: the inner editor shows the plain visible text, not the formatting (bold, headings, lists, tables, locked pieces). Rendering the content model in the inner editor needs TextControlElement's selection and position mapping (PositionForIndex, Selection) to walk elements, not just text and `<br>`.
-- Editing: typing and deleting edit the content through a diff of the inner editor's text, so formatting is kept around an edit but can't be typed. Typed Markdown, the keyboard shortcuts, Tab and list nesting, locked-piece caret and deletion rules, paste, drop, copy and cut (including removing pasted images and media and contentloss with source paste or drop) are not implemented.
-- Spaces typed at the end of a paragraph are dropped from the content by sanitizing until more text follows, and a typed newline at the end of a block makes no empty block, so the inner editor can briefly hold text the value doesn't.
-- format() still makes no change and fires no beforeinput or input after its argument checks; formats is always empty and formatOptions() always null. Undo steps for format() and history clearing on value changes are not done.
-- Selection offsets don't yet snap out of locked pieces in setSelectionRange(), selectionStart and selectionEnd (setRangeText() does).
-- A span styled bold or italic, as browsers put on the clipboard, isn't read as bold or italic (TODO: arronei in rich_text_content.cc).
-- dirname with dir=auto uses the inner editor's text, which is the visible text, as the spec wants, but this isn't tested here; accessibility mapping of formatted content and the rendering of locked pieces are not done.
-- The parser inserts a long default value in chunks, and each chunk parses and sanitizes the whole default value again, so it can fire more than one contentloss for it.
-- Not verified by building: the new generated bindings (v8_content_loss_event, v8_content_loss_event_init, listed by hand in generated_in_core.gni), the Markdown parser, and the sanitizer, which was ported from the polyfill without a compiler.
+- Not built or tested yet: this version was written on Chromium 1e0e8cc03e61 and needs a rebase onto the current revision, a build and a test run.
+- A drag from another editable region of the page is copied, not moved; the spec only asks that a drag within the field moves.
+- A Shift+click that extends the selection leaves a range, so it doesn't open a link either.
+- In a code block, a point after an element's children counts as the end of the block.
+- Markdown is a subset of GFM: lazy continuation lines are approximated, tabs are expanded only in a line's leading whitespace, and link destinations aren't percent-encoded.
+- Input method text, list markers and table cell borders are checked only by manual tests.
 
 ## Before you start
 
@@ -114,7 +111,17 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
+- `third_party/blink/renderer/core/accessibility/blink_ax_event_intent.cc`
+- `third_party/blink/renderer/core/dom/opaque_range.cc`
+- `third_party/blink/renderer/core/editing/commands/clipboard_commands.cc`
+- `third_party/blink/renderer/core/editing/commands/editor_command.cc`
+- `third_party/blink/renderer/core/editing/commands/style_commands.cc`
+- `third_party/blink/renderer/core/editing/commands/undo_stack.cc`
+- `third_party/blink/renderer/core/editing/editor.cc`
+- `third_party/blink/renderer/core/editing/ime/cached_text_input_info.cc`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
+- `third_party/blink/renderer/core/events/input_event.cc`
+- `third_party/blink/renderer/core/events/input_event.h`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/content_loss_event.cc`
 - `third_party/blink/renderer/core/html/forms/content_loss_event.h`
@@ -130,8 +137,13 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/rich_text_markdown.h`
 - `third_party/blink/renderer/core/html/forms/text_control_element.cc`
 - `third_party/blink/renderer/core/html/forms/text_control_element.h`
+- `third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc`
+- `third_party/blink/renderer/core/html/html_anchor_element.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/html_summary_element.cc`
+- `third_party/blink/renderer/core/html/html_summary_element.h`
 - `third_party/blink/renderer/core/html/keywords.json5`
+- `third_party/blink/renderer/core/page/drag_controller.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/REQUIREMENTS.md`
@@ -143,6 +155,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/drag.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/editing.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/exec-command.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/form-attributes.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/form-control.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/format-changes.html`
@@ -151,12 +164,14 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/idl.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/keyboard.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/length.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/links.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked-blocks.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked-editing.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/locked.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/loss.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/assistive-technology-manual.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/drawing-manual.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/links-manual.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/manual/paste-manual.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/markdown-reading.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/markdown-writing.html`
@@ -164,6 +179,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/box.png`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/fixture.js`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/manual.js`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/opened.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/resources/submitted.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize-attacks.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/sanitize-elements.html`
@@ -172,6 +188,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/selection.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/state.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/structure.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/style-formats.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/typing-markdown.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/undo.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html`
@@ -241,3 +258,13 @@ Third patch (2026-12-23), steps 1 and 2 of the reviewed spec.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "richtext-attribute patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [The `richtext` attribute](https://github.com/arronei/HTML-Additions/tree/main/richtext-attribute) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

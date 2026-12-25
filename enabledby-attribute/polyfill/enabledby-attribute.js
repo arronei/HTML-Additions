@@ -8,7 +8,7 @@
  * `[data-dormant]` for `:dormant`, and a `disabled` attribute it adds and removes itself. Those spots,
  * and the other approximations, are marked `TODO:` and listed in README.md.
  *
- * Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
  */
 (() => {
   'use strict';

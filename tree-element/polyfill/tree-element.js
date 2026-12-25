@@ -4,7 +4,7 @@
 // can't add ::tree-toggle, ::tree-group, :selected, :current-item, or :loading, and it adds attributes and a toggle
 // element to the markup to make it work; see the README for what differs from the spec.
 //
-// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
 (() => {
   'use strict';
   if ('HTMLTreeElement' in window) return;

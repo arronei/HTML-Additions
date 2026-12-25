@@ -5,7 +5,7 @@
 // text: they aren't selected, copied, or found. The marks are background layers on the element, placed by measuring
 // each marked line. The only change to the document is a data-ln-id attribute on each numbered or marked element.
 //
-// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
 (() => {
   'use strict';
   if (typeof document === 'undefined' || 'lineNumbers' in HTMLElement.prototype) return;

@@ -82,7 +82,8 @@ bikeshed spec spec/index.bs spec/index.html
 
 ## License and credit
 
-You can use, change and share anything here under [CC BY 4.0](../LICENSE), as long as you credit Arron Eicholz. To give credit,
-you can copy this line:
+You can use, change and share anything here under the [BSD 3-Clause License](../LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
 
 > Based on [The `tree` element](https://github.com/arronei/HTML-Additions/tree/main/tree-element) by Arron Eicholz

@@ -4,7 +4,7 @@
 // The spec's states are plain attributes (selected on the tab, active on the panel), so the polyfill keeps them as
 // the spec does. See the README for what differs.
 //
-// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
 (() => {
   'use strict';
   if ('HTMLTabPanelElement' in window) return;

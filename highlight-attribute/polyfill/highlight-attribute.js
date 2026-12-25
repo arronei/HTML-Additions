@@ -5,7 +5,7 @@
 // and language, registered as "token-<category>-in-<language>". It rewrites ::token(x) in <style> elements to
 // ::highlight(token-x), and ::token(x, js) to ::highlight(token-x-in-javascript), so authors write the spec's CSS.
 //
-// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
 (() => {
   'use strict';
   if (typeof CSS === 'undefined' || !CSS.highlights || CSS.supports('selector(::token(keyword))')) return;

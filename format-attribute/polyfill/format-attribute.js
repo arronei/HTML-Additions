@@ -7,7 +7,7 @@
  * Function names follow the spec's algorithm names, so the two can be read side by side. Where script can't do
  * what a browser engine can, the code approximates; those spots are marked `TODO: arronei:` and listed in README.md.
  *
- * Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+ * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
  */
 (() => {
   'use strict';

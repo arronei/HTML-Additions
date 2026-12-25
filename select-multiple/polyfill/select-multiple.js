@@ -1,7 +1,7 @@
 // Polyfill for multipletemplate, command="deselect", and ::overflow-count on <selectedcontent>. See ../spec/ and
 // README.md. The browser itself has to support base appearance for <select multiple size="1"> and clone the options.
 //
-// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions#license-and-credit
 (() => {
   'use strict';
   const proto = globalThis.HTMLSelectedContentElement?.prototype;

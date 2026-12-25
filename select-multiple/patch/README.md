@@ -65,6 +65,7 @@ Prototypes chips, a deselect command and an overflow count for a customizable `<
 - There is no virtual test suite. Like the other patches, the gates pass `--enable-blink-features=SelectMultiple`.
 - `SelectedcontentMultiple` lost its `depends_on` (`CustomizableSelectMultiplePopup`, `SelectedcontentSpec3`), because a feature can't have both `implied_by` and `depends_on`. `--enable-blink-features=SelectedcontentMultiple` alone now turns it on without them. This patch's own code checks `SelectedcontentSpec3`, but upstream's code doesn't.
 - A template's end tag notifies every ID observer with that ID, not only `<selectedcontent>` ones. Filtering would take a change to `IdTargetObserverRegistry`.
+- overflow-count-direction.html stops debug builds at a Chromium check (NGShapeCache compares shapes of the same vertical text split into different items). It happens without this patch.
 
 ## Before you start
 
@@ -245,3 +246,13 @@ Fixes from the independent review of the first patch.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "select-multiple patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [Select multiple](https://github.com/arronei/HTML-Additions/tree/main/select-multiple) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

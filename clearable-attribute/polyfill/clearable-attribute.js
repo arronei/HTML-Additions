@@ -247,7 +247,8 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   };
-  document.addEventListener('click', (event) => {
+  window.addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
     const button = event.target.closest?.('[data-clear-file]');
     const el = button && owners.get(button.closest('[data-clear-files]'));
     if (el) removeAFile(el, Number(button.dataset.clearFile));
@@ -259,18 +260,36 @@
     }
   });
 
-  // A press on the button must not move the text cursor or open a picker, and the click clears.
+  // A press on the button must not move the text cursor or open a picker, and the click clears, unless a listener of
+  // the page cancels it. So the place of the click is read before the page's listeners run, and the clear comes after.
   document.addEventListener('mousedown', (event) => {
     if (event.button === 0 && buttonUnder(event)) event.preventDefault();
   }, true);
-  document.addEventListener('click', (event) => {
+  const clears = new WeakMap();
+  window.addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
     // A click made by script, or by a label, has no position and is not a click on the button.
     if (!event.isTrusted && event.detail === 0 && event.clientX === 0 && event.clientY === 0) return;
     const el = buttonUnder(event);
     if (!el) return;
+    // The browser's own action, such as opening a picker, never happens. From here on the event says only whether the
+    // page canceled it.
     event.preventDefault();
-    clearTheControl(el);
+    let canceled = false;
+    Object.defineProperties(event, {
+      preventDefault: { value: () => { canceled = true; } },
+      defaultPrevented: { get: () => canceled },
+      returnValue: { get: () => !canceled, set: (value) => { if (!value) canceled = true; } },
+    });
+    let done = false;
+    const clear = () => {
+      if (!done && !canceled) clearTheControl(el);
+      done = true;
+    };
+    clears.set(event, clear);
+    setTimeout(clear);    // for an event whose propagation the page stops
   }, true);
+  window.addEventListener('click', (event) => clears.get(event)?.());
   document.addEventListener('pointermove', (event) => {
     const el = event.target;
     if (isControl(el) && el.hasAttribute('data-clear-shown')) {

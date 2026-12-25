@@ -93,6 +93,55 @@
     }, `${kind.kind}: a beforeinput listener that disables the control stops the clear`);
   }
 
+  // Canceling the event that would start a clear. The drop-down select's button has no standard place, and the button of
+  // a control with a file list is tested in file-list.html, so those two are cleared by key only.
+  for (const kind of CONTROLS.filter(({ kind }) => !['a drop-down select', 'a file control with multiple'].includes(kind))) {
+    promise_test(async (t) => {
+      const a = await make(t, kind);
+      const events = recordAll(a);
+      const targets = [];
+      const cancel = (event) => { targets.push(event.target); event.preventDefault(); };
+      a.addEventListener('click', cancel);
+      await clickButton(a);
+      assert_array_equals(targets, [a], 'a click on the clear button should fire click at the control (#clearing)');
+      assert_array_equals(types(events), [], 'the click was canceled, so no clear starts (#clearing)');
+      assert_equals(content(a), kind.held, 'and the control keeps its content (#clearing)');
+      a.removeEventListener('click', cancel);
+      await clickButton(a);
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the next click, not canceled, should clear (#clearing)');
+      assert_true(isEmpty(a), 'and empty the control (#clearing)');
+    }, `${kind.kind}: canceling the click on the clear button stops the clear`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<div id="parent"><input id="a" value="Lisbon" clearable></div>');
+    const events = recordAll($('#a'));
+    $('#parent').addEventListener('click', (event) => event.preventDefault(), { once: true });
+    await clickButton($('#a'));
+    assert_array_equals(types(events), [], 'the clear waits for every listener, so an ancestor can stop it too (#clearing)');
+    assert_equals($('#a').value, 'Lisbon', 'and the control keeps its content (#clearing)');
+    await clickButton($('#a'));
+    assert_equals($('#a').value, '', 'the next click, not canceled, should clear (#clearing)');
+  }, 'canceling the click in a listener on an ancestor stops the clear');
+
+  for (const kind of CONTROLS.filter(({ kind }) => /file|select|list/.test(kind))) {
+    promise_test(async (t) => {
+      const a = await make(t, kind);
+      const events = recordAll(a);
+      const cancel = (event) => event.preventDefault();
+      a.addEventListener('keydown', cancel);
+      a.focus();
+      await press(DELETE);
+      await press(BACKSPACE);
+      assert_array_equals(types(events), [], 'both keys were canceled, so no clear starts (#clearing)');
+      assert_equals(content(a), kind.held, 'and the control keeps its content (#clearing)');
+      a.removeEventListener('keydown', cancel);
+      await press(DELETE);
+      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the next Delete, not canceled, should clear (#clearing)');
+      assert_true(isEmpty(a), 'and empty the control (#clearing)');
+    }, `${kind.kind}: canceling keydown keeps Delete and Backspace from clearing`);
+  }
+
   const LISTENERS = {
     'makes the control read-only': [(a) => { a.readOnly = true; }, 'Lisbon'],
     'empties the control': [(a) => { a.value = ''; }, ''],

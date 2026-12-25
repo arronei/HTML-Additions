@@ -27,7 +27,7 @@ export async function launchChrome(port, { scrollbars = false } = {}) {
   // CHROME_ARGS adds switches, such as --enable-blink-features=HighlightAttribute to turn on a patched feature.
   flags.push(...(process.env.CHROME_ARGS ?? '').split(' ').filter(Boolean));
   if (!scrollbars) flags.push('--hide-scrollbars');
-  const browser = spawn(path, [...flags, 'about:blank']);
+  const browser = spawn(path, [...flags, 'about:blank'], { stdio: 'ignore' });
   async function close() {
     browser.kill();
     await sleep(500);

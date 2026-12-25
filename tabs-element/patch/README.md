@@ -76,10 +76,12 @@ Adds the `tabs` and `tab` elements behind the `TabsElement` runtime feature (imp
 
 ### Not implemented yet
 
-- Not built (this update included): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
+- Not built (this update included, the sixth patch too): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
 - When the tabs element is detached or reattached, the ::tab-list box is destroyed before the labels are detached, so the labels' boxes go through LayoutObjectChildList::DestroyLeftoverChildren rather than their own DetachLayoutTree.
 - ::tab-list is a UA shadow child, so it comes after ::before, not before it (pseudo-elements.html: "::tab-list comes before ::before" fails).
-- No user agent provided label for a tab without a label child: nothing shows in the strip for it, the arrow keys still select it but can't focus it, and the accessibility tests for its "Tab N" name fail. A strip stop with no label is skipped.
+- The provided label (fabdb9c, #the-provided-label) is shown but inert: it can't be focused or clicked, isn't role tab, and arrow keys, Home, End and the Tab stop don't treat it as a label yet. "Tab" isn't localized.
+- The spec changes in fabdb9c aren't in this patch yet: skipping tabs whose label isn't rendered, scrolling the label into view on a move, find-in-page in closed panels, and the full accessibility table.
+- The open tab's tabpanel name isn't refreshed when its label text or position changes, and the role change is reported to the accessibility cache as a role attribute change.
 - A display: contents tab label has no box of its own, so its children's boxes are placed at the end of ::tab-list rather than in tree order when they are reattached alone.
 - Labels are blockified as flex items of ::tab-list when their style is computed, but a change to the ::tab-list's display type doesn't recompute their style.
 - The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable). Focusing a display: contents tab needs DisplayContentsFocusable, which is experimental (on in web tests).
@@ -254,6 +256,14 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ## Changes since the last patch
 
 Synced to the proposal's current spec and tests over several patches.
+
+**Sixth patch (2026-12-24): fixes from the Cloud build (184/195)**
+
+- **Crash:** `moveBefore()` on a tab hit a DCHECK in `SlotAssignmentEngine::Connected` (selection.html timed out because of it). The tab's insertion and removal hooks no longer queue its shadow root for slot recalc during an atomic move; the new `MovedFrom()` does it after the move.
+- **Keyboard:** ArrowLeft and ArrowRight follow the tabs element's directionality, not the CSS `direction` property.
+- **Keyboard:** a scrolling `::tab-list` is no longer a focus stop of its own, so End reaches the last label.
+- **Label:** a tab with no label child gets the label the browser provides, "Tab N", laid out in `::tab-list` (fallback content of the label slot).
+- **Accessibility:** the open tab is in the accessibility tree as a `tabpanel`, named from its tab label or the provided label.
 
 **Fifth patch (2026-12-23)**
 

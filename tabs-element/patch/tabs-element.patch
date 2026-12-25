@@ -1,4 +1,4 @@
-From 86d8ff244a1e1c3a74182892162b434e4fc202b1 Mon Sep 17 00:00:00 2001
+From de255914384b40c1765a01067ac3eaee365cebb5 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:57:06 -0800
 Subject: [PATCH] [Project Incubator] The tabs and tab elements
@@ -38,8 +38,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/css/rule_set.cc       |   4 +
  .../renderer/core/css/selector_checker.cc     |  18 +
  .../display_lock/display_lock_utilities.cc    |  17 +
- .../blink/renderer/core/dom/element.cc        |  22 +
- .../core/dom/layout_tree_builder_traversal.cc |  59 ++
+ .../blink/renderer/core/dom/element.cc        |  35 ++
+ .../core/dom/layout_tree_builder_traversal.cc |  64 +++
  .../renderer/core/dom/live_node_list_base.h   |   3 +-
  third_party/blink/renderer/core/dom/node.cc   |   8 +
  .../blink/renderer/core/html/build.gni        |   4 +
@@ -48,11 +48,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_label_element.h      |   6 +
  .../core/html/html_attribute_names.json5      |   2 +
  .../renderer/core/html/html_collection.cc     |   5 +
- .../renderer/core/html/html_tab_element.cc    | 278 +++++++++
- .../renderer/core/html/html_tab_element.h     |  89 +++
+ .../renderer/core/html/html_tab_element.cc    | 356 ++++++++++++
+ .../renderer/core/html/html_tab_element.h     | 106 ++++
  .../renderer/core/html/html_tab_element.idl   |  14 +
- .../renderer/core/html/html_tabs_element.cc   | 296 ++++++++++
- .../renderer/core/html/html_tabs_element.h    |  84 +++
+ .../renderer/core/html/html_tabs_element.cc   | 321 +++++++++++
+ .../renderer/core/html/html_tabs_element.h    |  85 +++
  .../renderer/core/html/html_tabs_element.idl  |  17 +
  .../renderer/core/html/html_tag_names.json5   |  12 +
  .../blink/renderer/core/html/keywords.json5   |   4 +
@@ -63,7 +63,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/inspector/inspector_dom_agent.cc     |  10 +
  .../renderer/core/page/focus_controller.cc    |  91 ++-
  .../core/style/computed_style_constants.h     |   3 +
- .../modules/accessibility/ax_node_object.cc   |  22 +
+ .../modules/accessibility/ax_node_object.cc   |  71 +++
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/tabs-element/README.md       |  69 +++
  .../wpt_internal/tabs-element/REQUIREMENTS.md | 315 ++++++++++
@@ -94,7 +94,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/tabs-element/revealing.html  | 174 ++++++
  .../wpt_internal/tabs-element/selection.html  | 247 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 77 files changed, 5493 insertions(+), 2 deletions(-)
+ 77 files changed, 5681 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_tab_element.idl
@@ -670,18 +670,27 @@ index ed9ecb7464e87..6c99d931e95b0 100644
        CHECK_EQ(reveal_pair.second, AncestorType::kDetails);
        if (reveal_pair.first->FastHasAttribute(html_names::kOpenAttr)) {
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 31202e2644b58..1d1ea2bde95b5 100644
+index 31202e2644b58..017565a7e024a 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
-@@ -241,6 +241,7 @@
+@@ -226,6 +226,7 @@
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
+ #include "third_party/blink/renderer/core/html/html_collection.h"
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
++#include "third_party/blink/renderer/core/html/html_div_element.h"
+ #include "third_party/blink/renderer/core/html/html_document.h"
+ #include "third_party/blink/renderer/core/html/html_element.h"
+ #include "third_party/blink/renderer/core/html/html_frame_element_base.h"
+@@ -241,6 +242,8 @@
  #include "third_party/blink/renderer/core/html/html_script_element.h"
  #include "third_party/blink/renderer/core/html/html_slot_element.h"
  #include "third_party/blink/renderer/core/html/html_style_element.h"
 +#include "third_party/blink/renderer/core/html/html_tab_element.h"
++#include "third_party/blink/renderer/core/html/html_tabs_element.h"
  #include "third_party/blink/renderer/core/html/html_table_rows_collection.h"
  #include "third_party/blink/renderer/core/html/html_template_element.h"
  #include "third_party/blink/renderer/core/html/menu_safe_triangle.h"
-@@ -5026,6 +5027,25 @@ void Element::AttachLayoutTree(AttachContext& context) {
+@@ -5026,6 +5029,25 @@ void Element::AttachLayoutTree(AttachContext& context) {
      }
    }
  
@@ -707,7 +716,25 @@ index 31202e2644b58..1d1ea2bde95b5 100644
    StyleEngine& style_engine = GetDocument().GetStyleEngine();
  
    const ComputedStyle* style = GetComputedStyle();
-@@ -10832,6 +10852,8 @@ void Element::SetShadowPseudoId(const AtomicString& id) {
+@@ -9382,6 +9404,17 @@ bool Element::HasSpatialNavigationFocusHeuristics() const {
+ 
+ bool Element::CanBeKeyboardFocusableScroller(
+     UpdateBehavior update_behavior) const {
++  // Project Incubator: a tabs element's ::tab-list that scrolls isn't a stop
++  // of its own: the tab labels in it are, though they aren't its descendants
++  // in the flat tree. The whole strip is one stop.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard
++  if (RuntimeEnabledFeatures::TabsElementEnabled() &&
++      IsInUserAgentShadowRoot()) {
++    if (auto* tabs = DynamicTo<HTMLTabsElement>(OwnerShadowHost());
++        tabs && tabs->TabList() == this) {
++      return false;
++    }
++  }
+   // A node is scrollable depending on its layout size. As such, it is important
+   // to have up to date style and layout before calling IsScrollableNode.
+   // However, some lifecycle stages don't allow update here so we use
+@@ -10832,6 +10865,8 @@ void Element::SetShadowPseudoId(const AtomicString& id) {
             type == CSSSelector::kPseudoDetailsContent ||
             type == CSSSelector::kPseudoPermissionIcon ||
             type == CSSSelector::kPseudoSelectListbox ||
@@ -717,10 +744,10 @@ index 31202e2644b58..1d1ea2bde95b5 100644
          << "type: " << type << ", id: " << id;
    }
 diff --git a/third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc b/third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc
-index d3edca74fe9fe..0e71511ccf02c 100644
+index d3edca74fe9fe..2938c338e88e9 100644
 --- a/third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc
 +++ b/third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc
-@@ -32,15 +32,20 @@
+@@ -32,15 +32,21 @@
  #include "third_party/blink/renderer/core/css/style_engine.h"
  #include "third_party/blink/renderer/core/dom/column_pseudo_element.h"
  #include "third_party/blink/renderer/core/dom/element.h"
@@ -730,6 +757,7 @@ index d3edca74fe9fe..0e71511ccf02c 100644
  #include "third_party/blink/renderer/core/dom/node-inl.h"
  #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_label_element.h"
++#include "third_party/blink/renderer/core/html/html_div_element.h"
 +#include "third_party/blink/renderer/core/html/html_slot_element.h"
 +#include "third_party/blink/renderer/core/html/html_tab_element.h"
  #include "third_party/blink/renderer/core/html_names.h"
@@ -741,7 +769,7 @@ index d3edca74fe9fe..0e71511ccf02c 100644
  
  namespace blink {
  
-@@ -71,6 +76,15 @@ ContainerNode* LayoutTreeBuilderTraversal::LayoutParent(const Node& node) {
+@@ -71,6 +77,15 @@ ContainerNode* LayoutTreeBuilderTraversal::LayoutParent(const Node& node) {
    ContainerNode* parent = LayoutTreeBuilderTraversal::Parent(node);
  
    while (parent && !IsLayoutParent(*parent)) {
@@ -757,7 +785,7 @@ index d3edca74fe9fe..0e71511ccf02c 100644
      parent = LayoutTreeBuilderTraversal::Parent(*parent);
    }
  
-@@ -642,10 +656,33 @@ Node* LayoutTreeBuilderTraversal::FirstLayoutChild(const Node& node) {
+@@ -642,10 +657,33 @@ Node* LayoutTreeBuilderTraversal::FirstLayoutChild(const Node& node) {
  
  namespace {
  
@@ -791,7 +819,7 @@ index d3edca74fe9fe..0e71511ccf02c 100644
    if (auto* element = DynamicTo<Element>(layout_object->GetNode())) {
      // Overscroll areas are reparented into their
      // ::-internal-overscroll-area-parent.
-@@ -679,6 +716,25 @@ LayoutObject* NextSiblingLayoutObjectInternal(const Node& node) {
+@@ -679,6 +717,29 @@ LayoutObject* NextSiblingLayoutObjectInternal(const Node& node) {
    return nullptr;
  }
  
@@ -801,7 +829,11 @@ index d3edca74fe9fe..0e71511ccf02c 100644
 +  const auto& tab = To<HTMLTabElement>(*label_slot.OwnerShadowHost());
 +  for (HTMLTabElement* next = Traversal<HTMLTabElement>::NextSibling(tab); next;
 +       next = Traversal<HTMLTabElement>::NextSibling(*next)) {
-+    HTMLLabelElement* label = next->TabLabel();
++    // A tab without a label has the label the user agent provides.
++    Element* label = next->TabLabel();
++    if (!label) {
++      label = next->ProvidedLabel();
++    }
 +    if (!label || IsPendingReattach(*label)) {
 +      continue;
 +    }
@@ -817,7 +849,7 @@ index d3edca74fe9fe..0e71511ccf02c 100644
  bool IsAnonymousInline(const LayoutObject* object) {
    return object && object->IsAnonymous() && object->IsInline();
  }
-@@ -687,6 +743,9 @@ bool IsAnonymousInline(const LayoutObject* object) {
+@@ -687,6 +748,9 @@ bool IsAnonymousInline(const LayoutObject* object) {
  
  LayoutObject* LayoutTreeBuilderTraversal::NextSiblingLayoutObject(
      const Node& node) {
@@ -1034,10 +1066,10 @@ index e8f8d1b50a586..344fe0fbfdebb 100644
      case kSelectedOptions: {
 diff --git a/third_party/blink/renderer/core/html/html_tab_element.cc b/third_party/blink/renderer/core/html/html_tab_element.cc
 new file mode 100644
-index 0000000000000..ed61d04a2ceae
+index 0000000000000..19f5709d7f30e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tab_element.cc
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,356 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1045,6 +1077,8 @@ index 0000000000000..ed61d04a2ceae
 +#include "third_party/blink/renderer/core/html/html_tab_element.h"
 +
 +#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/css/css_property_names.h"
++#include "third_party/blink/renderer/core/css_value_keywords.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/dom/events/event.h"
@@ -1078,23 +1112,40 @@ index 0000000000000..ed61d04a2ceae
 +void HTMLTabElement::Trace(Visitor* visitor) const {
 +  visitor->Trace(pending_toggle_event_);
 +  visitor->Trace(label_slot_);
++  visitor->Trace(provided_label_);
 +  visitor->Trace(panel_slot_);
 +  HTMLElement::Trace(visitor);
 +}
 +
 +// Creates shadow DOM:
 +// #shadowroot
-+//   <SLOT id="tab-label"></SLOT>
++//   <SLOT id="tab-label"><DIV>Tab 2</DIV></SLOT>
 +//   <SLOT id="tab-panel" pseudo="::tab-panel"></SLOT>
 +// In a tabs element, the tab label goes in the first slot, whose content is
 +// laid out in the tabs element's ::tab-list, and the panel content in the
 +// second. Elsewhere every child goes in the second, which is display: contents
-+// there, so the tab renders as ordinary content.
++// there, so the tab renders as ordinary content. The DIV is the label the user
++// agent provides, which shows when the tab in a tabs element has no label.
 +// https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout
 +void HTMLTabElement::DidAddUserAgentShadowRoot(ShadowRoot& root) {
 +  label_slot_ = MakeGarbageCollected<HTMLSlotElement>(GetDocument());
 +  label_slot_->SetIdAttribute(shadow_element_names::kIdTabLabel);
 +  root.AppendChild(label_slot_);
++
++  // TODO: arronei: the provided label has the suggested label styles inline,
++  // so the page can't style it, and it gets no mark while its tab is open.
++  provided_label_ = MakeGarbageCollected<HTMLDivElement>(GetDocument());
++  provided_label_->SetInlineStyleProperty(CSSPropertyID::kDisplay,
++                                          CSSValueID::kNone);
++  provided_label_->SetInlineStyleProperty(CSSPropertyID::kPaddingBlock,
++                                          "0.25em");
++  provided_label_->SetInlineStyleProperty(CSSPropertyID::kPaddingInline,
++                                          "0.75em");
++  provided_label_->SetInlineStyleProperty(CSSPropertyID::kCursor,
++                                          CSSValueID::kDefault);
++  provided_label_->SetInlineStyleProperty(CSSPropertyID::kUserSelect,
++                                          CSSValueID::kNone);
++  label_slot_->AppendChild(provided_label_);
 +
 +  panel_slot_ = MakeGarbageCollected<HTMLSlotElement>(GetDocument());
 +  panel_slot_->SetIdAttribute(shadow_element_names::kIdTabPanel);
@@ -1129,6 +1180,45 @@ index 0000000000000..ed61d04a2ceae
 +
 +void HTMLTabElement::DetachTabLabelLayoutTree(DetachReason reason) {
 +  label_slot_->DetachAssignedNodesLayoutTree(reason);
++  if (provided_label_->GetLayoutObject()) {
++    provided_label_->DetachLayoutTree(reason);
++  }
++}
++
++String HTMLTabElement::ProvidedLabelText() const {
++  HTMLTabsElement* tabs = OwnerTabs();
++  if (!tabs) {
++    return String();
++  }
++  int position = 1;
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*tabs)) {
++    if (&tab == this) {
++      break;
++    }
++    ++position;
++  }
++  // TODO: arronei: "Tab" isn't localized, though the spec asks for a localized
++  // string. It needs a resource string in the UA's language.
++  return "Tab " + String::Number(position);
++}
++
++void HTMLTabElement::UpdateProvidedLabel() {
++  const bool in_tabs = OwnerTabs() != nullptr;
++  if (provided_label_shown_ != in_tabs) {
++    provided_label_shown_ = in_tabs;
++    provided_label_->SetInlineStyleProperty(
++        CSSPropertyID::kDisplay,
++        in_tabs ? CSSValueID::kBlock : CSSValueID::kNone);
++  }
++  // TODO: arronei: tell the accessibility cache when the text changes, so the
++  // open tab's tabpanel name follows it.
++  if (!in_tabs) {
++    return;
++  }
++  String text = ProvidedLabelText();
++  if (provided_label_->textContent() != text) {
++    provided_label_->setTextContent(text);
++  }
 +}
 +
 +bool HTMLTabElement::IsPanelStop(UpdateBehavior update_behavior) const {
@@ -1259,8 +1349,11 @@ index 0000000000000..ed61d04a2ceae
 +  if (parentNode() != &insertion_point) {
 +    return result;
 +  }
-+  // Whether the parent is a tabs element decides where the label goes.
-+  UserAgentShadowRoot()->SetNeedsAssignmentRecalc();
++  // Whether the parent is a tabs element decides where the label goes. During
++  // moveBefore() the shadow root stays connected, so MovedFrom() marks it.
++  if (!GetDocument().IsNodeBeingAtomicallyMoved(*this)) {
++    UserAgentShadowRoot()->SetNeedsAssignmentRecalc();
++  }
 +  HTMLTabsElement* tabs = OwnerTabs();
 +  if (!tabs) {
 +    return result;
@@ -1285,10 +1378,27 @@ index 0000000000000..ed61d04a2ceae
 +    // Only an ancestor was removed; the parent is unchanged.
 +    return;
 +  }
-+  UserAgentShadowRoot()->SetNeedsAssignmentRecalc();
++  // Marking the shadow root while moveBefore() keeps it connected would queue
++  // it before ShadowRoot::InsertedInto(), which expects it not to be queued.
++  // MovedFrom() marks it once the move is done.
++  if (!GetDocument().IsNodeBeingAtomicallyMoved(*this)) {
++    UserAgentShadowRoot()->SetNeedsAssignmentRecalc();
++  }
++  // Only a style change here: the provided label shows only in a tabs element.
++  if (provided_label_shown_) {
++    provided_label_shown_ = false;
++    provided_label_->SetInlineStyleProperty(CSSPropertyID::kDisplay,
++                                            CSSValueID::kNone);
++  }
 +  if (auto* old_tabs = DynamicTo<HTMLTabsElement>(insertion_point)) {
 +    old_tabs->UpdateSelectedTab();
 +  }
++}
++
++void HTMLTabElement::MovedFrom(ContainerNode& old_parent) {
++  HTMLElement::MovedFrom(old_parent);
++  // Whether the new parent is a tabs element decides where the label goes.
++  UserAgentShadowRoot()->SetNeedsAssignmentRecalc();
 +}
 +
 +void HTMLTabElement::DefaultEventHandler(Event& event) {
@@ -1318,10 +1428,10 @@ index 0000000000000..ed61d04a2ceae
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tab_element.h b/third_party/blink/renderer/core/html/html_tab_element.h
 new file mode 100644
-index 0000000000000..b0068c0e37db1
+index 0000000000000..ee8438422dabe
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tab_element.h
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,106 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1336,6 +1446,7 @@ index 0000000000000..b0068c0e37db1
 +
 +namespace blink {
 +
++class HTMLDivElement;
 +class HTMLLabelElement;
 +class HTMLSlotElement;
 +class HTMLTabsElement;
@@ -1364,6 +1475,17 @@ index 0000000000000..b0068c0e37db1
 +  bool IsOpen() const;
 +  // The tab label: the first label child, or null.
 +  HTMLLabelElement* TabLabel() const;
++  // The label the user agent provides when the tab has no tab label: a UA
++  // shadow element that is the fallback content of the label slot, so it is
++  // laid out in ::tab-list in the tab label's place.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element
++  HTMLDivElement* ProvidedLabel() const { return provided_label_.Get(); }
++  // The text of that label, "Tab" and the tab's position, or the empty string
++  // when the tab isn't in a tabs element.
++  String ProvidedLabelText() const;
++  // Updates the provided label's text, and shows it only in a tabs element.
++  // HTMLTabsElement calls it when its children change.
++  void UpdateProvidedLabel();
 +  // Returns the tab whose tab label `label` is, when that tab is a child of a
 +  // tabs element, or null.
 +  static HTMLTabElement* ForTabLabel(const HTMLLabelElement& label);
@@ -1398,6 +1520,7 @@ index 0000000000000..b0068c0e37db1
 +  void AttributeChanged(const AttributeModificationParams&) override;
 +  InsertionNotificationRequest InsertedInto(ContainerNode&) override;
 +  void RemovedFrom(ContainerNode&) override;
++  void MovedFrom(ContainerNode& old_parent) override;
 +  void DefaultEventHandler(Event&) override;
 +
 +  void DispatchPendingToggleEvent();
@@ -1405,6 +1528,10 @@ index 0000000000000..b0068c0e37db1
 +  TaskHandle pending_toggle_task_;
 +  Member<ToggleEvent> pending_toggle_event_;
 +  Member<HTMLSlotElement> label_slot_;
++  Member<HTMLDivElement> provided_label_;
++  // Whether the provided label is display: block, which it is only in a tabs
++  // element.
++  bool provided_label_shown_ = false;
 +  Member<HTMLSlotElement> panel_slot_;
 +};
 +
@@ -1433,10 +1560,10 @@ index 0000000000000..c5938ea955647
 +};
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.cc b/third_party/blink/renderer/core/html/html_tabs_element.cc
 new file mode 100644
-index 0000000000000..ab7795771ffde
+index 0000000000000..68a2b1e531927
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.cc
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,321 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1445,7 +1572,9 @@ index 0000000000000..ab7795771ffde
 +
 +#include <optional>
 +
++#include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
 +#include "third_party/blink/renderer/core/css/css_selector.h"
++#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/dom/events/event.h"
 +#include "third_party/blink/renderer/core/dom/node_lists_node_data.h"
@@ -1462,8 +1591,8 @@ index 0000000000000..ab7795771ffde
 +#include "third_party/blink/renderer/core/html/shadow/shadow_element_names.h"
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/keywords.h"
-+#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/text/text_direction.h"
 +#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
 +
 +namespace blink {
@@ -1516,6 +1645,17 @@ index 0000000000000..ab7795771ffde
 +    }
 +  }
 +  tabs_slot_->SetManuallyAssignedNodesForRecalc(nodes);
++}
++
++// The labels the user agent provides hold the tabs' positions, which change
++// when tabs are inserted or removed. This runs after the insertion and removal
++// steps, where the DOM can be changed.
++// https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element
++void HTMLTabsElement::ChildrenChanged(const ChildrenChange& change) {
++  HTMLElement::ChildrenChanged(change);
++  for (HTMLTabElement& tab : Traversal<HTMLTabElement>::ChildrenOf(*this)) {
++    tab.UpdateProvidedLabel();
++  }
 +}
 +
 +// The boxes of the tab labels are in the ::tab-list box, but the labels are in
@@ -1620,13 +1760,25 @@ index 0000000000000..ab7795771ffde
 +    return;
 +  }
 +  last_selected_tab_ = new_tab;
++  // The open tab is a tabpanel, so the roles of both tabs change.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y
++  // TODO: arronei: this reports the change as one of the role attribute, the
++  // way the cache recomputes a role; a dedicated AXObjectCache hook would be
++  // cleaner.
++  AXObjectCache* cache = GetDocument().ExistingAXObjectCache();
 +  if (old_tab) {
 +    old_tab->QueueToggleEvent(keywords::kOpen, keywords::kClosed);
 +    old_tab->PseudoStateChanged(CSSSelector::kPseudoOpen);
++    if (cache && old_tab->isConnected()) {
++      cache->HandleAttributeChanged(html_names::kRoleAttr, old_tab);
++    }
 +  }
 +  if (new_tab) {
 +    new_tab->QueueToggleEvent(keywords::kClosed, keywords::kOpen);
 +    new_tab->PseudoStateChanged(CSSSelector::kPseudoOpen);
++    if (cache && new_tab->isConnected()) {
++      cache->HandleAttributeChanged(html_names::kRoleAttr, new_tab);
++    }
 +  }
 +}
 +
@@ -1686,9 +1838,9 @@ index 0000000000000..ab7795771ffde
 +      move = Move::kPrevious;
 +    }
 +  } else if (key == "ArrowRight" || key == "ArrowLeft") {
++    // The element's directionality decides, not the CSS direction property.
 +    bool next = key == "ArrowRight";
-+    const ComputedStyle* style = GetComputedStyle();
-+    if (style && !style->IsLeftToRightDirection()) {
++    if (CachedDirectionality() == TextDirection::kRtl) {
 +      next = !next;
 +    }
 +    move = next ? Move::kNext : Move::kPrevious;
@@ -1735,10 +1887,10 @@ index 0000000000000..ab7795771ffde
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tabs_element.h b/third_party/blink/renderer/core/html/html_tabs_element.h
 new file mode 100644
-index 0000000000000..fbfd2c15c8933
+index 0000000000000..8b0928394e99e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tabs_element.h
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,85 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1814,6 +1966,7 @@ index 0000000000000..fbfd2c15c8933
 + private:
 +  void DidAddUserAgentShadowRoot(ShadowRoot&) override;
 +  void ManuallyAssignSlots() override;
++  void ChildrenChanged(const ChildrenChange&) override;
 +
 +  Member<HTMLTabElement> last_selected_tab_;
 +  Member<HTMLDivElement> tab_list_;
@@ -2227,7 +2380,7 @@ index e77f6ecf61a4e..b307222cd0b96 100644
    // Special values follow:
    kAfterLastInternalPseudoId,
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 22c269d932271..8f4ad3961ac36 100644
+index 22c269d932271..7a712dcc5cafc 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 @@ -138,6 +138,7 @@
@@ -2238,7 +2391,21 @@ index 22c269d932271..8f4ad3961ac36 100644
  #include "third_party/blink/renderer/core/html/html_table_caption_element.h"
  #include "third_party/blink/renderer/core/html/html_table_cell_element.h"
  #include "third_party/blink/renderer/core/html/html_table_col_element.h"
-@@ -2607,6 +2608,19 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
+@@ -1288,6 +1289,13 @@ AXObjectInclusion AXNodeObject::ShouldIncludeBasedOnSemantics(
+     return kIncludeObject;
+   }
+ 
++  // Project Incubator: the open tab of a tabs element is a tabpanel.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y
++  if (IsA<HTMLTabElement>(node) &&
++      RoleValue() == ax::mojom::blink::Role::kTabPanel) {
++    return kIncludeObject;
++  }
++
+   // An <hgroup> element has the "group" aria role.
+   if (GetNode()->HasTagName(html_names::kHgroupTag)) {
+     return kIncludeObject;
+@@ -2607,6 +2615,19 @@ ax::mojom::blink::Role AXNodeObject::NativeRoleIgnoringAria() const {
    if (IsA<HTMLButtonElement>(*GetNode()))
      return ButtonRoleType();
  
@@ -2258,7 +2425,7 @@ index 22c269d932271..8f4ad3961ac36 100644
    if (IsA<HTMLDetailsElement>(*GetNode()))
      return ax::mojom::blink::Role::kDetails;
  
-@@ -6998,6 +7012,14 @@ bool AXNodeObject::CanHaveChildren() const {
+@@ -6998,6 +7019,14 @@ bool AXNodeObject::CanHaveChildren() const {
    // to make them a leaf, ensuring that focusable content cannot be hidden,
    // and improving stability in Blink.
    bool result = !GetElement() || AXObject::CanHaveChildren(*GetElement());
@@ -2273,6 +2440,55 @@ index 22c269d932271..8f4ad3961ac36 100644
    switch (native_role_) {
      case ax::mojom::blink::Role::kListBoxOption:
        // Option elements are allowed to have children according to the content
+@@ -8032,6 +8061,48 @@ String AXNodeObject::NativeTextAlternative(
+     }
+   }
+ 
++  // Project Incubator: the open tab is a tabpanel named by its tab label, or
++  // by the label the user agent provides if it has none.
++  // https://arronei.github.io/HTML-Additions/tabs-element/spec/#a11y
++  if (auto* tab = DynamicTo<HTMLTabElement>(node);
++      tab && RoleValue() == ax::mojom::blink::Role::kTabPanel) {
++    name_from = ax::mojom::blink::NameFrom::kRelatedElement;
++    if (name_sources) {
++      name_sources->push_back(NameSource(*found_text_alternative));
++      name_sources->back().type = name_from;
++      name_sources->back().native_source = kAXTextFromNativeHTMLLabel;
++    }
++    AXObject* label_ax_object = nullptr;
++    if (HTMLLabelElement* label = tab->TabLabel()) {
++      label_ax_object = AXObjectCache().Get(label);
++      if (label_ax_object && !visited.Contains(label_ax_object)) {
++        text_alternative = RecursiveTextAlternative(*label_ax_object, nullptr,
++                                                    visited, name_root);
++      }
++    } else {
++      text_alternative = tab->ProvidedLabelText();
++    }
++    if (!text_alternative.empty()) {
++      if (related_objects && label_ax_object) {
++        local_related_objects.push_back(
++            MakeGarbageCollected<NameSourceRelatedObject>(label_ax_object,
++                                                          text_alternative));
++        *related_objects = local_related_objects;
++        local_related_objects.clear();
++      }
++      if (name_sources) {
++        NameSource& source = name_sources->back();
++        if (related_objects) {
++          source.related_objects = *related_objects;
++        }
++        source.text = text_alternative;
++        *found_text_alternative = true;
++      } else {
++        return text_alternative;
++      }
++    }
++  }
++
+   // Fieldset / legend.
+   if (auto* html_field_set_element = DynamicTo<HTMLFieldSetElement>(node)) {
+     name_from = ax::mojom::blink::NameFrom::kRelatedElement;
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 index 90770fa9e1fa2..aa8f5ad70cb80 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5

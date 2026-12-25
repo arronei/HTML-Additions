@@ -15,14 +15,23 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/filterable-select/tests/keyboard.html) | The focus, the arrow keys, Enter, Esc, and typing on the closed select or on an option. |
 | [message-and-clear.html](https://github.com/arronei/HTML-Additions/blob/main/filterable-select/tests/message-and-clear.html) | `::no-matches` and the clear button. |
 | [multiple.html](https://github.com/arronei/HTML-Additions/blob/main/filterable-select/tests/multiple.html) | A select with several choices. |
+| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/filterable-select/tests/rendering.html) | What scrolls, the selectors, and the default style sheet. |
+| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/filterable-select/tests/accessibility.html) | The role and the name of the filter. |
 
 [REQUIREMENTS.md](REQUIREMENTS.md) lists the requirements of the spec, with the tests that check them.
 
-[manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) is for a person: screen readers, and input methods. The
-[native demo](../demo/) (no polyfill) and the [polyfill demo](../polyfill/demo.html) show the behavior live.
+[manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) is for a person: screen readers, input methods, and the browser's own message. The
+[native demo (no polyfill)](../demo/) and the [polyfill demo](../polyfill/demo.html) show the behavior live.
 
 ## What was run against what
 
-No browser implements the spec. In Chrome 159, none of the 50 subtests passes without the polyfill, so
-[baseline-passes.json](baseline-passes.json) is empty, and 43 pass with it. [The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why
-the other seven fail. No one has run the manual test yet.
+No browser implements the spec. In December 2026, stock Chrome has base appearance for list boxes only with experimental web platform features on, so there are two sets
+of results for the 109 subtests:
+
+| Browser | Without the polyfill | With the polyfill |
+| --- | --- | --- |
+| Chrome 159 | 1 passes | 87 pass |
+| Chrome 159 with `--enable-experimental-web-platform-features` | 1 passes | 89 pass |
+
+The one that passes without the feature is a guard: a select with no filter works as before. [baseline-passes.json](baseline-passes.json) lists it. [The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why
+the others fail. With the flag, Chrome's own experiment with filtering changes two more. No one has run the manual test yet.

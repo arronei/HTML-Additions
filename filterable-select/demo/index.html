@@ -45,7 +45,8 @@
   </section>
   <section aria-labelledby="using-heading">
     <h2 id="using-heading">Using the filter</h2>
-    <p class="spec">These need a keyboard and a mouse.</p>
+    <div id="state-checks"></div>
+    <p class="spec">The rest need a keyboard and a mouse.</p>
     <div id="using-checks"></div>
   </section>
 </main>
@@ -61,6 +62,8 @@
   // Each check builds its own select in a shadow tree and removes it when it is done.
   const settle = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
   async function scratch(html, fn) {
+    // Chrome's own experiments have some of the selectors, and not the element.
+    if (!D.supported) throw new Error('This browser has no selectfilter element.');
     const host = document.createElement('div');
     host.className = 'scratch';
     host.setAttribute('aria-hidden', 'true');
@@ -81,6 +84,7 @@
     ['Contains, by default', '', 'app', 'Apple, Pineapple'],
     ['Starts with', 'matchtype="starts-with"', 'app', 'Apple'],
     ['Fewer characters than minlength', 'minlength="4"', 'app', 'Apple, Banana, Grape, Pineapple'],
+    ['Case and spaces don’t matter', '', ' GRAPE ', 'Grape'],
     ['Nothing matches', '', 'zzz', '(none)'],
   ]) {
     D.check(`${label}: “${text}”`, spec('filtering'), () => scratch(select(attributes), (el, filter) => {
@@ -94,6 +98,31 @@
     filter.value = 'app';
     return D.same('query: app; left: Apple, Banana, Grape, Pineapple', `query: ${query}; left: ${left(el)}`);
   }), M);
+
+  D.check('The text of an option is compared, and not its value', spec('filtering'), () => scratch(select('', '<option value="paris">Lyon</option><option label="Straße">x</option><option>Café</option>'), (el, filter) => {
+    const found = ['paris', 'STRASSE', 'cafe', 'cafe\u0301'].map((text) => { filter.value = text; return left(el); });
+    return D.same('(none); Straße; (none); Café', found.join('; '));
+  }), M);
+  D.check('A group with no match is left out', spec('filtering'), () => scratch(select('', '<optgroup label="Trees"><option>Pear</option></optgroup><optgroup label="Bushes"><option>Currant</option></optgroup>'), (el, filter) => {
+    filter.value = 'pear';
+    return D.same('Bushes', [...el.querySelectorAll('optgroup')].filter((group) => group.matches(':filtered')).map((group) => group.label).join(', ') || '(none)');
+  }), M);
+
+  const S = { in: '#state-checks' };
+  D.check('The filter isn’t submitted, and an option that is left out still is', spec('forms'), () => scratch(`<form>${select('name="q"', FRUIT, 'name="fruit"')}</form>`, (el, filter) => {
+    filter.value = 'grape';
+    return D.same('left: Grape; submitted: fruit=Apple', `left: ${left(el)}; submitted: ${new URLSearchParams(new FormData(el.form))}`);
+  }), S);
+  D.check('No option is highlighted while the focus is elsewhere', spec('active-option'), () => scratch(select(), (el, filter) => {
+    filter.value = 'app';
+    return D.same('left: Apple, Pineapple; highlighted: 0', `left: ${left(el)}; highlighted: ${[...el.options].filter((option) => option.matches(':active-option')).length}`);
+  }), S);
+  D.check('Without base appearance, there is no filter', spec('base-only'), () => scratch(`${select()}<style>select, ::picker(select) { appearance: auto !important; }</style>`, (el, filter) => {
+    let events = 0;
+    filter.addEventListener('beforefilter', () => events++);
+    filter.value = 'app';
+    return D.same('left: Apple, Banana, Grape, Pineapple; events: 0', `left: ${left(el)}; events: ${events}`);
+  }), S);
 
   const box = (html) => `<div style="box-sizing:border-box;width:16rem;padding:.25em .5em;border:1px solid;border-radius:.5em">${html}</div>`;
   const works = () => D.supported && CSS.supports('appearance', 'base-select');
@@ -110,6 +139,10 @@
     instruction: 'Open the select and scroll the options. The filter stays at the top, and the options go under it.',
     live: select('placeholder="Filter numbers"', Array.from({ length: 40 }, (_, i) => `<option>Number ${i + 1}</option>`).join(''), 'id="scroll" aria-label="Number"'),
     reference: box('Filter numbers<hr>Number 21<br>Number 22<br>Number 23'), ...U,
+  });
+  D.look('A list on the page', spec('active-option'), {
+    instruction: 'No option has an outline at first. Click the filter: Apple gets one. Type <kbd>an</kbd>: only Banana is left, with the outline. Click somewhere else on the page: the outline goes away, and the text stays.',
+    live: select('placeholder="Filter fruit"', FRUIT, 'size="6" aria-label="Fruit, as a list"'), reference: `<p>After “an”:</p>${box('an|<hr><b>[ Banana ]</b>')}`, ...U,
   });
   D.look('Nothing matches, and the clear button', spec('no-matches'), {
     instruction: 'Open the select and type <kbd>zzz</kbd>. A message such as “No matches” is where the options were. Click the × in the filter: the text goes away and the options are back. The choice is still Apple.',

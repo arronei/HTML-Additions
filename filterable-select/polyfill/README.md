@@ -38,15 +38,24 @@ Selects added later work without any setup. For styles, use what the polyfill se
 ## Where the polyfill differs from the spec
 
 1. **The text field.** *A limit of script.* The filter has a real `<input>` in it, so a page's `input` rules apply to that, and
-   `document.activeElement` is the `<input>`. Fails element.html "the filter itself is the active element".
-2. **The selectors.** *A limit of script.* They are attributes and elements, as above. Fails keyboard.html ":active-option matches the highlighted
-   option" and ":filtered matches the options that are left out", and message-and-clear.html "::no-matches has text by default" and "a page can show an
-   element of its own when nothing matches".
+   `document.activeElement` and a label's `control` are the `<input>`. Fails element.html "the filter itself is the active element" and "a label around the filter".
+2. **The selectors.** *A limit of script.* They are attributes and elements, as above, and `:placeholder-shown` matches the `<input>`. Fails:
+   - element.html ":placeholder-shown"
+   - keyboard.html ":active-option matches the highlighted option", ":filtered matches the options that are left out",
+     "an option is highlighted only while the filter has the focus", "a page that shows the options that are filtered", and
+     "when the highlight stays, and when it is reset"
+   - message-and-clear.html "::no-matches has text by default", "a page can show an element of its own when nothing matches", "the box of ::no-matches",
+     and "no ::no-matches while options that are filtered are shown"
+   - rendering.html "the selectors"
 3. **The events.** *A limit of script.* `isTrusted` is false. Fails events.html "the events are trusted".
 4. **List boxes.** *A limit of the browser.* Chrome 159 has base appearance for them only with
-   `chrome://flags/#enable-experimental-web-platform-features`. Fails filtering.html "a list box" without that flag, and passes with it.
-5. **What scrolls.** There is no box around the options. The part of the picker with the filter is `position: sticky`, so what comes before it scrolls away.
+   `chrome://flags/#enable-experimental-web-platform-features`. Without that flag, these fail, and with it they pass: filtering.html "a list box" and
+   "a list box that is hidden and shown", and keyboard.html "the keys in a list box" and "the filter of a disabled list box".
+5. **What scrolls.** There is no box around the options. The part of the picker with the filter, and what is before it, are `position: sticky`.
 6. **The message.** It is always "No matches", in English.
-7. **Accessibility.** *A polyfill gap.* The number of options that are left isn't announced. The message is.
+7. **Accessibility.** *A limit of script*: the role and the name are the `<input>`'s, and not the filter's. Fails the three subtests in accessibility.html.
+   *A polyfill gap*: the number of options that are left isn't announced. The message is.
 8. **Closing the picker.** A select has no method for it. To close it after Enter, the polyfill opens another popover for a moment.
 9. **Shadow trees.** Only those made with `attachShadow()` after the polyfill loads are found, and not declarative ones.
+10. **Losing base appearance.** *A polyfill gap.* When a style sheet takes it away while the picker is closed, the polyfill doesn't notice until something else
+    changes. Fails filtering.html "a picker that loses base appearance".

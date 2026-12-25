@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Filterable select: which options match</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#filtering">
 <script src="/resources/testharness.js"></script>
@@ -99,4 +100,155 @@
     await press('gr');
     assert_equals(shown($('#s')), 'Grape', '(#the-selectfilter-element)');
   }, 'a filter in a div, after a button');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, {
+      options: '<option>\u039F\u0394\u039F\u03A3</option><option>STRA\u1E9EE</option><option>\uFB01g</option><option>\u0131lk</option><option>Caf\u00e9</option>',
+    });
+    await open(select);
+    for (const [text, expected, why] of [
+      ['\u03BF\u03B4\u03BF\u03C2', '\u039F\u0394\u039F\u03A3', 'a final sigma'],
+      ['\u03BF\u03B4\u03BF\u03C3', '\u039F\u0394\u039F\u03A3', 'another sigma'],
+      ['strasse', 'STRA\u1E9EE', 'a capital sharp s is ss'],
+      ['fig', '\uFB01g', 'a ligature is its letters'],
+      ['ilk', '', 'a dotless i is not an i'],
+      ['cafe', '', 'accents matter'],
+      ['CAFE\u0301', 'Caf\u00e9', 'but not how they are encoded'],
+    ]) {
+      filter.value = text;
+      assert_equals(shown(select), expected, `${why} (#filtering)`);
+    }
+  }, 'Unicode case folding and normalization');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, {
+      options: '<option label="">Plum</option><option><img alt="Round" src="data:,"> Peach</option><option label="Fig">Date</option><option>New York</option>',
+    });
+    await open(select);
+    for (const [text, expected, why] of [
+      ['plum', 1, 'an empty label attribute is not used'],
+      ['peach', 1, 'an option with an image'],
+      ['round', 0, 'the text of an image is not compared'],
+      ['fig', 1, 'a label attribute'],
+      ['date', 0, 'is compared in place of the text'],
+      ['new \n\t york', 1, 'spaces in the text are collapsed'],
+    ]) {
+      filter.value = text;
+      assert_equals([...select.options].filter((option) => option.checkVisibility()).length, expected, `${why} (#filtering)`);
+    }
+  }, 'label attributes, images, and spaces');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { filter: 'minlength="3"' });
+    await open(select);
+    filter.value = 'app';
+    assert_equals(shown(select), 'Apple Pineapple', 'precondition: three letters filter');
+    filter.value = 'g  ';
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'spaces at the end do not count (#filtering)');
+    filter.value = 'x\u{1F600}';
+    assert_equals(shown(select), '', 'an emoji counts as two, as on an input (#filtering)');
+    for (const value of ['x', '-1', '']) {
+      filter.setAttribute('minlength', value);
+      filter.value = '';
+      await settle();
+      filter.value = 'g';
+      assert_equals(shown(select), 'Grape', `minlength="${value}" is no minimum (#filtering)`);
+    }
+  }, 'how minlength counts, and values that are not valid');
+
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, {
+      options: '<optgroup id="empty" label="Soon"></optgroup><div><optgroup id="g" label="Grape"><option>Apple</option></optgroup></div><div><option>Grape</option></div>',
+    });
+    await open(select);
+    filter.value = 'grape';
+    assert_equals(shown(select), 'Grape', 'options in a div are compared, and the label of a group is not (#filtering)');
+    assert_false($('#g').checkVisibility(), 'a group in a div (#filtering)');
+    assert_true($('#empty').checkVisibility(), 'a group with no options is not filtered (#filtering)');
+  }, 'groups with no options, and options in a div');
+
+  promise_test(async (t) => {
+    assert_true('HTMLSelectFilterElement' in self, 'the browser has the selectfilter element');
+    const $ = await fixture(t, `<select id="s"><optgroup label="G"><selectfilter id="no"></selectfilter><option>Apple</option></optgroup><selectfilter id="f"></selectfilter><option>Grape</option></select>`);
+    await open($('#s'));
+    assert_true($('#f').matches(':focus-within'), 'the one after the group is the filter (#the-selectfilter-element)');
+    assert_equals($('#no').getClientRects().length, 0, 'the one in the group is not rendered (#the-selectfilter-element)');
+    await press('gr');
+    assert_equals(shown($('#s')), 'Grape', 'and it filters (#the-selectfilter-element)');
+  }, 'a selectfilter in a group is not the filter');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.value = 'gr';
+    assert_equals(shown(select), 'Grape', 'precondition: the filter works');
+    const queries = [];
+    filter.addEventListener('beforefilter', (event) => queries.push(event.query));
+    filter.remove();
+    await settle();
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'all the options are back (#filtering)');
+    assert_equals(filter.value, '', 'the text is gone (#base-only)');
+    assert_array_equals(queries, [''], 'and the page is told, once (#base-only)');
+    select.prepend(filter);
+    await settle();
+    filter.value = 'ban';
+    assert_equals(shown(select), 'Banana', 'it works again in the select (#base-only)');
+  }, 'removing the filter brings the options back');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { select: 'multiple size="8"' });
+    filter.value = 'gr';
+    await settle();
+    assert_equals(shown(select), 'Grape', 'precondition: the filter works');
+    const queries = [];
+    filter.addEventListener('beforefilter', (event) => queries.push(event.query));
+    select.style.display = 'none';
+    await settle();
+    await settle();
+    assert_equals(filter.value, '', 'a list box that is not rendered (#base-only)');
+    assert_array_equals(queries, [''], 'and the page is told, once (#base-only)');
+    filter.value = 'app';
+    assert_array_equals(queries, [''], 'it fires no other events (#base-only)');
+    select.style.display = '';
+    await settle();
+    await settle();
+    assert_array_equals(queries, ['', 'app'], 'until it is rendered again (#base-only)');
+    assert_equals(shown(select), 'Apple Pineapple', 'and it filters with the text that it was given (#base-only)');
+  }, 'a list box that is hidden and shown');
+
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, { after: '<style id="off" media="not all">::picker(select) { appearance: auto !important; }</style>' });
+    const queries = [];
+    filter.addEventListener('beforefilter', (event) => queries.push(event.query));
+    filter.value = 'gr';
+    assert_array_equals(queries, ['gr'], 'precondition: a filter in a closed picker works');
+    $('#off').media = 'all';
+    await settle();
+    assert_equals(filter.value, '', 'the text is gone (#base-only)');
+    assert_array_equals(queries, ['gr', ''], 'and the page is told (#base-only)');
+  }, 'a picker that loses base appearance');
+
+  for (const [name, html] of [
+    ['an option', '<option>Apple <selectfilter id="no"></selectfilter></option>'],
+    ['the button', '<button>Pick <selectfilter id="no"></selectfilter></button>'],
+    ['a selectedcontent', '<button><selectedcontent></selectedcontent></button>'],
+  ]) {
+    promise_test(async (t) => {
+      assert_true('HTMLSelectFilterElement' in self, 'the browser has the selectfilter element');
+      const button = html.startsWith('<button>') ? html : '';
+      const $ = await fixture(t, `<select id="s">${button}${button ? '' : html}<option>Banana</option><selectfilter id="f"></selectfilter><option>Grape</option></select>`);
+      if (!$('#no')) {
+        const copy = document.createElement('selectfilter');
+        copy.id = 'no';
+        $('selectedcontent').append(copy);
+        await settle();
+      }
+      assert_true(!!$('#no'), 'precondition: there are two');
+      await open($('#s'));
+      assert_true($('#f').matches(':focus-within'), 'the other one is the filter (#the-selectfilter-element)');
+      assert_equals($('#no').getClientRects().length, 0, 'this one is not rendered (#the-selectfilter-element)');
+      await press('gr');
+      assert_equals(shown($('#s')), 'Grape', 'and the other one filters (#the-selectfilter-element)');
+    }, `a selectfilter in ${name} is not the filter`);
+  }
 </script>

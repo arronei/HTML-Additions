@@ -26,7 +26,7 @@ A `<selectfilter>` element: a text field in the picker of a customizable `<selec
   [Open UI's explainer](https://open-ui.org/components/filterable-select.explainer/).
 - **`matchtype`** is `contains`, the default, or `starts-with`.
 - **`minlength`** is how many characters it takes to filter, for really long lists.
-- **The keyboard** stays in the filter: the arrow keys move a highlight, and Enter picks. Typing on the closed select opens the picker with the
+- **The keyboard** stays in the filter: the arrow keys move a highlight, and Enter picks. An option is highlighted only while the user is in the filter. Typing on the closed select opens the picker with the
   text in the filter.
 - **`beforefilter`** fires at the filter before the options are compared. A page can cancel it to match in its own way, or to get options from a server.
 - **`:filtered`**, **`:active-option`**, and **`select::no-matches`** style what is left out, what is highlighted, and the browser's "No matches".
@@ -39,7 +39,7 @@ A `<selectfilter>` element: a text field in the picker of a customizable `<selec
 | --- | --- |
 | [spec/](spec/) | The specification. Build it with `bikeshed spec spec/index.bs spec/index.html`. |
 | [polyfill/](polyfill/) | A polyfill and the [polyfill demo](polyfill/demo.html). |
-| [demo/](demo/) | The [native demo](demo/index.html), with no polyfill: checks a browser's own implementation. |
+| [demo/](demo/) | The [native demo (no polyfill)](demo/index.html): checks a browser's own implementation. |
 | [tests/](tests/) | Conformance tests for browsers, and [what they cover](tests/REQUIREMENTS.md). |
 
 ## License and credit

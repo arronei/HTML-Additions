@@ -161,6 +161,8 @@ The <dfn element export>selectfilter</dfn> element represents a text field for f
 A <{select}> element's <dfn export for=select>filter</dfn> is the first <{selectfilter}> element, in tree order, whose nearest ancestor <{select}> is that element, and that has no <{option}>, <{optgroup}>,
 <{selectedcontent}>, or <{button}> ancestor in it. If there is none, it is null. A <{selectfilter}> element that isn't a select's [=select/filter=] isn't rendered, and does nothing.
 
+The children of a <{selectfilter}> element, if it has any, aren't rendered.
+
 The filter can have other elements around it:
 
 <div class=example id=example-header>
@@ -177,10 +179,10 @@ The filter can have other elements around it:
     </xmp>
 </div>
 
-The <{selectfilter}> element is a [=labelable element=]. The global attributes for typing, such as <code>inputmode</code>, <code>enterkeyhint</code>, <code>autocapitalize</code>,
+The <{selectfilter}> element is a [=labelable element=]. While it is [=selectfilter/in use=] and being rendered, and its select isn't [=form control/disabled=], it can have the focus, and is a tab stop as an <{input}> is. The global attributes for typing, such as <code>inputmode</code>, <code>enterkeyhint</code>, <code>autocapitalize</code>,
 <code>autocorrect</code>, and <code>spellcheck</code>, work on it as on an <{input}> element.
 
-Note: An unclosed <code>&lt;selectfilter></code> would have the options in it. A trailing slash, as in <code>&lt;selectfilter /></code>, doesn't close it.
+Note: An unclosed <code>&lt;selectfilter></code> would have the options in it, and so hide them. A trailing slash, as in <code>&lt;selectfilter /></code>, doesn't close it.
 
 <h3 id=base-only>Only with base appearance</h3>
 
@@ -189,7 +191,11 @@ A <{selectfilter}> element is <dfn export for=selectfilter>in use</dfn> if it is
 * that select is a [=drop-down box=], and both it and its [=select popover=] have [=base appearance=], or
 * that select is a [=list box=], is being rendered, and has [=base appearance=].
 
-A <{selectfilter}> element that isn't [=selectfilter/in use=] isn't rendered, can't have the focus, filters nothing, and fires no events.
+A <{selectfilter}> element that isn't [=selectfilter/in use=] isn't rendered, whatever its <code>display</code> is. It can't have the focus, filters nothing, and fires no events, except for a last
+<code>beforefilter</code> when it stops being in use.
+
+When a <{selectfilter}> element starts being [=selectfilter/in use=], the user agent must [=update the filter=]. When it stops being in use, the user agent must set its [=selectfilter/value=] to the empty string and
+[=update the filter=], as when a picker closes. The user agent must check for these changes each time it updates the rendering.
 
 Note: Other selects have nowhere to put it. Their pickers come from the platform, and show only options. Both the select and <code>::picker(select)</code> need <code>appearance: base-select</code>.
 
@@ -199,7 +205,8 @@ A <{selectfilter}> element has a <dfn export for=selectfilter>value</dfn>, which
 When the value is set, the user agent must [=strip newlines|strip newlines=] from it.
 
 The user agent must let the user edit the [=selectfilter/value=] as it does for an <{input}> element whose <code>type</code> is <code>text</code>, unless the <{select}> is [=form control/disabled=].
-Then the filter is disabled too. The user agent must not offer to [=autofill=] or remember the text.
+Then the filter is disabled too. It matches <code>:read-write</code> while it isn't disabled. It never matches <code>:enabled</code> or <code>:disabled</code>, because only the
+select is a form control; a page can use <code>select:disabled selectfilter</code>. The user agent must not offer to [=autofill=] or remember the text.
 
 The <dfn element-attr for=selectfilter>placeholder</dfn> attribute is a hint that is shown while the [=selectfilter/value=] is the empty string, as on <{input}>. The element then matches <code>:placeholder-shown</code>.
 
@@ -275,7 +282,8 @@ The <dfn element-attr for=selectfilter>minlength</dfn> attribute says how many c
 
 Note: On an <{input}>, <code>minlength</code> makes shorter text invalid. Here nothing is validated.
 
-A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string that is at first empty, and a <dfn for=selectfilter>canceled flag</dfn>, which is at first false.
+A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string that is at first empty, and an <dfn for=selectfilter>applied filter</dfn>, which is what the options are compared with: null, or a query and a
+<{selectfilter/matchtype}> state. It is at first null.
 
 <div algorithm="update the filter">
     To <dfn export>update the filter</dfn>, given a <{selectfilter}> element |filter|:
@@ -291,23 +299,22 @@ A <{selectfilter}> element has a <dfn for=selectfilter>query</dfn>, a string tha
     1. Let |continue| be the result of [=fire an event|firing an event=] named <code>beforefilter</code> at |filter|, using {{BeforeFilterEvent}}, with the {{Event/cancelable}} attribute initialized to true and the
         {{BeforeFilterEvent/query}} attribute initialized to |query|.
 
-    1. If |filter|'s [=selectfilter/query=] is no longer |query|, return. A listener changed the text, and these steps ran for that.
+    1. If a listener changed the text or an attribute, so that these steps ran again for |filter| and fired another event, return.
 
-    1. Set |filter|'s [=selectfilter/canceled flag=] to false if |continue| is true, and to true otherwise.
+    1. If |continue| is true and |query| isn't the empty string, set |filter|'s [=selectfilter/applied filter=] to |query| and |filter|'s <{selectfilter/matchtype}> state. Otherwise set it to null.
 
-    1. [=Reset the highlighted option=] of |filter|'s select.
+    1. [=Reset the highlighted option=] of |filter|'s select, if it has one.
 </div>
 
 The user agent must [=update the filter=] after each edit by the user, once the <code>input</code> event has fired, and when the <{selectfilter/matchtype}> or <{selectfilter/minlength}> attribute changes. While the user
 composes text with an input method, it must wait until the composition ends.
 
-An <{option}> element in a <{select}>'s [=list of options=] is <dfn export>filtered</dfn> if the select has a [=select/filter=] whose [=selectfilter/query=] isn't the empty string and whose
-[=selectfilter/canceled flag=] is false, and the option doesn't [=match a query|match=] that query. An <{optgroup}> element is [=filtered=] if it has <{option}> elements in it and all of them are.
+An <{option}> element in a <{select}>'s [=list of options=] is <dfn export>filtered</dfn> if the select has a [=select/filter=] whose [=selectfilter/applied filter=] isn't null, and the option doesn't [=match a query|match=] that query in that state. An <{optgroup}> element is [=filtered=] if it has <{option}> elements in it and all of them are.
 
 <div algorithm="match a query">
-    To <dfn>match a query</dfn>, given an <{option}> element |option|, a string |query|, and the filter's <{selectfilter/matchtype}> state, returning true or false:
+    To <dfn>match a query</dfn>, given an <{option}> element |option|, a string |query|, and a <{selectfilter/matchtype}> state, returning true or false:
 
-    1. Let |text| be |option|'s [=option label|label=], after [=strip and collapse ASCII whitespace|stripping and collapsing ASCII whitespace=].
+    1. Let |text| be the result of [=option label|getting the label=] of |option|, without the alternative text of images, after [=strip and collapse ASCII whitespace|stripping and collapsing ASCII whitespace=].
 
     1. Convert both |text| and |query| for caseless matching: Unicode Normalization Form D, then default case folding, then Unicode Normalization Form C. [[!UNICODE]]
 
@@ -319,7 +326,8 @@ An <{option}> element in a <{select}>'s [=list of options=] is <dfn export>filte
 Notes:
 
 * Case never matters, and "strasse" finds "Straße". Accents do matter; see [[#issues]].
-* An option's <code>value</code> isn't compared, because the user can't see it.
+* An option's <code>value</code> isn't compared, because the user can't see it. Neither is the <code>alt</code> of an image in it.
+* The length of the text is counted as <code>minlength</code> counts it on an <{input}>, after spaces are stripped and collapsed.
 * An option that is added or relabeled while the user filters is compared too. <code>beforefilter</code> doesn't fire for that.
 * Being [=filtered=] says nothing about being selected. A selected option that is left out is still selected and still submitted.
 * When a group is left out, so is its label. The label itself isn't compared.
@@ -331,6 +339,7 @@ The <dfn selector export>:filtered</dfn> pseudo-class matches an <{option}> or <
     <xmp highlight=css>
     option:filtered { display: flex; opacity: 0.4; }
     </xmp>
+    The [=highlighted option=] is still the first match, so <kbd>Enter</kbd> doesn't pick a dimmed one.
 </div>
 
 <h3 id=beforefilter>The <code>beforefilter</code> event</h3>
@@ -349,7 +358,7 @@ dictionary BeforeFilterEventInit : EventInit {
 
 The <dfn attribute for=BeforeFilterEvent>query</dfn> attribute must return the value it was initialized to: what the options are about to be compared with, or the empty string when all of them are about to be shown.
 
-Canceling the event leaves every option as it is, and the page decides what to show. That is how a page can match in another way, or get options from a server:
+While the event fires, the options are still as the last query left them. If it is canceled, no option is [=filtered=], and the page decides what to show. That is how a page can match in another way, or get options from a server:
 
 <div class=example id=example-server>
     The list starts with a few common cities. The page asks its server once the user has typed three letters, and puts the first list back when there is no query.
@@ -366,16 +375,17 @@ Canceling the event leaves every option as it is, and the page decides what to s
     const select = document.getElementById("city");
     const filter = select.querySelector("selectfilter");
     const common = [...select.options];
+    let latest;
 
     filter.addEventListener("beforefilter", async (event) => {
       event.preventDefault();
-      const { query } = event;
+      const query = latest = event.query;
       let options = common;
       if (query) {
         const response = await fetch(`/cities?q=${encodeURIComponent(query)}`);
         options = (await response.json()).map(({ id, name }) => new Option(name, id));
         // The user has typed on, or closed the picker.
-        if (filter.value.trim() !== query) return;
+        if (query !== latest) return;
       }
       // Keep the chosen city, as a select can only submit an option that it has. Hide it if the server didn't find it.
       const chosen = select.selectedOptions[0];
@@ -391,56 +401,62 @@ Canceling the event leaves every option as it is, and the page decides what to s
 
 <h3 id=opening>Opening and closing the picker</h3>
 
-When the picker of a <{select}> element whose [=select/filter=] is [=selectfilter/in use=] opens, and nothing that is rendered in the picker and can have the focus has an <code>autofocus</code> attribute, the user agent must run
-the [=focusing steps=] for the filter in place of the [=popover focusing steps=]. It must then [=reset the highlighted option=].
+When the picker of a <{select}> element whose [=select/filter=] is [=selectfilter/in use=] opens, and the filter can have the focus, and nothing that is rendered in the picker and can have the focus has an <code>autofocus</code> attribute, the user agent
+must run the [=focusing steps=] for the filter in place of the [=popover focusing steps=].
 
-When the picker closes, for whatever reason, the user agent must set the filter's [=selectfilter/value=] to the empty string and [=update the filter=]. The whole list is there the next time.
+When the picker closes, for whatever reason, the user agent must set the filter's [=selectfilter/value=] to the empty string and [=update the filter=], as the last thing that closing does. If it closes because the
+<{select}> was removed from the document, this waits until the user agent next updates the rendering, as in [[#base-only]]. The whole list is there the next time.
 
 Note: If there was a query, <code>beforefilter</code> fires with an empty one then, so a page with a list from a server can put its first list back.
 
 <h3 id=active-option>The highlighted option</h3>
 
-The focus stays in the filter while the user goes through the options, so that they can keep typing. A <{select}> element whose [=select/filter=] is [=selectfilter/in use=] and being rendered has a
-<dfn export>highlighted option</dfn>, which is an <{option}> or null.
+The focus stays in the filter while the user goes through the options, so that they can keep typing. A <{select}> element has a
+<dfn export>highlighted option</dfn>, which is an <{option}> or null. It is null unless the select's [=select/filter=] is [=selectfilter/in use=] and has the focus.
 
 An option is <dfn>available</dfn> if it is in the select's [=list of options=], is being rendered, and isn't [=option disabled|disabled=].
 
 <div algorithm="reset the highlighted option">
     To <dfn>reset the highlighted option</dfn> of a <{select}> element |select|:
 
+    1. If the [=select/filter=] of |select| is null, isn't [=selectfilter/in use=], or doesn't have the focus, set |select|'s [=highlighted option=] to null, and return.
+
     1. If the [=selectfilter/query=] of |select|'s [=select/filter=] is the empty string and |select| has an [=available=] option whose [=selectedness=] is true, set |select|'s [=highlighted option=] to the first such option, and return.
 
-    1. Set |select|'s [=highlighted option=] to its first [=available=] option, or to null if there is none.
+    1. Set |select|'s [=highlighted option=] to its first [=available=] option that isn't [=filtered=], or to null if there is none.
 </div>
 
-When the [=highlighted option=] stops being [=available=], the user agent must [=reset the highlighted option|reset=] it. When it changes, the user agent must scroll it into view in the picker.
+The user agent must [=reset the highlighted option=] when the filter gets or loses the focus, when the [=highlighted option=] stops being [=available=], and when there is none and an [=available=] option that isn't
+[=filtered=] appears, such as one that a page got from its server. It must check for the last two each time it updates the rendering, and before it acts on a key. When it changes, the user agent must scroll it into view in the picker.
 
 The <dfn selector export>:active-option</dfn> pseudo-class matches an <{option}> that is its select's [=highlighted option=].
 
 <h3 id=keyboard>Keys in the filter</h3>
 
-While the filter has the focus, these keys have a meaning of their own, unless an input method is composing text or the <code>keydown</code> event is canceled. All others edit the text.
+While the filter has the focus, these keys have a meaning of their own, unless an input method is composing text, a modifier key is down, or the <code>keydown</code> event is canceled. All others do what they do in a text <{input}>.
 
 <table class=data>
     <thead><tr><th>Key<th>What it does
     <tbody>
-    <tr><td><kbd>↓</kbd>, <kbd>↑</kbd><td>Moves the [=highlighted option=] to the next or previous [=available=] option. At the last or first one, it stays there.
-    <tr><td><kbd>Enter</kbd><td>Chooses the [=highlighted option=], as a click on it does. In a drop-down select without <{select/multiple}>, that closes the picker. With <{select/multiple}>, it selects or deselects the option, and the
+    <tr><td><kbd>↓</kbd>, <kbd>↑</kbd><td>Moves the [=highlighted option=] to the next or previous [=available=] option. At the last or first one, it stays there. If there is no highlighted option, both keys highlight the first [=available=] one.
+    <tr><td><kbd>Enter</kbd><td>Chooses the [=highlighted option=], as a click on it does. If that doesn't change the choice, no <code>input</code> or <code>change</code> event fires. In a drop-down select without <{select/multiple}>, that closes the picker. With <{select/multiple}>, it selects or deselects the option, and the
         picker and the text stay. If there is no highlighted option, it does nothing. It never causes [=implicit submission=].
-    <tr><td><kbd>Esc</kbd><td>Closes the picker, whether there is text or not.
+    <tr><td><kbd>Esc</kbd><td>Closes the picker, whether there is text or not. In a [=list box=], which has no picker, it does what it does in a text <{input}>.
 </table>
 
 <h3 id=typing>Typing on the select</h3>
 
-Text that the user types while the focus is on a closed <{select}> whose [=select/filter=] is [=selectfilter/in use=] goes to the filter. The user agent must open the picker, focus the filter, and insert the text there. This takes
+Text that the user types while the focus is on a closed <{select}> whose [=select/filter=] is [=selectfilter/in use=] goes to the filter. The user agent must open the picker, focus the filter, and insert the text there, at the caret or in place of the selection, as an edit by the user. This takes
 the place of jumping to an option, so nothing is chosen until the user picks. A space opens the picker, as it does for any select, and isn't inserted.
 
-Text that is typed while the focus is on one of the select's options goes to the filter in the same way.
+Text that is typed while the focus is on one of the select's options, in a picker or a [=list box=], goes to the filter in the same way. A space chooses the option, as it does without a filter.
+
+If the <code>keydown</code> event is canceled, neither happens. If the filter can't have the focus, such as when a style sheet hides it, typing does what it does in a select without one.
 
 <h3 id=clearing>The clear button</h3>
 
 The <dfn element-attr for=selectfilter>clearable</dfn> attribute is a [=boolean attribute=]. It gives the filter a clear button, as the [Clearable Attribute](../../clearable-attribute/spec/) proposal defines it for a text
-<{input}>: it is shown while there is text, is styled with <code>::clear-icon</code>, and fires <code>beforeinput</code> and <code>input</code>. It empties only the filter. Afterward the user agent must [=update the filter=].
+<{input}>: it is shown while there is text, is styled with <code>::clear-icon</code>, and fires <code>beforeinput</code> and <code>input</code>, but not <code>change</code>. It empties only the filter, and the focus is then in the filter. Afterward the user agent must [=update the filter=].
 
 <code>clearable</code> on the <{select}> is separate. Its button is beside the select's arrow, and clears the choice.
 
@@ -448,8 +464,8 @@ The <dfn element-attr for=selectfilter>clearable</dfn> attribute is a [=boolean 
 
 A <{select}> element <dfn>has no matches</dfn> if its [=select/filter=]'s [=selectfilter/query=] isn't the empty string and none of the options in its [=list of options=] is being rendered.
 
-The <dfn selector export>::no-matches</dfn> pseudo-element of a <{select}> element is a [=tree-abiding pseudo-element=] that all properties apply to. It generates a box only while the select [=has no matches=], and is then where the
-options would be. For its <code>content</code> property, <code>normal</code> is a short text of the user agent's that says so, such as "No matches", in the language of the select.
+The <dfn selector export>::no-matches</dfn> pseudo-element of a <{select}> element is a [=tree-abiding pseudo-element=] that all properties apply to. It generates a box only while the select [=has no matches=]. That is the first
+box in <code>::select-listbox</code>, before the options and any other elements there; see [[#rendering]]. For its <code>content</code> property, <code>normal</code> is a short text of the user agent's that says so, such as "No matches", in the language of the select.
 
 <div class=example id=example-no-matches>
     A page can use other words, or none:
@@ -501,6 +517,7 @@ The filter gets the focus when the picker opens, and not an option as that propo
     <tbody>
     <tr><td><code>beforeinput</code>, <code>input</code><td>the <{selectfilter}><td>before and after each edit by the user, as on an <{input}>, but with {{Event/bubbles}} and {{Event/composed}} false
     <tr><td><dfn event for=HTMLSelectFilterElement>beforefilter</dfn><td>the <{selectfilter}><td>before the options are compared with a new query. It can be canceled, and doesn't bubble.
+    <tr><td><code>select</code><td>the <{selectfilter}><td>when text in it is selected, as on an <{input}>, but with {{Event/bubbles}} false
     <tr><td><code>input</code>, <code>change</code><td>the <{select}><td>when the user makes a choice, as without a filter
 </table>
 
@@ -530,13 +547,17 @@ option:active-option {
   outline-offset: -2px;
 }
 
-select::no-matches { padding: 0.5em; color: GrayText; }
+select::no-matches { display: block; padding: 0.5em; color: GrayText; }
+
+selectfilter[clearable]::clear-icon { content: "✕"; color: GrayText; cursor: default; }
+selectfilter[clearable]::clear-icon:hover { color: inherit; }
 </xmp>
 
 The text and the placeholder are rendered as in a text <{input}>. <code>::placeholder</code>, <code>::selection</code>, <code>caret-color</code>, and <code>field-sizing</code> apply to a <{selectfilter}> element as they do there.
 
 **The options scroll, and the filter doesn't.** The *top part* is the child of the <{select}> that is its [=select/filter=] or has it as a descendant. The children after it, and the <code>::no-matches</code> box, are laid out in a box of their
-own, the <dfn selector export>::select-listbox</dfn> pseudo-element, which has <code>overflow: auto</code> and takes the space that the top part and what is before it leave in the picker or list box.
+own, the <dfn selector export>::select-listbox</dfn> pseudo-element, which has <code>overflow: auto</code> and takes the space that the top part and what is before it leave in the picker or list box. A select whose filter is null or isn't [=selectfilter/in use=]
+has no such box, and is laid out as it is today.
 
 Note: The name and the idea come from [Open UI issue 1441](https://github.com/openui/open-ui/issues/1441) and Chromium's prototype.
 
@@ -658,5 +679,7 @@ Issue: **The label of a group.** Should typing the label of an <{optgroup}> show
 Issue: **After the options.** Content after the options, such as an "Edit labels" link, scrolls with them. Should there be a way to keep it in view, as the filter is?
 
 Issue: **Other words for an option.** Should an option be able to list other words that find it, such as "Holland" for "Netherlands"? The page can do it today with <code>beforefilter</code>.
+
+Issue: **The height of a list box.** <code>size="4"</code> makes a [=list box=] four rows high. The filter takes some of that room, so fewer than four options show. Should the filter be added to the height instead?
 
 Issue: **How the default styles look.** Is the outline on the [=highlighted option=] right, and should it look different from an option under the pointer?

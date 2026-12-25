@@ -13,13 +13,15 @@
 <script>
   'use strict';
   promise_test(async (t) => {
-    const { select, filter } = await control(t);
+    const { $, select, filter } = await control(t, { options: `${FRUIT}<div id="after">After</div>` });
     await open(select);
     const list = () => select.options[3].getBoundingClientRect();
     assert_true(CSS.supports('selector(select::no-matches)'), 'the pseudo-element (#no-matches)');
     filter.value = 'zzz';
     assert_not_equals(getComputedStyle(select, '::no-matches').content, 'none', 'its default content (#no-matches)');
+    await settle();
     assert_equals(list().height, 0, 'and there are no options (#no-matches)');
+    assert_greater_than($('#after').getBoundingClientRect().top - filter.getBoundingClientRect().bottom, 8, 'the text takes up space (#no-matches)');
   }, '::no-matches has text by default');
 
   // Reads the text from the page as a user finds it. The polyfill's message is an element.
@@ -50,4 +52,79 @@
     assert_array_equals(atSelect, [], 'none at the select (#clearing)');
     assert_true(select.matches(':open') && filter.matches(':focus-within'), 'the picker stays open, with the focus in the filter (#clearing)');
   }, 'the clear button empties only the filter');
+
+  // The height of the box, seen from an element after the options.
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, {
+      options: `${FRUIT}<div id="after">After</div>`,
+      after: '<style>#s::no-matches { content: ""; display: block; padding: 0; block-size: 90px; } #s.quiet::no-matches { content: none; }</style>',
+    });
+    await open(select);
+    const gap = async () => (await settle(), Math.round($('#after').getBoundingClientRect().top - filter.getBoundingClientRect().bottom));
+    filter.value = 'grape';
+    await settle();
+    const row = select.options[2].getBoundingClientRect().height;
+    assert_approx_equals(await gap(), row, 2, 'with a match, there is only the option (#no-matches)');
+    filter.value = 'zzz';
+    assert_approx_equals(await gap(), 90, 2, 'with none, the box is where the options were (#no-matches)');
+    select.className = 'quiet';
+    assert_approx_equals(await gap(), 0, 2, 'content: none takes it away (#no-matches)');
+    select.className = '';
+    filter.value = '';
+    for (const option of [...select.options]) option.hidden = true;
+    assert_approx_equals(await gap(), 0, 2, 'nor is there one without a query (#no-matches)');
+    filter.addEventListener('beforefilter', (event) => event.preventDefault());
+    filter.value = 'g';
+    assert_approx_equals(await gap(), 90, 2, 'the page canceled the event and hid all the options (#no-matches)');
+  }, 'the box of ::no-matches');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { filter: 'clearable' });
+    const inset = 8 + 7;
+    const click = async () => {
+      const box = filter.getBoundingClientRect();
+      await new test_driver.Actions().pointerMove(Math.round(box.right - inset), Math.round(box.top + box.height / 2)).pointerDown().pointerUp().send();
+      await settle();
+    };
+    const seen = [];
+    await open(select);
+    for (const type of ['beforeinput', 'input', 'change']) filter.addEventListener(type, (event) => seen.push(`${event.type} ${event.inputType} ${event.bubbles}`));
+    await click();
+    assert_array_equals(seen, [], 'with no text there is no button (#clearing)');
+    filter.value = 'gr';
+    const cancel = (event) => event.preventDefault();
+    filter.addEventListener('beforeinput', cancel);
+    await click();
+    assert_equals(filter.value, 'gr', 'canceling beforeinput keeps the text (#clearing)');
+    assert_array_equals(seen, ['beforeinput deleteContent false'], 'and no input event fires (#clearing)');
+    filter.removeEventListener('beforeinput', cancel);
+    await click();
+    assert_equals(filter.value, '', 'precondition: the button works');
+    assert_array_equals(seen.slice(1), ['beforeinput deleteContent false', 'input deleteContent false'], 'with no change event (#clearing)');
+  }, 'the clear button with no text, and canceling it');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.value = 'gr';
+    const box = filter.getBoundingClientRect();
+    await new test_driver.Actions().pointerMove(Math.round(box.right - 15), Math.round(box.top + box.height / 2)).pointerDown().pointerUp().send();
+    await settle();
+    assert_equals(filter.value, 'gr', '(#clearing)');
+    assert_equals(shown(select), 'Grape', '(#clearing)');
+  }, 'no clear button without the attribute');
+
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, {
+      options: `${FRUIT}<div id="after">After</div>`,
+      after: '<style>option:filtered { display: flex !important; } #s::no-matches { content: ""; display: block; padding: 0; block-size: 90px; }</style>',
+    });
+    await open(select);
+    const rows = () => [...select.options].reduce((sum, option) => sum + option.getBoundingClientRect().height, 0);
+    filter.value = 'zzz';
+    await settle();
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'precondition: the page shows the options that are filtered');
+    assert_true([...select.options].every((option) => option.matches(':filtered')), 'precondition: they are filtered');
+    assert_approx_equals($('#after').getBoundingClientRect().top - filter.getBoundingClientRect().bottom, rows(), 2, 'there is no box (#no-matches)');
+  }, 'no ::no-matches while options that are filtered are shown');
 </script>

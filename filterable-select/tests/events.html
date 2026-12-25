@@ -86,4 +86,106 @@
     await press('g');
     assert_array_equals(trusted, [true, true, true], '(#events)');
   }, 'the events are trusted');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const left = [];
+    await open(select);
+    filter.addEventListener('beforefilter', (event) => {
+      left.push(shown(select));
+      if (event.query === 'gra') event.preventDefault();
+    });
+    await press('g');
+    await press('r');
+    assert_array_equals(left, ['Apple Banana Grape Pineapple', 'Grape'], 'during the event, they are as the last query left them (#beforefilter)');
+    assert_equals(shown(select), 'Grape', 'precondition: the filter works');
+    await press('a');
+    assert_equals(left[2], 'Grape', 'during the event that is canceled (#beforefilter)');
+    assert_equals(shown(select), 'Apple Banana Grape Pineapple', 'after it, no option is filtered (#beforefilter)');
+    await press('p');
+    assert_equals(shown(select), 'Grape', 'and the next one, not canceled, filters again (#beforefilter)');
+  }, 'the options during beforefilter, and after it is canceled');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const queries = [];
+    await open(select);
+    filter.addEventListener('beforefilter', (event) => {
+      queries.push(event.query);
+      if (event.query === 'g') {
+        filter.value = 'app';
+        event.preventDefault();
+      }
+    });
+    await press('g');
+    assert_array_equals(queries, ['g', 'app'], 'an event for each (#filtering)');
+    assert_equals(shown(select), 'Apple Pineapple', 'the later text wins, though the first event was canceled (#filtering)');
+  }, 'a beforefilter listener that changes the text');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const queries = [];
+    await open(select);
+    filter.addEventListener('beforefilter', (event) => queries.push(event.query));
+    filter.matchType = 'starts-with';
+    await settle();
+    assert_array_equals(queries, [], 'another matchtype with no text (#filtering)');
+    await press('app');
+    queries.length = 0;
+    await press(' ');
+    assert_array_equals(queries, [], 'a space at the end, which leaves the query as it is (#filtering)');
+    select.append(new Option('Apricot'));
+    await settle();
+    assert_array_equals(queries, [], 'a new option (#filtering)');
+    filter.matchType = 'contains';
+    await settle();
+    assert_array_equals(queries, ['app'], 'another matchtype with text (#filtering)');
+    filter.minLength = 5;
+    await settle();
+    assert_array_equals(queries, ['app', ''], 'a longer minlength (#filtering)');
+  }, 'when beforefilter fires');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const queries = [];
+    const others = record(filter, 'input', 'beforeinput', 'change');
+    await open(select);
+    filter.addEventListener('beforefilter', (event) => queries.push(event.query));
+    filter.value = 'gr';
+    await press(KEY.escape);
+    assert_array_equals(queries, ['gr', ''], 'one with an empty query (#opening)');
+    assert_array_equals(others, [], 'and no input event, as it is not an edit by the user (#opening)');
+    await open(select);
+    await press(KEY.escape);
+    assert_array_equals(queries, ['gr', ''], 'none when there was no query (#opening)');
+  }, 'closing the picker fires beforefilter');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const seen = [];
+    for (const type of ['beforeinput', 'input']) {
+      filter.addEventListener(type, (event) => seen.push([event.type, event instanceof InputEvent, event.inputType, event.data, event.bubbles, event.composed].join()));
+    }
+    await open(select);
+    await press('g');
+    assert_array_equals(seen, ['beforeinput,true,insertText,g,false,false', 'input,true,insertText,g,false,false'], 'typing in the filter (#events)');
+    await press(KEY.escape);
+    seen.length = 0;
+    select.focus();
+    await press('r');
+    assert_array_equals(seen, ['beforeinput,true,insertText,r,false,false', 'input,true,insertText,r,false,false'], 'typing on the closed select (#typing)');
+  }, 'the events of an edit');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.value = 'gr';
+    const seen = [];
+    filter.addEventListener('select', (event) => seen.push(`${event.target.id} ${event.bubbles}`));
+    const atSelect = record(select, 'select');
+    filter.select();
+    await settle();
+    assert_array_equals(seen, ['f false'], 'at the filter (#events)');
+    assert_array_equals(atSelect, [], 'and not at the select (#events)');
+  }, 'the select event');
 </script>

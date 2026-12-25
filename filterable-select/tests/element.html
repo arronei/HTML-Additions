@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="timeout" content="long">
 <title>Filterable select: the element and its properties</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/filterable-select/spec/#the-selectfilter-element">
 <script src="/resources/testharness.js"></script>
@@ -93,4 +94,108 @@
     form.reset();
     assert_true(form.checkValidity(), 'and it is not validated (#forms)');
   }, 'the filter is not part of the form');
+
+  promise_test(async (t) => {
+    const { $, select, filter } = await control(t, { options: '', after: '' });
+    select.innerHTML = `<div><label id="l">Find <selectfilter id="g"></selectfilter></label></div>${FRUIT}`;
+    await settle();
+    assert_array_equals([...$('#g').labels], [$('#l')], 'a label around it (#the-selectfilter-element)');
+    assert_equals($('#l').control, $('#g'), 'is its label (#the-selectfilter-element)');
+    assert_equals(filter.labels.length, 0, 'a filter with no label (#idl)');
+  }, 'a label around the filter');
+
+  promise_test(async (t) => {
+    const { $, filter, select } = await control(t);
+    const child = document.createElement('b');
+    child.textContent = 'Child';
+    filter.append(child);
+    await settle();
+    await open(select);
+    assert_true(filter.checkVisibility(), 'precondition: the filter is shown');
+    assert_false(child.checkVisibility() && child.getClientRects().length > 0, 'its child is not (#the-selectfilter-element)');
+  }, 'children of the filter are not rendered');
+
+  promise_test(async (t) => {
+    assert_true('HTMLSelectFilterElement' in self, 'the browser has the selectfilter element');
+    const $ = await fixture(t, '<style>selectfilter { display: block !important; }</style><selectfilter id="f">text</selectfilter>');
+    assert_equals($('#f').getClientRects().length, 0, 'it is not rendered, whatever its display is (#base-only)');
+    $('#f').focus();
+    assert_false($('#f').matches(':focus-within'), 'and can not have the focus (#base-only)');
+    const events = record($('#f'), 'beforefilter');
+    $('#f').value = 'x';
+    assert_equals($('#f').value, 'x', 'precondition: it has a value (#text)');
+    assert_array_equals(events, [], 'and it fires no event (#base-only)');
+  }, 'a filter that is not in a select');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    const form = document.createElement('form');
+    select.before(form);
+    form.append(select);
+    await settle();
+    await open(select);
+    filter.value = 'grape';
+    assert_equals(shown(select), 'Grape', 'precondition: the filter works');
+    form.reset();
+    await settle();
+    assert_equals(filter.value, 'grape', 'the text stays (#forms)');
+    assert_equals(shown(select), 'Grape', 'and so does the filtering (#forms)');
+  }, 'resetting the form leaves the filter as it is');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { select: 'name="fruit"', options: FRUIT.replace('<option>B', '<option selected>B') });
+    const form = document.createElement('form');
+    select.before(form);
+    form.append(select);
+    await settle();
+    await open(select);
+    filter.value = 'grape';
+    assert_equals(shown(select), 'Grape', 'precondition: Banana is filtered out');
+    assert_equals(new FormData(form).get('fruit'), 'Banana', 'and it is still submitted (#forms)');
+  }, 'a selected option that is filtered out is submitted');
+
+  test(() => {
+    assert_throws_js(TypeError, () => new HTMLSelectFilterElement(), 'the constructor is for custom elements (#idl)');
+    assert_true(HTMLElement.prototype.isPrototypeOf(HTMLSelectFilterElement.prototype), 'it inherits from HTMLElement (#idl)');
+    const filter = document.createElement('selectfilter');
+    for (const [text, expected] of [['+3', 3], [' 4x', 4], ['0', 0], ['-1', -1]]) {
+      filter.setAttribute('minlength', text);
+      assert_equals(filter.minLength, expected, `minlength="${text}" (#idl)`);
+    }
+    assert_false('checkValidity' in filter || 'form' in filter || 'name' in filter, 'it has no form members (#forms)');
+  }, 'the interface');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t);
+    await open(select);
+    filter.value = 'grxx';
+    assert_equals(shown(select), '', 'precondition: nothing matches');
+    filter.setRangeText('ape', 2, 4, 'end');
+    assert_equals(filter.value, 'grape', 'the text (#idl)');
+    assert_equals(filter.selectionStart, 5, 'the selection mode (#idl)');
+    assert_equals(shown(select), 'Grape', 'setRangeText() filters at once (#idl)');
+    filter.selectionStart = 1;
+    filter.selectionEnd = 2;
+    filter.selectionDirection = 'forward';
+    assert_array_equals([filter.selectionStart, filter.selectionEnd, filter.selectionDirection], [1, 2, 'forward'], 'the selection setters (#idl)');
+    filter.setSelectionRange(2, 4);
+    assert_array_equals([filter.selectionStart, filter.selectionEnd], [2, 4], 'setSelectionRange() with two arguments (#idl)');
+  }, 'setRangeText filters, and the selection can be set');
+
+  promise_test(async (t) => {
+    const { select, filter } = await control(t, { filter: 'placeholder="Find"' });
+    await open(select);
+    assert_true(filter.matches(':placeholder-shown'), 'with no text (#text)');
+    await press('g');
+    assert_false(filter.matches(':placeholder-shown'), 'with text (#text)');
+  }, ':placeholder-shown');
+
+  promise_test(async (t) => {
+    assert_true('HTMLSelectFilterElement' in self, 'the browser has the selectfilter element');
+    const $ = await fixture(t, `<select id="s"><button></button><div><button id="b" autofocus>A</button></div><selectfilter id="f"></selectfilter>${FRUIT}</select>`);
+    await open($('#s'));
+    assert_equals(document.activeElement, $('#b'), 'precondition: the button has the focus');
+    await press(KEY.tab);
+    assert_true($('#f').matches(':focus-within'), 'Tab goes to the filter (#the-selectfilter-element)');
+  }, 'the filter is a tab stop');
 </script>

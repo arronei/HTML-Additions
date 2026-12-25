@@ -12,7 +12,7 @@
     'writingsuggestions', 'aria-label', 'aria-labelledby', 'aria-describedby'];
   const OWN = ['minlength', 'matchtype', 'clearable'];
 
-  // filter -> { input, clear, message, query, matchType, canceled, active, rendered }
+  // filter -> { input, clear, message, query, matchType, applied, runs, active, rendered }. applied is { needle, matchType } or null.
   const states = new WeakMap();
   const filterOfInput = new WeakMap();
 
@@ -81,9 +81,13 @@
   function upgrade(filter) {
     if (states.has(filter)) return;
     Object.setPrototypeOf(filter, HTMLSelectFilterElement.prototype);
+    // A copy of a filter has copies of these in it.
+    filter.querySelectorAll(':scope > input, :scope > [data-clear-icon]').forEach((el) => el.remove());
     const input = document.createElement('input');
     input.type = 'text';
     input.autocomplete = 'off';
+    // No element has an empty ID, so the field isn't part of the form around it.
+    input.setAttribute('form', '');
     input.role = 'searchbox';
     const clear = document.createElement('span');
     clear.dataset.clearIcon = '';
@@ -95,10 +99,10 @@
     const message = document.createElement('div');
     message.dataset.noMatches = '';
     message.setAttribute('role', 'status');
-    states.set(filter, { input, clear, message, query: '', matchType: filter.matchType, canceled: false, active: null, rendered: false });
+    states.set(filter, { input, clear, message, query: '', matchType: filter.matchType, applied: null, runs: 0, active: null, rendered: false });
     filterOfInput.set(input, filter);
     for (const name of PASSED_ON) passOn(filter, name);
-    filter.replaceChildren(input, clear);
+    filter.prepend(input, clear);
     // A picker's contents have a size only while it is open.
     rendering.observe(input);
   }
@@ -135,7 +139,10 @@
 
   const collapse = (text) => text.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
   // Upper case first, so that ß is ss. Lower case gives a sigma at the end of a word another form.
-  const fold = (text) => collapse(text).normalize('NFD').toUpperCase().toLowerCase().replaceAll('ς', 'σ').normalize('NFC');
+  // Lower case before that, for ẞ. A dotless ı is a letter of its own, and has no other case in Unicode's default folding.
+  const fold = (text) => collapse(text).normalize('NFD').split('ı')
+    .map((part) => part.toLowerCase().toUpperCase().toLowerCase().replaceAll('ς', 'σ')).join('ı').normalize('NFC');
+  const labelOf = (option) => option.getAttribute('label') || option.text;
 
   function queryOf(filter) {
     const query = collapse(states.get(filter).input.value);
@@ -153,11 +160,12 @@
     }
     state.query = query;
     state.matchType = matchType;
-    const event = new BeforeFilterEvent('beforefilter', { cancelable: true, query });
-    state.canceled = !filter.dispatchEvent(event);
+    const run = ++state.runs;
+    const proceed = filter.dispatchEvent(new BeforeFilterEvent('beforefilter', { cancelable: true, query }));
     // A listener may have changed the text, which ran these steps again.
-    if (state.query !== query) return;
-    state.active = null;
+    if (state.runs !== run) return;
+    state.applied = proceed && query ? { needle: fold(query), matchType } : null;
+    setActive(filter, null);
     apply(filter);
   }
 
@@ -166,21 +174,27 @@
     const state = states.get(filter);
     const select = selectOf(filter);
     if (!select) return;
-    const needle = fold(state.query);
-    const all = !needle || state.canceled || !isInUse(filter);
+    const { applied } = state;
     for (const option of select.options) {
-      const text = all ? '' : fold(option.label);
-      option.toggleAttribute('data-filtered', !all && !(state.matchType === 'contains' ? text.includes(needle) : text.startsWith(needle)));
+      const text = applied ? fold(labelOf(option)) : '';
+      option.toggleAttribute('data-filtered', !!applied && !(applied.matchType === 'contains' ? text.includes(applied.needle) : text.startsWith(applied.needle)));
     }
     for (const group of select.querySelectorAll('optgroup')) {
       const options = [...group.querySelectorAll('option')];
       group.toggleAttribute('data-filtered', options.length > 0 && options.every((option) => option.hasAttribute('data-filtered')));
     }
     showMessage(filter, select);
-    if (!state.rendered) return;
-    const { active } = state;
-    if (active && available(select).includes(active)) return;
-    setActive(filter, state.query ? available(select)[0] : available(select).find((option) => option.selected) ?? available(select)[0]);
+    const options = available(select);
+    if (hasFocus(filter) && options.includes(state.active)) return;
+    setActive(filter, hasFocus(filter)
+      ? (!state.query && options.find((option) => option.selected)) || options.find((option) => !option.hasAttribute('data-filtered'))
+      : null);
+  }
+
+  // An option is highlighted only while the filter has the focus.
+  function hasFocus(filter) {
+    const { input, rendered } = states.get(filter);
+    return rendered && input.matches(':focus');
   }
 
   // The options that the user can pick now.
@@ -202,7 +216,21 @@
     // It goes where the options are, after the part of the picker that the filter is in.
     let top = filter;
     while (top.parentElement !== select) top = top.parentElement;
-    for (const child of select.children) child.toggleAttribute('data-filter-header', child === top);
+    // That part, and what is before it in the picker, stays in place while the options scroll.
+    let height = 0;
+    let before = true;
+    for (const child of select.children) {
+      const header = before && !child.matches('button:first-child');
+      child.toggleAttribute('data-filter-header', header);
+      if (header) {
+        if (rendered) child.style.setProperty('--filter-header-start', `${height}px`);
+        height += child.getBoundingClientRect().height;
+      }
+      if (child === top) before = false;
+    }
+    if (rendered) select.style.setProperty('--filter-header-size', `${height}px`);
+    // A copy of a select has a copy of the message.
+    for (const el of select.querySelectorAll(':scope > [data-no-matches]')) if (el !== message) el.remove();
     if (top.nextSibling !== message) top.after(message);
     const text = rendered && query && !shown(select).length ? 'No matches' : '';
     if (message.textContent !== text) message.textContent = text;
@@ -233,11 +261,14 @@
   function clearText(filter) {
     const { input } = states.get(filter);
     if (!input.value || input.disabled) return;
-    if (!filter.dispatchEvent(new InputEvent('beforeinput', { cancelable: true, inputType: 'deleteContent' }))) return;
+    // Chrome's constructor drops input types that it doesn't know.
+    const edit = (name, init) => Object.defineProperty(new InputEvent(name, init), 'inputType', { value: 'deleteContent' });
+    if (!filter.dispatchEvent(edit('beforeinput', { cancelable: true }))) return;
+    if (!input.value || input.disabled) return;
     input.value = '';
-    filter.dispatchEvent(new InputEvent('input', { inputType: 'deleteContent' }));
-    update(filter);
     input.focus();
+    filter.dispatchEvent(edit('input'));
+    update(filter);
   }
 
   function showClear(filter) {
@@ -256,13 +287,23 @@
     update(filter);
   }
 
+  function onFocusChange(event) {
+    const filter = filterOfInput.get(event.composedPath()[0]);
+    if (!filter) return;
+    // The focus is still on its way out of the field when focusout fires.
+    if (event.type === 'focusout' && document.hasFocus()) setActive(filter, null);
+    else if (event.type === 'focusin') apply(filter);
+  }
+
   function onKeyDown(event) {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.composedPath()[0];
     const filter = filterOfInput.get(target);
     if (filter) {
       const select = selectOf(filter);
-      if (!select || !isInUse(filter)) return;
+      if (!select || !isInUse(filter) || event.shiftKey) return;
+      // An option may have been shown or hidden by a style since.
+      apply(filter);
       if (event.key === 'Enter') {
         event.preventDefault();
         const { active } = states.get(filter);
@@ -281,7 +322,7 @@
     if ([...event.key].length !== 1 || event.key === ' ') return;
     const select = target instanceof HTMLSelectElement ? target : target instanceof HTMLOptionElement ? target.closest('select') : null;
     const own = select && filterOf(select);
-    if (!own || !isInUse(own) || select.matches(':disabled')) return;
+    if (!own || !isInUse(own) || select.matches(':disabled') || getComputedStyle(own).display === 'none') return;
     event.preventDefault();
     if (isDropDown(select) && !select.matches(':open')) select.showPicker();
     states.get(own).input.focus();
@@ -305,7 +346,8 @@
   function close(select) {
     const popover = document.createElement('div');
     popover.popover = 'auto';
-    document.body.append(popover);
+    // Beside the select, so that a popover that the select is in stays open.
+    select.after(popover);
     popover.showPopover();
     popover.remove();
     select.focus();
@@ -313,24 +355,25 @@
 
   // ---- Opening and closing ----
 
+  // The work waits for the next frame, because it can change the field's size, which is an error in the observer's own callback.
   const rendering = new ResizeObserver((entries) => {
-    for (const { target } of entries) {
-      const filter = filterOfInput.get(target);
-      const state = states.get(filter);
-      const rendered = target.getClientRects().length > 0;
-      if (rendered === state.rendered) continue;
-      state.rendered = rendered;
-      const select = selectOf(filter);
-      if (rendered && select) {
-        onOpen(filter, select);
-      } else {
-        state.input.value = '';
-        update(filter);
-        setActive(filter, null);
-        if (select) showMessage(filter, select);
-      }
-    }
+    requestAnimationFrame(() => entries.forEach(({ target }) => onRendered(target)));
   });
+
+  function onRendered(input) {
+    const filter = filterOfInput.get(input);
+    const state = states.get(filter);
+    const rendered = input.getClientRects().length > 0;
+    if (rendered === state.rendered) return;
+    state.rendered = rendered;
+    const select = selectOf(filter);
+    if (rendered && select) {
+      onOpen(filter, select);
+    } else {
+      empty(filter);
+      if (select) showMessage(filter, select);
+    }
+  }
 
   function onOpen(filter, select) {
     if (isDropDown(select)) {
@@ -353,7 +396,11 @@
 
   function onMutations(records) {
     const selects = new Set();
-    for (const { type: kind, target, attributeName, addedNodes } of records) {
+    for (const { type: kind, target, attributeName, addedNodes, removedNodes } of records) {
+      for (const node of removedNodes) {
+        if (!(node instanceof Element)) continue;
+        for (const filter of [node, ...node.querySelectorAll(FILTER)]) if (states.has(filter) && !selectOf(filter)) empty(filter);
+      }
       for (const node of addedNodes) {
         if (!(node instanceof Element)) continue;
         if (node.localName === FILTER) upgrade(node);
@@ -373,8 +420,19 @@
     if (records.some(({ attributeName }) => attributeName === 'disabled')) roots.forEach(disableFilters);
   }
 
+  // The filter's picker closed, or it isn't in use anymore.
+  function empty(filter) {
+    states.get(filter).input.value = '';
+    update(filter);
+    setActive(filter, null);
+  }
+
   function refresh(select) {
     const filter = filterOf(select);
+    if (!filter) {
+      for (const el of select.querySelectorAll('[data-filtered]')) el.removeAttribute('data-filtered');
+      select.querySelector(':scope > [data-no-matches]')?.remove();
+    }
     for (const el of select.querySelectorAll(FILTER)) el.toggleAttribute('data-unused', el !== filter);
     if (!filter || !states.has(filter)) return;
     disableFilters(select);
@@ -384,7 +442,9 @@
 
   function disableFilters(root) {
     for (const filter of root.querySelectorAll(FILTER)) {
-      if (states.has(filter)) states.get(filter).input.disabled = !!filter.closest('select')?.matches(':disabled');
+      const disabled = !!filter.closest('select')?.matches(':disabled');
+      // Setting it again to the same value would run the observer again, without end.
+      if (states.has(filter) && states.get(filter).input.disabled !== disabled) states.get(filter).input.disabled = disabled;
     }
   }
 
@@ -396,13 +456,15 @@
   const style = document.createElement('style');
   style.textContent = `
     @layer filterable-select-polyfill {
-      selectfilter { display: flex; align-items: center; box-sizing: border-box; padding: 0.25em 0.5em; border-block-end: 1px solid; cursor: text; }
-      selectfilter > input { all: unset; flex: 1; min-inline-size: 0; }
+      selectfilter { display: block; white-space: nowrap; box-sizing: border-box; padding: 0.25em 0.5em; border-block-end: 1px solid; cursor: text; }
+      selectfilter > input { all: unset; box-sizing: border-box; inline-size: 100%; }
+      selectfilter[clearable] > input { inline-size: calc(100% - 1em); }
       selectfilter > input::placeholder { color: GrayText; }
-      selectfilter > [data-clear-icon] { inline-size: 1em; text-align: center; cursor: default; }
-      selectfilter > [data-clear-icon][hidden], selectfilter[data-unused], :not(select, select *) > selectfilter { display: none; }
-      select > [data-filter-header] { position: sticky; inset-block-start: 0; z-index: 1; background: Canvas; }
-      select option { scroll-margin-block-start: 5em; }
+      selectfilter > [data-clear-icon] { display: inline-block; inline-size: 1em; text-align: center; cursor: default; }
+      selectfilter > :not(input:first-child, [data-clear-icon]), selectfilter > [data-clear-icon][hidden] { display: none; }
+      selectfilter[data-unused], :not(select, select *) > selectfilter { display: none !important; }
+      select > [data-filter-header] { position: sticky; inset-block-start: var(--filter-header-start, 0); z-index: 1; background: Canvas; }
+      select option { scroll-margin-block-start: var(--filter-header-size, 0); }
       option[data-filtered], optgroup[data-filtered], select:has(option[data-filtered]) hr { display: none; }
       option[data-active-option] { background-color: color-mix(in lab, currentColor 10%, transparent); outline: 2px solid; outline-offset: -2px; }
       select > [data-no-matches] { padding: 0.5em; color: GrayText; }
@@ -415,13 +477,15 @@
     observer.observe(root, OBSERVED);
     root.querySelectorAll(FILTER).forEach(upgrade);
     root.querySelectorAll('select').forEach(refresh);
-    for (const event of ['beforeinput', 'input', 'change', 'beforefilter']) root.addEventListener(event, onTextEvent, true);
+    for (const event of ['beforeinput', 'input', 'change', 'select', 'beforefilter']) root.addEventListener(event, onTextEvent, true);
     if (root !== document) root.append(style.cloneNode(true));
   }
 
   // On the window, these run before any listener that the page adds to an element. watch() has the ones for events that
   // don't leave a shadow tree.
-  for (const event of ['beforeinput', 'input', 'change', 'beforefilter']) addEventListener(event, onTextEvent, true);
+  for (const event of ['beforeinput', 'input', 'change', 'select', 'beforefilter']) addEventListener(event, onTextEvent, true);
+  addEventListener('focusin', onFocusChange, true);
+  addEventListener('focusout', onFocusChange, true);
   addEventListener('keydown', onKeyDown);
   addEventListener('compositionend', (event) => {
     const filter = filterOfInput.get(event.composedPath()[0]);

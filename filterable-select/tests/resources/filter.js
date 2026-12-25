@@ -31,7 +31,7 @@ async function open(select) {
 const shown = (select) => Array.from(select.options).filter((option) => option.checkVisibility()).map((option) => option.label).join(' ');
 
 // The character that WebDriver sends for a key.
-const KEY = { enter: '\uE007', escape: '\uE00C', down: '\uE015', up: '\uE013', backspace: '\uE003', tab: '\uE004' };
+const KEY = { enter: '\uE007', escape: '\uE00C', down: '\uE015', up: '\uE013', backspace: '\uE003', tab: '\uE004', left: '\uE012', shift: '\uE008' };
 
 // Sends keys to what has the focus.
 async function press(...keys) {
@@ -47,3 +47,6 @@ function record(element, ...types) {
   for (const type of types) element.addEventListener(type, () => seen.push(type));
   return seen;
 }
+
+// The options that match :active-option.
+const highlighted = (select) => [...select.options].filter((option) => option.matches(':active-option')).map((option) => option.label).join(' ');

@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 24 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 1582 of 1652 pass in Chrome. The other 70 are 49 gaps and 21 bugs of the polyfill, and none is a limit of
+from the repository root. 1607 of 1690 pass in Chrome. The other 83 are 54 gaps and 29 bugs of the polyfill, and none is a limit of
 script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map
@@ -124,7 +124,7 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 21. **Known bugs.** Each has a subtest that is expected to fail:
     - Sanitizing: spaces around an `href` are trimmed.
     - Editing: a readonly field can be pasted into. Bold over two kinds of blocks leaves the
-      second plain. A selected rule or locked block isn't deleted as a unit, and positions in one don't move out of it. A video's controls and a summary are tab stops. Pasted
+      second plain. A selected rule or locked block isn't deleted as a unit, a code block joined to another block loses its later lines to a block of their own, and positions in one don't move out of it. A video's controls and a summary are tab stops. Pasted
       media starts a new paragraph.
     - Script: `value = null` gives "null", the editor's own `input` event reaches the page next to the `textarea`'s, and `format()` ignores a selection that script set
       before the first focus.

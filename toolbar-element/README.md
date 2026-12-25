@@ -42,6 +42,7 @@ It starts from [Open UI's explainer](https://open-ui.org/components/toolbar.expl
 | [polyfill/](polyfill/) | A polyfill and the [polyfill demo](polyfill/demo.html). |
 | [demo/](demo/) | The [native demo](demo/index.html), with no polyfill: checks a browser's own implementation. |
 | [tests/](tests/) | Conformance tests for browsers, and [what they cover](tests/REQUIREMENTS.md). |
+| [patch/](patch/) | An experimental Chromium patch, [provided as is](../daily-patch/#patches-are-provided-as-is): what it implements, its [test results](patch/RESULTS.md), its [changes side by side](../diff/?patch=toolbar-element), and the [patch file](patch/toolbar-element.patch). |
 
 ## License and credit
 

@@ -268,7 +268,7 @@
     const current = button.getAttribute('aria-expanded');
     const isAuthors = current !== null && current !== exposed.get(button);
     if (isAuthors) return;
-    if (isOpenable(target)) {
+    if (isOpenable(target) && !containsAcrossShadows(target, button)) {
       const value = String(isOpen(target));
       if (current !== value) button.setAttribute('aria-expanded', value);
       exposed.set(button, value);

@@ -23,7 +23,7 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/revealing.html) | Links to a fragment, text fragments, slotted content, `beforematch` listeners, and `hidden="until-found"`. |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/idl.html) | The IDL attributes and the three methods. |
 
-No subtest passes in a browser without the feature. With the polyfill, 118 of the 123 subtests pass.
+No subtest passes in a browser without the feature. With the polyfill, 121 of the 126 subtests pass.
 [The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why the other 5 don't.
 
 ## Manual test

@@ -26,7 +26,7 @@ It has the `toggle`, `open`, and `close` commands for openable elements only. Fo
 
 ## Run the tests
 
-Open `test.html` in a browser. All 6 tests pass in Chrome. Of the 123 conformance subtests in [tests/](../tests/), 118 pass with
+Open `test.html` in a browser. All 7 tests pass in Chrome. Of the 126 conformance subtests in [tests/](../tests/), 121 pass with
 the polyfill. The other 5 are listed in [expected-failures.json](expected-failures.json), and each has a reason below. Run
 `node tools/run-tests.mjs --polyfill openable-attribute` from the repository root.
 

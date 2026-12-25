@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 184/195 proposal tests on Chromium 82d80ef58c (one-off build on Cloud, 96 minutes, 3:45 PM Pacific 2026-12-24). Fails: accessibility.html 2/8 (the open tab isn't exposed as a tabpanel; tabs with no label get no accessible name); label.html 7/9 (a tab with no label gets no visible label in the strip, and arrow keys don't move past it properly); pseudo-elements.html 10/12 (::before is laid out ahead of the tab strip; End doesn't focus the last label in a scrolling strip); keyboard.html 33/34 (arrow keys follow CSS direction); selection.html timed out (16 checks not counted). The other 9 files pass. Memory and regressions not run on Cloud. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 184/195 proposal tests on Chromium 82d80ef58c (one-off build, 96 minutes, 3:45 PM Pacific 2026-12-24). Fails: accessibility.html 2/8 (the open tab isn't exposed as a tabpanel; tabs with no label get no accessible name); label.html 7/9 (a tab with no label gets no visible label in the strip, and arrow keys don't move past it properly); pseudo-elements.html 10/12 (::before is laid out ahead of the tab strip; End doesn't focus the last label in a scrolling strip); keyboard.html 33/34 (arrow keys follow CSS direction); selection.html timed out (16 checks not counted). The other 9 files pass. Memory and regressions not run. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -268,7 +268,7 @@ Synced to the proposal's current spec and tests over several patches.
 - **Accessibility:** `::tab-list` is a `tablist` with `aria-orientation`; labels expose `aria-selected`, `aria-disabled`, `aria-controls` (open tab only) and position and set size counting exposed tabs; the provided label is role `tab`, and the tabpanel name follows label changes.
 - **Tests:** `wpt_internal` resynced byte for byte (224 subtests).
 
-**Sixth patch (2026-12-24): fixes from the Cloud build (184/195)**
+**Sixth patch (2026-12-24): fixes from the one-off build (184/195)**
 
 - **Crash:** `moveBefore()` on a tab hit a DCHECK in `SlotAssignmentEngine::Connected` (selection.html timed out because of it). The tab's insertion and removal hooks no longer queue its shadow root for slot recalc during an atomic move; the new `MovedFrom()` does it after the move.
 - **Keyboard:** ArrowLeft and ArrowRight follow the tabs element's directionality, not the CSS `direction` property.

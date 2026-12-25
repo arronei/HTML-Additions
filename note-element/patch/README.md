@@ -63,7 +63,7 @@ Adds the `note` and `notes` elements (`HTMLElement` to script) and the `float: f
 
 ### Not implemented yet
 
-- level2_excluded: the spec's level 2 isn't patched (Arron's rule: no patches for level 2). `float: sidenote` and `float: popover` don't parse, so the note stays a footnote, as the spec says for a level 1 user agent. There is no sidenote layout, popover presentation or paged-media footnote area. The current tests have no level 2 subtests, so none are skipped.
+- level2_excluded: the spec's level 2 isn't patched (level 2 specs get no patches yet). `float: sidenote` and `float: popover` don't parse, so the note stays a footnote, as the spec says for a level 1 user agent. There is no sidenote layout, popover presentation or paged-media footnote area. The current tests have no level 2 subtests, so none are skipped.
 - Not built: this update adds two public pseudo-element ids (`kPseudoIdFootnoteCall` and `kPseudoIdFootnoteMarker`, after `kPseudoIdOverscrollAreaParent`) and two selector types, plus new files `html_note_element.{h,cc}` and `html_notes_element.{h,cc}`.
   - It also changes focus traversal (`focus_controller.cc`), clipboard text (`frame_selection.cc`) and box-tree sibling logic (`layout_tree_builder_traversal.cc`).
   - None of it was checked by a compiler.

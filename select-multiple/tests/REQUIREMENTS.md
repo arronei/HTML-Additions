@@ -95,8 +95,8 @@ select without `multiple` has no cloned options to fill.
 
 1. **A `label` attribute.** The clone kept it, and the browser showed the label in place of the whole copy, so the × was missing. The label is now the contents, and the attribute is removed from the clone.
 2. **A template after the select**, as in the spec's own example, could be used half parsed. It is now used once its end tag is parsed.
-3. **The focus when the picker opens** (Arron, 2026-12-24): it goes to an option, as in selects today, and not to the first ×.
-4. **A disabled option** (Arron, 2026-12-24): its × is disabled too, and the focus skips it.
+3. **The focus when the picker opens** (decided 2026-12-24): it goes to an option, as in selects today, and not to the first ×.
+4. **A disabled option** (decided 2026-12-24): its × is disabled too, and the focus skips it.
 5. **What fits** is now defined, by the margin box and at both ends of the line. A chip that is taller than the select isn't counted for that.
 6. **The clones** render their markup in the select's button, and not only its text as in Chrome Canary 162.
 

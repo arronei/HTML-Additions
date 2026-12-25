@@ -161,7 +161,9 @@
       labels.push(ensureId(label, 'tab'));
       label.setAttribute('role', 'tab');
       label.setAttribute('aria-selected', String(open));
-      label.setAttribute('aria-controls', ensureId(tab, 'panel'));
+      const panel = ensureId(tab, 'panel');
+      if (open) label.setAttribute('aria-controls', panel);
+      else label.removeAttribute('aria-controls');
       if (disabled) label.setAttribute('aria-disabled', 'true');
       else label.removeAttribute('aria-disabled');
       // 4.1 The strip stop has the open tab's place in the order. When the open tab is disabled, its label keeps
@@ -337,6 +339,16 @@
     if (openState(tab) && stop && stop !== tab && labelTab(from)?.parentNode !== tab.parentNode) tabLabel(stop)?.focus();
   });
 
+  // Space acts when it is released, if the label has had focus since it was pressed, as for a button.
+  let spaceAt = null;
+  document.addEventListener('focusin', () => spaceAt = null);
+  window.addEventListener('keyup', (event) => {
+    if (event.key !== ' ') return;
+    const label = spaceAt;
+    spaceAt = null;
+    if (label && !event.defaultPrevented && event.target === label) label.click();
+  });
+
   // The keys are the default action of keydown. On the window, so that the page's listeners can cancel the event first.
   window.addEventListener('keydown', (event) => {
     const label = event.target;
@@ -367,7 +379,8 @@
     }[event.key];
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      selectTabForUser(tab);
+      if (event.key === ' ') spaceAt = label;
+      else label.click();
       return;
     }
     if (!step) return;

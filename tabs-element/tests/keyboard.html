@@ -5,6 +5,7 @@
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/tabs.js"></script>
 <body>
@@ -177,6 +178,54 @@
     assert_equals(changes, 2, 'change fired again');
     assert_equals(document.activeElement, labelOf($('#t3')), 'focus stays on the label');
   }, 'with activation="manual", Enter and Space open the focused tab');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('activation="manual"') + '<div style="height: 300vh"></div>');
+    const actions = () => new test_driver.Actions();
+    await focusTabs($);
+    await press(KEY.Right);
+    assert_equals(document.activeElement, labelOf($('#t2')), 'precondition: Right moves focus and opens nothing');
+    const log = [];
+    $('#tabs').addEventListener('click', (event) => log.push(`${event.target.localName} ${event.isTrusted}`));
+    await actions().keyDown(KEY.Space).send();
+    assert_equals($('#tabs').selectedIndex, 0, 'pressing Space does nothing yet (#keyboard)');
+    await actions().keyUp(KEY.Space).send();
+    assert_equals($('#tabs').selectedIndex, 1, 'releasing it opens the tab');
+    assert_equals(log.length, 1, 'with one click event');
+    assert_true(log[0].startsWith('label '), `at the label, not at ${log[0]} (#keyboard)`);
+    assert_equals(scrollY, 0, 'and Space scrolls nothing');
+    await press(KEY.Right);
+    await actions().keyDown(KEY.Enter).send();
+    assert_equals($('#tabs').selectedIndex, 2, 'Enter opens the tab as soon as it is pressed (#keyboard)');
+    await actions().keyUp(KEY.Enter).send();
+    assert_equals(log.length, 2, 'and releasing it does nothing more');
+  }, 'Enter acts when it is pressed, and Space when it is released');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, markup('activation="manual"') + '<div style="height: 300vh"></div>');
+    const actions = () => new test_driver.Actions();
+    await focusTabs($);
+    await press(KEY.Right);
+    await actions().keyDown(KEY.Space).send();
+    labelOf($('#t3')).focus();
+    await actions().keyUp(KEY.Space).send();
+    assert_equals($('#tabs').selectedIndex, 0, 'focus moved while Space was down, so releasing it opens neither tab (#keyboard)');
+    labelOf($('#t2')).focus();
+    await actions().keyDown(KEY.Space).send();
+    labelOf($('#t3')).focus();
+    labelOf($('#t2')).focus();
+    await actions().keyUp(KEY.Space).send();
+    assert_equals($('#tabs').selectedIndex, 0, 'nor when focus went away and came back while Space was down');
+    for (const type of ['keydown', 'keyup']) {
+      $('#tabs').addEventListener(type, (event) => event.preventDefault(), { once: true });
+      await actions().keyDown(KEY.Space).keyUp(KEY.Space).send();
+      assert_equals($('#tabs').selectedIndex, 0, `the page canceled ${type}, so Space does nothing (#keyboard)`);
+    }
+    await actions().keyDown(KEY.Space).keyUp(KEY.Space).send();
+    assert_equals($('#tabs').selectedIndex, 1, 'otherwise it opens the tab');
+  }, 'Space does nothing if focus moves while it is down, or if the page cancels keydown or keyup');
 
   promise_test(async (t) => {
     assert_supported();

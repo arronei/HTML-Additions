@@ -42,6 +42,37 @@
     }
   }, 'the user agent rule hides a dormant element of any kind, and it has no box');
 
+  for (const [what, html, open, is_open] of [
+    ['popover', '<div id="d" popover="manual" enabledby="c">x</div>', (d) => d.showPopover(), (d) => d.matches(':popover-open')],
+    ['popover that is a dialog element', '<dialog id="d" popover="manual" enabledby="c">x</dialog>', (d) => d.showPopover(), (d) => d.matches(':popover-open')],
+    ['dialog', '<dialog id="d" enabledby="c">x</dialog>', (d) => d.show(), (d) => d.open],
+    ['modal dialog', '<dialog id="d" enabledby="c">x</dialog>', (d) => d.showModal(), (d) => d.matches(':modal')],
+  ]) {
+    promise_test(async (t) => {
+      const $ = await inserted(t, `<input type="checkbox" id="c" checked>${html}`);
+      const d = $('d'), events = [];
+      assert_not_dormant(d, `precondition: the ${what}`, '#dormant-elements');
+      const opened = new Promise((resolve) => d.addEventListener('toggle', resolve, { once: true }));
+      open(d);
+      t.add_cleanup(() => { if (d.matches(':popover-open')) d.hidePopover(); else if (d.open) d.close(); });
+      await opened;
+      assert_true(is_open(d) && d.getClientRects().length > 0, `precondition: the ${what} is open, and shows`);
+      for (const type of ['beforetoggle', 'toggle', 'cancel', 'close']) d.addEventListener(type, () => events.push(type));
+      $('c').checked = false;
+      await rendered();
+      await settled(t);
+      assert_dormant(d, `the open ${what}`, '#dormant-elements');
+      assert_equals(getComputedStyle(d).display, 'none', `an open ${what} that is dormant: display should be none, whatever the user agent's rules for open ones (${D})`);
+      assert_not_rendered(d, `the dormant ${what}`);
+      assert_true(is_open(d), `the ${what} should still be open: it is hidden, not closed (#other-features)`);
+      $('c').checked = true;
+      await rendered();
+      await settled(t);
+      assert_true(is_open(d) && d.getClientRects().length > 0, `once on again, the ${what} should show, still open (#other-features)`);
+      assert_array_equals(events, [], 'and no toggle or close event should fire for either change (#other-features)');
+    }, `an open ${what} that becomes dormant is hidden, and stays open`);
+  }
+
   promise_test(async (t) => {
     const $ = await inserted(t, `
       <input type="checkbox" id="c">

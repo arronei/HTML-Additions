@@ -1,6 +1,6 @@
 // Polyfill for the activates attribute. See ../spec/ and README.md.
 //
-// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 (() => {
   'use strict';
   if ('activatesElement' in HTMLElement.prototype) return;

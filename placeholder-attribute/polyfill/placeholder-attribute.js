@@ -3,7 +3,7 @@
 // The placeholder is painted as the element's own background while it waits, so the image covers it on arrival.
 // README.md lists what differs from the spec.
 //
-// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 (() => {
   'use strict';
   if ('placeholder' in HTMLImageElement.prototype) return;

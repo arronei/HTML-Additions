@@ -4,7 +4,7 @@
 // can't add ::tab-list, ::tab-panel, or :open, and it adds attributes to the elements to make them work; see the
 // README for what differs from the spec.
 //
-// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 (() => {
   'use strict';
   if ('HTMLTabsElement' in window) return;

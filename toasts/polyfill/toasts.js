@@ -4,7 +4,7 @@
 // A browser that doesn't know the keyword treats popover="toast" as popover="manual", so showing, hiding, the top
 // layer, the events, and :popover-open are the browser's own. This script adds the rest.
 //
-// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 (() => {
   'use strict';
   if (!('popover' in HTMLElement.prototype)) return;

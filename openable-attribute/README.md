@@ -47,10 +47,7 @@ It builds on Open UI's early draft of an [Openable API](https://open-ui.org/comp
 
 ## License and credit
 
-- **Code** (the polyfills, demos, tests, tools and patches, and the code examples in the specs):
-  [BSD 3-Clause](../LICENSE)
-- **Text and pictures** (the specs and these pages): [CC BY 4.0](../LICENSE-DOCS)
-
-To give credit, you can copy this line:
+You can use, change and share anything here under [CC BY 4.0](../LICENSE), as long as you credit Arron Eicholz. To give credit,
+you can copy this line:
 
 > Based on [Openable attribute](https://github.com/arronei/HTML-Additions/tree/main/openable-attribute) by Arron Eicholz

@@ -9,7 +9,7 @@
  * right after it and lays it over the first. Where script can't do what a browser engine can, the code
  * approximates; those spots are marked `TODO: arronei:` and listed in README.md.
  *
- * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+ * Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
  */
 (() => {
   'use strict';

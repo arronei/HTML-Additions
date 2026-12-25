@@ -14,7 +14,7 @@
  * loads to turn it on. Without it `float: sidenote` and `float: popover` are dropped, as in a browser that has only the
  * note element, and the note stays a footnote.
  *
- * Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+ * Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
  */
 (() => {
   'use strict';

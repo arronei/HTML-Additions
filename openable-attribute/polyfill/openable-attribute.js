@@ -1,7 +1,7 @@
 // Polyfill for the openable, open, and openablegroup attributes, and for the toggle, open, and close commands on
 // openable elements. See ../spec/ and README.md.
 //
-// Copyright (c) 2026 Arron Eicholz. BSD 3-Clause License: https://github.com/arronei/HTML-Additions/blob/main/LICENSE
+// Copyright (c) 2026 Arron Eicholz. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 (() => {
   'use strict';
   const proto = HTMLElement.prototype;

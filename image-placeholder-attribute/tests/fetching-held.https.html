@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders: a placeholder URL is requested as a CSS background image is</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#security-privacy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#fetching">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  // "A placeholder URL is fetched like a CSS background image, with the same referrer policy, Content Security Policy
+  // (img-src), and cross-origin rules" (#security-privacy). A service worker (held-worker.js) sees each request and
+  // says what it was like; each subtest compares the placeholder's request with the request for a real CSS background
+  // image in the same document. See holdRequests() in resources/fixture.js. csp.html checks the policy.
+  const PARTS = {
+    destination: 'the request\'s destination, "image"',
+    mode: 'the request\'s mode: a CSS background image is requested with "no-cors"',
+    credentials: 'the request\'s credentials mode',
+    referrer: 'the request\'s referrer',
+    referrerPolicy: 'the request\'s referrer policy',
+  };
+  function assert_requested_like_a_background(placeholder, background, name) {
+    assert_equals(placeholder.destination, 'image', `${name}: a placeholder URL is fetched as an image (#fetching)`);
+    for (const [part, what] of Object.entries(PARTS)) {
+      assert_equals(placeholder[part], background[part],
+        `${name}: a placeholder URL "is fetched like a CSS background image, with the same referrer policy … and cross-origin rules": ${what} should be that of a background image in the same document (#security-privacy)`);
+    }
+  }
+
+  promise_test(async (t) => {
+    const hold = await holdRequests(t);
+    const background = hold(PREVIEW.path, PREVIEW.type);
+    const plain = hold(PREVIEW.path, PREVIEW.type);
+    const attributes = hold(PREVIEW.path, PREVIEW.type);
+    const video = hold(PREVIEW.path, PREVIEW.type);
+    const absolute = (held) => new URL(held.url, location.href).href;
+    const $ = fixture(t, `
+      <div id="background" style="width: 40px; height: 30px; background-image: url('${background.url}')"></div>
+      <img id="plain" loading="lazy" src="${freshImage()}" placeholder="${plain.url}" width="40" height="30">
+      <img id="attributes" loading="lazy" src="${freshImage()}" placeholder="${attributes.url}" crossorigin="use-credentials" referrerpolicy="no-referrer" width="40" height="30">
+      <video id="video" preload="none" src="${freshVideo()}" placeholder="${video.url}" crossorigin="anonymous" width="40" height="30"></video>`);
+    assert_equals(imagePlaceholder($('plain')), `url("${absolute(plain)}")`, 'precondition: the img has a URL placeholder (#the-content-attribute)');
+    assert_equals(imagePlaceholder($('video')), `url("${absolute(video)}")`, 'precondition: the video has a URL placeholder (#the-content-attribute)');
+    const like = await within(t, background.request(), 'precondition: the background image of an element in the same document should be requested');
+    assert_equals(like.destination, 'image', 'precondition: a CSS background image is requested as an image');
+    assert_equals(like.mode, 'no-cors', 'precondition: a CSS background image is requested with the mode "no-cors"');
+    assert_requested_like_a_background(
+      await within(t, plain.request(), 'the placeholder URL of a rendered img should be requested (#fetching)'), like, 'an img');
+    assert_requested_like_a_background(
+      await within(t, attributes.request(), 'the placeholder URL of a rendered img with crossorigin and referrerpolicy should be requested (#fetching)'), like,
+      'an img with crossorigin="use-credentials" and referrerpolicy="no-referrer" (those attributes are for the img\'s own image, not for its placeholder)');
+    assert_requested_like_a_background(
+      await within(t, video.request(), 'the placeholder URL of a rendered video should be requested (#fetching)'), like,
+      'a video with crossorigin="anonymous" (the attribute is for the video\'s own media, not for its placeholder)');
+  }, 'a placeholder URL in the attribute is requested as a CSS background image is, whatever the element\'s crossorigin and referrerpolicy');
+
+  promise_test(async (t) => {
+    const hold = await holdRequests(t);
+    const background = hold(PREVIEW.path, PREVIEW.type);
+    const property = hold(PREVIEW.path, PREVIEW.type);
+    const hero = hold(PREVIEW.path, PREVIEW.type);
+    const absolute = (held) => new URL(held.url, location.href).href;
+    const $ = fixture(t, `
+      <div id="background" style="width: 40px; height: 30px; background-image: url('${background.url}')"></div>
+      <img id="property" loading="lazy" src="${freshImage()}" style="image-placeholder: url('${property.url}')" crossorigin="anonymous" width="40" height="30">
+      <div id="hero" style="width: 40px; height: 30px; background-image: url('resources/missing.png?hero-${Date.now()}'); image-placeholder: url('${hero.url}')"></div>`);
+    assert_equals(imagePlaceholder($('property')), `url("${absolute(property)}")`, 'precondition: the img has a URL placeholder from the property (#the-image-placeholder-property)');
+    const like = await within(t, background.request(), 'precondition: the background image of an element in the same document should be requested');
+    assert_requested_like_a_background(
+      await within(t, property.request(), 'a URL in image-placeholder on a rendered img should be requested (#fetching)'), like, 'an img with image-placeholder: url()');
+    assert_requested_like_a_background(
+      await within(t, hero.request(), 'a URL in image-placeholder on an element with a background image should be requested (#fetching, #example-background)'), like,
+      'an element with a background image and image-placeholder: url()');
+  }, 'a URL in the image-placeholder property is requested as a CSS background image is');
+</script>

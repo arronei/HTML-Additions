@@ -61,7 +61,7 @@ Ideas for new HTML features, each with a spec, tests, a polyfill, and a demo. Mo
 | [Chart element](chart-element/) | Draws a pie, line, bar or area chart from `<data>` elements. | [Demo](chart-element/polyfill/demo.html) | [Patch](chart-element/patch/) |
 | [Highlight attribute](highlight-attribute/) | Syntax highlighting for `<code>`, with no script library. | [Demo](highlight-attribute/polyfill/demo.html) | [Patch](highlight-attribute/patch/) |
 | [Line numbers and marked lines](line-numbers/) | Numbers the lines of a code block and tints the ones you mark. | [Demo](line-numbers/polyfill/demo.html) | [Patch](line-numbers/patch/) |
-| [Image placeholders](placeholder-attribute/) | A color, tiny preview or spinner until an image loads. | [Demo](placeholder-attribute/polyfill/demo.html) | [Patch](placeholder-attribute/patch/) |
+| [Image placeholders](image-placeholder-attribute/) | A color, tiny preview or spinner until an image loads. | [Demo](image-placeholder-attribute/polyfill/demo.html) | [Patch](image-placeholder-attribute/patch/) |
 | [Click-to-load iframes](iframe-poster/) | Shows a poster and loads nothing until the user clicks. | [Demo](iframe-poster/polyfill/demo.html) | [Patch](iframe-poster/patch/) |
 
 ## Data and templates

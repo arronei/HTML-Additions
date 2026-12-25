@@ -121,7 +121,7 @@ requirement in the spec, and which requirements have no test.
 | [Chart element](../chart-element/) | [Tests](../chart-element/tests/) | [What the spec requires](../chart-element/tests/REQUIREMENTS.md) |
 | [Highlight attribute](../highlight-attribute/) | [Tests](../highlight-attribute/tests/) | [What the spec requires](../highlight-attribute/tests/REQUIREMENTS.md) |
 | [Line numbers and marked lines](../line-numbers/) | [Tests](../line-numbers/tests/) | [What the spec requires](../line-numbers/tests/REQUIREMENTS.md) |
-| [Image placeholders](../placeholder-attribute/) | [Tests](../placeholder-attribute/tests/) | [What the spec requires](../placeholder-attribute/tests/REQUIREMENTS.md) |
+| [Image placeholders](../image-placeholder-attribute/) | [Tests](../image-placeholder-attribute/tests/) | [What the spec requires](../image-placeholder-attribute/tests/REQUIREMENTS.md) |
 | [Click-to-load iframes](../iframe-poster/) | [Tests](../iframe-poster/tests/) | [What the spec requires](../iframe-poster/tests/REQUIREMENTS.md) |
 
 ### Data and templates

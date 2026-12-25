@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders: the placeholder is not the element's content</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#security-privacy">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const teal = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2212%22%3E%3Crect width=%2216%22 height=%2212%22 fill=%22teal%22/%3E%3C/svg%3E';
+
+  // The number of pixels that are not fully transparent after source is drawn over the whole of a 40 by 30 canvas.
+  function drawn(source) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 40;
+    canvas.height = 30;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(source, 0, 0, 40, 30);
+    const { data } = context.getImageData(0, 0, 40, 30);
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) painted++;
+    return painted;
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <img id="color" loading="lazy" src="${freshImage()}" placeholder="#7a8b9c" width="40" height="30">
+      <img id="image" loading="lazy" src="${freshImage()}" placeholder="${teal}" width="40" height="30">
+      <video id="video" preload="none" src="${freshVideo()}" placeholder="#7a8b9c" width="40" height="30"></video>
+      <video id="video-image" preload="none" src="${freshVideo()}" placeholder="${teal}" width="40" height="30"></video>`);
+    await nextTask(); // A media element's networkState is NETWORK_NO_SOURCE until its resource selection algorithm has run.
+    for (const id of ['color', 'image', 'video', 'video-image']) assert_waiting_with_placeholder($(id), `#${id}`);
+    await twoFrames();
+    await wait(t, 100); // Time for the placeholders to be painted.
+    for (const id of ['color', 'image', 'video', 'video-image']) {
+      assert_equals(drawn($(id)), 0,
+        `#${id}: "drawImage() and other APIs that read an image's content never see the placeholder": drawing the waiting element into a canvas should paint nothing (#security-privacy)`);
+    }
+    await promise_rejects_dom(t, 'InvalidStateError', createImageBitmap($('image')),
+      'createImageBitmap() of an img that is still waiting should be rejected as it is without a placeholder: the placeholder is not the img\'s image (#security-privacy)');
+  }, 'drawImage() and createImageBitmap() never see the placeholder');
+
+  promise_test(async (t) => {
+    let ran = '';
+    window.placeholderScriptRan = (what) => { ran += what; };
+    t.add_cleanup(() => { delete window.placeholderScriptRan; });
+    const page = `data:text/html,${encodeURIComponent('<script>parent.placeholderScriptRan("html")<\/script>')}`;
+    const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3" onload="top.placeholderScriptRan(\'svg\')"><script>top.placeholderScriptRan("svg script")<\/script></svg>')}`;
+    const $ = fixture(t, `
+      <img id="page" loading="lazy" src="${freshImage()}" width="40" height="30">
+      <img id="svg" loading="lazy" src="${freshImage()}" width="40" height="30">
+      <video id="video" preload="none" src="${freshVideo()}" width="40" height="30"></video>`);
+    $('page').setAttribute('placeholder', page);
+    $('svg').setAttribute('placeholder', svg);
+    $('video').setAttribute('placeholder', page);
+    await nextTask(); // A media element's networkState is NETWORK_NO_SOURCE until its resource selection algorithm has run.
+    assert_equals(imagePlaceholder($('page')), `url("${page}")`, 'precondition: a data: URL of any type in the attribute is a URL placeholder (#the-content-attribute)');
+    for (const id of ['page', 'svg', 'video']) assert_waiting_with_placeholder($(id), `#${id}`);
+    const frames = window.length;
+    await twoFrames();
+    await wait(t, 300);
+    assert_equals(ran, '', 'a data: URL in the attribute "is never treated as a navigation or a document. It is only decoded as an image": no script in it should run (#security-privacy)');
+    assert_equals(window.length, frames, 'and it should not create a browsing context');
+  }, 'a data: URL placeholder is only decoded as an image: its markup and scripts never run');
+</script>

@@ -1,0 +1,306 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders: the ::image-placeholder pseudo-element and its user agent styles</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-pseudo-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<style>
+  #styled::image-placeholder { color: rgb(70, 130, 180); transition: opacity 0.5s; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const pseudo = (element) => getComputedStyle(element, '::image-placeholder');
+
+  test(() => {
+    assert_true(CSS.supports('selector(::image-placeholder)'));
+  }, '::image-placeholder is a valid selector');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
+    const style = pseudo($('a'));
+    const grayText = (() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'GrayText';
+      document.body.append(probe);
+      t.add_cleanup(() => probe.remove());
+      return getComputedStyle(probe).color;
+    })();
+    assert_equals(style.color, grayText, 'color');
+    // The user agent style sheet has "transition: none" when the user prefers reduced motion (#ua-styles), so the
+    // two transition assertions, which had only the first value of each pair, expect that there (tests/REQUIREMENTS.md).
+    assert_equals(style.transitionProperty, reducedMotion() ? 'none' : 'opacity', 'transition-property');
+    assert_equals(style.transitionDuration, reducedMotion() ? '0s' : '0.2s', 'transition-duration');
+    assert_equals(style.opacity, '1', 'opacity while waiting');
+  }, 'the user agent styles while waiting');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" src="${freshImage()}" placeholder="spinner">`);
+    await eventOn($('a'), 'load');
+    // "the placeholder fades out over 0.2 seconds" (#ua-styles), so right after the load event its opacity is still
+    // near 1 where the fade runs. Wait for the fade to finish (tests/REQUIREMENTS.md).
+    await Promise.all(placeholderFades($('a')).map((fade) => fade.finished));
+    assert_equals(pseudo($('a')).opacity, '0');
+  }, 'the placeholder has opacity 0 once the image has loaded');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="styled" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
+    assert_equals(pseudo($('styled')).color, 'rgb(70, 130, 180)', 'color');
+    assert_equals(pseudo($('styled')).transitionDuration, '0.5s', 'transition-duration');
+  }, 'authors can style ::image-placeholder');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <video id="spinner" src="resources/not-fetched.mp4" preload="none" placeholder="spinner"></video>
+      <video id="color" src="resources/not-fetched.mp4" preload="none" placeholder="#111"></video>`);
+    await new Promise((resolve) => t.step_timeout(resolve, 50));
+    assert_equals($('spinner').networkState, HTMLMediaElement.NETWORK_IDLE, 'nothing is fetched');
+    assert_true($('spinner').matches(':loading'), 'the video is still :loading');
+    assert_equals(pseudo($('spinner')).opacity, '0', 'no spinner while nothing loads');
+    assert_equals(pseudo($('color')).opacity, '1', 'a color shows throughout');
+  }, 'a loading indicator waits until a video with preload="none" starts fetching');
+
+  // The subtests below were added with tests/REQUIREMENTS.md. Each message says what the spec expects.
+  const waitingImg = (extra = '') => `<img loading="lazy" src="${freshImage()}" ${extra}>`;
+  const idleVideo = (extra = '') => `<video preload="none" src="${freshVideo()}" ${extra}></video>`;
+
+  test(() => {
+    assert_true(CSS.supports('selector(::image-placeholder)'), 'precondition: ::image-placeholder should be a valid selector (#the-pseudo-element)');
+    for (const selector of ['img::image-placeholder', 'video::image-placeholder', '.hero::image-placeholder', 'img:loading::image-placeholder',
+      'img:stalled::image-placeholder', '.dark img::image-placeholder', '.gallery img::image-placeholder']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be a valid selector, as in the spec's examples (#the-pseudo-element, #example-pseudo-element)`);
+    }
+    for (const selector of [':image-placeholder', '::image-placeholder()', '::image-placeholder(spinner)', '::image-placeholder span', '::image-placeholder::before',
+      '::image-placeholder.x', '::image-placeholder > *']) {
+      assert_false(CSS.supports(`selector(${selector})`),
+        `${selector} should not be a valid selector: ::image-placeholder is a pseudo-element with two colons and no argument, and nothing but a pseudo-class may follow it (#the-pseudo-element)`);
+    }
+    assert_equals(document.querySelector('::image-placeholder'), null, 'a pseudo-element is not an element: querySelector("::image-placeholder") should return null');
+  }, '::image-placeholder is a pseudo-element: it takes no argument, and no element matches it');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      ${waitingImg('id="img" placeholder="#7a8b9c" style="color: rgb(200, 0, 0)"')}
+      ${idleVideo('id="video" placeholder="#7a8b9c" style="color: rgb(200, 0, 0)"')}
+      <div id="div" style="image-placeholder: rgb(1, 2, 3); color: rgb(200, 0, 0); width: 10px; height: 10px"></div>`);
+    await nextTask(); // A media element's networkState is NETWORK_NO_SOURCE until its resource selection algorithm has run.
+    const gray = systemColor(t, 'GrayText');
+    for (const id of ['img', 'video', 'div']) {
+      const style = placeholderStyle($(id));
+      assert_equals(style.color, gray,
+        `#${id}: the user agent rule "::image-placeholder { color: GrayText }" applies to the placeholder of every element, so its color should be GrayText, not the element's color (#ua-styles, #alt-transition-property)`);
+      assert_equals(style.transitionProperty, reducedMotion() ? 'none' : 'opacity',
+        `#${id}: the user agent rule sets "transition: opacity 0.2s", and "transition: none" when the user prefers reduced motion (#ua-styles)`);
+      assert_equals(style.transitionDuration, reducedMotion() ? '0s' : '0.2s', `#${id}: the fade lasts 0.2 seconds (#ua-styles)`);
+    }
+    assert_equals(placeholderOpacity($('img')), '1', 'a waiting img is showing its placeholder: no "opacity: 0" (#ua-styles, #showing)');
+    assert_equals(placeholderOpacity($('video')), '1', 'a waiting video with a color placeholder is showing it (#showing)');
+    assert_equals(placeholderOpacity($('div')), '0',
+      'the second user agent rule "applies to the placeholder of every element that is not showing its placeholder": a div with no background image is not waiting, so opacity is 0 (#ua-styles)');
+  }, 'the user agent styles apply to the placeholder of img, video, and any other element');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      ${waitingImg('id="waiting" placeholder="spinner"')}
+      <img id="broken" src="${BROKEN_IMAGE}" placeholder="spinner" alt="Broken">
+      <img id="lazy-broken" loading="lazy" src="${freshBrokenImage()}" placeholder="spinner">
+      <img id="empty" src="" placeholder="spinner"><img id="none" placeholder="spinner">`);
+    assert_equals(placeholderOpacity($('waiting')), '1', 'precondition: a waiting img is showing its placeholder, opacity 1 (#showing, #ua-styles)');
+    assert_equals(placeholderOpacity($('lazy-broken')), '1', 'an img that has not failed yet is showing its placeholder');
+    if (!$('broken').complete) await eventOn($('broken'), 'error');
+    await nextTask();
+    assert_equals(await settledOpacity($('broken')), '0',
+      'an img whose request is broken is not waiting, so it is not showing its placeholder: "A spinner never spins forever over an image that has failed" (#waiting, #ua-styles)');
+    assert_equals(await settledOpacity($('empty')), '0', 'an img with an empty src is broken, so its placeholder has opacity 0');
+    assert_equals(await settledOpacity($('none')), '0', 'an img with no src is not waiting, so its placeholder has opacity 0 (#waiting)');
+    const error = eventOn($('lazy-broken'), 'error');
+    $('lazy-broken').loading = 'eager';
+    await error;
+    assert_equals(await settledOpacity($('lazy-broken')), '0', 'when loading fails, "the placeholder goes away" (#a11y, #waiting)');
+    assert_equals(placeholderOpacity($('waiting')), '1', 'and the img that is still waiting keeps its placeholder');
+  }, 'the placeholder has opacity 0 on an img that failed or has nothing to load');
+
+  promise_test(async (t) => {
+    const style = document.createElement('style');
+    style.textContent = '.by-property { image-placeholder: spinner; } .shimmer-rule { image-placeholder: shimmer; }';
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const preview = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2212%22/%3E';
+    const $ = fixture(t, `
+      ${idleVideo('id="shimmer" placeholder="shimmer"')}${idleVideo('id="upper" placeholder=" SPINNER "')}
+      ${idleVideo('id="property" class="by-property"')}${idleVideo('id="overridden" class="shimmer-rule" placeholder="#111"')}
+      ${idleVideo('id="color" placeholder="transparent"')}${idleVideo('id="image" placeholder="' + preview + '"')}
+      ${idleVideo('id="gradient" style="image-placeholder: linear-gradient(red, blue)"')}
+      ${waitingImg('id="lazy" placeholder="spinner"')}${waitingImg('id="lazy-shimmer" placeholder="shimmer"')}`);
+    await wait(t, 50);
+    for (const id of ['shimmer', 'upper', 'property', 'overridden', 'color', 'image', 'gradient']) {
+      assert_equals($(id).networkState, HTMLMediaElement.NETWORK_IDLE, `precondition: #${id} fetches nothing`);
+      assert_true($(id).matches(':loading'), `precondition: #${id} is waiting, so it matches :loading (#waiting)`);
+    }
+    assert_equals(placeholderOpacity($('color')), '1', 'a color "is not a claim about loading, so it shows throughout": opacity 1 on a video that is not fetching (#showing)');
+    assert_equals(placeholderOpacity($('image')), '1', 'an image placeholder shows throughout too (#showing)');
+    assert_equals(placeholderOpacity($('gradient')), '1', 'and so does a gradient, which is an image');
+    assert_equals(placeholderOpacity($('shimmer')), '0',
+      'a video with no poster whose networkState is not NETWORK_LOADING does not show shimmer: "Nothing is being fetched for a loading indicator to report" (#showing)');
+    assert_equals(placeholderOpacity($('upper')), '0', 'the same for a spinner written in upper case with spaces');
+    assert_equals(placeholderOpacity($('property')), '0', 'the rule is about the used value of image-placeholder, so a spinner from a style sheet waits too (#showing)');
+    assert_equals(placeholderOpacity($('overridden')), '0', 'and a shimmer from a style sheet waits although the attribute is a color: the author rule wins');
+    assert_equals(placeholderOpacity($('lazy')), '1',
+      'the rule is for a video only: a lazy img that has not been requested shows its spinner (#waiting, #alt-lazy-loading)');
+    assert_equals(placeholderOpacity($('lazy-shimmer')), '1', 'and its shimmer');
+    $('overridden').className = '';
+    assert_equals(await settledOpacity($('overridden')), '1', 'once the used value is a color, the placeholder of the idle video shows (#showing)');
+    $('color').setAttribute('placeholder', 'spinner');
+    assert_equals(await settledOpacity($('color')), '0', 'and once it is a spinner, it no longer shows');
+  }, 'on a video that is not fetching, spinner and shimmer wait, from the attribute or a style sheet, and colors and images show');
+
+  promise_test(async (t) => {
+    const style = document.createElement('style');
+    style.textContent = `
+      .applies::image-placeholder { color: rgb(70, 130, 180); opacity: 0.5; filter: blur(12px); mix-blend-mode: multiply; border-radius: 8px;
+        transition: opacity 0.5s ease-in 0.1s; animation: 2s linear infinite placeholder-test; }
+      .ignored::image-placeholder { background-color: rgb(255, 0, 0); border-top-style: solid; margin-top: 10px; transform: scale(2); box-shadow: 0 0 5px red;
+        text-decoration-line: underline; visibility: hidden; font-size: 40px; letter-spacing: 3px; z-index: 5; clip-path: circle(10%); }
+      @keyframes placeholder-test { to { opacity: 0.25; } }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const $ = fixture(t, `${waitingImg('id="applies" class="applies" placeholder="spinner"')}${waitingImg('id="ignored" class="ignored" placeholder="spinner" style="font-size: 20px"')}`);
+    const applies = placeholderStyle($('applies'));
+    assert_equals(applies.color, 'rgb(70, 130, 180)', 'color applies to ::image-placeholder (#the-pseudo-element)');
+    assert_equals(applies.filter, 'blur(12px)', 'filter applies to ::image-placeholder, as in "img::image-placeholder { filter: blur(12px); }" (#example-pseudo-element)');
+    assert_equals(applies.mixBlendMode, 'multiply', 'mix-blend-mode applies to ::image-placeholder (#the-pseudo-element)');
+    assert_equals(applies.borderTopLeftRadius, '8px', 'border-radius applies to ::image-placeholder (#the-pseudo-element)');
+    assert_equals(applies.transitionDuration, '0.5s', 'the transition properties apply to ::image-placeholder: transition-duration');
+    assert_equals(applies.transitionDelay, '0.1s', 'the transition properties apply: transition-delay');
+    assert_equals(applies.transitionTimingFunction, 'ease-in', 'the transition properties apply: transition-timing-function');
+    assert_equals(applies.animationName, 'placeholder-test', 'the animation properties apply to ::image-placeholder: animation-name');
+    assert_equals(applies.animationDuration, '2s', 'the animation properties apply: animation-duration');
+    assert_equals(applies.animationIterationCount, 'infinite', 'the animation properties apply: animation-iteration-count');
+    const ignored = placeholderStyle($('ignored'));
+    assert_equals(ignored.color, systemColor(t, 'GrayText'), 'precondition: the second img has a ::image-placeholder with the user agent\'s color (#ua-styles)');
+    const expectations = { backgroundColor: 'rgba(0, 0, 0, 0)', borderTopStyle: 'none', marginTop: '0px', transform: 'none', boxShadow: 'none',
+      textDecorationLine: 'none', visibility: 'visible', fontSize: '20px', letterSpacing: 'normal', zIndex: 'auto', clipPath: 'none' };
+    for (const [property, expected] of Object.entries(expectations)) {
+      assert_equals(ignored[property], expected,
+        `${property} is not one of the properties that apply to ::image-placeholder (color, opacity, filter, mix-blend-mode, border-radius, transition, animation), so the author's declaration should be ignored (#the-pseudo-element)`);
+    }
+  }, 'only color, opacity, filter, mix-blend-mode, border-radius, transitions, and animations apply to ::image-placeholder');
+
+  promise_test(async (t) => {
+    const style = document.createElement('style');
+    style.textContent = `
+      .field::placeholder, .keeps::placeholder { color: rgb(9, 9, 9); }
+      .keeps::image-placeholder { opacity: 1; }
+      .half::image-placeholder { opacity: 0.5; }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const $ = fixture(t, `${waitingImg('id="field" class="field" placeholder="spinner"')}<img id="keeps" class="keeps" src="${freshImage()}" placeholder="#7a8b9c">
+      ${waitingImg('id="half" class="half" placeholder="spinner"')}`);
+    assert_equals(placeholderStyle($('field')).color, systemColor(t, 'GrayText'),
+      'a ::placeholder rule, written for text fields, should not style an image\'s placeholder: ::image-placeholder is a different pseudo-element (#alt-placeholder-pseudo)');
+    assert_equals(placeholderOpacity($('half')), '0.5', 'an author rule wins over the user agent style sheet: opacity 0.5 while waiting (#ua-styles)');
+    await eventOn($('keeps'), 'load');
+    assert_equals(await settledOpacity($('keeps')), '1',
+      'the "opacity: 0" of an element that is not showing its placeholder is a user agent rule, so an author\'s "opacity: 1" on ::image-placeholder wins over it (#ua-styles)');
+  }, 'author rules win over the user agent rules, and ::placeholder rules don\'t reach ::image-placeholder');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<img id="a" loading="lazy" src="${freshImage()}" placeholder="#7a8b9c" width="40" height="30">
+      <img id="none" loading="lazy" src="${freshImage()}" placeholder="none" width="40" height="30">`);
+    assert_equals(placeholderOpacity($('a')), '1', 'precondition: the img is showing its placeholder (#showing)');
+    assert_equals(placeholderFades($('a')).length, 0, 'precondition: no fade runs while the img waits');
+    placeholderStyle($('none')).opacity; // The style of the second img is up to date too, so nothing but a missing pseudo-element keeps it from fading.
+    await twoFrames();
+    const loaded = Promise.all([eventOn($('a'), 'load'), eventOn($('none'), 'load')]);
+    $('a').loading = $('none').loading = 'eager';
+    await loaded;
+    const fades = placeholderFades($('a'));
+    if (reducedMotion()) {
+      assert_equals(fades.length, 0, 'when the user prefers reduced motion, the user agent rule is "transition: none", so no fade runs (#ua-styles, #a11y)');
+    } else {
+      assert_equals(fades.length, 1,
+        'when the image arrives, "the placeholder fades out over 0.2 seconds": an opacity transition should run on the img\'s ::image-placeholder, which "is generated whether or not the element is showing its placeholder, so that it can fade out" (#ua-styles, #the-pseudo-element)');
+      const [fade] = fades;
+      assert_equals(fade.transitionProperty, 'opacity', 'the fade is a transition of opacity (#ua-styles)');
+      assert_equals(fade.effect.target, $('a'), 'the fade\'s target is the img, with the pseudo-element ::image-placeholder');
+      assert_equals(fade.effect.getTiming().duration, 200, 'the fade lasts 0.2 seconds (#ua-styles)');
+      const frames = fade.effect.getKeyframes();
+      assert_equals(frames[0].opacity, '1', 'the fade starts from opacity 1');
+      assert_equals(frames.at(-1).opacity, '0', 'the fade ends at opacity 0');
+      await fade.finished;
+    }
+    assert_equals(placeholderOpacity($('a')), '0', 'after the fade the placeholder has opacity 0 (#ua-styles)');
+    assert_equals(placeholderFades($('none')).length, 0,
+      '::image-placeholder "represents the placeholder of an element whose image-placeholder is not none": with placeholder="none" there is no pseudo-element, so nothing fades (#the-pseudo-element)');
+  }, 'when the image arrives, the placeholder fades out over 0.2 seconds, and with image-placeholder: none nothing fades');
+
+  promise_test(async (t) => {
+    const style = document.createElement('style');
+    style.textContent = '.no-fade::image-placeholder { transition: none; } .slow-fade::image-placeholder { transition: opacity 0.5s; }';
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const $ = fixture(t, `<img id="control" loading="lazy" src="${freshImage()}" placeholder="spinner">
+      <img id="none" class="no-fade" loading="lazy" src="${freshImage()}" placeholder="spinner">
+      <img id="slow" class="slow-fade" loading="lazy" src="${freshImage()}" placeholder="spinner">`);
+    for (const id of ['control', 'none', 'slow']) assert_equals(placeholderOpacity($(id)), '1', `precondition: #${id} is showing its placeholder (#showing)`);
+    await twoFrames();
+    const loaded = Promise.all(['control', 'none', 'slow'].map((id) => eventOn($(id), 'load')));
+    for (const id of ['control', 'none', 'slow']) $(id).loading = 'eager';
+    await loaded;
+    assert_equals(placeholderFades($('none')).length, 0, 'authors "remove it with transition: none": no fade runs (#ua-styles)');
+    assert_equals(placeholderOpacity($('none')), '0', 'and the placeholder has opacity 0 at once');
+    if (!reducedMotion()) {
+      assert_equals(placeholderFades($('control')).length, 1, 'precondition: without an author rule the placeholder fades (#ua-styles)');
+      const [fade] = placeholderFades($('slow'));
+      assert_not_equals(fade, undefined, 'authors "change the fade with transition": a fade should run with the author\'s transition (#ua-styles)');
+      assert_equals(fade.effect.getTiming().duration, 500, 'the author\'s transition: opacity 0.5s makes the fade last half a second, as in the spec\'s examples (#example-intro-css, #example-pseudo-element)');
+    } else {
+      assert_equals(await settledOpacity($('slow')), '0', 'precondition: the placeholder goes away');
+      assert_equals(placeholderStyle($('slow')).transitionDuration, '0.5s', 'the author\'s transition applies, also when the user prefers reduced motion: an author rule wins over the user agent\'s');
+    }
+  }, 'authors change the fade with transition, or remove it with transition: none');
+
+  promise_test(async (t) => {
+    const url = freshImage();
+    const $ = fixture(t, `<img id="first" src="${url}">`);
+    await eventOn($('first'), 'load');
+    const container = $('first').parentNode;
+    container.insertAdjacentHTML('beforeend', `<img id="fresh" src="${freshImage()}" placeholder="spinner">`);
+    assert_equals(placeholderOpacity($('fresh')), '1', 'precondition: an img whose image is not available yet shows its placeholder as soon as it is inserted (#showing)');
+    assert_true($('fresh').matches(':loading'), 'precondition: and matches :loading');
+    container.insertAdjacentHTML('beforeend', `<img id="cached" src="${url}" placeholder="spinner">`);
+    assert_true($('cached').complete, 'precondition: the image is in the list of available images, so the img is complete as soon as it is inserted');
+    assert_false($('cached').matches(':loading'), 'an img whose image is already available is not waiting (#waiting)');
+    assert_equals(placeholderOpacity($('cached')), '0', '"An image that is already available, for example from the cache, never shows its placeholder" (#ua-styles)');
+    assert_equals(placeholderFades($('cached')).length, 0, 'and nothing fades: the placeholder was never shown');
+  }, 'an image that is already available never shows its placeholder');
+
+  promise_test(async (t) => {
+    const preview = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%2290%22%3E%3Crect width=%22160%22 height=%2290%22 fill=%22teal%22/%3E%3C/svg%3E';
+    const $ = fixture(t, `
+      <div><img id="with" loading="lazy" src="${freshImage()}" placeholder="${preview}" alt="A"></div>
+      <div><img id="without" loading="lazy" src="${freshImage()}" alt="A"></div>
+      <div><video id="video" preload="none" src="${freshVideo()}" placeholder="${preview}"></video></div>
+      <div><video id="video-without" preload="none" src="${freshVideo()}"></video></div>
+      <div><img id="spinner" loading="lazy" src="${freshImage()}" placeholder="spinner" style="width: 8px; height: 8px; font-size: 40px"></div>`);
+    assert_equals(imagePlaceholder($('with')), `url("${preview}")`, 'precondition: the img has an image placeholder (#the-content-attribute)');
+    await nextTask(); // A media element's networkState is NETWORK_NO_SOURCE until its resource selection algorithm has run.
+    for (const id of ['with', 'video', 'spinner']) assert_waiting_with_placeholder($(id), `#${id}`);
+    await twoFrames();
+    await wait(t, 100); // Time for the preview, a data: URL, to load and be painted.
+    const box = (id) => { const { width, height } = $(id).getBoundingClientRect(); return `${width}x${height}`; };
+    assert_equals(box('with'), box('without'),
+      '"The placeholder never changes the element\'s size": an img with a 160 by 90 preview is the size of the same img without one; "An image placeholder\'s own aspect ratio is not used to size the element" (#painting, #alt-sizing)');
+    assert_equals($('with').naturalWidth, 0, 'the placeholder never changes the element\'s "natural dimensions": naturalWidth stays 0 while the img waits (#painting)');
+    assert_equals($('with').naturalHeight, 0, 'naturalHeight stays 0 while the img waits');
+    assert_false($('with').complete, 'and the img is not complete: the placeholder is not its image');
+    assert_not_equals($('with').currentSrc, preview, 'and currentSrc is never the placeholder\'s URL');
+    assert_equals(box('video'), box('video-without'), 'a video with a 160 by 90 preview is the size of the same video without one (#painting)');
+    assert_equals(`${$('video').videoWidth}x${$('video').videoHeight}`, '0x0', 'videoWidth and videoHeight stay 0 while the video waits');
+    assert_equals(box('spinner'), '8x8', 'a spinner, "about 2em across", never changes the size of a box that is smaller than it (#painting)');
+    assert_equals($('with').parentNode.scrollWidth, $('without').parentNode.scrollWidth, 'the placeholder "doesn\'t take part in layout": it adds no overflow to the parent (#the-pseudo-element)');
+  }, 'a placeholder never changes the element\'s size or its natural dimensions');
+</script>

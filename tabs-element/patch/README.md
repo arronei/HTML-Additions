@@ -76,22 +76,22 @@ Adds the `tabs` and `tab` elements behind the `TabsElement` runtime feature (imp
 
 ### Not implemented yet
 
-- Not built (this update included, the sixth patch too): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
+- Not built (this update included, the sixth and seventh patches too): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
 - When the tabs element is detached or reattached, the ::tab-list box is destroyed before the labels are detached, so the labels' boxes go through LayoutObjectChildList::DestroyLeftoverChildren rather than their own DetachLayoutTree.
 - ::tab-list is a UA shadow child, so it comes after ::before, not before it (pseudo-elements.html: "::tab-list comes before ::before" fails).
-- The provided label (fabdb9c, #the-provided-label) is shown but inert: it can't be focused or clicked, isn't role tab, and arrow keys, Home, End and the Tab stop don't treat it as a label yet. "Tab" isn't localized.
-- The spec changes in fabdb9c aren't in this patch yet: skipping tabs whose label isn't rendered, scrolling the label into view on a move, find-in-page in closed panels, and the full accessibility table.
 - The open tab's tabpanel name isn't refreshed when its label text or position changes, and the role change is reported to the accessibility cache as a role attribute change.
 - A display: contents tab label has no box of its own, so its children's boxes are placed at the end of ::tab-list rather than in tree order when they are reattached alone.
 - Labels are blockified as flex items of ::tab-list when their style is computed, but a change to the ::tab-list's display type doesn't recompute their style.
 - The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable). Focusing a display: contents tab needs DisplayContentsFocusable, which is experimental (on in web tests).
 - Whether a panel holds anything in the Tab order is a flat-tree walk of the panel slot on each focus check.
 - Only Tab and Shift+Tab (FocusController::AdvanceFocusInDocumentOrder) know the strip stop, leaving the strip and the panel stop; other sequential searches (IME next/previous, FindAdjacentFocusableElementFrom) see the selected tab's label in its place even when it is disabled.
-- Find-in-page doesn't search or open closed tabs: their ::tab-panel is display: none, not hidden until found. Fragment links do open them.
-- Accessibility: ::tab-list isn't a tablist (the labels are its children only in the layout tree; the accessibility tree follows the DOM), and there is no aria-selected, aria-controls, aria-orientation, position-in-set or set-size; the open tabpanel isn't named by its label; a disabled tab's label is only shown in GrayText and isn't exposed as disabled.
 - Toggle events queued while parsing don't set the document's toggle-during-parsing flag as details does.
 - Uses a new HTMLCollection type (kTabsTabs). The collection type bitfield in LiveNodeListBase is 5 bits wide and this makes the enum exactly 32 values, so a stacked patch that adds another collection type would overflow it.
 - With the arrow keys, a canceled switch leaves focus on the label the user moved to (as the spec says).
+- Accessibility: the tab labels stay children of their tabs in the accessibility tree rather than of the `tablist`. Position and set size aren't refreshed on sibling tabs when another tab's visibility or inert state changes. The role change of the open tab is reported as a role attribute change.
+- A Space keydown canceled and stopped by a capture listener above the tab can't clear a press left by an earlier canceled keyup.
+- `tabIndex` on a label reads style and layout without updating them, so it can be stale right after a change.
+- "Tab" in the provided label isn't localized.
 
 ## Before you start
 
@@ -177,6 +177,8 @@ The patch changes these files:
 - `third_party/blink/renderer/core/page/focus_controller.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_relation_cache.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/README.md`
 - `third_party/blink/web_tests/wpt_internal/tabs-element/REQUIREMENTS.md`
@@ -257,6 +259,16 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 Synced to the proposal's current spec and tests over several patches.
 
+**Seventh patch (2026-12-24): spec fabdb9c, ed71b8d and 758c9a9**
+
+- **Provided label:** a tab with no label gets a "Tab N" label that can be focused and clicked. While it has focus, the tab is `document.activeElement` and matches `:focus`. A click, Enter or Space fires `click` at the tab, which selects it unless canceled; `tab.click()` selects nothing.
+- **Keyboard:** Enter clicks on keydown; Space clicks on keyup, only if the label kept focus and neither key event was canceled, and doesn't scroll the page. This holds for normal labels too.
+- **Keyboard:** the keys, Home, End and the strip's Tab stop skip tabs that can't be reached (label not rendered, inert, or not `visibility: visible`); disabled tabs still count for the keys.
+- **Scrolling:** moving to a tab focuses its label without scrolling, then scrolls it to the nearest edge.
+- **Find-in-page:** closed panels are searched; a match opens its tab (closed panels are `content-visibility: hidden` with no size instead of `display: none`).
+- **Accessibility:** `::tab-list` is a `tablist` with `aria-orientation`; labels expose `aria-selected`, `aria-disabled`, `aria-controls` (open tab only) and position and set size counting exposed tabs; the provided label is role `tab`, and the tabpanel name follows label changes.
+- **Tests:** `wpt_internal` resynced byte for byte (224 subtests).
+
 **Sixth patch (2026-12-24): fixes from the Cloud build (184/195)**
 
 - **Crash:** `moveBefore()` on a tab hit a DCHECK in `SlotAssignmentEngine::Connected` (selection.html timed out because of it). The tab's insertion and removal hooks no longer queue its shadow root for slot recalc during an atomic move; the new `MovedFrom()` does it after the move.
@@ -299,3 +311,12 @@ Synced to the proposal's current spec and tests over several patches.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "tabs-element patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you
+keep its copyright notice. Chromium's own code in it stays under
+[Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE). To credit it, you can copy this
+line:
+
+> Based on [The `tabs` element](https://github.com/arronei/HTML-Additions/tree/main/tabs-element) by Arron Eicholz

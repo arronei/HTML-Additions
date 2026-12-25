@@ -1,4 +1,4 @@
-From 36e064c08d4283909c6331655c1d62ec09fe2f3b Mon Sep 17 00:00:00 2001
+From 7b804881007cc6dc0c0ed85bb7c7a188777d0275 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:06:29 -0800
 Subject: [PATCH] [Project Incubator] The relationfor and mirror attributes on
@@ -16,8 +16,8 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../core/html/forms/checkbox_input_type.cc    |  19 +
- .../core/html/forms/html_input_element.cc     | 477 ++++++++++++++++++
- .../core/html/forms/html_input_element.h      |  17 +
+ .../core/html/forms/html_input_element.cc     | 526 ++++++++++++++++++
+ .../core/html/forms/html_input_element.h      |  25 +
  .../core/html/forms/html_input_element.idl    |   4 +
  .../core/html/forms/input_type_view.cc        |   1 +
  .../core/html/forms/input_type_view.h         |   9 +
@@ -25,25 +25,25 @@ Not upstreamed: an experiment published by Project Incubator.
  .../modules/accessibility/ax_object.cc        |  15 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../relation-attribute/activation.html        | 224 ++++++++
- .../relation-attribute/edge-cases.html        | 267 ++++++++++
+ .../relation-attribute/edge-cases.html        | 267 +++++++++
  .../relation-attribute/forms.html             | 104 ++++
- .../relation-attribute/groups.html            | 312 ++++++++++++
- .../wpt_internal/relation-attribute/idl.html  |  85 ++++
+ .../relation-attribute/groups.html            | 312 +++++++++++
+ .../wpt_internal/relation-attribute/idl.html  |  85 +++
  .../relation-attribute/in-step.html           |  84 +++
- .../manual/assistive-technology-manual.html   | 148 ++++++
- .../relation-attribute/mirror.html            | 203 ++++++++
- .../relation-attribute/nesting.html           | 211 ++++++++
- .../relation-attribute/parent.html            | 382 ++++++++++++++
+ .../manual/assistive-technology-manual.html   | 148 +++++
+ .../relation-attribute/mirror.html            | 203 +++++++
+ .../relation-attribute/nesting.html           | 211 +++++++
+ .../relation-attribute/parent.html            | 382 +++++++++++++
  .../relation-attribute/propagation.html       |  83 +++
  .../reftests/nested-and-mirrored-ref.html     |  12 +
  .../reftests/nested-and-mirrored.html         |  16 +
  .../reftests/parent-states-ref.html           |  12 +
  .../reftests/parent-states.html               |  15 +
  .../relation-attribute/resources/helpers.js   |  40 ++
- .../relation-attribute/updates.html           | 160 ++++++
- .../relation-attribute/user-input.html        |  86 ++++
+ .../relation-attribute/updates.html           | 257 +++++++++
+ .../relation-attribute/user-input.html        |  86 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 31 files changed, 3020 insertions(+)
+ 31 files changed, 3174 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/activation.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/forms.html
@@ -158,7 +158,7 @@ index 9b654b0f02fc9..f7e218c1c54f9 100644
    is_in_click_handler_ = false;
    // The work we did in willDispatchClick was default handling.
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..f01227673b27b 100644
+index 33f5d0b637b86..2bd8e3b6b863b 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -32,6 +32,10 @@
@@ -189,7 +189,7 @@ index 33f5d0b637b86..f01227673b27b 100644
  #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
  #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
  #include "third_party/blink/renderer/platform/language.h"
-@@ -135,6 +142,262 @@ String ConvertSanitizedValueToStateValue(const InputType& input_type,
+@@ -135,6 +142,292 @@ String ConvertSanitizedValueToStateValue(const InputType& input_type,
    return sanitized_value;
  }
  
@@ -237,8 +237,12 @@ index 33f5d0b637b86..f01227673b27b 100644
 +      if (input.GetName() == name) {
 +        members_.push_back(&input);
 +      }
-+      if (!parent_ && RelationFor(input) == name) {
-+        parent_ = &input;
++      if (RelationFor(input) == name) {
++        if (!parent_) {
++          parent_ = &input;
++        } else {
++          later_parents_.push_back(&input);
++        }
 +      }
 +    };
 +    if (auto* root_input = DynamicTo<HTMLInputElement>(root)) {
@@ -252,6 +256,9 @@ index 33f5d0b637b86..f01227673b27b 100644
 +
 +  const CheckboxList& Members() const { return members_; }
 +  HTMLInputElement* Parent() const { return parent_; }
++  // The other elements whose relationfor names the group, after the parent:
++  // they are the parent of nothing.
++  const CheckboxList& LaterParents() const { return later_parents_; }
 +
 +  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#checkbox-group-children
 +  CheckboxList Children() const {
@@ -269,6 +276,7 @@ index 33f5d0b637b86..f01227673b27b 100644
 +
 + private:
 +  CheckboxList members_;
++  CheckboxList later_parents_;
 +  HTMLInputElement* parent_ = nullptr;
 +};
 +
@@ -300,11 +308,33 @@ index 33f5d0b637b86..f01227673b27b 100644
 +// https://arronei.github.io/HTML-Additions/relation-attribute/spec/#update-the-parent
 +// Returns whether the parent's checkedness or indeterminate state changed.
 +bool UpdateParent(const RelatedCheckboxGroup& group) {
++  // A checkbox that an earlier one displaced as the parent keeps its state,
++  // and starts afresh if it becomes the parent again.
++  for (HTMLInputElement* later : group.LaterParents()) {
++    later->SetHadRelatedChildren(false);
++  }
 +  HTMLInputElement* parent = group.Parent();
-+  CheckboxList children = group.Children();
-+  if (!parent || children.empty()) {
++  if (!parent) {
 +    return false;
 +  }
++  CheckboxList children = group.Children();
++  if (children.empty()) {
++    // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent
++    // ("last children leave"). The last children left: the parent stays
++    // checked or unchecked, but an indeterminate one has nothing left to be a
++    // mix of. A parent that never had children, or that stopped having them
++    // through a change to itself (which clears the flag first), keeps its
++    // state. The callers then update the ancestors. No events.
++    const bool clear = parent->HadRelatedChildren() && parent->indeterminate();
++    parent->SetHadRelatedChildren(false);
++    if (clear) {
++      // SetChecked() also sets the dirty checkedness flag.
++      parent->SetChecked(false);
++      parent->setIndeterminate(false);
++    }
++    return clear;
++  }
++  parent->SetHadRelatedChildren(true);
 +  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#checkbox-group-counted-children
 +  CheckboxList counted;
 +  for (HTMLInputElement* child : children) {
@@ -452,7 +482,7 @@ index 33f5d0b637b86..f01227673b27b 100644
  }  // namespace
  
  using ValueMode = InputType::ValueMode;
-@@ -476,6 +739,7 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+@@ -476,6 +769,7 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
  
    InputType* new_type = InputType::Create(*this, new_type_name);
    RemoveFromRadioButtonGroup();
@@ -460,7 +490,7 @@ index 33f5d0b637b86..f01227673b27b 100644
  
    ValueMode old_value_mode = input_type_->GetValueMode();
    bool did_respect_height_and_width =
-@@ -658,6 +922,13 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+@@ -658,6 +952,15 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
    // 5. Signal a type change for the element. (The Radio Button state uses
    // this, in particular.)
    AddToRadioButtonGroup();
@@ -468,13 +498,15 @@ index 33f5d0b637b86..f01227673b27b 100644
 +  // joins or leaves its checkbox groups.
 +  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent
 +  if (was_checkbox || IsCheckbox(*this)) {
++    // A parent whose own type changes keeps its state (#updating-the-parent).
++    SetHadRelatedChildren(false);
 +    UpdateRelatedCheckboxes(TreeRoot(), Form(), name_, RelationFor(*this),
 +                            HasMirror(*this));
 +  }
  
    // 8. Let nowSelectable be true if setRangeText() now applies to the element,
    // and false otherwise.
-@@ -928,6 +1199,14 @@ void HTMLInputElement::ParseAttribute(
+@@ -928,6 +1231,14 @@ void HTMLInputElement::ParseAttribute(
      RemoveFromRadioButtonGroup();
      name_ = value;
      AddToRadioButtonGroup();
@@ -489,7 +521,7 @@ index 33f5d0b637b86..f01227673b27b 100644
      TextControlElement::ParseAttribute(params);
    } else if (name == html_names::kAutocompleteAttr) {
      if (EqualIgnoringAsciiCase(value, keywords::kOff)) {
-@@ -968,6 +1247,7 @@ void HTMLInputElement::ParseAttribute(
+@@ -968,6 +1279,7 @@ void HTMLInputElement::ParseAttribute(
        input_type_view_->set_needs_update_view_in_create_shadow_subtree(true);
      }
    } else if (name == html_names::kCheckedAttr) {
@@ -497,7 +529,7 @@ index 33f5d0b637b86..f01227673b27b 100644
      // Another radio button in the same group might be checked by state
      // restore. We shouldn't call SetChecked() even if this has the checked
      // attribute. So, delay the SetChecked() call until
-@@ -979,6 +1259,31 @@ void HTMLInputElement::ParseAttribute(
+@@ -979,6 +1291,37 @@ void HTMLInputElement::ParseAttribute(
        dirty_checkedness_ = false;
      }
      PseudoStateChanged(CSSSelector::kPseudoDefault);
@@ -513,7 +545,13 @@ index 33f5d0b637b86..f01227673b27b 100644
 +    // the parent of one group and may become the parent of another.
 +    // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent
 +    if (IsCheckbox(*this)) {
++      // A parent whose own relationfor changes keeps its state.
++      SetHadRelatedChildren(false);
 +      UpdateRelatedCheckboxes(TreeRoot(), Form(), params.old_value, value,
++                              /*bring_into_step=*/false);
++      // It may stop or start being a parent, and so being mixed, which the
++      // parent of the group it is in counts.
++      UpdateRelatedCheckboxes(TreeRoot(), Form(), name_, g_null_atom,
 +                              /*bring_into_step=*/false);
 +    }
 +    TextControlElement::ParseAttribute(params);
@@ -529,7 +567,7 @@ index 33f5d0b637b86..f01227673b27b 100644
    } else if (name == html_names::kDefaultindeterminateAttr &&
               RuntimeEnabledFeatures::
                   InputDefaultIndeterminateAttributeEnabled()) {
-@@ -1092,6 +1397,12 @@ void HTMLInputElement::FinishParsingChildren() {
+@@ -1092,6 +1435,12 @@ void HTMLInputElement::FinishParsingChildren() {
        SetChecked(checked);
      dirty_checkedness_ = false;
    }
@@ -542,7 +580,7 @@ index 33f5d0b637b86..f01227673b27b 100644
  }
  
  bool HTMLInputElement::LayoutObjectIsNeeded(const DisplayStyle& style) const {
-@@ -1177,6 +1488,18 @@ void HTMLInputElement::ResetImpl() {
+@@ -1177,6 +1526,18 @@ void HTMLInputElement::ResetImpl() {
      setIndeterminate(FastHasAttribute(html_names::kDefaultindeterminateAttr));
      dirty_indeterminateness_ = false;
    }
@@ -561,7 +599,7 @@ index 33f5d0b637b86..f01227673b27b 100644
    TextControlElement::ResetImpl();
  }
  
-@@ -1248,6 +1571,9 @@ void HTMLInputElement::setCheckedForBinding(bool now_checked) {
+@@ -1248,6 +1609,9 @@ void HTMLInputElement::setCheckedForBinding(bool now_checked) {
               IsAutofilled() && this->Checked() == now_checked
                   ? WebAutofillState::kAutofilled
                   : WebAutofillState::kNotFilled);
@@ -571,7 +609,7 @@ index 33f5d0b637b86..f01227673b27b 100644
  }
  
  void HTMLInputElement::SetChecked(bool now_checked,
-@@ -1276,6 +1602,18 @@ void HTMLInputElement::SetChecked(bool now_checked,
+@@ -1276,6 +1640,18 @@ void HTMLInputElement::SetChecked(bool now_checked,
        cache->CheckedStateChanged(this);
    }
  
@@ -590,7 +628,7 @@ index 33f5d0b637b86..f01227673b27b 100644
    // Only send a change event for items in the document (avoid firing during
    // parsing) and don't send a change event for a radio button that's getting
    // unchecked to match other browsers. DOM is not a useful standard for this
-@@ -1314,6 +1652,112 @@ void HTMLInputElement::setIndeterminate(bool new_value) {
+@@ -1314,6 +1690,112 @@ void HTMLInputElement::setIndeterminate(bool new_value) {
      cache->CheckedStateChanged(this);
  }
  
@@ -703,20 +741,26 @@ index 33f5d0b637b86..f01227673b27b 100644
  unsigned HTMLInputElement::size() const {
    return size_;
  }
-@@ -1970,6 +2414,12 @@ bool HTMLInputElement::IsInnerEditorValueEmpty() const {
+@@ -1970,6 +2452,18 @@ bool HTMLInputElement::IsInnerEditorValueEmpty() const {
  void HTMLInputElement::WillChangeForm() {
    if (input_type_)
      RemoveFromRadioButtonGroup();
 +  // Project Incubator: the relationfor and mirror attributes. The element is
 +  // leaving the checkbox groups of its current form owner.
 +  if (input_type_ && IsCheckbox(*this)) {
++    // A parent whose own form owner changes keeps its state. During a removal
++    // (not connected any more), RemovedFrom() decides instead, since children
++    // removed with it stay its children.
++    if (isConnected()) {
++      SetHadRelatedChildren(false);
++    }
 +    UpdateRelatedCheckboxes(TreeRoot(), Form(), name_, RelationFor(*this),
 +                            HasMirror(*this), /*excluded=*/this);
 +  }
    TextControlElement::WillChangeForm();
  }
  
-@@ -1978,6 +2428,12 @@ void HTMLInputElement::DidChangeForm() {
+@@ -1978,6 +2472,12 @@ void HTMLInputElement::DidChangeForm() {
    if (input_type_) {
      AddToRadioButtonGroup();
    }
@@ -729,7 +773,7 @@ index 33f5d0b637b86..f01227673b27b 100644
  }
  
  Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
-@@ -2030,6 +2486,13 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
+@@ -2030,6 +2530,13 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
          *this, /*old_group=*/nullptr);
    }
  
@@ -743,7 +787,7 @@ index 33f5d0b637b86..f01227673b27b 100644
    // DidNotifySubtreeInsertionsToDocument() re-resolves the list attribute
    // target, which cannot have changed if there is no (non-empty) list
    // attribute: DataList() is null before and after the insertion.
-@@ -2049,6 +2512,9 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2049,6 +2556,9 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
      }
    }
    input_type_view_->ClosePopupView();
@@ -753,18 +797,23 @@ index 33f5d0b637b86..f01227673b27b 100644
    if (insertion_point.isConnected()) {
      if (!Form()) {
        RemoveFromRadioButtonGroup();
-@@ -2060,6 +2526,10 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2060,6 +2570,15 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
    TextControlElement::RemovedFrom(insertion_point);
    DCHECK(!isConnected());
    SetListAttributeTargetObserver(nullptr);
 +  if (IsCheckbox(*this)) {
++    // A parent removed without its children keeps its state; one removed
++    // with them is still their parent (#updating-the-parent).
++    if (had_related_children_) {
++      had_related_children_ = IsParent(*this);
++    }
 +    UpdateRelatedCheckboxes(insertion_point.TreeRoot(), old_form, name_,
 +                            RelationFor(*this), HasMirror(*this));
 +  }
  
    if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      HTMLSelectElement::SelectOptgroupDatalist result =
-@@ -2105,6 +2575,13 @@ void HTMLInputElement::RequiredAttributeChanged() {
+@@ -2105,6 +2624,13 @@ void HTMLInputElement::RequiredAttributeChanged() {
  
  void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
    TextControlElement::DisabledAttributeChanged(reason);
@@ -779,7 +828,7 @@ index 33f5d0b637b86..f01227673b27b 100644
    if (RuntimeEnabledFeatures::RangeGroupEnabled()) {
      FormControlDisabledState::NotifyRangeGroupOfInputDisabledStateChange(
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index 7e133858c627a..f3533e2b6806f 100644
+index 7e133858c627a..0105ef934a654 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -35,11 +35,13 @@
@@ -796,7 +845,7 @@ index 7e133858c627a..f3533e2b6806f 100644
  class ComputedStyleBuilder;
  class DragData;
  class ExceptionState;
-@@ -158,6 +160,21 @@ class CORE_EXPORT HTMLInputElement
+@@ -158,6 +160,26 @@ class CORE_EXPORT HTMLInputElement
    bool ShouldAppearChecked() const;
    bool ShouldAppearIndeterminate() const override;
  
@@ -814,10 +863,25 @@ index 7e133858c627a..f3533e2b6806f 100644
 +  // The children of this checkbox if it is a parent, which accessibility
 +  // exposes as the checkboxes it controls.
 +  HeapVector<Member<HTMLInputElement>> CheckboxChildrenForAccessibility();
++  // Whether this checkbox was last seen as the parent of a group with
++  // children, so that the last children leaving can clear its indeterminate
++  // state.
++  bool HadRelatedChildren() const { return had_related_children_; }
++  void SetHadRelatedChildren(bool value) { had_related_children_ = value; }
 +
    PopoverTriggerSupport SupportsPopoverTriggering() const override;
  
    // Returns null if this isn't associated with any radio button group.
+@@ -599,6 +621,9 @@ class CORE_EXPORT HTMLInputElement
+   // also updated in HTMLInputElement::InsertedInto. See
+   // HTMLSelectElement::WalkAncestorsForRelatedParts.
+   Member<ContainerNode> nearest_ancestor_select_child_;
++  // Project Incubator: the relationfor attribute. A plain bool at the end:
++  // the bit-field word after size_ is full (static_assert in the constructor).
++  bool had_related_children_ = false;
+ 
+   FRIEND_TEST_ALL_PREFIXES(HTMLInputElementTest, RadioKeyDownDCHECKFailure);
+ };
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
 index aed36b56fff9a..f9bf20218b9ae 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
@@ -3261,10 +3325,10 @@ index 0000000000000..9155d18a876bd
 +const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
 diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html
 new file mode 100644
-index 0000000000000..b564208615a0e
+index 0000000000000..95a561cb1e941
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,257 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>relationfor and mirror: when and how the parent is updated</title>
@@ -3355,19 +3419,116 @@ index 0000000000000..b564208615a0e
 +  test((t) => {
 +    const $ = fixture(t, `
 +      <input type="checkbox" id="p" name="t" relationfor="t">
-+      <input type="checkbox" id="a" name="t">
-+      <input type="checkbox" id="b" name="t" checked>`);
++      <div id="children">
++        <input type="checkbox" id="a" name="t">
++        <input type="checkbox" id="b" name="t" checked>
++      </div>`);
 +    assert_state($, ['p'], '-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
-+    $('a').remove();
-+    $('b').remove();
-+    assert_state($, ['p'], '-',
-+      'a parent with no children is left as it was: "If group has … no children, then return false" (#updating-the-parent, step 1)');
++    $('children').remove(); // Both at once.
++    assert_state($, ['p'], 'o', 'an indeterminate parent whose children all leave at once becomes unchecked, and isn\'t indeterminate (#updating-the-parent)');
 +    $('p').defaultChecked = true;
-+    assert_state($, ['p'], '-',
++    assert_state($, ['p'], 'o',
 +      '"update the parent" set the parent\'s dirty checkedness flag, so adding its checked attribute later doesn\'t check it (#updating-the-parent)');
 +    $('p').click();
 +    assert_state($, ['p'], 'x', 'it toggles like any checkbox (#updating-the-parent, step 1)');
-+  }, 'a parent whose children all leave keeps its state, and its dirty checkedness flag');
++  }, 'an indeterminate parent whose children all leave at once becomes unchecked, and keeps its dirty checkedness flag');
++
++  for (const [first, last, expected, now] of [['a', 'b', 'x', 'checked'], ['b', 'a', 'o', 'unchecked']]) {
++    test((t) => {
++      const $ = fixture(t, `
++        <input type="checkbox" id="p" name="t" relationfor="t">
++        <input type="checkbox" id="a" name="t">
++        <input type="checkbox" id="b" name="t" checked>`);
++      assert_state($, ['p'], '-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
++      const [one, two] = [$(first), $(last)];
++      one.remove();
++      assert_state($, ['p'], expected, `the parent shows the state of #${last}, its only child now (#updating-the-parent)`);
++      two.remove();
++      assert_state($, ['p'], expected, 'and keeps it once that child leaves too (#updating-the-parent)');
++    }, `a parent whose last child was ${now} stays ${now} when that child leaves`);
++  }
++
++  for (const [what, leave] of [
++    ['name', (c) => { c.name = 'z'; }],
++    ['type', (c) => { c.type = 'text'; }],
++    ['mirror attribute', (c) => { c.setAttribute('mirror', ''); }],
++    ['form owner', (c, form) => { c.setAttribute('form', form.id); }],
++  ]) {
++    test((t) => {
++      const $ = fixture(t, `
++        <form id="f"></form>
++        <input type="checkbox" id="p" relationfor="u">
++        <input type="checkbox" id="c" name="u" relationfor="t">
++        <input type="checkbox" name="t">
++        <input type="checkbox" name="t" checked>`);
++      assert_state($, ['p'], '-', 'precondition: the only child is mixed, so the parent is indeterminate (#nesting)');
++      leave($('c'), $('f'));
++      assert_state($, ['p'], 'o', 'its last child isn\'t its child anymore, so it becomes unchecked (#updating-the-parent)');
++    }, `an indeterminate parent becomes unchecked when its last child leaves through its ${what}`);
++  }
++
++  for (const [what, change] of [
++    ['relationfor changes', ($) => { $('p').removeAttribute('relationfor'); }],
++    ['form owner changes', ($) => { $('p').setAttribute('form', 'f'); }],
++    ['place in the tree changes', ($) => { $('f').append($('p')); }],
++    ['role goes to an earlier checkbox', ($) => { $('p').insertAdjacentHTML('beforebegin', '<input type="checkbox" relationfor="t">'); }],
++  ]) {
++    test((t) => {
++      const $ = fixture(t, `
++        <form id="f"></form>
++        <input type="checkbox" id="p" relationfor="t">
++        <input type="checkbox" name="t">
++        <input type="checkbox" name="t" checked>`);
++      assert_state($, ['p'], '-', 'precondition: the parent is indeterminate (#updating-the-parent)');
++      change($);
++      assert_state($, ['p'], '-', 'its children didn\'t leave, so it keeps its state (#updating-the-parent)');
++    }, `an indeterminate parent that loses its children because its ${what} keeps its state`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" relationfor="t">
++      <div id="children"><input type="checkbox" id="a" name="t"><input type="checkbox" id="b" name="t" checked></div>`);
++    assert_state($, ['p'], '-', 'precondition: the parent is indeterminate (#updating-the-parent)');
++    $('children').replaceChildren();
++    assert_state($, ['p'], 'x', 'the DOM removes them one by one in tree order, so #b, which is checked, is the last child (#example-last-child)');
++  }, 'emptying the element that holds the children removes them one by one');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="top" relationfor="top">
++      <input type="checkbox" id="p" name="top" relationfor="t">
++      <input type="checkbox" id="c" name="top" checked>
++      <div id="children">
++        <input type="checkbox" id="a" name="t">
++        <input type="checkbox" id="b" name="t" checked>
++      </div>`);
++    assert_state($, ['top', 'p'], '--', 'precondition: both parents are indeterminate (#updating-the-parent)');
++    $('c').remove();
++    assert_state($, ['top', 'p'], '--', 'precondition: the upper parent is indeterminate because its only child is mixed (#nesting)');
++    $('children').remove();
++    assert_state($, ['top', 'p'], 'oo', 'the lower parent becomes unchecked, and the upper one follows (#updating-the-parent)');
++  }, 'the parents above an indeterminate parent whose children all leave are updated');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="p" name="t" relationfor="t">
++      <input type="checkbox" id="m" name="t" mirror>
++      <input type="checkbox" id="q" relationfor="u">
++      <div id="children">
++        <input type="checkbox" id="a" name="u">
++        <input type="checkbox" id="b" name="u" checked>
++      </div>`);
++    $('p').indeterminate = true;
++    $('m').remove();
++    assert_state($, ['p'], '-', 'a parent that never had children keeps the state that script set, also when a mirrored checkbox, which isn\'t a child, leaves its group (#updating-the-parent, #checkbox-groups)');
++    assert_state($, ['q'], '-', 'precondition: #q is indeterminate from its children (#updating-the-parent)');
++    $('children').remove();
++    assert_state($, ['q'], 'o', 'precondition: and unchecked without them (#updating-the-parent)');
++    $('q').indeterminate = true;
++    $('q').disabled = true;
++    assert_state($, ['q'], '-', 'script can set it again, since no child leaves after that (#updating-the-parent)');
++  }, 'a parent with no children that script made indeterminate stays indeterminate');
 +
 +  test((t) => {
 +    const $ = fixture(t, `

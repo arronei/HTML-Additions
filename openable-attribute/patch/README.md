@@ -187,6 +187,11 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+**Second patch (2026-12-24): spec bca92da**
+
+- **Accessibility:** a button inside its target, such as a close button, is no longer exposed as expanded or as controlling the target; its command still works.
+- **Tests:** `wpt_internal` resynced (126 subtests).
+
 First patch.
 
 ## Feedback

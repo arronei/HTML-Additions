@@ -1,4 +1,4 @@
-From 7b3ec99f678fb3f8bea8148b7bf7664403720f55 Mon Sep 17 00:00:00 2001
+From d4a8d989c3a3fadf30b40cd9128ca5b6ca47246e Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 17:49:42 -0800
 Subject: [PATCH] [Project Incubator] The openable attribute
@@ -12,7 +12,7 @@ https://arronei.github.io/HTML-Additions/openable-attribute/
  .../renderer/bindings/generated_in_core.gni   |   6 +
  .../blink/renderer/bindings/idl_in_core.gni   |   2 +
  .../renderer/core/css/selector_checker.cc     |   7 +
- .../display_lock/display_lock_utilities.cc    |  62 +++
+ .../display_lock/display_lock_utilities.cc    |  62 ++
  .../display_lock/display_lock_utilities.h     |   3 +
  .../blink/renderer/core/dom/element.cc        |  15 +
  .../blink/renderer/core/exported/web_node.cc  |   4 +-
@@ -21,8 +21,8 @@ https://arronei.github.io/HTML-Additions/openable-attribute/
  .../blink/renderer/core/html/html_element.cc  |  52 ++
  .../blink/renderer/core/html/html_element.idl |   6 +
  .../core/html/html_element_openable.idl       |  15 +
- .../renderer/core/html/openable_element.cc    | 527 ++++++++++++++++++
- .../renderer/core/html/openable_element.h     |  84 +++
+ .../renderer/core/html/openable_element.cc    | 535 ++++++++++++++++++
+ .../renderer/core/html/openable_element.h     |  85 +++
  .../renderer/core/html/openable_options.idl   |  14 +
  .../renderer/core/html/resources/html.css     |  25 +
  .../modules/accessibility/ax_node_object.cc   |  11 +
@@ -32,17 +32,17 @@ https://arronei.github.io/HTML-Additions/openable-attribute/
  .../openable-attribute/REQUIREMENTS.md        |  74 +++
  .../openable-attribute/baseline-passes.json   |   1 +
  .../openable-attribute/commands.html          | 168 ++++++
- .../openable-attribute/events.html            | 281 ++++++++++
- .../openable-attribute/focus.html             | 186 +++++++
- .../openable-attribute/groups.html            | 188 +++++++
+ .../openable-attribute/events.html            | 281 +++++++++
+ .../openable-attribute/focus.html             | 198 +++++++
+ .../openable-attribute/groups.html            | 188 ++++++
  .../wpt_internal/openable-attribute/idl.html  | 112 ++++
- .../manual/openable-manual.html               |  56 ++
+ .../manual/openable-manual.html               |  64 +++
  .../openable-attribute/manual/steps.js        |  44 ++
  .../openable-attribute/rendering.html         | 189 +++++++
  .../openable-attribute/resources/openable.js  |  44 ++
- .../openable-attribute/revealing.html         | 153 +++++
+ .../openable-attribute/revealing.html         | 168 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 36 files changed, 2419 insertions(+), 1 deletion(-)
+ 36 files changed, 2463 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_element_openable.idl
  create mode 100644 third_party/blink/renderer/core/html/openable_element.cc
  create mode 100644 third_party/blink/renderer/core/html/openable_element.h
@@ -527,10 +527,10 @@ index 0000000000000..269e61dedfe84
 +};
 diff --git a/third_party/blink/renderer/core/html/openable_element.cc b/third_party/blink/renderer/core/html/openable_element.cc
 new file mode 100644
-index 0000000000000..00d886db223a6
+index 0000000000000..1ea3359855521
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/openable_element.cc
-@@ -0,0 +1,527 @@
+@@ -0,0 +1,535 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -950,7 +950,15 @@ index 0000000000000..00d886db223a6
 +  }
 +  CommandEventType command = HTMLElement::GetCommandEventType(
 +      button->command(), button->GetExecutionContext());
-+  return IsValidCommand(*target, command) ? target : nullptr;
++  if (!IsValidCommand(*target, command)) {
++    return nullptr;
++  }
++  // A button inside its target, such as a close button, is neither expanded
++  // nor controlling it. Only accessibility uses this; the command still works.
++  if (target->IsShadowIncludingInclusiveAncestorOf(*button)) {
++    return nullptr;
++  }
++  return target;
 +}
 +
 +// static
@@ -1060,10 +1068,10 @@ index 0000000000000..00d886db223a6
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/openable_element.h b/third_party/blink/renderer/core/html/openable_element.h
 new file mode 100644
-index 0000000000000..6696d4455daeb
+index 0000000000000..bba887c040f8e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/openable_element.h
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,85 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1126,8 +1134,9 @@ index 0000000000000..6696d4455daeb
 +  static bool HandleCommand(HTMLElement& target,
 +                            HTMLElement& invoker,
 +                            CommandEventType);
-+  // The openable target of a button whose command is toggle, open or close,
-+  // or null (#accessibility).
++  // For accessibility only: the openable target of a button whose command is
++  // toggle, open or close, or null, also when the button is inside the target
++  // (#accessibility). The command code doesn't use it.
 +  static HTMLElement* CommandTarget(const Element& invoker);
 +
 +  // https://arronei.github.io/HTML-Additions/openable-attribute/spec/#set-the-open-state
@@ -1315,7 +1324,7 @@ index 90770fa9e1fa2..cd0dba86ebf36 100644
        // This will be shipped in M142, and it can be removed in M144.
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/README.md b/third_party/blink/web_tests/wpt_internal/openable-attribute/README.md
 new file mode 100644
-index 0000000000000..f7e4699924a2a
+index 0000000000000..ae8852ba6230a
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/README.md
 @@ -0,0 +1,32 @@
@@ -1344,7 +1353,7 @@ index 0000000000000..f7e4699924a2a
 +| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/revealing.html) | Links to a fragment, text fragments, slotted content, `beforematch` listeners, and `hidden="until-found"`. |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/idl.html) | The IDL attributes and the three methods. |
 +
-+No subtest passes in a browser without the feature. With the polyfill, 118 of the 123 subtests pass.
++No subtest passes in a browser without the feature. With the polyfill, 121 of the 126 subtests pass.
 +[The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why the other 5 don't.
 +
 +## Manual test
@@ -1353,7 +1362,7 @@ index 0000000000000..f7e4699924a2a
 +without the feature, each step fails at once with its buttons disabled. No one has run it yet, because no browser implements the spec.
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/openable-attribute/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..e19b1601c99bf
+index 0000000000000..f77b1980edfc5
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/REQUIREMENTS.md
 @@ -0,0 +1,74 @@
@@ -1383,7 +1392,7 @@ index 0000000000000..e19b1601c99bf
 +| OA-12 | [#opening-and-closing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#opening-and-closing) | `beforetoggle` fires first, with its states and source, cancelable only when opening. | events.html: "A command fires beforetoggle and toggle", "Canceling beforetoggle stops opening, not closing" | automated | covered |
 +| OA-13 | [#opening-and-closing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#opening-and-closing) | A listener that changes the element or its state is taken into account. | events.html: "A beforetoggle listener can make the element not openable", "A beforetoggle listener can open the element itself", "A beforetoggle listener can call openOpenable()", "A beforetoggle listener can remove the element from the document", "When a beforetoggle listener opens the element, the steps stop", "Closing: a beforetoggle listener can make the element not openable" | automated | covered |
 +| OA-14 | [#opening-and-closing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#opening-and-closing) | Opening moves focus only for `autofocus`, and not when the page sets the attribute. | focus.html: "Opening leaves focus on the button", "autofocus", "autofocus on the element itself" | automated | covered |
-+| OA-15 | [#focus](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#focus) | Closing an element that has focus inside moves focus to its opener, or to the first button that can open it and can have focus. | focus.html: "Closing from the inside returns focus to the button that opened it", "Closing an element that was open from the start", "Focus in a shadow tree, and a source that is not a button", "An opener that is gone", "The opener is the one that opened it this time", "Focus on the element itself" | automated | covered |
++| OA-15 | [#focus](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#focus) | Closing an element that has focus inside moves focus to its opener, or to the first button that can open it and can have focus. | focus.html: "Closing from the inside returns focus to the button that opened it", "Closing an element that was open from the start", "Focus in a shadow tree, and a source that is not a button", "An opener that is gone", "The opener is the one that opened it this time", "Focus on the element itself", "An opener that moved to another document" | automated | covered |
 +| OA-16 | [#focus](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#focus) | Focus outside the element stays where it is. | focus.html: "Closing leaves focus elsewhere alone", "Removing the attribute does not return focus"; groups.html: "An element that is closed by its group does not return focus" (the spec has an open issue on this) | automated | covered |
 +| OA-17 | [#events](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#events) | `toggle` fires in a later task after every change, and once for several in a row. | events.html: "A command fires beforetoggle and toggle", "Toggle events are coalesced", "A coalesced event has the source of the last change", "toggle fires in a task", "The source does not outlast the change" | automated | covered |
 +| OA-18 | [#events](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#events) | A change to the attribute by the page fires only `toggle`. | events.html: "Changing the attribute fires only toggle" | automated | covered |
@@ -1404,14 +1413,14 @@ index 0000000000000..e19b1601c99bf
 +| OA-33 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | `openable` and `openableGroup` reflect the attributes. There is no `open` member. | idl.html: "openable and openableGroup reflect their attributes", "There is no open IDL attribute", "Reflection keeps the value as it is" | automated | covered |
 +| OA-34 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | The methods set the state, with a source, and `toggleOpenable()` returns it. | idl.html: "openOpenable() and closeOpenable()", "toggleOpenable()", "The source option", "The methods work outside a document", "The source and force options together", "toggleOpenable() on an element that stops being openable" | automated | covered |
 +| OA-35 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | They throw a `NotSupportedError` on an element that isn't openable. | idl.html: "The methods throw on an element that is not openable" | automated | covered |
-+| OA-36 | [#accessibility](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#accessibility) | The button is expanded or collapsed and controls the target, unless the author says otherwise. The target keeps its role, and is absent while closed. | manual/openable-manual.html steps 1 to 3; rendering.html: "The attribute does not change the role" | manual, testdriver | partly: whether the button is expanded, and what it controls, needs a person |
++| OA-36 | [#accessibility](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#accessibility) | The button is expanded or collapsed and controls the target while that is open, unless the author says otherwise or the button is inside the target. The target keeps its role, and is absent while closed. | manual/openable-manual.html steps 1 to 3 and 6; rendering.html: "The attribute does not change the role" | manual, testdriver | partly: whether the button is expanded, and what it controls, needs a person |
 +| OA-37 | [#alt-tab-order](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#alt-tab-order) | The tab order doesn't change. | focus.html: "The tab order does not change" | testdriver | covered |
 +| OA-38 | [#events](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#events) | An open element that loses `openable`, and one with `open` that gains it, fire `toggle` and no `beforetoggle`. | events.html: "Removing openable from an open element fires toggle", "Adding openable to an element with an open attribute fires toggle", "Removing openable right after opening", "Removing openable and adding it back"; groups.html: "An element that becomes openable and gives way fires one event" | automated | covered |
 +| OA-39 | [#groups](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#groups) | If opening is canceled, the others in the group stay as they are. | groups.html: "Canceling beforetoggle leaves the group alone" | automated | covered |
 +| OA-40 | [#attribute-changes](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#attribute-changes) | The `toggle` event of the element that opens comes before those of the ones that close, which have no source. | groups.html: "The order and the source of the toggle events" | automated | covered |
 +| OA-41 | [#events](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#events) | An element that is open in the markup and closed at once by its group fires `toggle`. | groups.html: "An element that is closed by its group from the start fires toggle" | automated | covered |
 +| OA-42 | [#focus](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#focus) | Returning focus doesn't scroll the page. | focus.html: "Returning focus does not scroll" | automated | covered |
-+| OA-43 | [#revealing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing) | If a `beforematch` listener opens an element around the target, or removes its `hidden` attribute, the rest still open. | revealing.html: "A beforematch listener opens one of the ancestors itself", "A beforematch listener opens an outer element with hidden=until-found", "A beforematch listener removes the hidden attribute" | automated | covered |
++| OA-43 | [#revealing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing) | If a `beforematch` listener opens an element around the target, or removes its `hidden` attribute, the rest still open. | revealing.html: "A beforematch listener opens one of the ancestors itself", "A beforematch listener opens an outer element with hidden=until-found", "A beforematch listener removes the hidden attribute", "A beforematch listener removes openable, and the outer element still opens", "A beforematch listener removes openable and hidden, and the outer element still opens" | automated | covered |
 +| OA-44 | [#accessibility](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#accessibility) | A closed element with `hidden=until-found` isn't focusable. | focus.html: "A closed element with hidden=until-found is not focusable" | automated | covered |
 +
 +## Changes to existing subtests
@@ -1430,7 +1439,7 @@ index 0000000000000..e19b1601c99bf
 +
 +## Not tested
 +
-+Moving an element to another tree with `moveBefore()`, an opener that has gone to another document, and the open issues in the spec.
++Moving an element to another tree with `moveBefore()`, and the open issues in the spec.
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/baseline-passes.json b/third_party/blink/web_tests/wpt_internal/openable-attribute/baseline-passes.json
 new file mode 100644
 index 0000000000000..0967ef424bce6
@@ -1901,10 +1910,10 @@ index 0000000000000..4a4a1188f3f81
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/focus.html b/third_party/blink/web_tests/wpt_internal/openable-attribute/focus.html
 new file mode 100644
-index 0000000000000..fe49ebcc4c3e7
+index 0000000000000..f0c47d16a992c
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/focus.html
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,198 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Openable attribute: focus</title>
@@ -2090,6 +2099,18 @@ index 0000000000000..fe49ebcc4c3e7
 +    $('o').focus();
 +    assert_equals(focused(), 'o', 'positive control: an open one is');
 +  }, 'A closed element with hidden=until-found is not focusable');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<button id="first" commandfor="o" command="toggle">F</button><button id="second" commandfor="o" command="open">S</button>
++      <iframe id="frame"></iframe><div id="o" openable><input id="i"></div>`);
++    const second = $('second');
++    second.click();
++    $('i').focus();
++    $('frame').contentDocument.body.append(second);
++    $('o').closeOpenable();
++    assert_equals(focused(), 'first', 'an opener that is in another document now is passed over (#focus)');
++    assert_not_equals($('frame').contentDocument.activeElement, second, 'and does not get focus there');
++  }, 'An opener that moved to another document');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/groups.html b/third_party/blink/web_tests/wpt_internal/openable-attribute/groups.html
 new file mode 100644
@@ -2405,10 +2426,10 @@ index 0000000000000..dace84798ffdf
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/manual/openable-manual.html b/third_party/blink/web_tests/wpt_internal/openable-attribute/manual/openable-manual.html
 new file mode 100644
-index 0000000000000..17337b8710255
+index 0000000000000..54a392b454452
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/manual/openable-manual.html
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,64 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2424,7 +2445,7 @@ index 0000000000000..17337b8710255
 +<body>
 +<h1>Assistive technology and find-in-page</h1>
 +<p>
-+  WebDriver can't read whether a button is expanded or what it controls, and can't use the browser's find-in-page, so a person runs this test. For steps 1 to 3, turn on a
++  WebDriver can't read whether a button is expanded or what it controls, and can't use the browser's find-in-page, so a person runs this test. For steps 1 to 3, and 6, turn on a
 +  screen reader, or open the browser's accessibility inspector (in Chrome DevTools, the Elements panel's Accessibility pane).
 +</p>
 +
@@ -2463,6 +2484,14 @@ index 0000000000000..17337b8710255
 +  <h2>5. Without hidden=until-found, find-in-page doesn't see it</h2>
 +  <div id="f" openable>The word is quince&#8203;-pie.</div>
 +  <p>Use find-in-page to look for the yellow fruit whose name starts with "quin". Only text that you can see may match, and nothing should open.</p>
++</div>
++
++<div class="step" data-step="inside">
++  <h2>6. A button inside the element is an ordinary button</h2>
++  <button commandfor="g" command="toggle">Toggle</button>
++  <div id="g" openable open>Text <button commandfor="g" command="close">Got it</button></div>
++  <p>"Got it" should be neither expanded nor collapsed, and control nothing. "Toggle" should be expanded. While the element is closed, "Toggle" should be collapsed, and doesn't have to
++    say what it controls, because a closed element isn't in the accessibility tree.</p>
 +</div>
 +<script src="steps.js"></script>
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/manual/steps.js b/third_party/blink/web_tests/wpt_internal/openable-attribute/manual/steps.js
@@ -2762,10 +2791,10 @@ index 0000000000000..6800b0cd7c780
 +}
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html b/third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html
 new file mode 100644
-index 0000000000000..68d7864227669
+index 0000000000000..678902d9fc686
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,168 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Openable attribute: links and find-in-page</title>
@@ -2918,6 +2947,21 @@ index 0000000000000..68d7864227669
 +    assert_state($('o'), true, 'and the inner one opened');
 +    assert_array_equals(seen, ['o'], 'an element that is open by then gets no beforematch event of its own (#revealing)');
 +  }, 'A beforematch listener opens an outer element with hidden=until-found');
++
++  for (const [name, hidden] of [['openable', false], ['openable and hidden', true]]) {
++    promise_test(async (t) => {
++      const id = hidden ? 'stops-both' : 'stops-one';
++      const $ = fixture(t, `<div id="outer" openable><div id="o" openable hidden="until-found"><p id="${id}">Text</p></div></div>`);
++      $('o').addEventListener('beforematch', () => {
++        $('o').removeAttribute('openable');
++        if (hidden) $('o').removeAttribute('hidden');
++      });
++      await go(t, `#${id}`);
++      assert_false($('o').hasAttribute('open'), 'an element that stops being openable gets no open attribute (#revealing)');
++      assert_false($('o').hasAttribute('hidden'), 'and its contents show (#revealing)');
++      assert_state($('outer'), true, 'the element around it still opens (#revealing, note)');
++    }, `A beforematch listener removes ${name}, and the outer element still opens`);
++  }
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
 index 275d25563a328..05a61187de221 100644

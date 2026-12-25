@@ -8,11 +8,11 @@ The daily run on 2026-12-25 rebuilt this patch on Chromium [`82d80ef58c`](https:
 
 ### Works: Not passed
 
-207/211 proposal tests; web_tests: 13 tests ran as expected, 7 didn't: New failures: wpt_internal/clearable-attribute/reftests/clear-icon.html, wpt_internal/clearable-attribute/reftests/clear-icon-color.html, wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/styling.html, wpt_internal/clearable-attribute/keyboard.html, wpt_internal/clearable-attribute/types.html
+207/219 proposal tests; web_tests: 13 tests ran as expected, 7 didn't: New failures: wpt_internal/clearable-attribute/reftests/clear-icon.html, wpt_internal/clearable-attribute/reftests/clear-icon-color.html, wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/styling.html, wpt_internal/clearable-attribute/keyboard.html, wpt_internal/clearable-attribute/types.html
 
 Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-43 tests: 27 passed, 5 skipped, 11 failed.
+43 tests: 28 passed, 4 skipped, 11 failed.
 
 #### Didn't pass or didn't run
 
@@ -139,21 +139,12 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
     assert_equals: once the type is text, the attribute applies: a click on the clear button should empty the control (#clearing) expected &quot;&quot; but got &quot;Lisbon&quot;</pre>
 
   </details>
-- `clearable-attribute/tests/keyboard.html`: **skipped**. Couldn't run in Chrome here: every subtest's precondition failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>PRECONDITION_FAILED  a text control: clearing is one step in the undo history (should)
-  one undo should bring the whole value back (a &quot;should&quot;, #clearing); the value is &quot;&quot;
-  PRECONDITION_FAILED  a textarea: clearing is one step in the undo history (should)
-  one undo should bring the whole value back (a &quot;should&quot;, #clearing); the value is &quot;&quot;</pre>
-
-  </details>
 - `wpt_internal/clearable-attribute/manual/interaction-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/clearable-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/clearable-attribute/manual/add-files-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/clearable-attribute/manual/rendering-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>27 passed</summary>
+<details markdown="1"><summary>28 passed</summary>
 
 - `clearable-attribute/tests/accessibility.html` (4/4 subtests)
 - `clearable-attribute/tests/clear.html` (20/20 subtests)
@@ -163,6 +154,7 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `clearable-attribute/tests/file.html` (10/10 subtests)
 - `clearable-attribute/tests/files.html` (16/16 subtests)
 - `clearable-attribute/tests/idl.html` (13/13 subtests)
+- `clearable-attribute/tests/keyboard.html` (8/10 subtests)
 - `clearable-attribute/tests/pointer.html` (14/14 subtests)
 - `clearable-attribute/tests/select.html` (24/24 subtests)
 - `clearable-attribute/tests/slot.html` (8/8 subtests)

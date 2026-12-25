@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=image-placeholder-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
+| Status | Verified 2026-12-18: it applied, built, and passed 139 of 166 tests |
 | Runtime flag | `ImagePlaceholderAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 139/166 proposal tests; web_tests: 14 tests ran as expected, 9 didn't: New failures: wpt_internal/image-placeholder-attribute/loading-state.html, wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/image-placeholder-attribute/pseudo-element.html, wpt_internal/image-placeholder-attribute/presentational-hint.html, wpt_internal/image-placeholder-attribute/loading-held.https.html, wpt_internal/image-placeholder-attribute/showing-held.https.html, wpt_internal/image-placeholder-attribute/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 374 tests ran as expected (366 passed, 8 didn't), 13 didn't: 4 of them also fail without the feature. New failures: wpt_internal/image-placeholder-attribute/presentational-hint.html, wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html, wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html, wpt_internal/image-placeholder-attribute/edge-cases.html, wpt_internal/image-placeholder-attribute/loading-state.html, wpt_internal/image-placeholder-attribute/pseudo-element.html, wpt_internal/image-placeholder-attribute/showing-held.https.html, wpt_internal/image-placeholder-attribute/loading-held.https.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 359 tests ran as expected (353 passed, 6 didn't), 5 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 44/44 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

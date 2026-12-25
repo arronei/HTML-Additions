@@ -108,4 +108,117 @@
       rangegroup::slider-thumb(2):active { scale: 1.2; }`);
     assert_equals(sheet.cssRules.length, 5, 'every rule of the examples is kept (#example-segments, #example-thumb-states)');
   }, 'the spec\'s styling examples parse');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#group::slider-thumb(*) { height: 20px; } #group::slider-thumb(*):disabled { height: 40px; }</style>
+      <rangegroup id="group"><input type="range"><input type="range" id="b" disabled></rangegroup>`);
+    await settled();
+    const second = getComputedStyle($('group'), '::slider-thumb(2)');
+    const third = getComputedStyle($('group'), '::slider-thumb(3)');
+    assert_equals(second.height, '40px', 'precondition: the second thumb is disabled (#thumb-states)');
+    const added = document.createElement('input');
+    added.type = 'range';
+    $('b').before(added);
+    await settled();
+    assert_equals(second.height, '20px', 'the object gives the style of the new second thumb (#pseudo-elements)');
+    assert_equals(third.height, '40px', 'and one made before there was a third thumb gives the style of that (#pseudo-elements)');
+  }, 'a computed style object follows the part that its argument names');
+
+  // The box of an input that is a thumb.
+  const rect = (el) => el.getBoundingClientRect();
+  const center = (el) => (rect(el).left + rect(el).right) / 2;
+  const ranges = (attributes, ...items) => `<rangegroup id="group" style="width: 400px" ${attributes}>${items.join('')}</rangegroup>`;
+  const range = (id, value, more = '') => `<input type="range" id="${id}" value="${value}" ${more}>`;
+
+  for (const [direction, first, last] of [['ltr', 'left', 'right'], ['rtl', 'right', 'left']]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, ranges(`dir="${direction}"`, range('a', 0), range('b', 50), range('c', 100)));
+      await settled();
+      assert_greater_than(rect($('a')).width, 0, 'the box of the input has the width of its thumb (#rendering)');
+      assert_greater_than(rect($('a')).height, 0, 'and its height (#rendering)');
+      assert_less_than(rect($('a')).width, 100, 'and not that of the track (#rendering)');
+      // The spec doesn't say whether a thumb at an end may stick out past the track, so this allows a thumb's width.
+      const { width } = rect($('a'));
+      assert_approx_equals(rect($('a'))[first], rect($('group'))[first], width, 'the thumb at the minimum is at the start of the group (#rendering)');
+      assert_approx_equals(center($('b')), center($('group')), 1, 'the one halfway is in the middle (#rendering)');
+      assert_approx_equals(rect($('c'))[last], rect($('group'))[last], width, 'the one at the maximum is at the end (#rendering)');
+    }, `the box of an input is its thumb's (${direction})`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ranges('', range('a', 0), range('b', 100)));
+    await settled();
+    const start = center($('a'));
+    const length = center($('b')) - start;
+    assert_greater_than(length, 200, 'precondition: the boxes are at the two ends of the track (#rendering)');
+    $('a').value = '25';
+    assert_approx_equals(center($('a')), start + length * 0.25, 1, 'the box is up to date right after value is set (#rendering)');
+    $('group').values = [75];
+    assert_approx_equals(center($('a')), start + length * 0.75, 1, 'and after values is set (#rendering)');
+    assert_approx_equals(center($('b')), start + length, 1, 'the other stays (#rendering)');
+  }, 'the box of an input follows its value');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ranges('', range('a', 30), `<p>Text</p><div style="position: relative; margin: 10px 0 0 90px; width: 50px">${range('b', 30)}</div>`));
+    await settled();
+    assert_greater_than(rect($('a')).width, 0, 'precondition: the box isn\'t empty (#rendering)');
+    for (const side of ['left', 'top', 'width', 'height']) {
+      assert_approx_equals(rect($('b'))[side], rect($('a'))[side], 1, `a positioned box around the input doesn't change its ${side} (#rendering)`);
+    }
+    $('b').value = '70';
+    await settled();
+    assert_approx_equals(center($('a')) + center($('b')), 2 * center($('group')), 2, 'and it follows its value there too (#rendering)');
+  }, 'the box of an input in a positioned box is its thumb\'s');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ranges('', range('a', 20), range('b', 80)));
+    await settled();
+    for (const id of ['b', 'a']) {
+      const { left, top, width, height } = rect($(id));
+      assert_greater_than(width * height, 0, 'precondition: the box isn\'t empty (#rendering)');
+      await new test_driver.Actions().pointerMove(Math.round(left + width / 2), Math.round(top + height / 2)).pointerDown().pointerUp().send();
+      assert_equals(document.activeElement, $(id), 'a press on the center of the box picks its thumb (#rendering, #pointer)');
+      assert_array_equals($('group').values, [20, 80], 'and is on the thumb, so nothing moves (#rendering, #pointer)');
+    }
+  }, 'a press on the center of an input\'s box is on its thumb');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>
+        #a, #b { width: 77px; height: 55px; margin: 9px; }
+        #group::slider-thumb(1) { width: 30px; height: 32px; box-sizing: border-box; }
+      </style>${ranges('', range('a', 20), range('b', 80))}`);
+    await settled();
+    assert_equals(getComputedStyle($('group'), '::slider-thumb(1)').width, '30px', 'precondition: the thumb is styled (#pseudo-elements)');
+    assert_approx_equals(rect($('a')).width, 30, 0.5, 'the box has the width of the styled thumb (#rendering)');
+    assert_approx_equals(rect($('a')).height, 32, 0.5, 'and its height (#rendering)');
+    assert_not_equals(rect($('b')).width, 77, 'a size set on the input itself has no effect (#rendering)');
+  }, 'the box of an input has the size its thumb is styled with');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="scroller" style="height: 60px; overflow: auto">
+      ${ranges('', range('a', 20), range('b', 80))}<div style="height: 500px"></div></div>`);
+    await settled();
+    assert_greater_than(rect($('a')).width, 0, 'precondition: the box isn\'t empty (#rendering)');
+    const before = ['a', 'b', 'group'].map((id) => rect($(id)).top);
+    $('scroller').scrollTop = 25;
+    assert_approx_equals(rect($('group')).top, before[2] - 25, 1, 'precondition: the group has scrolled');
+    assert_approx_equals(rect($('a')).top, before[0] - 25, 1, 'the first thumb scrolls with the group (#rendering)');
+    assert_approx_equals(rect($('b')).top, before[1] - 25, 1, 'and so does the second (#rendering)');
+  }, 'the thumbs scroll with the group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, ranges('', range('a', 20), range('b', 70, 'style="display: none"')));
+    await settled();
+    const { width } = rect($('a'));
+    assert_greater_than(width, 0, 'precondition: the box isn\'t empty (#rendering)');
+    assert_equals(rect($('b')).width, 0, 'precondition: an input that isn\'t rendered has no box');
+    const middle = 2 * center($('group'));
+    $('b').style.display = '';
+    assert_approx_equals(rect($('b')).width, width, 1, 'the box is right as soon as display changes (#rendering)');
+    const added = $('group').appendChild(document.createElement('input'));
+    added.setAttribute('value', '80');
+    added.type = 'range';
+    assert_approx_equals(rect(added).width, width, 1, 'and as soon as an input is added (#rendering)');
+    assert_approx_equals(center(added) + center($('a')), middle, 2, 'in the right place (#rendering)');
+  }, 'the box of an input is up to date after an input is added or shown');
 </script>

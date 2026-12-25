@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`switch-element.patch`](switch-element.patch) · <a href="switch-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=switch-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`df21b948ef51927b0d777eb5c22d786389c0022d`](https://chromium.googlesource.com/chromium/src/+/df21b948ef51927b0d777eb5c22d786389c0022d) |
-| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. |
 | Runtime flag | `SwitchElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 200/208 proposal tests; web_tests: 14 tests ran as expected, 5 didn't: New failures: wpt_internal/switch-element/switch-position.html, wpt_internal/switch-element/edge-cases.html, wpt_internal/switch-element/state.html, wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/rendering.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 259 tests ran as expected, 9 didn't: 2 of them also fail without the feature. New failures: wpt_internal/switch-element/state.html, wpt_internal/switch-element/switch-position.html, wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/rendering.html, wpt_internal/switch-element/edge-cases.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 246 tests ran as expected, 3 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -96,8 +96,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin df21b948ef51927b0d777eb5c22d786389c0022d
-git checkout -b incubator/switch-element df21b948ef51927b0d777eb5c22d786389c0022d
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/switch-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/switch-element.patch
 ```
@@ -261,3 +261,13 @@ Updated to the merged spec and tests (8a1d68b).
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "switch-element patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [Switch element](https://github.com/arronei/HTML-Additions/tree/main/switch-element) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

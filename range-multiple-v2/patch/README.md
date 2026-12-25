@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple-v2), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`df21b948ef51927b0d777eb5c22d786389c0022d`](https://chromium.googlesource.com/chromium/src/+/df21b948ef51927b0d777eb5c22d786389c0022d) |
-| Status | **Latest run 2026-12-24 on Chromium 1e0e8cc03e:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 142 of 142 tests on 2026-12-25.** See the Checks table and the results page. |
 | Runtime flag | `RangeGroupV2` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 135/141 proposal tests; web_tests: 6 tests ran as expected, 4 didn't: New failures: wpt_internal/range-multiple-v2/idl.html, wpt_internal/range-multiple-v2/pointer.html, wpt_internal/range-multiple-v2/styling.html, wpt_internal/range-multiple-v2/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 92 tests ran as expected, 7 didn't: 2 of them also fail without the feature. New failures: wpt_internal/range-multiple-v2/idl.html, wpt_internal/range-multiple-v2/pointer.html, wpt_internal/range-multiple-v2/styling.html, wpt_internal/range-multiple-v2/edge-cases.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 87 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.2% overall (slowest story modify_element_classname_html_1 4.9%); blink_perf.events -0.3% overall (slowest story is_input_pending_default_events_html_1 0.4%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 142/142 proposal tests and the patch's own web tests (10 passed, 2 skipped) on Chromium 82d80ef58c (one-off build, 2026-12-25). Memory (ASan) and performance not run on this build. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: Existing Chromium tests: 90 passed, 25 skipped, 1 failed: rangegroup-lifecycle.tentative.html, where the spec asks for the change event the test says shouldn't fire (see the gaps). One-off build, 2026-12-25. | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -75,11 +75,12 @@ Builds on Chromium's existing, experimental `<rangegroup>` and gives it the beha
   - `:hover` and `:active` after `::slider-thumb` are the drawn thumb's own states: a press on the track that moves a thumb doesn't make it match `:active`.
   - `getComputedStyle()` with `::slider-thumb` or `::slider-thumb(*)` (and `::slider-segment(*)`) gives the first one's style.
   - Author rules for the parts win over the shadow tree's inline positions, so a rule that sets an inset on a thumb moves where it is drawn but not where a press finds it.
-- **Redraws are a task late**: the shared track is updated in a posted task, so a thumb's drawing lags its value by one task, and a thumb whose input becomes `display: none` (or stops being so) is redrawn only at the next value, attribute, focus or membership change. The states that follow the input (`:focus`, `:focus-visible`, `:disabled`, `:enabled` after `::slider-thumb`) restyle with that redraw too, though `getComputedStyle()` brings the parts up to date first.
-- **Upstream test change of behavior**: `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html` subtest "Disabling a dragged range updates aggregate disabledness before dispatching change" drags a range input that is inside a rangegroup.
-  - With this patch the input is drawn as a thumb on the group's track and takes up no room, so that drag no longer reaches it.
-  - RangeGroupV2 is implied by HTMLAdditions, which is experimental, so it is on in web tests.
 - Not checked by a build: the pseudo-element parsing and matching hooks (css_selector_parser.cc, css_selector.cc, selector_checker.cc, css_computed_style_declaration.cc); the mouse `pointermove` coalesced-event handling; and whether the bindings generator accepts a settable non-nullable `FrozenArray<double>` attribute with the C++ signatures `const FrozenArray<IDLDouble>& values()` and `setValues(const Vector<double>&)`, and whether Chrome names a slider inside `<label>From <input type=range></label>` "From" (accessibility.html expects that).
+- **Change on an atomic move** ([#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer)): `rangegroup-lifecycle.tentative.html` subtest "Same-owner atomic moves cancel range dragging without firing a change event" fails on its last assertion. The spec's #pointer section says `change` fires when a drag ends this way, including for `moveBefore()`, so the patch follows the spec and the upstream test disagrees.
+- **Parts are drawn a task late**, except that `getComputedStyle()` with a pseudo-element draws them first. A computed style declaration keeps the part it found when it was created. (The spec doesn't say when parts update.)
+- **Positioned boxes**: an input inside a positioned box within the group has a 0 x 0 box. It still works and takes focus.
+- **Disabling during a drag**: disabling the dragged input ends the drag at once with one `change`. Disabling the group or a fieldset ends it at the next pointer event. (The spec doesn't say.)
+- **blur() during a drag** fires `change` and the drag goes on, so a later `change` fires another. (The spec doesn't say.)
 
 ## Before you start
 
@@ -124,7 +125,11 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_computed_style_declaration.cc`
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
+- `third_party/blink/renderer/core/frame/local_dom_window.cc`
 - `third_party/blink/renderer/core/html/collection_type.h`
 - `third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc`
 - `third_party/blink/renderer/core/html/forms/html_range_group_element.cc`

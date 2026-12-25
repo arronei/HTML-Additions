@@ -241,4 +241,72 @@
     await dragInterruptedBy(t, $, (a) => a.remove());
     assert_array_equals($('group').values, [90], 'the other thumb is not dragged instead (#pointer)');
   }, 'removing the picked thumb ends a drag');
+
+  // Drags the first thumb from 20 toward a share of the track, and once it has moved with the pointer, runs a
+  // function. Resolves to the events at the first two inputs since then, and each move of the pointer.
+  async function eventsAfter($, act, ...shares) {
+    const seen = [];
+    let acted = false;
+    const onPointerMove = () => { if (acted) seen.push('pointermove'); };
+    window.addEventListener('pointermove', onPointerMove, true);
+    for (const id of ['a', 'b']) {
+      for (const type of ['input', 'change']) {
+        $(id).addEventListener(type, () => {
+          if (acted) seen.push(`${type} ${id}`);
+          else if (type === 'input' && Number($('a').value) > 25) {
+            acted = true;
+            act();
+          }
+        });
+      }
+    }
+    await settled();
+    const rect = $('group').getBoundingClientRect();
+    const y = Math.round(rect.top + Math.min(rect.height / 2, 12));
+    const x = (share) => Math.round(rect.left + rect.width * share);
+    const actions = new test_driver.Actions().pointerMove(x(0.216), y).pointerDown();
+    for (const share of [0.35, ...shares]) actions.pointerMove(x(share), y).pause(50);
+    await actions.pointerUp().send();
+    await settled();
+    window.removeEventListener('pointermove', onPointerMove, true);
+    assert_true(acted, 'precondition: the thumb followed the pointer at first (#pointer)');
+    return seen;
+  }
+
+  for (const [name, target] of [['the picked thumb', 'a'], ['the group', 'group'], ['a fieldset around the group', 'fieldset']]) {
+    promise_test(async (t) => {
+      const $ = fixture(t, `<fieldset id="fieldset" style="border: 0; margin: 0; padding: 0">${BARE(thumb('a', 20) + thumb('b', 90))}</fieldset>`);
+      let value;
+      const seen = await eventsAfter($, () => { value = $('a').value; $(target).disabled = true; }, 0.5, 0.6);
+      assert_equals($('a').value, value, 'the thumb stays where it was when it was disabled (#pointer)');
+      assert_equals(seen[0], 'change a', 'change fires before the pointer moves again (#pointer)');
+      assert_array_equals(seen.filter((entry) => entry !== 'pointermove'), ['change a'], 'and nothing else fires (#events)');
+    }, `disabling ${name} ends a drag at once`);
+  }
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 90)));
+    const seen = await eventsAfter($, () => $('a').blur(), 0.5, 0.6);
+    near($('group').values[0], 60, 'the thumb still follows the pointer (#pointer)');
+    const events = seen.filter((entry) => entry !== 'pointermove');
+    assert_equals(events[0], 'change a', 'change fires when the input loses the focus (#pointer)');
+    assert_equals(events.at(-1), 'change a', 'and again at the end of the drag (#events)');
+    assert_equals(events.filter((entry) => entry === 'change a').length, 2, 'and at no other time (#events)');
+  }, 'a drag goes on when the thumb loses the focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(thumb('a', 20) + thumb('b', 90)));
+    const seen = await eventsAfter($, () => $('a').blur());
+    assert_array_equals(seen, ['change a'],
+      'change doesn\'t fire again at the end if the value is what it was when it last fired (#events)');
+  }, 'a drag that ends where the thumb lost the focus fires change once');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, BARE(`<div style="position: relative">${thumb('a', 20)}</div>${thumb('b', 90)}`));
+    await drag($('group'), 0.4);
+    near($('group').values[0], 40, 'a press finds the thumb of an input in a positioned box (#rendering)');
+    assert_equals(document.activeElement, $('a'), 'and focuses it (#rendering)');
+    await press(KEY.END);
+    assert_array_equals($('group').values, [90, 90], 'and keys move it (#rendering)');
+  }, 'an input in a positioned box works like any other');
 </script>

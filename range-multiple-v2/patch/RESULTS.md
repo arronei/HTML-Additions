@@ -528,11 +528,12 @@ No per-test record: this check ran before the results page existed, or has no te
 
 ## Works
 
-**Pending**
+**Passed**: 142/142 proposal tests and the patch's own web tests (10 passed, 2 skipped) on Chromium 82d80ef58c (one-off build, 2026-12-25). Memory (ASan) and performance not run on this build.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/range-multiple-v2`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-25 07:52 UTC on Chromium an unrecorded revision.
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Memory safety
 
@@ -544,11 +545,12 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Pending**
+**Not passed**: Existing Chromium tests: 90 passed, 25 skipped, 1 failed: rangegroup-lifecycle.tentative.html, where the spec asks for the change event the test says shouldn't fire (see the gaps). One-off build, 2026-12-25.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-25 07:52 UTC on Chromium an unrecorded revision.
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Performance
 

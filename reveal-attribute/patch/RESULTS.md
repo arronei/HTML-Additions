@@ -83,14 +83,22 @@ Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ### Memory safety: Not passed
 
-410 tests ran as expected (408 passed, 2 didn't), 22 didn't: 19 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/css.html
+410 tests ran as expected (408 passed, 2 didn't), 22 didn't: 19 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/css.html Rechecked 2026-12-25: 1 of the failures excused as also failing without the feature pass once every proposal feature is off, so they are new failures in the combined build (this patch or another; the next build checks which).
 
 Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 7.6 minutes.
 
-440 tests: 408 passed, 8 skipped, 2 expected failures, 19 known failures, 3 failed.
+440 tests: 408 passed, 8 skipped, 2 expected failures, 18 known failures, 4 failed.
 
 #### Didn't pass or didn't run
 
+- `fast/forms/text/input-appearance-preventDefault.html`: **failed** (FAIL FAIL FAIL FAIL). Passes once every proposal feature is off (rechecked 2026-12-25 with HTMLAdditions and CSSAdditions off too), so a feature in the combined build causes it: this one or another. The next build checks which.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00007EDC021075E0 URL: about:blank?reset-web-test</pre>
+
+  </details>
 - `wpt_internal/reveal-attribute/edge-cases.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
@@ -191,22 +199,32 @@ Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
-- `fast/forms/text/text-font-height-mismatch.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  [35068:19724:1224/172612.197:ERROR:third_party\skia\src\utils\win\SkHRESULT.cpp:17] ..\..\third_party\skia\src\ports\SkTypeface_win_dw.cpp(325) : error 0x80004002: 
-  [35068:19724:1224/172612.197:ERROR:third_party\skia\src\utils\win\SkHRESULT.cpp:34] No such interface supported
-  There are 1 documents currently alive:
-  - Document 00007EDC02104000 URL: about:blank?reset-web-test</pre>
-
-  </details>
 - `fast/forms/text/text-input-vertical-lr.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
   There are 1 documents currently alive:
   - Document 00007EDC0210DC70 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  This is a testharness.js-based test.
+  [FAIL] Dragging the thumb to the other end and releasing outside the switch toggles it
+    assert_true: expected true got false
+  [FAIL] Dragging the thumb of a switch that is on to the other end and releasing outside the switch toggles it
+    assert_false: expected false got true
+  [FAIL] Dragging the thumb to the other end and back does not fire a click event
+    assert_false: expected false got true
+  [FAIL] Setting checked during a drag stops the drag
+    assert_true: expected true got false
+  [FAIL] Dragging the thumb of a right-to-left switch from right to left toggles it
+    assert_true: expected true got false
+  [FAIL] Dragging the thumb of a vertical switch from top to bottom toggles it
+    assert_true: expected true got false
+  Harness: the test ran to completion.</pre>
 
   </details>
 - `fast/forms/text/input-text-scroll-left-on-blur.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
@@ -257,32 +275,14 @@ Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - Document 00007EDC0210AD38 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `fast/forms/text/input-appearance-preventDefault.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
+- `fast/forms/text/text-font-height-mismatch.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
+  [35068:19724:1224/172612.197:ERROR:third_party\skia\src\utils\win\SkHRESULT.cpp:17] ..\..\third_party\skia\src\ports\SkTypeface_win_dw.cpp(325) : error 0x80004002: 
+  [35068:19724:1224/172612.197:ERROR:third_party\skia\src\utils\win\SkHRESULT.cpp:34] No such interface supported
   There are 1 documents currently alive:
-  - Document 00007EDC021075E0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Fails on this PC without any patch (checked 2026-12-16: pointer and drag input tests on the-input-element, failing in builds with and without matchvalue.)
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] Dragging the thumb to the other end and releasing outside the switch toggles it
-    assert_true: expected true got false
-  [FAIL] Dragging the thumb of a switch that is on to the other end and releasing outside the switch toggles it
-    assert_false: expected false got true
-  [FAIL] Dragging the thumb to the other end and back does not fire a click event
-    assert_false: expected false got true
-  [FAIL] Setting checked during a drag stops the drag
-    assert_true: expected true got false
-  [FAIL] Dragging the thumb of a right-to-left switch from right to left toggles it
-    assert_true: expected true got false
-  [FAIL] Dragging the thumb of a vertical switch from top to bottom toggles it
-    assert_true: expected true got false
-  Harness: the test ran to completion.</pre>
+  - Document 00007EDC02104000 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `fast/forms/text/text-input-vertical-rl.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
@@ -732,16 +732,24 @@ Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 </details>
 
-### Regressions: Passed
+### Regressions: Not passed
 
-402 tests ran as expected (401 passed, 1 didn't), 19 didn't: 19 of them also fail without the feature.
+402 tests ran as expected (401 passed, 1 didn't), 19 didn't: 19 of them also fail without the feature. Rechecked 2026-12-25: 1 of the failures excused as also failing without the feature pass once every proposal feature is off, so they are new failures in the combined build (this patch or another; the next build checks which).
 
 Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 5.6 minutes.
 
-425 tests: 401 passed, 4 skipped, 1 expected failure, 19 known failures.
+425 tests: 401 passed, 4 skipped, 1 expected failure, 18 known failures, 1 failed.
 
 #### Didn't pass or didn't run
 
+- `fast/forms/text/input-appearance-preventDefault.html`: **failed** (FAIL FAIL FAIL FAIL). Passes once every proposal feature is off (rechecked 2026-12-25 with HTMLAdditions and CSSAdditions off too), so a feature in the combined build causes it: this one or another. The next build checks which.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000046D40210B878 URL: about:blank?reset-web-test</pre>
+
+  </details>
 - `fast/forms/text/input-no-renderer.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
   <details><summary>Log excerpt</summary>
 
@@ -838,14 +846,6 @@ Ran 2026-12-25 01:38 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   <pre>Error output:
   There are 1 documents currently alive:
   - Document 0000524402106FC0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `fast/forms/text/input-appearance-preventDefault.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 000046D40210B878 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `fast/forms/search/search-rtl.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with the feature turned off in this build, so the feature didn't cause it.

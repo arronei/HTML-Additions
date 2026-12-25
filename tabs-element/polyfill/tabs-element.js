@@ -22,7 +22,17 @@
   }
 
   // 4.1 The tab whose label is the strip's one stop: the open tab, or the first that isn't disabled, or null.
-  const stripStop = (tabs) => [selectedTab(tabs), ...tabChildren(tabs)].find((tab) => tab && !tab.hasAttribute('disabled')) ?? null;
+  // A tab whose label is hidden is passed over, unless the whole strip is hidden.
+  const rendered = (tab) => tabLabel(tab)?.checkVisibility() ?? false;
+  const inStrip = (tabs) => {
+    const children = tabChildren(tabs);
+    return children.some(rendered) ? children.filter(rendered) : children;
+  };
+  function stripStop(tabs) {
+    const enabled = inStrip(tabs).filter((tab) => !tab.hasAttribute('disabled'));
+    const selected = selectedTab(tabs);
+    return enabled.includes(selected) ? selected : enabled[0] ?? null;
+  }
   const openState = (tab) => isTabs(tab.parentNode) && selectedTab(tab.parentNode) === tab;
 
   // 3. The tab element: its tab label is its first label child. The polyfill makes one when there is none.
@@ -120,6 +130,8 @@
     tabs.style.setProperty('--tabs-polyfill-count', children.length);
 
     const labels = [];
+    const stop = stripStop(tabs);
+    const place = inStrip(tabs).includes(selected) ? selected : stop;
     children.forEach((tab, index) => {
       // Text directly in a tab can't be hidden, so it goes in a span.
       for (const node of [...tab.childNodes]) {
@@ -149,7 +161,8 @@
       else label.removeAttribute('aria-disabled');
       // 4.1 The strip stop has the open tab's place in the order. When the open tab is disabled, its label keeps
       // the place, and focus that the Tab key brings there moves on to the stop's label (see focusin below).
-      label.tabIndex = open && stripStop(tabs) ? 0 : -1;
+      // When the open tab's label is hidden, the stop's label has the place itself.
+      label.tabIndex = tab === place && stop ? 0 : -1;
       if (open) {
         tab.setAttribute('role', 'tabpanel');
         tab.setAttribute('aria-labelledby', label.id);
@@ -326,7 +339,7 @@
     if (!tab || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const tabs = tab.parentNode;
     const vertical = tabs.getAttribute('orientation')?.toLowerCase() === 'vertical';
-    const rtl = getComputedStyle(tabs).direction === 'rtl';
+    const rtl = tabs.matches(':dir(rtl)');
     // 4.1 Leaving the tab strip: Tab and Shift+Tab start from the open tab's label, whichever label has focus.
     // Focusing it here lets the browser's own navigation carry on from there (the polyfill can't do it without
     // focus events at that label).
@@ -355,7 +368,7 @@
     if (!step) return;
     event.preventDefault();
     // Disabled tabs are candidates too: the keys stop on them, and selectTabForUser leaves them closed.
-    const candidates = tabChildren(tabs);
+    const candidates = inStrip(tabs);
     if (!candidates.length) return;
     let target;
     if (step === 'first') target = candidates[0];

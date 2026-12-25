@@ -34,8 +34,10 @@ node tools/run-tests.mjs --polyfill tabs-element/
 All 9 tests in `test.html` pass in Chrome. Without the script tag, 8 fail. The test that content the page hid itself
 stays hidden passes either way.
 
-With the polyfill, the [conformance tests](../tests/) pass 156 of 211 subtests. The 55 in [expected-failures.json](expected-failures.json) are
-1 **limit of script** (no script could pass it), 46 **polyfill gaps** (script could, the polyfill doesn't), and 8 **polyfill bugs** (what it does is
+The polyfill uses `checkVisibility()` and `:dir()`, so it needs a browser that has both (Chrome 120, Firefox 106, Safari 17.4, or later).
+
+With the polyfill, the [conformance tests](../tests/) pass 162 of 219 subtests. The 57 in [expected-failures.json](expected-failures.json) are
+1 **limit of script** (no script could pass it), 49 **polyfill gaps** (script could, the polyfill doesn't), and 7 **polyfill bugs** (what it does is
 wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each one with its label. The items below say which are which.
 
 ## Spec-to-code map
@@ -68,8 +70,9 @@ wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each 
    stay findable; content the page hid itself is left alone. Labels get `role`, `aria-selected`, `aria-controls`,
    `tabindex`, and an `id` if they have none, and the open tab gets `role="tabpanel"`, `aria-labelledby`, and an `id`.
    A `<span role="tablist" data-tabs-polyfill>` is added as the first child of each tabs element and owns the labels
-   with `aria-owns`. A tab without a label gets a generated `<label>`, and text directly in a tab is wrapped in a
-   `<span>`, so it can be hidden.
+   with `aria-owns`. A tab without a label gets a generated `<label>` in the DOM (gap, 3), so that label is the active element while
+   it has focus, where the spec says the tab is, and `click` and key events fire at it. Text directly in a tab is
+   wrapped in a `<span>`, so it can be hidden.
 4. **Timing** (gap, 9 with item 7 and shadow trees in item 8). The polyfill sees markup changes a microtask late, so a tab inserted with `open`, an `open` attribute
    set with `setAttribute()`, or a removed tab updates then, and its `toggle` events can come one task later than the
    spec's. The IDL attributes catch up first, so script that reads `selectedIndex` or `open` sees the spec's state.
@@ -97,12 +100,11 @@ wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each 
 12. **Events are not trusted** (limit of script, 1). `isTrusted` is false for `beforetoggle`, `toggle`, and `change`.
 13. **Tags in the parser** (gap, 4). `<tabs>` doesn't close an open `<p>`, so write `</p>` before it. `</tab>` and `</tabs>` don't close a `<p>` or a `<div>` that is still open inside, because the browser's parser
     ignores them there. Write `</p>` at the end of a panel.
-14. **Bugs** (8, where the polyfill does something wrong):
+14. **Bugs** (7, where the polyfill does something wrong):
     - It writes over a `role` that the page set on a label or a tab.
     - A `table` directly in a closed tab still shows. `hidden="until-found"` works through `content-visibility`, which doesn't apply to tables.
     - A panel whose only link is inert is no Tab stop, and one whose only focusable element is `contenteditable` is one.
     - `selectedIndex` doesn't convert its value to a long, so 4294967298 isn't 2.
-    - Left and Right swap with the CSS `direction` property, not with the element's directionality.
     - A `click` event that the page cancels still opens the tab.
     - An `open` attribute in a namespace marks a tab open.
 

@@ -1,6 +1,7 @@
 <!doctype html>
 <title>tabs element: the tab label</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-provided-label">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/tabs-element/spec/#changes-to-html">
 <meta charset="utf-8">
 <script src="/resources/testharness.js"></script>
@@ -153,7 +154,7 @@
     assert_equals(document.activeElement, labelOf($('#t1')), 'the first tab\'s label has focus');
     await pressKeys(Key.Right);
     assert_equals($('#tabs').selectedTab, $('#t2'), 'Right opens the tab without a label (#keyboard, move to a tab)');
-    // What document.activeElement is now isn't said, so these keys go to whatever has focus and not to an element.
+    // The provided label is no element, so these keys go to whatever has focus.
     const pressAtFocus = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
     await pressAtFocus(Key.Right);
     assert_equals($('#tabs').selectedTab, $('#t3'), 'and Right again goes on to the next one');
@@ -162,4 +163,64 @@
     await pressAtFocus(Key.Left);
     assert_equals($('#tabs').selectedTab, $('#t1'), 'and Left twice comes back past it');
   }, 'the arrow keys go through a tab without a label');
+
+  // The provided label has no element of its own (#the-provided-label), so these look at the tab it stands in for.
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, UNLABELED);
+    assert_array_equals([...$('#t2').childNodes].map((node) => node.localName), ['p'], 'nothing is added to the tab');
+    assert_equals($('#tabs').querySelectorAll('label').length, 2, 'and no selector matches the provided label');
+    assert_equals($('#t2').textContent, '2', 'nor is its text in the tab\'s');
+    gapCenter($);
+  }, 'the label the browser provides is not in the DOM');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(UNLABELED.replace('<p>2</p>', '<p><a href="#" id="link">2</a></p>')));
+    const keys = [];
+    $('#tabs').addEventListener('keydown', (event) => keys.push(`${event.target.id || event.target.localName} ${event.key}`));
+    const pressAtFocus = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
+    await tabIn($);
+    await pressAtFocus(Key.Right);
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'precondition: Right opens the tab without a label');
+    assert_equals(document.activeElement, $('#t2'), 'while its provided label has focus, the tab is the active element (#the-provided-label, DOM anchor)');
+    assert_true($('#t2').matches(':focus'), 'and matches :focus');
+    keys.length = 0;
+    await pressAtFocus(Key.Tab);
+    assert_equals(document.activeElement, $('#link'), 'Tab goes from the provided label to the first link in the panel, as from any label (#keyboard)');
+    assert_array_equals(keys, ['t2 Tab'], 'and the key event fired at the tab');
+  }, 'while the label the browser provides has focus, its tab is the active element');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, UNLABELED);
+    const targets = [];
+    $('#tabs').addEventListener('click', (event) => targets.push(event.target.id || event.target.localName));
+    const cancel = (event) => event.preventDefault();
+    $('#tabs').addEventListener('click', cancel);
+    await clickAt(...gapCenter($));
+    assert_array_equals(targets, ['t2'], 'a click on the provided label fires click at its tab (#the-provided-label)');
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'and canceling it keeps the tab from opening');
+    $('#tabs').removeEventListener('click', cancel);
+    await clickAt(...gapCenter($));
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'a click that isn\'t canceled opens it');
+    $('#t1').open = true;
+    $('#t2').click();
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'click() on the tab isn\'t a click on the label, so it selects nothing');
+  }, 'a click on the label the browser provides fires at the tab and can be canceled');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, '<tabs id="tabs"><tab id="t1"><label>One</label><p>1</p></tab><tab id="t2"><label id="empty"></label><p>2</p></tab><tab id="t3"><label>Three</label><p>3</p></tab></tabs>');
+    assert_equals(await test_driver.get_computed_role($('#empty')), 'tab', 'an empty label is still the tab label (#the-provided-label)');
+    assert_equals(await test_driver.get_computed_label($('#empty')), '', 'and the browser puts no text in its place');
+    addStyle(t, 'tabs::tab-list { gap: 0; }');
+    addStyle(t, 'tab > label { margin: 0; }');
+    await rendered();
+    const [one, empty, three] = ['#t1', '#t2', '#t3'].map((id) => labelOf($(id)).getBoundingClientRect());
+    assert_approx_equals(empty.left, one.right, 1, 'or in the strip before it');
+    assert_approx_equals(three.left, empty.right, 1, 'or after it');
+    $('#empty').click();
+    assert_equals($('#tabs').selectedTab, $('#t2'), 'it opens its tab');
+  }, 'an empty label is not replaced');
 </script>

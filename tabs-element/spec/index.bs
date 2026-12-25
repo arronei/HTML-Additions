@@ -78,6 +78,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         type: dfn
             text: ancestor revealing algorithm; url: #ancestor-revealing-algorithm
             text: focusable area; url: #focusable-area
+            text: DOM anchor; url: #dom-anchor
             text: sequential focus navigation order; url: #sequential-focus-navigation-order
             text: focusing steps; url: #focusing-steps
             text: find-in-page; url: #find-in-page
@@ -96,6 +97,8 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
     urlPrefix: rendering.html
         type: dfn
             text: expected to; url: #expected
+        type: dfn
+            text: being rendered; url: #being-rendered
     urlPrefix: semantics-other.html
         type: selector
             text: :open; url: #selector-open
@@ -112,6 +115,9 @@ spec: css-pseudo-4; urlPrefix: https://drafts.csswg.org/css-pseudo-4/
 spec: css-contain-2; urlPrefix: https://drafts.csswg.org/css-contain-2/
     type: property
         text: content-visibility; url: #propdef-content-visibility
+spec: cssom-view-1; urlPrefix: https://drafts.csswg.org/cssom-view/
+    type: dfn
+        text: scroll a target into view; url: #scroll-a-target-into-view
 spec: html-aam; urlPrefix: https://w3c.github.io/html-aam/
     type: dfn
         text: HTML-AAM; url: #
@@ -431,8 +437,8 @@ The <dfn for=tab>tab label</dfn> of a <{tab}> element is its first [=child=] <{l
 it has one. The tab's <dfn for=tab>panel content</dfn> is all of its children other than its [=tab/tab
 label=].
 
-If a <{tab}> element has no [=tab/tab label=], the user agent provides one: a localized string such
-as "Tab" followed by the tab's position, for example "Tab 2".
+A [=tabs/tab children|tab child=] that has no [=tab/tab label=] gets one from the user agent. See
+[[#the-provided-label]].
 
 A <{label}> element that is a [=tab/tab label=]:
 
@@ -455,6 +461,62 @@ can still open it.
 
 A <{tab}> element whose [=parent=] is not a <{tabs}> element has no [=tab/open state=], no tab
 behavior, and no special rendering; its label and content render as ordinary content.
+
+<h3 id=the-provided-label>A tab without a label</h3>
+
+While a [=tabs/tab children|tab child=] of a <{tabs}> element has no [=tab/tab label=], the user agent
+must provide one, its <dfn for=tab>provided label</dfn>. Its text is a localized string that holds the
+tab's position among the [=tabs/tab children=], counted from 1, for example "Tab 2". When the position
+changes, the user agent must change the text. When the tab gets a [=tab/tab label=] of its own, the
+[=tab/provided label=] goes away.
+
+Wherever this specification says what a [=tab/tab label=] does, how it is rendered, and how it is
+exposed, that also applies to the [=tab/provided label=] of a tab that has none, with these
+differences:
+
+* It is not in the DOM. Script can't reach it, and no selector matches it.
+* It is a [=focusable area=] whose [=DOM anchor=] is the <{tab}> element. So while it has focus,
+    <code>document.activeElement</code> is the <{tab}> element, that element matches
+    <code>:focus</code>, and <code>:focus-visible</code> when a label would, and
+    <code>keydown</code> and the other keyboard events fire at it. The user agent draws the focus ring
+    around the [=tab/provided label=], not around the panel.
+* Pointer and mouse events on it fire at the <{tab}> element. When the user clicks it, or presses Enter
+    or Space while it has focus, <code>click</code> fires at the <{tab}> element, and if that event
+    isn't canceled, the user agent must run [=select a tab for the user=] given the <{tab}> element. Any
+    other <code>click</code> event at the <{tab}> element, such as from a click in the panel or from
+    <code>tab.click()</code>, selects nothing.
+* It is rendered with the styles that [[#layout]] suggests for a [=tab/tab label=], and it inherits from
+    the <{tab}> element.
+
+The tab's position in the string is worked out from the markup alone. Tabs that have labels, and
+disabled tabs, count too.
+
+A <{label}> element that is empty or hidden is still the [=tab/tab label=], and the user agent provides
+nothing in its place. Authors must give every [=tab/tab label=] some text.
+
+<div class=note>
+    This is how a <{details}> element without a <{summary}> works: the browser shows "Details", which
+    is in no DOM, and the <{details}> element is the active element while it has focus. It is a safety
+    net, not a feature. A page that wants to style, focus, or name a label writes one.
+
+    A <{tab}> element can be the [=DOM anchor=] of its [=tab/provided label=] and also be a [=tab/panel
+    stop=]. The Tab key goes from the first to the second. <code>document.activeElement</code> stays
+    the same, so no focus events fire, but the focus ring moves to the panel, and the arrow keys do
+    nothing there. A <code>tab:focus</code> rule applies in both cases. A page that needs to tell them
+    apart writes a <{label}>.
+</div>
+
+<div class=example id=example-provided-label>
+    <xmp highlight=html>
+    <tabs>
+      <tab><label>Overview</label><p>A lightweight tent for two.</p></tab>
+      <tab><p>Weight: 1.2 kg.</p></tab>
+    </tabs>
+    </xmp>
+
+    The strip shows "Overview" and "Tab 2". Pressing the Right Arrow key on "Overview" moves focus to
+    "Tab 2" and opens its panel. A screen reader says "Tab 2, tab, selected, 2 of 2".
+</div>
 
 <h3 id=exclusivity>Exclusivity</h3>
 
@@ -597,13 +659,17 @@ In summary:
 The [=tab/tab labels=] of a <{tabs}> element's [=tabs/tab children=] are [=focusable areas=]. Only
 the label of the element's <dfn for=tabs>strip stop</dfn> is in the [=sequential focus navigation
 order=], so the whole tab strip is one stop when tabbing through the page. The strip stop is the
-[=tabs/selected tab=], unless that has a <{tab/disabled}> attribute. Then it is the first of the
-[=tabs/tab children=] that doesn't have one, or, if they all do, there is none and the strip isn't
-a stop. The label of the strip stop has the place in the order that the label of the
+[=tabs/selected tab=], unless that has a <{tab/disabled}> attribute or its [=tab/tab label=] isn't
+[=being rendered=]. Then it is the first of the [=tabs/tab children=] that doesn't have the attribute
+and whose label is [=being rendered=], or, if there is no such tab, there is none and the strip isn't a
+stop. The label of the strip stop has the place in the order that the label of the
 [=tabs/selected tab=] has, so that the open panel comes next, whichever tab the strip stop is.
 Focusing it doesn't open its tab.
 
 The other labels, and those of disabled tabs, can be focused by clicking them or from script.
+
+The <a selector>::tab-list</a> itself is never a [=focusable area=], also when it scrolls and the user
+agent makes other scroll containers focusable. The keys that move between the labels scroll it.
 
 Note: So Tab never lands on a disabled tab, as it doesn't on a disabled button, and a keyboard user
 can still reach the tabs that aren't disabled. A group of radio buttons whose checked button is
@@ -628,17 +694,27 @@ event. While Ctrl, Alt, or Meta is held down, the keys keep their usual meaning.
 
 When the |tabs| element's [=directionality=] is right-to-left, the left and right arrow keys swap.
 
+Note: [=Directionality=] comes from the <{html-global/dir}> attribute, on the element or around it, and
+not from styles. The CSS <code>direction</code> property doesn't swap the keys. A page in a right-to-left
+language sets <{html-global/dir}>, which turns both the layout and the keys around.
+
 <div algorithm="move to a tab">
     To <dfn>move to a tab</dfn> given a <{tabs}> element |tabs| and a direction:
 
-    1. Let |candidates| be |tabs|'s [=tabs/tab children=], including those that have a
-        <{tab/disabled}> attribute.
+    1. Let |candidates| be |tabs|'s [=tabs/tab children=] whose [=tab/tab label=] is [=being
+        rendered=], including those that have a <{tab/disabled}> attribute.
+
+        Note: So the keys pass over a tab or a label that is hidden, which couldn't take focus.
 
     1. Pick the target from |candidates|: the next or previous one after the focused label's tab, wrapping
         around from the last to the first and from the first to the last; or the first or the last
         one. If |candidates| is empty, then return.
 
     1. Run the [=focusing steps=] for the target's [=tab/tab label=].
+
+    1. If the target's [=tab/tab label=] is still [=being rendered=], then [=scroll a target into
+        view|scroll=] it into view, with behavior
+        "<code>auto</code>", block "<code>nearest</code>", and inline "<code>nearest</code>".
 
     1. If |tabs|'s <{tabs/activation}> attribute is in the Automatic state, then
         [=select a tab for the user=] given the target.
@@ -744,8 +820,12 @@ is disabled.
 
 <h3 id=revealing>Find-in-page and fragment links</h3>
 
-The content of a closed tab is hidden the way <code>hidden="until-found"</code> content is: it can be
-found by [=find-in-page=], and a fragment link can point into it. When that happens, the tab opens.
+The content of a closed tab is hidden the way <code>hidden="until-found"</code> content is.
+When [=find-in-page=] begins searching, the [=tab/panel content=] of every closed tab must become
+accessible to it, whatever hides the tab's <a selector>::tab-panel</a> in [[#layout]], and without a
+change to the tab's [=tab/open state=]. When the search finishes, the content is hidden again. This is
+what HTML does for closed <{details}> elements and for <code>hidden="until-found"</code>. A fragment
+link can point into the content too. When either finds something there, the tab opens.
 
 Make these changes to the [=ancestor revealing algorithm=]:
 
@@ -785,10 +865,11 @@ asked for its content.
 A <{tabs}> element is rendered with these parts:
 
 * The <dfn selector>::tab-list</dfn> pseudo-element of a <{tabs}> element is a [=tree-abiding
-    pseudo-element=] that holds the tab strip. It is generated as the element's first child box.
+    pseudo-element=] that holds the tab strip. Its box is the first one inside the element's box,
+    before that of the element's <code>::before</code> pseudo-element, if it has one.
     The boxes of the [=tab/tab labels=] of the element's [=tabs/tab children=] are generated inside
-    it, in tree order, instead of in their own places. If a tab has no [=tab/tab label=], the label
-    the user agent provides is generated there instead.
+    it, in tree order, instead of in their own places. The [=tab/provided label=] of a tab that has no
+    [=tab/tab label=] is generated there too, in that tab's place in the order.
 * Each [=tabs/tab children|tab child=] generates no box of its own. Its [=tab/panel content=] is
     generated inside its <dfn selector>::tab-panel</dfn> pseudo-element, a [=tree-abiding
     pseudo-element=] that follows the <a selector>::tab-list</a> box.
@@ -842,9 +923,11 @@ shadows don't, and it is on the panel's side in every writing direction. <code>:
 no specificity, so the <{html-global/hidden}> attribute hides a <{tabs}> element and a [=tab/tab
 label=], as it hides any element.
 
-Note: The <code>display: none</code> above is only for the panel's box. Content in a closed panel
-is still found by [=find-in-page=], as [[#revealing]] says, the same way <code>details</code>
-content is when its <code>::details-content</code> is hidden.
+Note: The <code>display: none</code> above says how a closed panel looks: its box takes up no room, padding
+included. It doesn't take the content away from [=find-in-page=], which must still search it
+([[#revealing]]). A user agent that can't search content in a <code>display: none</code> box can hide the
+panel in another way that looks the same, such as a box with <code>content-visibility: hidden</code> and
+no padding, border, or margin, whose contents it makes accessible while it searches.
 
 A user agent may render the tab strip in the platform's style. Authors can change every part of it.
 
@@ -877,8 +960,8 @@ declaration on <a selector>::tab-list</a>, so the choice is the author's.
     </xmp>
 </div>
 
-Note: In a strip that scrolls, moving focus to a label with the arrow keys scrolls it into view, as
-focusing any element does. The arrow keys follow tree order whether the strip scrolls or wraps, so
+Note: In a strip that scrolls, moving to a label with the keys scrolls it into view, as [=move to a
+tab=] says. The arrow keys follow tree order whether the strip scrolls or wraps, so
 in a wrapped strip the Right Arrow key goes from the end of one row to the start of the next.
 
 See [[#alt-overflow]] for the defaults that were considered.
@@ -928,7 +1011,9 @@ Script can test for support with <code>'HTMLTabsElement' in window</code>.
 
 <h2 id=a11y>Accessibility considerations</h2>
 
-The elements map to the ARIA [=tabs pattern=], with no ARIA attributes needed:
+The elements map to the ARIA [=tabs pattern=], with no ARIA attributes needed. User agents must expose
+these roles, states, and properties to assistive technologies, and must keep them up to date as tabs
+open, close, move, and change their labels:
 
 <table class=data>
     <thead><tr><th>Part<th>Role<th>States and properties
@@ -941,9 +1026,16 @@ The elements map to the ARIA [=tabs pattern=], with no ARIA attributes needed:
 
 * The tab labels are children of the <code>tablist</code> in the accessibility tree, as their boxes
     are in <a selector>::tab-list</a>, even though they are children of their tabs in the DOM.
-* Closed panels aren't rendered and aren't exposed.
+* While its <a selector>::tab-panel</a> is rendered, the open <{tab}> element must be exposed as a
+    <code>tabpanel</code>, although it generates no box of its own ([[#layout]]). Its place on the screen is that of its <a selector>::tab-panel</a>, and its
+    children are its [=tab/panel content=], without its [=tab/tab label=].
+* Closed panels aren't rendered, and must not be exposed.
+* A <{tab}> element whose [=parent=] is not a <{tabs}> element must not be exposed as a
+    <code>tabpanel</code>, nor its label as a <code>tab</code>.
 * The accessible name of a tab is its label's text. Its content model keeps it short and free of
-    controls.
+    controls. The accessible name of the open panel is the accessible name of its tab.
+* While it is rendered, a [=tab/provided label=] must be exposed as a <code>tab</code> like any other, and its text is the
+    accessible name of both the tab and the panel.
 * Authors' <code>role</code> and <code>aria-*</code> attributes override these, as for any element.
 * The [[#keyboard|keyboard behavior]] follows the ARIA [=tabs pattern=], so screen reader users
     find what they expect.
@@ -965,9 +1057,13 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     <code>label</code> element</a>, say that a [=tab/tab label=] has no [=labeled control=] and has
     the activation behavior in [[#the-tab-element]].
 1. Add <{tabs}> to [=flow content=], [=palpable content=], and [=interactive content=].
-1. In the [=ancestor revealing algorithm=], make the changes in [[#revealing]].
+1. In the [=ancestor revealing algorithm=], make the changes in [[#revealing]]. In <a
+    href="https://html.spec.whatwg.org/multipage/interaction.html#interaction-with-details-and-hidden=until-found">what
+    becomes accessible to find-in-page</a>, add the content of closed tabs, next to that of closed
+    <{details}> elements.
 1. In <a href="https://html.spec.whatwg.org/multipage/interaction.html#focus">Focus</a>, add
-    [=tab/tab labels=] to the focusable areas, with the sequential order in [[#keyboard]].
+    [=tab/tab labels=], [=tab/provided labels=], whose [=DOM anchor=] is their <{tab}> element, and
+    [=tab/panel stops=] to the focusable areas, with the sequential order in [[#keyboard]].
 1. In <a href="https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody">the "in
     body" insertion mode</a>, handle a start tag whose tag name is "tabs", and an end tag whose tag
     name is "tabs" or "tab", as the same tag with the tag name "details" is handled.
@@ -1271,7 +1367,7 @@ count? And should a panel that scrolls always be a stop, so that it can be scrol
 keyboard?
 
 Issue: <strong>The open tab's label in a scrolling strip.</strong> When an author makes the strip
-scroll ([[#strip-overflow]]), focusing a label scrolls it into view. Should a tab that opens
+scroll ([[#strip-overflow]]), moving to a label with the keys scrolls it into view. Should a tab that opens
 without focus moving, by script or by [=find-in-page=], also scroll its label into view?
 
 Issue: <strong>Rendering moved boxes.</strong> Generating the labels' boxes in
@@ -1284,6 +1380,11 @@ href="https://open-ui.org/components/tabs.research.markup">Open UI's research</a
 libraries that write <code>&lt;tab></code> as a literal tag. A built-in <code>&lt;tabs></code> or
 <code>&lt;tab></code> would change those pages. The names need a check against real pages, for
 example with HTTP Archive, before a standards group sees them.
+
+Issue: <strong>Styling a provided label.</strong> No selector matches a [=tab/provided label=]
+([[#the-provided-label]]), so on a page that restyles its labels it keeps the suggested look. Is a
+pseudo-element for it, such as <code>::tab-label</code>, worth having, when writing a <{label}> gives
+the same?
 
 Issue: <strong>Visual order and DOM order.</strong> Moving the labels' boxes into the tab strip
 makes the visual order differ from the DOM order. What order do selection, find-in-page, and reading

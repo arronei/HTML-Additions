@@ -257,4 +257,51 @@
     $('#a2').focus();
     assert_equals(where(), 'a2', 'once the tab is open, it can');
   }, 'nothing in a closed panel can be focused');
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, `<div style="height: 60vh"></div>${between(THREE_TABS)}<div style="height: 200vh"></div>`);
+    t.add_cleanup(() => scrollTo(0, 0));
+    scrollTo(0, 0);
+    await tabIn($);
+    scrollTo(0, 10);
+    await rendered();
+    await pressKeys(Key.Right);
+    await rendered();
+    assert_equals(document.activeElement, labelOf($('#t2')), 'precondition: Right moves focus to the second tab');
+    assert_equals(scrollY, 10, 'a tab that is already in view scrolls nothing, not even to the center (#keyboard, move to a tab: "nearest")');
+    scrollTo(0, innerHeight * 1.5);
+    await rendered();
+    assert_less_than(labelOf($('#t2')).getBoundingClientRect().bottom, 0, 'precondition: the strip is scrolled out of view');
+    // Not pressKeys(): sending keys to an element scrolls it into view first.
+    await new test_driver.Actions().keyDown(Key.Right).keyUp(Key.Right).send();
+    await rendered();
+    const { top, bottom } = labelOf($('#t3')).getBoundingClientRect();
+    assert_true(top >= -1 && bottom <= innerHeight + 1, `the tab moved to is scrolled into view: ${top} to ${bottom} of ${innerHeight}`);
+  }, 'moving to a tab scrolls it into view, and scrolls nothing when it already is');
+
+  for (const [name, hide] of [['a hidden label', ($) => labelOf($('#t2')).hidden = true], ['a hidden tab', ($) => $('#t2').style.display = 'none']]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, between(THREE_TABS));
+      hide($);
+      await rendered();
+      assert_false(labelOf($('#t2')).checkVisibility(), 'precondition: the second tab has nothing in the strip');
+      await tabIn($);
+      await pressKeys(Key.Right);
+      assert_equals(document.activeElement, labelOf($('#t3')), 'Right passes over it (#keyboard, move to a tab: only what is being rendered)');
+      assert_equals($('#tabs').selectedTab, $('#t3'), 'and does not open it');
+      await pressKeys(Key.Left);
+      assert_equals(document.activeElement, labelOf($('#t1')), 'and so does Left');
+    }, `the arrow keys pass over ${name}`);
+  }
+
+  promise_test(async (t) => {
+    assert_supported();
+    const $ = await fixture(t, between(THREE_TABS.replace('<tab id="t1">', '<tab id="t1" style="display: none">')));
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'precondition: the tab that is open is the hidden one');
+    await tabIn($);
+    assert_equals(document.activeElement, labelOf($('#t2')), 'the strip stop is then the first tab that shows in the strip (#keyboard, strip stop)');
+    assert_equals($('#tabs').selectedTab, $('#t1'), 'and focusing it opens nothing');
+  }, 'when the open tab is hidden, the Tab key stops at the first one that shows');
 </script>

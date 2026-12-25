@@ -19,9 +19,10 @@
 
   // In a cascade layer, so any style of the page wins, as over the browser's own style sheet.
   const style = document.createElement('style');
-  style.textContent = `@layer openable-attribute-polyfill {
+  style.textContent = `@namespace "http://www.w3.org/1999/xhtml";
+  @layer openable-attribute-polyfill {
     ${OPENABLE}:not([open]) { display: none; }
-    ${OPENABLE}[hidden="until-found" i]:not([open], caption, colgroup, col, thead, tbody, tfoot, tr, td, th) { display: block; }
+    ${OPENABLE}[hidden="until-found" i]:not([open], embed, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title) { display: block; }
     ${OPENABLE}[open][hidden="until-found" i] { content-visibility: visible; }
   }`;
   (document.head ?? document.documentElement).prepend(style);
@@ -41,6 +42,7 @@
   function write(element, open, source = null) {
     if (isOpen(element) === open) return;
     element.toggleAttribute('open', open);
+    if (open) openers.set(element, source);
     queueToggle(element, open ? 'closed' : 'open', open ? 'open' : 'closed', source);
     if (open) closeOthers(element);
   }
@@ -52,7 +54,6 @@
     if (!element.dispatchEvent(new ToggleEvent('beforetoggle', { ...states, cancelable: open }))) return;
     if (!isOpenable(element) || isOpen(element) === open) return;
     if (open) {
-      openers.set(element, source);
       change(element, true, source);
       if (element.isConnected) focusAutofocus(element);
     } else {
@@ -81,14 +82,19 @@
   // ---- Focus ----
 
   // Script can't ask whether an element is focusable, so this tries.
-  function tryFocus(element) {
-    element.focus();
+  function tryFocus(element, options) {
+    element.focus(options);
     return element.getRootNode().activeElement === element;
   }
 
   function focusAutofocus(element) {
     if (element.autofocus) tryFocus(element);
-    else [...element.querySelectorAll('[autofocus]')].some(tryFocus);
+    else [...element.querySelectorAll('[autofocus]')].some((candidate) => tryFocus(candidate));
+  }
+
+  function containsAcrossShadows(element, node) {
+    for (; node; node = node.getRootNode().host) if (element.contains(node)) return true;
+    return false;
   }
 
   function returnFocus(element) {
@@ -96,7 +102,8 @@
     const buttons = [...element.getRootNode().querySelectorAll('button[command]')].filter((button) =>
       ['toggle', 'open'].includes(keywordOf(button)) && commandTarget(button) === element);
     [...(opener ? [opener] : []), ...buttons].some((candidate) =>
-      candidate.isConnected && !element.contains(candidate) && tryFocus(candidate));
+      candidate.isConnected && candidate.ownerDocument === element.ownerDocument && !containsAcrossShadows(element, candidate) &&
+        tryFocus(candidate, { preventScroll: true }));
   }
 
   // ---- Groups ----
@@ -151,6 +158,7 @@
         const was = oldValue !== null;
         const is = hadAfter(i, target, 'open');
         if (was === is) return;
+        if (is) openers.delete(target);
         queueToggle(target, was ? 'open' : 'closed', is ? 'open' : 'closed', null);
         if (is) opened.push(target);
       } else if (attributeName === 'openablegroup' || attributeName === 'openable') {
@@ -158,6 +166,7 @@
           // An open element that stops being openable counts as closed from then on, and the other way around.
           const was = oldValue !== null;
           const is = hadAfter(i, target, 'openable');
+          if (is && !was) openers.delete(target);
           if (was !== is) queueToggle(target, was ? 'open' : 'closed', is ? 'open' : 'closed', null);
         }
         members.delete(target);
@@ -181,8 +190,15 @@
 
   // The browser finds text in, and follows links into, an element with hidden=until-found itself. It then removes the
   // attribute, which the observer above puts back.
+  // An element that is open already has nothing to reveal, so the page doesn't see that event.
+  addEventListener('beforematch', (event) => {
+    if (!isOpenable(event.target) || !isUntilFound(event.target) || !isOpen(event.target)) return;
+    revealed.add(event.target);
+    event.stopImmediatePropagation();
+  }, true);
   addEventListener('beforematch', ({ target }) => {
-    if (!isOpenable(target) || !isUntilFound(target)) return;
+    if (!isOpenable(target)) return;
+    if (!isUntilFound(target)) return change(target, true, null);
     revealed.add(target);
     change(target, true, null);
   });
@@ -308,7 +324,7 @@
       const force = isDictionary(options) ? options?.force : Boolean(options);
       checkOpenable(this);
       setOpenState(this, force === undefined ? !isOpen(this) : Boolean(force), source);
-      return isOpen(this);
+      return isOpenable(this) && isOpen(this);
     },
   };
   for (const [name, value] of Object.entries(methods)) {

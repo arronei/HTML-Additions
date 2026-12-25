@@ -9,6 +9,25 @@
 <script>
   'use strict';
 
+  // Set up before the parser reaches the element below.
+  const fromParser = [];
+  document.addEventListener('toggle', (event) => { if (event.target.id === 'parsed') fromParser.push(event.type); }, true);
+</script>
+<div id="parsed" openable open>Parsed</div>
+<script>
+  'use strict';
+
+  promise_test(async () => {
+    const parsed = document.getElementById('parsed');
+    await settle();
+    assert_feature();
+    assert_state(parsed, true, 'it is open');
+    assert_array_equals(fromParser, [], 'no event fires for an open element in the markup of the page (#events)');
+    parsed.removeAttribute('open');
+    await settle();
+    assert_array_equals(fromParser, ['toggle'], 'positive control: a change fires toggle (#events)');
+  }, 'No event fires for an open element in the page itself');
+
   promise_test(async (t) => {
     const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
     const seen = [];
@@ -143,4 +162,120 @@
     await settle();
     assert_array_equals(trusted, [true, true], 'the user agent fires both events (#opening-and-closing, #events)');
   }, 'The events are trusted');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const seen = recordToggles($('o'));
+    $('open').click();
+    $('o').removeAttribute('openable');
+    await settle();
+    assert_array_equals(seen, ['beforetoggle o closed-open', 'toggle o closed-closed'],
+      'an element that opens and at once stops being openable fires one toggle event, which does not say that it is open (#attribute-changes)');
+  }, 'Removing openable right after opening');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="o" openable open>O</div>');
+    await settle();
+    const seen = recordToggles($('o'));
+    $('o').removeAttribute('openable');
+    $('o').setAttribute('openable', '');
+    await settle();
+    assert_state($('o'), true, 'it is open again (#the-open-attribute)');
+    assert_array_equals(seen, ['toggle o open-open'], 'the two changes give one event (#attribute-changes)');
+  }, 'Removing openable and adding it back');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const seen = [];
+    $('o').addEventListener('toggle', (event) => seen.push(`${event.oldState}-${event.newState} ${event.source?.id}`));
+    $('open').click();
+    $('close').click();
+    await settle();
+    assert_array_equals(seen, ['closed-closed close'], 'the old state is from before the first change, and the new state and the source are from the last (#attribute-changes)');
+  }, 'A coalesced event has the source of the last change');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const seen = recordToggles($('o'));
+    $('open').click();
+    for (let i = 0; i < 10; i++) await null;
+    assert_array_equals(seen, ['beforetoggle o closed-open'], 'toggle does not fire in a microtask: it is a task of its own (#attribute-changes)');
+    await settle();
+    assert_array_equals(seen, ['beforetoggle o closed-open', 'toggle o closed-open'], 'it fires later');
+  }, 'toggle fires in a task');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    $('o').addEventListener('beforetoggle', () => $('o').openOpenable(), { once: true });
+    const seen = recordToggles($('o'));
+    $('open').click();
+    await settle();
+    assert_state($('o'), true, 'it is open');
+    assert_array_equals(seen.filter((event) => event.startsWith('toggle')), ['toggle o closed-open'], 'it opens once (#opening-and-closing)');
+    assert_equals(seen.length, 3, 'and each of the two calls fires beforetoggle (#opening-and-closing)');
+  }, 'A beforetoggle listener can call openOpenable()');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const element = $('o');
+    const seen = recordToggles(element);
+    element.addEventListener('beforetoggle', () => element.remove(), { once: true });
+    $('open').click();
+    await settle();
+    assert_true(element.hasAttribute('open'), 'an element that is taken out of the document during beforetoggle still opens (#opening-and-closing, note)');
+    assert_array_equals(seen, ['beforetoggle o closed-open', 'toggle o closed-open'], 'and fires toggle (#attribute-changes)');
+  }, 'A beforetoggle listener can remove the element from the document');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="outer"><div id="o" openable>O</div></div>${BUTTONS}`);
+    const seen = [];
+    for (const type of ['beforetoggle', 'toggle']) {
+      $('outer').addEventListener(type, () => seen.push(`bubbled ${type}`));
+      $('o').addEventListener(type, (event) => seen.push(`${type} ${event.composed}`));
+    }
+    $('open').click();
+    await settle();
+    assert_array_equals(seen, ['beforetoggle false', 'toggle false'], 'the events reach only the element, and are not composed (#events)');
+  }, 'The events do not bubble');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${BUTTONS}<div id="o" openable><input id="i" autofocus></div>`);
+    const sources = [];
+    $('o').addEventListener('beforetoggle', () => $('o').setAttribute('open', ''), { once: true });
+    $('o').addEventListener('toggle', (event) => sources.push(event.source));
+    $('close').focus();
+    $('open').click();
+    await settle();
+    assert_state($('o'), true, 'the listener opened it');
+    assert_array_equals(sources, [null], 'the toggle event is for the change that the listener made, so it has no source (#opening-and-closing)');
+    assert_equals(document.activeElement, $('close'), 'the steps stop there, so autofocus does nothing (#opening-and-closing)');
+    $('close').click();
+    $('open').click();
+    assert_equals(document.activeElement, $('i'), 'positive control: autofocus works the next time');
+  }, 'When a beforetoggle listener opens the element, the steps stop');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="o" openable open>O</div>');
+    let calls = 0;
+    $('o').addEventListener('beforetoggle', () => { calls++; $('o').removeAttribute('openable'); }, { once: true });
+    $('o').closeOpenable();
+    assert_equals(calls, 1, 'positive control: beforetoggle fired (#events)');
+    assert_true($('o').hasAttribute('open'), 'an element that stopped being openable during beforetoggle keeps its open attribute (#opening-and-closing)');
+  }, 'Closing: a beforetoggle listener can make the element not openable');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    const sources = [];
+    $('o').addEventListener('toggle', (event) => sources.push(event.source?.id ?? null));
+    $('open').click();
+    await settle();
+    $('o').removeAttribute('open');
+    await settle();
+    $('open').click();
+    $('close').click();
+    await settle();
+    $('o').setAttribute('open', '');
+    await settle();
+    assert_array_equals(sources, ['open', null, 'close', null], 'a change by the page has no source, whatever button was used before (#opening-and-closing)');
+  }, 'The source does not outlast the change');
 </script>

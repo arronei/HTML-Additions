@@ -4,6 +4,8 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#the-openable-attribute">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/openable.js"></script>
 <body>
 <script>
@@ -94,4 +96,94 @@
     assert_equals(getComputedStyle($('b')).display, 'table-row-group', 'an open table part is rendered (#rendering)');
     assert_equals(getComputedStyle($('s')).display, 'inline', 'an open inline element is inline again (#rendering)');
   }, 'hidden=until-found describes the closed state only');
+
+  // Elements of many kinds: with and without boxes of their own, form controls, a media element, an unknown and a custom element.
+  for (const name of ['div', 'span', 'section', 'ul', 'table', 'form', 'fieldset', 'textarea', 'button', 'output', 'img', 'canvas', 'iframe', 'label', 'summary', 'unknown', 'x-panel']) {
+    test((t) => {
+      assert_feature();
+      const $ = fixture(t, '<div id="box"></div>');
+      const [plain, element] = [document.createElement(name), document.createElement(name)];
+      $('box').append(plain, element);
+      element.setAttribute('openable', '');
+      assert_equals(getComputedStyle(element).display, 'none', 'any HTML element but the four is closed at first (#the-openable-attribute)');
+      element.openOpenable();
+      assert_true(element.hasAttribute('open'), 'it opens (#opening-and-closing)');
+      assert_equals(getComputedStyle(element).display, getComputedStyle(plain).display, 'with the display it has without the attribute (#rendering)');
+      assert_not_equals(getComputedStyle(element).display, 'none', 'positive control: this kind of element is rendered');
+    }, `A ${name} element can be openable`);
+  }
+
+  test((t) => {
+    const $ = fixture(t, `<svg id="svg" openable width="10" height="10"><rect width="10" height="10"/></svg><math id="math" openable><mi>x</mi></math><div id="o" openable>O</div>
+      <button id="b" commandfor="svg" command="open">B</button><button id="c" commandfor="o" command="open">C</button>`);
+    assert_state($('o'), false, 'positive control: an HTML element is closed');
+    for (const id of ['svg', 'math']) assert_not_equals(getComputedStyle($(id)).display, 'none', `openable does not hide a ${id} element, which is not an HTML element (#the-openable-attribute)`);
+    const seen = [];
+    for (const id of ['svg', 'o']) $(id).addEventListener('command', () => seen.push(id));
+    $('b').click();
+    $('c').click();
+    assert_array_equals(seen, ['o'], 'the commands are not valid for one either (#commands)');
+    assert_false($('svg').hasAttribute('open'), 'and it does not open');
+    $('svg').setAttribute('open', '');
+    assert_false($('svg').matches(':open'), 'nor match :open (#the-open-attribute)');
+  }, 'SVG and MathML elements are not openable elements');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="o" openable>O</div>${BUTTONS}`);
+    $('open').click();
+    const clone = $('o').cloneNode(true);
+    clone.id = 'clone';
+    $('o').after(clone);
+    assert_state(clone, true, 'a clone of an open element is open (#the-open-attribute)');
+    $('close').click();
+    assert_state(clone, true, 'each has its own state');
+    assert_state($('o'), false, 'the original is closed');
+    const parent = clone.parentNode;
+    clone.remove();
+    parent.append(clone);
+    assert_state(clone, true, 'an element that is taken out and put back keeps its state (#the-open-attribute)');
+  }, 'Clones and moved elements keep the state');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, `<table><caption id="caption">C</caption><colgroup id="colgroup"><col id="col"></colgroup><thead id="thead"><tr id="tr"><th id="th">H<td id="td">D</thead>
+      <tfoot id="tfoot"><tr><td>F</tfoot></table><embed id="embed"><div id="o" openable hidden="until-found">O</div>`);
+    assert_equals(getComputedStyle($('o')).display, 'block', 'positive control: a div keeps its box');
+    for (const id of ['caption', 'colgroup', 'col', 'thead', 'tr', 'th', 'td', 'tfoot', 'embed']) {
+      $(id).hidden = 'until-found';
+      $(id).openable = true;
+      assert_equals(getComputedStyle($(id)).display, 'none', `a closed ${id} with hidden=until-found has no box (#rendering)`);
+      $(id).openable = false;
+      $(id).hidden = false;
+    }
+  }, 'Table parts and embed have no box while closed, with hidden=until-found');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="o" openable hidden="UNTIL-found">O</div>');
+    assert_equals(getComputedStyle($('o')).display, 'block', 'the value is matched ASCII case-insensitively (#rendering)');
+    assert_false(shown($('o')), 'and its contents are hidden');
+    $('o').openable = true;
+    $('o').setAttribute('open', '');
+    assert_state($('o'), true, 'open shows them');
+  }, 'hidden=until-found in capitals');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<ul id="o" openable><li>One<li>Two</ul>');
+    assert_state($('o'), false, 'positive control: it is closed');
+    $('o').setAttribute('open', '');
+    assert_equals(await test_driver.get_computed_role($('o')), 'list', 'an open element has the role it has without the attribute (#accessibility)');
+  }, 'The attribute does not change the role');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, '<div id="o" openable hidden="until-found">O</div><div id="box"></div>');
+    assert_equals(getComputedStyle($('o')).display, 'block', 'positive control: a div keeps its box (#rendering)');
+    for (const name of ['script', 'style', 'template', 'title', 'datalist', 'rp']) {
+      const element = document.createElement(name);
+      element.setAttribute('openable', '');
+      element.setAttribute('hidden', 'until-found');
+      $('box').append(element);
+      assert_equals(getComputedStyle(element).display, 'none', `a ${name} element is never rendered (#rendering)`);
+    }
+  }, 'Elements that are never rendered get no box');
 </script>

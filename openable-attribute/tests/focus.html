@@ -82,4 +82,105 @@
     await test_driver.click($('toggle'));
     assert_state($('o'), false, 'a click closes it (#commands)');
   }, 'The keyboard and the mouse');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${BUTTONS}<div id="o" openable open><input id="i"></div>`);
+    $('i').focus();
+    $('o').removeAttribute('open');
+    await settle();
+    assert_state($('o'), false, 'positive control: it is closed');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    assert_not_equals(focused(), 'open', 'when the page removes the attribute, focus does not go to a button (#focus)');
+    assert_not_equals(focused(), 'toggle', 'nor to another one (#focus)');
+    $('o').setAttribute('open', '');
+    $('i').focus();
+    $('o').closeOpenable();
+    assert_equals(focused(), 'toggle', 'positive control: a method moves it (#focus)');
+  }, 'Removing the attribute does not return focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<a id="link" href="#x">L</a>${BUTTONS}<div id="o" openable><div id="host"></div></div>`);
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<input>';
+    $('o').openOpenable({ source: $('link') });
+    root.querySelector('input').focus();
+    assert_equals(focused(), 'host', 'positive control: focus is in a shadow tree inside the element');
+    $('o').closeOpenable();
+    assert_equals(focused(), 'link', 'focus goes to the source that openOpenable() was given, from a shadow tree inside the element too (#focus)');
+  }, 'Focus in a shadow tree, and a source that is not a button');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="first" commandfor="o" command="toggle">F</button><button id="second" commandfor="o" command="open">S</button>
+      <div id="o" openable><input id="i"></div>`);
+    $('second').click();
+    $('i').focus();
+    $('second').hidden = true;
+    $('o').closeOpenable();
+    assert_equals(focused(), 'first', 'when the opener is not rendered, focus goes to another button that can open it (#focus)');
+    $('second').hidden = false;
+    $('second').click();
+    $('i').focus();
+    $('second').remove();
+    $('o').closeOpenable();
+    assert_equals(focused(), 'first', 'and also when it is not in the document (#focus)');
+  }, 'An opener that is gone');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="b" commandfor="o" command="open">B</button><div id="gap" style="height: 3000px"></div><div id="o" openable><input id="i"></div><div style="height: 3000px"></div>`);
+    $('b').click();
+    $('i').focus();
+    $('gap').scrollIntoView({ block: 'end', behavior: 'instant' });
+    t.add_cleanup(() => scrollTo(0, 0));
+    const before = scrollY;
+    assert_greater_than(before, 1000, 'positive control: the button is out of view');
+    $('o').closeOpenable();
+    assert_equals(focused(), 'b', 'focus goes to the button');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    assert_approx_equals(scrollY, before, 50, 'without scrolling to it (#focus)');
+  }, 'Returning focus does not scroll');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${BUTTONS}<div id="o" openable tabindex="-1" autofocus><input id="i" autofocus></div>`);
+    $('open').focus();
+    $('open').click();
+    assert_equals(focused(), 'o', 'the element itself comes first, if it has autofocus (#opening-and-closing)');
+    $('close').focus();
+    $('o').openOpenable();
+    assert_equals(focused(), 'close', 'opening an element that is open already does not move focus (#opening-and-closing)');
+  }, 'autofocus on the element itself');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="first" commandfor="o" command="toggle">F</button><button id="second" commandfor="o" command="open">S</button>
+      <div id="o" openable><input id="i"></div>`);
+    for (const [how, reopen] of [['a method with no source', () => $('o').openOpenable()], ['the page', () => $('o').setAttribute('open', '')]]) {
+      $('second').click();
+      $('i').focus();
+      $('o').closeOpenable();
+      assert_equals(focused(), 'second', 'positive control: focus goes to the opener');
+      reopen();
+      await settle();
+      $('i').focus();
+      $('o').closeOpenable();
+      assert_equals(focused(), 'first', `when ${how} opened it, the button that opened it before is no longer its opener (#focus, #attribute-changes)`);
+    }
+  }, 'The opener is the one that opened it this time');
+
+  test((t) => {
+    const $ = fixture(t, `${BUTTONS}<div id="o" openable open tabindex="-1">O</div>`);
+    $('o').focus();
+    assert_equals(focused(), 'o', 'positive control: the element itself has focus');
+    $('o').closeOpenable();
+    assert_equals(focused(), 'toggle', 'focus on the element itself is returned too (#opening-and-closing)');
+  }, 'Focus on the element itself');
+
+  test((t) => {
+    assert_feature();
+    const $ = fixture(t, `${BUTTONS}<div id="o" openable hidden="until-found" tabindex="0">O</div>`);
+    $('close').focus();
+    $('o').focus();
+    assert_equals(focused(), 'close', 'a closed element with hidden=until-found is not focusable (#accessibility)');
+    $('o').openOpenable();
+    $('o').focus();
+    assert_equals(focused(), 'o', 'positive control: an open one is');
+  }, 'A closed element with hidden=until-found is not focusable');
 </script>

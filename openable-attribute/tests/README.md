@@ -20,11 +20,11 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [events.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/events.html) | `beforetoggle` and `toggle`: when they fire, their states and source, canceling, changes by the page, and several changes in a row. |
 | [groups.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/groups.html) | `openablegroup`: opening one closes the others, joining a group, the first in the markup, and what is in a group. |
 | [focus.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/focus.html) | `autofocus`, where focus goes when an element closes, the tab order, and the keyboard. |
-| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/revealing.html) | Links to a fragment, and `hidden="until-found"`. |
+| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/revealing.html) | Links to a fragment, text fragments, slotted content, `beforematch` listeners, and `hidden="until-found"`. |
 | [idl.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/idl.html) | The IDL attributes and the three methods. |
 
-No subtest passes in a browser without the feature. With the polyfill, 53 of the 57 subtests pass.
-[The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why the other 4 don't.
+No subtest passes in a browser without the feature. With the polyfill, 118 of the 123 subtests pass.
+[The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why the other 5 don't.
 
 ## Manual test
 

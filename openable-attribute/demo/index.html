@@ -168,6 +168,23 @@
       x('d').querySelector('summary').click();
       return D.same('shown, closed; after a click open', `${before}; after a click ${x('d').open ? 'open' : 'closed'}`);
     }), { in: '#state-checks', unchanged: true });
+  D.check('A form control and an inline element can be openable, and an SVG element can’t', spec('the-openable-attribute'),
+    () => scratch('<textarea id="x-a" openable></textarea><span id="x-b" openable>B</span><svg id="x-c" openable width="1" height="1"></svg>', (x) => {
+      const display = (id) => (getComputedStyle(x(id)).display === 'none' ? 'hidden' : 'shown');
+      const before = ['a', 'b', 'c'].map(display);
+      x('a').openOpenable();
+      x('b').openOpenable();
+      return D.same('hidden hidden shown, then shown shown', `${before.join(' ')}, then ${display('a')} ${display('b')}`);
+    }), { in: '#state-checks' });
+  D.check('With popover as well, each kind of command changes its own state', spec('with-other-attributes'),
+    () => scratch('<div id="x-o" openable popover>O</div><button id="x-s" commandfor="x-o" command="toggle">S</button><button id="x-p" commandfor="x-o" command="toggle-popover">P</button>', (x) => {
+      const got = [];
+      for (const id of ['s', 'p', 's']) {
+        x(id).click();
+        got.push(`${state(x('o'))}, ${x('o').matches(':popover-open') ? 'popover' : 'no popover'}`);
+      }
+      return D.same('open and hidden, no popover; open and shown, popover; closed and hidden, popover', got.join('; '));
+    }), { in: '#state-checks' });
   D.look('The rows open and close, and nothing else moves', spec('rendering'), {
     in: '#state-checks',
     precondition: works,
@@ -194,6 +211,16 @@
       x('o').addEventListener('beforetoggle', (event) => { count++; event.preventDefault(); });
       x('open').click();
       return D.same('1 event, closed and hidden', `${count} event${count === 1 ? '' : 's'}, ${state(x('o'))}`);
+    }), { in: '#event-checks' });
+  D.check('Several changes in a row fire one toggle event', spec('attribute-changes'),
+    () => scratch(`<div id="x-o" openable>O</div>${BUTTONS}`, async (x) => {
+      const got = [];
+      x('o').addEventListener('toggle', (e) => got.push(`${e.oldState}-${e.newState} from ${e.source?.id.slice(2)}`));
+      x('open').click();
+      x('close').click();
+      x('toggle').click();
+      await settle();
+      return D.same('closed-open from toggle', got.join('; ') || '(none)');
     }), { in: '#event-checks' });
   D.check('Changing the attribute fires only toggle', spec('events'),
     () => scratch('<div id="x-o" openable>O</div>', async (x) => {
@@ -242,6 +269,12 @@
   D.check('The first one that is open in the markup stays open', spec('groups'),
     () => scratch('<div id="x-a" openable openablegroup="xg" open>A</div><div id="x-b" openable openablegroup="xg" open>B</div>', (x) =>
       D.same('a: open and shown; b: closed and hidden', ['a', 'b'].map((id) => `${id}: ${state(x(id))}`).join('; '))), { in: '#group-checks' });
+  D.check('If opening one is canceled, the others stay as they are', spec('groups'),
+    () => scratch('<div id="x-a" openable openablegroup="xg" open>A</div><div id="x-b" openable openablegroup="xg">B</div>', (x) => {
+      x('b').addEventListener('beforetoggle', (event) => event.preventDefault());
+      x('b').openOpenable();
+      return D.same('a: open and shown; b: closed and hidden', ['a', 'b'].map((id) => `${id}: ${state(x(id))}`).join('; '));
+    }), { in: '#group-checks' });
   D.look('One step is open at a time', spec('groups'), {
     in: '#group-checks',
     precondition: works,

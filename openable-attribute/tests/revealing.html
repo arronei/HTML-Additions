@@ -4,6 +4,8 @@
 <link rel="help" href="https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/openable.js"></script>
 <body>
 <script>
@@ -72,4 +74,80 @@
     assert_state($('b'), true, 'the element opens');
     assert_state($('a'), false, 'and the other in its group closes (#groups)');
   }, 'A link opens one element in a group and closes the other');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="outer" openable><div id="middle" openable><div id="inner" openable hidden="until-found"><p id="listener">Text</p></div></div></div>`);
+    $('inner').addEventListener('beforematch', () => $('middle').setAttribute('open', ''));
+    await go(t, '#listener');
+    assert_state($('inner'), true, 'the inner element opens');
+    assert_state($('middle'), true, 'the one that the listener opened is open');
+    assert_state($('outer'), true, 'and the one around that still opens (#revealing, note)');
+  }, 'A beforematch listener opens one of the ancestors itself');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="o" openable hidden="until-found"><p id="stops">Text</p></div>`);
+    $('o').addEventListener('beforematch', () => $('o').removeAttribute('openable'));
+    assert_equals(getComputedStyle($('o')).contentVisibility, 'hidden', 'positive control: it is hidden');
+    assert_feature();
+    await go(t, '#stops');
+    assert_false($('o').hasAttribute('open'), 'an element that stops being openable gets no open attribute (#revealing)');
+    assert_false($('o').hasAttribute('hidden'), 'and its hidden attribute is removed, as HTML does (#revealing)');
+  }, 'A beforematch listener makes the element not openable');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="host"><p id="slotted">Text</p></div>');
+    const root = $('host').attachShadow({ mode: 'open' });
+    root.innerHTML = '<div id="o" openable><slot></slot></div>';
+    assert_state(root.getElementById('o'), false, 'positive control: it is closed');
+    await go(t, '#slotted');
+    assert_state(root.getElementById('o'), true, 'an openable element around the slot opens, because the algorithm follows the flat tree (#revealing)');
+  }, 'A link to slotted content opens an element in the shadow tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="o" openable><p id="source">Text</p></div>');
+    const sources = [];
+    $('o').addEventListener('toggle', (event) => sources.push(event.source));
+    await go(t, '#source');
+    assert_array_equals(sources, [null], 'the toggle event has no source (#opening-and-closing)');
+  }, 'A link gives the event no source');
+
+  promise_test(async (t) => {
+    assert_feature();
+    const $ = fixture(t, `<div id="o" openable hidden="until-found">The word is marmalade.</div><div id="p" openable>The word is quince.</div>
+      <a id="found" href="#:~:text=marmalade">M</a> <a id="missed" href="#:~:text=quince">Q</a>`);
+    t.add_cleanup(() => { history.replaceState(null, '', location.pathname + location.search); });
+    await test_driver.click($('missed'));
+    await settle();
+    await test_driver.click($('found'));
+    await t.step_wait(() => $('o').hasAttribute('open'), 'a text fragment opens a closed element with hidden=until-found (#revealing)');
+    assert_equals($('o').getAttribute('hidden'), 'until-found', 'the hidden attribute stays (#revealing)');
+    assert_state($('p'), false, 'a text fragment does not find closed text without it (#revealing)');
+  }, 'A text fragment opens an element with hidden=until-found');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="outer" openable><div id="middle" openable><div id="inner" openable><p id="nested">Text</p></div></div></div>');
+    await go(t, '#nested');
+    for (const id of ['inner', 'middle', 'outer']) assert_state($(id), true, `the ${id} one of three closed elements opens (#revealing)`);
+  }, 'Three closed ancestors open');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="outer" openable><div id="o" openable hidden="until-found"><p id="unhidden">Text</p></div></div>');
+    $('o').addEventListener('beforematch', () => $('o').removeAttribute('hidden'));
+    await go(t, '#unhidden');
+    assert_state($('o'), true, 'the element opens, also when a listener removes its hidden attribute (#revealing)');
+    assert_state($('outer'), true, 'and so does the one around it (#revealing, note)');
+  }, 'A beforematch listener removes the hidden attribute');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="outer" openable hidden="until-found"><div id="o" openable hidden="until-found"><p id="both">Text</p></div></div>');
+    const seen = [];
+    $('outer').addEventListener('beforematch', (event) => {
+      seen.push(event.target.id);
+      $('outer').setAttribute('open', '');
+    });
+    await go(t, '#both');
+    assert_state($('outer'), true, 'the listener opened the outer element');
+    assert_state($('o'), true, 'and the inner one opened');
+    assert_array_equals(seen, ['o'], 'an element that is open by then gets no beforematch event of its own (#revealing)');
+  }, 'A beforematch listener opens an outer element with hidden=until-found');
 </script>

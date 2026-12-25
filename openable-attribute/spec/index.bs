@@ -24,6 +24,7 @@ spec:html; type:element; text:dialog
 spec:html; type:element; text:summary
 spec:html; type:element; text:input
 spec:html; type:element; text:select
+spec:html; type:element; text:script
 spec:html; type:element; text:table
 spec:html; type:element; text:tbody
 spec:html; type:element-attr; for:details; text:open
@@ -50,10 +51,14 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
         type: dfn
             text: button activation behavior; url: #the-button-element:activation-behaviour
             text: determining if a command is valid; url: #determine-if-command-is-valid
+            text: command steps; url: #command-steps
     urlPrefix: interaction.html
         type: dfn
             text: ancestor revealing algorithm; url: #ancestor-revealing-algorithm
             text: toggle task tracker; url: #toggle-task-tracker
+            text: focusable area; url: #focusable-area
+            text: focused area of the document; url: #focused-area-of-the-document
+            text: DOM anchor; url: #dom-anchor
         type: element-attr
             for: html-global
                 text: hidden; url: #attr-hidden
@@ -77,9 +82,6 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/
                 text: popover; url: #attr-popover
         type: dfn
             text: popover focusing steps; url: #popover-focusing-steps
-    urlPrefix: interactive-elements.html
-        type: dfn
-            text: queue a details toggle event task; url: #queue-a-details-toggle-event-task
     urlPrefix: semantics-other.html
         type: dfn
             text: open pseudo-class; url: #selector-open
@@ -222,13 +224,18 @@ it is no longer [=openable element/open=] or [=openable element/closed=]. If it 
 <{html-global/openable}> comes back while <{html-global/open}> is still there, the element is open again, unless [[#groups|its group]] has another that is open. To
 start again with a closed element, remove both attributes.
 
+Because the state is an attribute, a clone of an open element is open too, and an element that is taken out of the document and put back keeps its state,
+unless [[#groups|its group]] has another that is open by then.
+
 An [=openable element=] matches the [=open pseudo-class|<code>:open</code>=] pseudo-class while it is [=openable element/open=].
 
 <h3 id=with-other-attributes>With <code>hidden</code> and <code>popover</code></h3>
 
 An element with <code>hidden="until-found"</code> can be found while it is closed; see [[#revealing]]. Any other value of
 <{html-global/hidden}> hides the element whether it is open or not. So does a <{html-global/popover}> attribute while the element isn't showing as a popover:
-the two states are separate, and both have to allow the element to be shown. Authors should not use either of those on an [=openable element=].
+the two states are separate, and both have to allow the element to be shown. The <code>toggle</code>, <code>open</code>, and <code>close</code> commands change only the one, and
+<code>toggle-popover</code> and its companions only the other. Both states fire events with the same names at the element. Authors should not use either of those attributes on an
+[=openable element=].
 
 <h3 id=groups>Groups</h3>
 
@@ -236,14 +243,26 @@ The <dfn element-attr for=html-global export>openablegroup</dfn> content attribu
 empty. Two [=openable elements=] are in the same <dfn>openable group</dfn> if they are in the same [=tree=], and their <{html-global/openablegroup}> attributes have the same
 value, which isn't empty.
 
-At most one element in a group is open:
+At most one element in a group is open. When one opens, the others close. When one that is open joins a group in which another is open, the one that joins closes. So of several
+that are open in the markup, the first stays open.
 
-* When an <{html-global/open}> attribute is added to an [=openable element=], however that happens, the user agent must remove the <{html-global/open}> attribute from every other element in its [=openable group=].
-* When an [=openable element=] that is [=openable element/open=] joins a group in which another is open, the user agent must remove its own <{html-global/open}> attribute. An
-    element joins a group when it is inserted, by the parser too, and when its <{html-global/openable}> or <{html-global/openablegroup}> attribute changes. So of several that are open in
-    the markup, the first stays open.
+<div algorithm>
+    To <dfn>close the others in the openable group</dfn> of an [=openable element=] |element|: for each other element in |element|'s [=openable group=], in [=tree order=], that is
+    [=openable element/open=], [=Remove an attribute by name|remove=] its <{html-global/open}> attribute.
+</div>
+
+<div algorithm>
+    To <dfn>give way to an openable group</dfn>, given an [=HTML element=] |element|: if |element| is an [=openable element=] that is [=openable element/open=], and another
+    element in its [=openable group=] is [=openable element/open=], [=Remove an attribute by name|remove=] |element|'s <{html-global/open}> attribute.
+</div>
+
+When an [=HTML element=] is inserted, by the parser too, or is moved from one [=tree=] to another, the user agent must run the steps to [=give way to an openable group=], given the element.
+[[#attribute-changes]] has the rest.
 
 The one that is open can be closed, which leaves none open.
+
+Both apply however the change is made: by a button, by a method, by the page, or by following a link. Canceling <a event for=HTMLElement><code>beforetoggle</code></a> also keeps
+the others as they are, because then nothing opens.
 
 These are the rules of <{details}> elements that share a <{details/name}>. The attribute isn't called <code>name</code>, because that already means something else on elements
 such as <code>form</code>. An element should not be inside another one of its own group, because opening the inner one would close the outer one.
@@ -284,8 +303,6 @@ such as <code>form</code>. An element should not be inside another one of its ow
 
     1. If |newState| is "<code>open</code>":
 
-        1. Set |element|'s <dfn for="openable element">opener</dfn> to |source|.
-
         1. [=Set an attribute value|Set=] |element|'s <{html-global/open}> attribute to the empty string.
 
         1. Set |element|'s [=openable element/pending source=] to null.
@@ -294,7 +311,8 @@ such as <code>form</code>. An element should not be inside another one of its ow
 
     1. Otherwise:
 
-        1. Let |hadFocus| be true if the focused element is |element| or a [=shadow-including descendant=] of it, and false otherwise.
+        1. Let |hadFocus| be true if the [=DOM anchor=] of the [=focused area of the document|focused area=] of |element|'s [=Node/node document=] is a [=shadow-including inclusive descendant=] of |element|, and
+            false otherwise.
 
         1. [=Remove an attribute by name|Remove=] |element|'s <{html-global/open}> attribute.
 
@@ -303,7 +321,11 @@ such as <code>form</code>. An element should not be inside another one of its ow
         1. If |hadFocus| is true, [=return focus from an openable element|return focus=] from |element|.
 </div>
 
-Every [=HTML element=] has a [=openable element/pending source=] and an [=openable element/opener=], each an element or null, initially null.
+Every [=HTML element=] has a [=openable element/pending source=] and an <dfn for="openable element">opener</dfn>, each an element or null, initially null. The opener is set whenever the
+element opens; see [[#attribute-changes]].
+
+Note: The two events are not a pair. A <code>beforetoggle</code> listener that opens the element itself makes the change, and the steps above then stop. An element that a listener takes
+out of the document still opens, as the methods work there too.
 
 Note: The [=popover focusing steps=] move focus only if <var ignore>element</var>, or something in it, has an
 <{html-global/autofocus}> attribute. Otherwise focus stays on the button, and the new content follows in the order of the document.
@@ -317,29 +339,17 @@ it again:
     To <dfn>return focus from an openable element</dfn> |element|:
 
     1. Let |candidates| be a list with |element|'s [=openable element/opener=], if it isn't null, followed by each <{button}> element, in [=tree
-        order=], that is in the same [=tree=] as |element|, whose <{button/commandfor}> attribute gives |element|, and whose
+        order=], that is in the same [=tree=] as |element|, whose <{button/commandfor}>-associated element is |element|, and whose
         <{button/command}> attribute is in the Toggle or Open state.
 
-    1. For each |candidate| of |candidates|: if |candidate| is [=focusable=], is [=being rendered=], and isn't a [=shadow-including inclusive descendant=] of |element|,
-        run the [=focusing steps=] for |candidate|, and return.
+    1. For each |candidate| of |candidates|: if |candidate| is in the same [=document=] as |element|, is [=focusable=], is [=being rendered=], and isn't a [=shadow-including inclusive descendant=] of
+        |element|, run the [=focusing steps=] for |candidate|, and return. Moving focus this way must not scroll the page, as when a popover closes.
 </div>
 
-If there is no such element, the user agent does what it does when any focused element is hidden.
+If there is no such element, the user agent does what it does when any focused element is hidden. It also does that when the page closes the element by removing the <{html-global/open}>
+attribute: only a button or a method moves focus, in either direction.
 
 <h3 id=events>Events</h3>
-
-<div algorithm="openable attribute change steps">
-    When the <{html-global/open}> or <{html-global/openable}> attribute of an [=HTML element=] |element| is added or removed, unless that is part of parsing or cloning |element|:
-
-    1. Let |oldState| be "<code>open</code>" if |element| was an [=openable element=] with an <{html-global/open}> attribute just before the change, and "<code>closed</code>" otherwise.
-
-    1. Let |newState| be "<code>open</code>" if |element| is an [=openable element=] with an <{html-global/open}> attribute now, and "<code>closed</code>" otherwise.
-
-    1. If |oldState| is |newState|, return.
-
-    1. Do what [=queue a details toggle event task=] does, given |element|, |oldState|, and |newState|, with a [=toggle task tracker=] for |element| of its own, and with the
-        event's {{ToggleEvent/source}} attribute initialized to the value that |element|'s [=openable element/pending source=] has now.
-</div>
 
 So two events tell a page about a change:
 
@@ -351,11 +361,62 @@ So two events tell a page about a change:
     So does an open element that loses its <{html-global/openable}> attribute, from open to closed, and one with an <{html-global/open}> attribute that gains it, from closed to open.
 
 Neither event bubbles. When the page changes the <{html-global/open}> attribute itself, or the user agent [[#revealing|opens the element for a link or for find-in-page]], only
-<code>toggle</code> fires. No event fires for an element that is open from the start.
+<code>toggle</code> fires.
+
+No event fires for an element that is open from the start, parsed or cloned. This is unlike <{details}>, which fires <code>toggle</code> then. But an element that is open in the markup and
+closes at once, because another in its group is open already, does fire <code>toggle</code>, from open to closed. If that happens to an element that gains <{html-global/openable}> while it has an
+<{html-global/open}> attribute, the opening and the closing give one event, from closed to closed.
 
 Note: A page that keeps something in step with <code>toggle</code>, such as a label or a list of what is open, stays right when <{html-global/openable}> is taken away. But the content is
 still on the page then, although the event's new state is "<code>closed</code>". A listener that needs to know the difference can check <code>event.target.openable</code>. Removing
 <{html-global/openable}> from a closed element shows its content and fires nothing, because the element wasn't open before and isn't after.
+
+<h4 id=attribute-changes>When an attribute changes</h4>
+
+<div algorithm="openable attribute change steps">
+    When the <{html-global/open}>, <{html-global/openable}>, or <{html-global/openablegroup}> attribute of an [=HTML element=] |element| is added, removed, or changed, unless
+    that is part of parsing or cloning |element|:
+
+    1. Let |oldState| be "<code>open</code>" if |element| was an [=openable element=] with an <{html-global/open}> attribute just before the change, and "<code>closed</code>" otherwise.
+
+    1. Let |newState| be "<code>open</code>" if |element| is an [=openable element=] with an <{html-global/open}> attribute now, and "<code>closed</code>" otherwise.
+
+    1. If |oldState| is not |newState|, [=queue an openable toggle event task=] given |element|, |oldState|, |newState|, and |element|'s [=openable element/pending source=].
+
+    1. If |oldState| is "<code>closed</code>" and |newState| is "<code>open</code>", set |element|'s [=openable element/opener=] to |element|'s [=openable element/pending source=].
+
+    1. If the attribute is <{html-global/open}>: if |oldState| is "<code>closed</code>" and |newState| is "<code>open</code>", [=close the others in the openable group=] of |element|.
+
+    1. Otherwise, [=give way to an openable group=], given |element|.
+</div>
+
+The attributes that the parser or cloning gives to a new element are part of parsing or cloning it. An <{html-global/open}> attribute that [[#groups]] removes afterward isn't.
+
+Each [=HTML element=] has an <dfn>openable toggle task tracker</dfn>, which is a [=toggle task tracker=] or null, initially null.
+
+<div algorithm>
+    To <dfn>queue an openable toggle event task</dfn> given an element |element|, a string |oldState|, a string |newState|, and an element or null |source|:
+
+    1. If |element|'s [=openable toggle task tracker=] is not null:
+
+        1. Set |oldState| to its old state.
+
+        1. Remove its task from the task queue that it is in.
+
+        1. Set |element|'s [=openable toggle task tracker=] to null.
+
+    1. [=Queue an element task=] given the [=DOM manipulation task source=] and |element| to run these steps:
+
+        1. Set |element|'s [=openable toggle task tracker=] to null.
+
+        1. [=Fire an event=] named <a event for=HTMLElement><code>toggle</code></a> at |element|, using {{ToggleEvent}}, with the {{ToggleEvent/oldState}} attribute initialized to
+            |oldState|, the {{ToggleEvent/newState}} attribute initialized to |newState|, and the {{ToggleEvent/source}} attribute initialized to |source|.
+
+    1. Set |element|'s [=openable toggle task tracker=] to a struct with its task set to the task just queued, and its old state set to |oldState|.
+</div>
+
+Note: One event stands for all the changes since the last one: its old state is from before the first, and its new state and source are from the last. The two states are the same if the
+element is back where it was. Popovers and <{details}> do this too.
 
 <div class=example id=example-lazy>
     Comments that are loaded the first time they are opened:
@@ -395,16 +456,17 @@ Three keywords of the <{button/command}> attribute work on [=openable elements=]
 A user agent that implements this specification and not that one adds the first two keywords and their states too, with [=openable elements=] as their only
 targets.
 
-When HTML is [=determining if a command is valid=] for a target, the Toggle, Open, and Close states are also valid if the target is an [=openable element=].
+When HTML is [=determining if a command is valid=] for a target, the Toggle, Open, and Close states are also valid if the target is an [=openable element=]. HTML checks this for each kind of
+element by its name, so the new check comes before that one.
 
 Note: On an element that is neither an [=openable element=] nor one of the others that these commands work on, the command isn't valid. The button then does nothing, and no
 <code>command</code> event fires. A <code>toggle</code> button for a plain <code>&lt;div></code> is most likely a mistake.
 
 <div algorithm="button activation behavior (openable)">
-    In the [=button activation behavior=], after the steps that fire the <code>command</code> event, and return if it was canceled or if the target isn't connected, add
-    these for the three states, given the target |target| and the button |button|:
+    In the [=button activation behavior=], after the steps that fire the <code>command</code> event, and return if it was canceled or if the target isn't [=connected=], add
+    these, given the target |target| and the button |button|:
 
-    1. If |target| is an [=openable element=]:
+    1. If |target| is an [=openable element=], and the command is in the Toggle, Open, or Close state:
 
         1. Let |newState| be "<code>open</code>" if the state is Open, or if it is Toggle and |target| is [=openable element/closed=]. Otherwise, let it be
             "<code>closed</code>".
@@ -459,12 +521,26 @@ algorithm=], which HTML runs for a link to a fragment, for a text fragment, and 
         append it for its <{html-global/hidden}> attribute. If it is [=openable element/closed=] and its <{html-global/hidden}> attribute isn't in the Hidden Until Found state, append
         (<var ignore>ancestor</var>, "<code>openable</code>") to the list.
 
-    1. In the loop that reveals them, where the type is "<code>until-found</code>": where the steps remove the <{html-global/hidden}> attribute, set the element's <{html-global/open}>
-        attribute to the empty string instead if it is an [=openable element=].
+    1. In the loop that reveals them, before the steps for the type "<code>until-found</code>", if that is the type and the element is an [=openable element=]:
 
-    1. For the type "<code>openable</code>": if the element is no longer an [=openable element=] that is [=openable element/closed=], return. Otherwise, set its
+        1. If the element is [=openable element/open=], [=iteration/continue=] with the next one.
+
+        1. [=Fire an event=] named <code>beforematch</code> at the element, with the {{Event/bubbles}} attribute initialized to true.
+
+        1. If the element isn't [=connected=], return.
+
+        1. If the element is still an [=openable element=]: if it is [=openable element/closed=], set its <{html-global/open}> attribute to the empty string. In either case,
+            [=iteration/continue=] with the next one. Its <{html-global/hidden}> attribute is left as it is, also if a listener changed it.
+
+        1. If its <{html-global/hidden}> attribute is in the Hidden Until Found state, remove it, as HTML does. Then [=iteration/continue=] with the next one.
+
+    1. In the same loop, before the steps for the type "<code>details</code>", for the type "<code>openable</code>": if the element is no longer an [=openable element=] that is [=openable element/closed=], [=iteration/continue=] with the next one. Otherwise, set its
         <{html-global/open}> attribute to the empty string.
 </div>
+
+Note: A <code>beforematch</code> listener could open one of the elements around the target, or remove its <{html-global/hidden}> attribute. The rest still open.
+
+Note: If two elements around the target are in the same group, which [[#groups]] advises against, only one of them can be open, so the target stays hidden.
 
 The user asked for that content, so there is no <a event for=HTMLElement><code>beforetoggle</code></a> event to cancel, as there is none for a <{details}> element. An
 element with <code>hidden="until-found"</code> still gets its <code>beforematch</code> event first.
@@ -493,13 +569,16 @@ Table parts can't be searched while they are closed, because the CSS property be
 Everything that the user sees comes from these rules in the user agent style sheet. The attributes add no box and no new kind of layout:
 
 <pre highlight=css>
+@namespace "http://www.w3.org/1999/xhtml";
+
 [openable]:not(details, dialog, input, select, [open]) {
   display: none;
 }
 
 /* The box stays, so its text can be searched, but its contents aren't rendered. */
-[openable][hidden="until-found" i]:not(details, dialog, input, select, [open],
-    caption, colgroup, col, thead, tbody, tfoot, tr, td, th) {
+[openable][hidden="until-found" i]:not(details, dialog, input, select, [open], embed,
+    caption, colgroup, col, thead, tbody, tfoot, tr, td, th,
+    area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title) {
   display: block;
 }
 
@@ -508,6 +587,9 @@ Everything that the user sees comes from these rules in the user agent style she
   content-visibility: visible;
 }
 </pre>
+
+Note: With the namespace rule, the attribute does nothing on an SVG or MathML element, as [[#the-openable-attribute]] says. HTML's rule for <code>hidden="until-found"</code> leaves
+out <{embed}>, so the second rule does too. That rule also leaves out the elements that are never rendered, such as <{script}>.
 
 Note: An author style that sets <code>display</code> on an [=openable element=] also shows it while it is closed. Put the declaration in a rule for
 <code>:open</code>. With <code>hidden="until-found"</code> it is <code>content-visibility</code> that hides the contents, so <code>display</code> doesn't
@@ -591,7 +673,7 @@ The <dfn method for=HTMLElement>closeOpenable(<var ignore>options</var>)</dfn> m
 
     1. [=Set the open state=] of [=this=] to "<code>open</code>" if |force| is true, and to "<code>closed</code>" otherwise, given |source|.
 
-    1. Return true if [=this=] is [=openable element/open=], and false otherwise.
+    1. Return true if [=this=] is an [=openable element=] that is [=openable element/open=], and false otherwise.
 </div>
 
 <dl class=domintro>
@@ -619,7 +701,8 @@ There is no <code>open</code> IDL attribute. On every element, it would change w
 <h2 id=accessibility>Accessibility</h2>
 
 The <{html-global/openable}> attribute doesn't change what an element is. A list is still a list, and a table row still a row. While the element is closed, it and its contents aren't in the accessibility
-tree, also with <code>hidden="until-found"</code>.
+tree, also with <code>hidden="until-found"</code>. The element's empty box is still on the page then. So that nobody lands on it, an [=openable element=] that is
+[=openable element/closed=] and has <code>hidden="until-found"</code> is not [=focusable=], whatever its <code>tabindex</code> attribute says.
 
 For a <{button}> whose command is in the Toggle, Open, or Close state and whose target is an [=openable element=], the user agent should expose:
 
@@ -659,8 +742,10 @@ that uses both should take <{html-global/hidden}> away where <{html-global/opena
 
 *This section is non-normative.*
 
-1. Add <{html-global/openable}> to the global attributes, and the members in [[#idl]] to {{HTMLElement}}.
-1. Add <{html-global/open}> and <{html-global/openablegroup}> for [=openable elements=], with the steps in [[#groups]] and [[#events]].
+1. Add <{html-global/openable}> to the global attributes, also in the index of attributes, and the members in [[#idl]] to {{HTMLElement}}.
+1. Add <{html-global/open}> and <{html-global/openablegroup}> for [=openable elements=], with the steps in [[#groups]] and [[#attribute-changes]]. HTML defines its insertion and attribute change
+    steps for each element name, so these need to run for every [=HTML element=].
+1. Add [=openable elements=] to the <code>beforetoggle</code> and <code>toggle</code> rows in the index of events.
 1. Add the algorithms in [[#opening-and-closing]], the rule for valid commands, and the steps in the [=button activation behavior=] in [[#commands]].
 1. Make the changes in [[#revealing]] to the [=ancestor revealing algorithm=].
 1. Add [=openable elements=] with an <{html-global/open}> attribute to those that match `:open`.
@@ -767,3 +852,13 @@ Issue: <strong>The name of the group attribute.</strong> <{html-global/openableg
 <a href="https://arronei.github.io/HTML-Additions/toggle-button/spec/">Toggle Buttons</a>. It is long, and <{details}> calls the same thing <{details/name}>.
 
 Issue: <strong>Focus in a group.</strong> When opening one element closes another that has focus inside, which only script can cause, focus isn't moved to a button. Should it be?
+
+Issue: <strong>An element that is a popover too.</strong> Its two states fire events with the same names, and nothing in an event says which one changed. Should <{html-global/openable}> do nothing on an element
+with a <{html-global/popover}> attribute, as on <{dialog}>?
+
+Issue: <strong>Required fields in a closed element.</strong> When a form is sent with a field inside a closed element that isn't valid, the browser can't show the message there, so nothing seems to happen.
+The same goes for <{details}>. Should the user agent open the element first?
+
+Issue: <strong>Other elements with an open state.</strong> <code>tab</code> in <a href="https://arronei.github.io/HTML-Additions/tabs-element/spec/">Tabs</a> and <code>branch</code> in
+<a href="https://arronei.github.io/HTML-Additions/tree-element/spec/">Tree</a> have an <code>open</code> attribute of their own. If HTML gets them, they belong with the four that
+<{html-global/openable}> does nothing on.

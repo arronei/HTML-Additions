@@ -85,4 +85,104 @@
     $('e').openOpenable();
     assert_equals(open($, 'abcde'), 'bcde', 'positive control: one in the same group closes it (#groups)');
   }, 'What is in a group');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, GROUP);
+    $('b').addEventListener('beforetoggle', (event) => event.preventDefault(), { once: true });
+    $('b').openOpenable();
+    assert_equals(open($, 'abc'), 'a', 'when opening is canceled, the open one stays open (#groups)');
+    $('b').openOpenable();
+    assert_equals(open($, 'abc'), 'b', 'positive control: it closes when the other opens');
+  }, 'Canceling beforetoggle leaves the group alone');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${GROUP}<button id="x" commandfor="b" command="open">B</button>`);
+    await settle();
+    const seen = [];
+    for (const id of ['a', 'b']) $(id).addEventListener('toggle', (event) => seen.push(`${id} ${event.oldState}-${event.newState} ${event.source?.id ?? null}`));
+    $('x').click();
+    await settle();
+    assert_array_equals(seen, ['b closed-open x', 'a open-closed null'],
+      'the toggle event of the one that opens comes first, with the button as its source; the one that closes has no source (#attribute-changes)');
+  }, 'The order and the source of the toggle events');
+
+  promise_test(async (t) => {
+    const seen = [];
+    const listener = (event) => seen.push(`${event.target.id} ${event.oldState}-${event.newState}`);
+    document.addEventListener('toggle', listener, true);
+    t.add_cleanup(() => document.removeEventListener('toggle', listener, true));
+    const $ = fixture(t, '<div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="g" open>B</div>');
+    await settle();
+    assert_equals(open($, 'ab'), 'a', 'the first stays open (#groups)');
+    assert_array_equals(seen, ['b open-closed'], 'the one that closes at once fires toggle, and the one that stays open does not (#events)');
+  }, 'An element that is closed by its group from the start fires toggle');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="p"></p>${GROUP}`);
+    await settle();
+    $('p').append($('a'));
+    await settle();
+    assert_equals(open($, 'abc'), 'a', 'the open one stays open when it is moved, because no other is open (#groups)');
+    $('a').removeAttribute('openable');
+    $('b').openOpenable();
+    await settle();
+    assert_equals(open($, 'abc'), 'ab', 'one that is not openable is in no group (#groups)');
+    $('b').closeOpenable();
+    $('a').setAttribute('openable', '');
+    $('b').openOpenable();
+    await settle();
+    assert_equals(open($, 'abc'), 'b', 'and is back in it when it is openable again (#groups)');
+  }, 'Moving an element, and leaving a group');
+
+  test((t) => {
+    assert_feature();
+    const root = document.createElement('div');
+    root.innerHTML = GROUP;
+    const [a, b] = root.children;
+    b.openOpenable();
+    assert_true(b.hasAttribute('open'), 'an element outside the document opens (#idl)');
+    assert_false(a.hasAttribute('open'), 'and closes the others in its tree (#groups)');
+  }, 'Groups outside a document');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<div id="a" openable openablegroup="g" open>A</div><div id="b" openable openablegroup="h" open>B</div><div id="c" openable openablegroup="g">C</div>');
+    await settle();
+    $('a').setAttribute('openablegroup', 'other');
+    $('c').openOpenable();
+    await settle();
+    assert_equals(open($, 'abc'), 'abc', 'an element whose group name changed has left its old group (#groups)');
+    $('c').setAttribute('openablegroup', 'h');
+    await settle();
+    assert_equals(open($, 'abc'), 'ab', 'and one that joins another gives way there (#groups)');
+  }, 'Changing the group name');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button id="x" commandfor="a" command="toggle">A</button><div id="a" openable openablegroup="g" open><input id="i"></div><div id="b" openable openablegroup="g">B</div>`);
+    $('i').focus();
+    $('b').openOpenable();
+    await settle();
+    assert_equals(open($, 'ab'), 'b', 'positive control: the other closed');
+    assert_not_equals(document.activeElement, $('x'), 'focus does not go to the button of an element that its group closed (#focus)');
+  }, 'An element that is closed by its group does not return focus');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `${GROUP}<div id="d" openablegroup="g" open>D</div>`);
+    await settle();
+    const seen = recordToggles($('d'));
+    $('d').setAttribute('openable', '');
+    await settle();
+    assert_equals(open($, 'ad'), 'a', 'it gives way (#groups)');
+    assert_array_equals(seen, ['toggle d closed-closed'], 'the opening and the closing give one event (#events)');
+  }, 'An element that becomes openable and gives way fires one event');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<p id="p"></p>${GROUP}`);
+    await settle();
+    const a = $('a');
+    a.remove();
+    $('b').openOpenable();
+    $('p').append(a);
+    await settle();
+    assert_equals(open($, 'abc'), 'b', 'an open element that is put back gives way to one that opened in the meantime (#the-open-attribute, #groups)');
+  }, 'An element that is put back in its group');
 </script>

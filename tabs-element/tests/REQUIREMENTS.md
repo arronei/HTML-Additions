@@ -12,7 +12,7 @@ Summary: 104 requirements. **89 covered**, **0 covered by a proxy**, **11 partly
 manual, and 2 have a part that the spec leaves open), **0 gaps**, and **4 untestable** (requirements on authors, edits to other documents, and a statement
 about the spec's own style sheet).
 
-The tests had 62 subtests in 7 files. Now there are 219 subtests in 14 files (217 in 12 testharness.js files and 2 reftests) and three manual tests with 14
+The tests had 62 subtests in 7 files. Now there are 221 subtests in 14 files (219 in 12 testharness.js files and 2 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
 
 Subtest names are quoted exactly; "…" shortens a long one.
@@ -78,7 +78,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-53 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Left and Right swap when the element's directionality is right-to-left. | keyboard.html: "in right-to-left tabs, the left and right arrow keys swap", "right to left: wrapping, Home, End, and vertical tabs", "the arrow keys swap with the directionality of the element, not with the CSS direction property", "dir="auto" can make the arrow keys swap" | testdriver | covered |
 | TE-54 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | The keys work while a tab label has focus, in its own `tabs` element. | keyboard.html: "the keys move only in the strip that has focus, and not from inside a panel"; focus.html: "the arrow keys do nothing while a panel stop has focus" | testdriver | covered |
 | TE-103 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Moving to a tab scrolls its label into view, to the nearest edge. | focus.html: "moving to a tab scrolls it into view, and scrolls nothing when it already is"; pseudo-elements.html: "a strip that scrolls shows the label that gets focus" | testdriver | covered |
-| TE-104 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | The keys pass over a tab whose label isn't rendered, and the strip stop is never such a tab. | focus.html: "the arrow keys pass over a hidden label", "the arrow keys pass over a hidden tab", "when the open tab is hidden, the Tab key stops at the first one that shows" | testdriver | covered |
+| TE-104 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | The keys pass over a tab that isn't reachable (its label is hidden, `visibility: hidden`, or inert), and the strip stop is never such a tab. | focus.html: "the arrow keys pass over a hidden label", "the arrow keys pass over a hidden tab", "the keys pass over a label with visibility: hidden", "the keys pass over an inert label", "when the open tab is hidden, the Tab key stops at the first one that shows" | testdriver | covered |
 | TE-94 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Moving is the default action of `keydown`. With Ctrl, Alt, or Meta held down the keys keep their usual meaning. | keyboard.html: "canceling keydown stops the keys", "the keys do nothing to the tabs while Ctrl is held down" | testdriver | covered |
 | TE-55 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | The keys stop on disabled tabs without opening them. | keyboard.html: "the arrow keys stop on a disabled tab without opening it"; examples.html: "the example of a disabled tab and the keyboard" | testdriver | covered |
 | TE-56 | [#keyboard](https://arronei.github.io/HTML-Additions/tabs-element/spec/#keyboard) | Focus moves first, then the tab is selected for the user, so a canceled switch leaves focus on the target's label. | keyboard.html: "an arrow key moves focus, then fires the events of the switch", "an arrow key whose switch is canceled moves focus and keeps the open tab"; examples.html: "the example of a canceled switch and focus" | testdriver | covered |
@@ -145,7 +145,7 @@ One subtest, one assertion message, and one manual step changed with the spec:
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill tabs-element/`: 162 of 219 subtests pass, and the 57 in
+`node tools/run-tests.mjs --polyfill tabs-element/`: 164 of 221 subtests pass, and the 57 in
 [expected-failures.json](../polyfill/expected-failures.json) fail. (Without the slash at the end, the run includes tabs-element-v2.)
 
 **Limit of script** (1): no script could pass it.
@@ -278,7 +278,7 @@ Two more change only what the browser may draw in its own style, so no automated
 
 The subtests about the provided label, hidden tabs, and scrolling (2026-12-24) were checked apart. The three about the provided label that the
 polyfill fails pass in a model that draws the label as a pseudo-element, with the `tab` as the element that has focus. A polyfill that never
-scrolls, one that centers, one whose keys stop on hidden tabs, and one that fills in empty labels each fail at least one.
+scrolls, one that centers, one whose keys stop on hidden or inert tabs, and one that fills in empty labels each fail at least one.
 
 The other subtests that came later were checked with the polyfill, which passes all of them but the two about end tags. Each of these changes to a copy of it fails at least one:
 

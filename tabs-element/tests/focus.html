@@ -276,8 +276,17 @@
     // Not pressKeys(): sending keys to an element scrolls it into view first.
     await new test_driver.Actions().keyDown(Key.Right).keyUp(Key.Right).send();
     await rendered();
-    const { top, bottom } = labelOf($('#t3')).getBoundingClientRect();
-    assert_true(top >= -1 && bottom <= innerHeight + 1, `the tab moved to is scrolled into view: ${top} to ${bottom} of ${innerHeight}`);
+    assert_approx_equals(labelOf($('#t3')).getBoundingClientRect().top, 0, 1, 'from below it, the page scrolls up until the label is just in view, at the top (#keyboard, move to a tab, step 4)');
+    scrollTo(0, 0);
+    $('#before').previousElementSibling.style.height = '150vh';
+    await rendered();
+    scrollTo(0, 0);
+    await rendered();
+    assert_greater_than(labelOf($('#t1')).getBoundingClientRect().top, innerHeight, 'precondition: the strip is below what shows');
+    await new test_driver.Actions().keyDown(Key.Right).keyUp(Key.Right).send();
+    await rendered();
+    assert_equals(document.activeElement, labelOf($('#t1')), 'precondition: Right wraps around to the first tab');
+    assert_approx_equals(labelOf($('#t1')).getBoundingClientRect().bottom, innerHeight, 1, 'from above it, the page scrolls down until the label is just in view, at the bottom');
   }, 'moving to a tab scrolls it into view, and scrolls nothing when it already is');
 
   for (const [name, hide] of [['a hidden label', ($) => labelOf($('#t2')).hidden = true], ['a hidden tab', ($) => $('#t2').style.display = 'none']]) {
@@ -289,11 +298,36 @@
       assert_false(labelOf($('#t2')).checkVisibility(), 'precondition: the second tab has nothing in the strip');
       await tabIn($);
       await pressKeys(Key.Right);
-      assert_equals(document.activeElement, labelOf($('#t3')), 'Right passes over it (#keyboard, move to a tab: only what is being rendered)');
+      assert_equals(document.activeElement, labelOf($('#t3')), 'Right passes over it (#keyboard, move to a tab: only tabs that are reachable)');
       assert_equals($('#tabs').selectedTab, $('#t3'), 'and does not open it');
       await pressKeys(Key.Left);
       assert_equals(document.activeElement, labelOf($('#t1')), 'and so does Left');
     }, `the arrow keys pass over ${name}`);
+  }
+
+  for (const [name, hide] of [
+    ['a label with visibility: hidden', (label) => label.style.visibility = 'hidden'],
+    ['an inert label', (label) => label.inert = true],
+  ]) {
+    promise_test(async (t) => {
+      assert_supported();
+      const $ = await fixture(t, between(THREE_TABS));
+      hide(labelOf($('#t2')));
+      await rendered();
+      labelOf($('#t2')).focus();
+      assert_not_equals(document.activeElement, labelOf($('#t2')), 'precondition: the second label can\'t have focus');
+      await tabIn($);
+      await pressKeys(Key.Right);
+      assert_equals(document.activeElement, labelOf($('#t3')), 'Right passes over it (#keyboard, move to a tab: only tabs that are reachable)');
+      assert_equals($('#tabs').selectedTab, $('#t3'), 'and does not open it');
+      await pressKeys(Key.Left);
+      assert_equals(document.activeElement, labelOf($('#t1')), 'and so does Left');
+      hide(labelOf($('#t1')));
+      $('#tabs').selectedIndex = 0;
+      await rendered();
+      await tabIn($);
+      assert_equals(document.activeElement, labelOf($('#t3')), 'when the open tab is one of those, the strip stop is the first tab that can be reached (#keyboard, strip stop)');
+    }, `the keys pass over ${name}`);
   }
 
   promise_test(async (t) => {

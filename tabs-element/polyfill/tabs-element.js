@@ -22,11 +22,14 @@
   }
 
   // 4.1 The tab whose label is the strip's one stop: the open tab, or the first that isn't disabled, or null.
-  // A tab whose label is hidden is passed over, unless the whole strip is hidden.
-  const rendered = (tab) => tabLabel(tab)?.checkVisibility() ?? false;
+  // A tab whose label is hidden or inert is passed over, unless the whole strip is.
+  const reachable = (tab) => {
+    const label = tabLabel(tab);
+    return Boolean(label?.checkVisibility({ visibilityProperty: true })) && !label.closest('[inert]');
+  };
   const inStrip = (tabs) => {
     const children = tabChildren(tabs);
-    return children.some(rendered) ? children.filter(rendered) : children;
+    return children.some(reachable) ? children.filter(reachable) : children;
   };
   function stripStop(tabs) {
     const enabled = inStrip(tabs).filter((tab) => !tab.hasAttribute('disabled'));
@@ -374,7 +377,8 @@
     if (step === 'first') target = candidates[0];
     else if (step === 'last') target = candidates.at(-1);
     else target = candidates[(candidates.indexOf(tab) + step + candidates.length) % candidates.length];
-    tabLabel(target).focus();
+    tabLabel(target).focus({ preventScroll: true });
+    tabLabel(target).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // 2.1 The activation attribute: in the Manual state the keys only move focus.
     if (tabs.getAttribute('activation')?.toLowerCase() !== 'manual') selectTabForUser(target);
   });

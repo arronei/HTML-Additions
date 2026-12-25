@@ -30,7 +30,7 @@ happens first shows that the feature is there.
 | [selection.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/selection.html) | Which tab is open: the one marked `open`, else the first that isn't disabled, else the first. Only one tab keeps `open`, at once and in any tree, and the choice follows every change. Nested, cloned, moved, and shadow tree tabs. |
 | [events.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/events.html) | A cancelable `beforetoggle` fires at the open tab and the chosen tab before the user's choice takes effect, canceling either keeps the open tab, and what a listener changes is checked again. `toggle` fires at the tab that closes and the one that opens, a task later and coalesced. `change` fires when the user chooses a tab, not when script switches tabs. |
 | [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/keyboard.html) | The strip is one tab stop. Arrow keys move and open, wrap, and stop on disabled tabs without opening them, by orientation and direction. Home and End. With `activation="manual"`, the keys only move focus and Enter or Space opens. Leaving the strip from any label. Ctrl, and a canceled `keydown`. |
-| [focus.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/focus.html) | Which labels and panels can have focus, by script, a click, or the Tab key: panel stops, what in a panel stops it being one, `tabindex` on a label, and nested tabs. |
+| [focus.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/focus.html) | Which labels and panels can have focus, by script, a click, or the Tab key: panel stops, what in a panel stops it being one, `tabindex` on a label, and nested tabs. The keys pass over hidden and inert labels, and scroll only as far as needed. |
 | [label.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/label.html) | The tab label labels no control, even with `for`, and its activation behavior selects the tab. Other labels, tabs without a label, and labels of tabs outside a `tabs` element. |
 | [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/revealing.html) | A fragment link to a tab, or to an element in a closed tab, opens it, including nested and disabled tabs, on page load, and when the page moves the target meanwhile, with `toggle` only, and scrolls to its target. |
 | [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/tabs-element/tests/rendering.html) | Labels lay out in a row, or a column for vertical tabs, also right to left and in a vertical writing mode, and only the open panel shows. `hidden` hides each part. The mark on the open tab is on the panel's side and isn't only a box shadow. The DOM doesn't change. `:open`. |
@@ -56,7 +56,7 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill tabs-element/`: 162 of 219 subtests pass, and the 57 in
+`node tools/run-tests.mjs --polyfill tabs-element/`: 164 of 221 subtests pass, and the 57 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons. Each one is listed in
 [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-results).
 

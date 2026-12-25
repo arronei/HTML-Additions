@@ -36,7 +36,7 @@ stays hidden passes either way.
 
 The polyfill uses `checkVisibility()` and `:dir()`, so it needs a browser that has both (Chrome 120, Firefox 106, Safari 17.4, or later).
 
-With the polyfill, the [conformance tests](../tests/) pass 162 of 219 subtests. The 57 in [expected-failures.json](expected-failures.json) are
+With the polyfill, the [conformance tests](../tests/) pass 164 of 221 subtests. The 57 in [expected-failures.json](expected-failures.json) are
 1 **limit of script** (no script could pass it), 49 **polyfill gaps** (script could, the polyfill doesn't), and 7 **polyfill bugs** (what it does is
 wrong). [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results) lists each one with its label. The items below say which are which.
 

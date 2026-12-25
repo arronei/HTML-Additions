@@ -1,4 +1,4 @@
-From cfdc3533c236738799ffd92d9ecb5c0883fd549f Mon Sep 17 00:00:00 2001
+From fd0592ea3108d242f3940eb5946c43d0cc961b7f Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:36:03 -0800
 Subject: [PATCH] [Project Incubator] The autosave attribute on <form>
@@ -15,18 +15,18 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
- .../blink/renderer/core/dom/document.cc       |  15 +
+ .../blink/renderer/core/dom/document.cc       |   7 +
  .../renderer/core/dom/events/event_target.h   |   1 +
  .../core/dom/global_event_handlers.idl        |   3 +
  .../core/events/event_type_names.json5        |   1 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../renderer/core/html/forms/form_autosave.cc | 625 ++++++++++++++++++
- .../renderer/core/html/forms/form_autosave.h  |  89 +++
+ .../renderer/core/html/forms/form_autosave.cc | 600 ++++++++++++++++++
+ .../renderer/core/html/forms/form_autosave.h  |  85 +++
  .../html/forms/html_form_control_element.cc   |  11 +
  .../core/html/forms/html_form_element.cc      |  99 +++
  .../core/html/forms/html_form_element.h       |  25 +
  .../core/html/forms/html_form_element.idl     |   5 +
- .../core/html/forms/html_input_element.cc     |  20 +
+ .../core/html/forms/html_input_element.cc     |   9 +
  .../core/html/forms/html_input_element.h      |   2 +
  .../core/html/forms/html_option_element.h     |   2 +
  .../core/html/forms/html_text_area_element.h  |   2 +
@@ -36,10 +36,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/loader/document_loader.cc   |   9 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/autosave-attribute/README.md |  65 ++
- .../autosave-attribute/REQUIREMENTS.md        | 324 +++++++++
+ .../autosave-attribute/REQUIREMENTS.md        | 324 ++++++++++
  .../autosave-attribute/baseline-passes.json   |   5 +
  .../autosave-attribute/clearing.html          | 198 ++++++
- .../autosave-attribute/edge-cases.html        | 286 ++++++++
+ .../autosave-attribute/edge-cases.html        | 286 +++++++++
  .../autosave-attribute/exclusions.html        | 159 +++++
  .../wpt_internal/autosave-attribute/idl.html  | 131 ++++
  .../wpt_internal/autosave-attribute/keys.html | 263 ++++++++
@@ -52,12 +52,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../autosave-attribute/resources/page.html    |  17 +
  .../resources/submitted.html                  |   4 +
  .../autosave-attribute/restore-timing.html    | 247 +++++++
- .../autosave-attribute/restore-values.html    | 367 ++++++++++
+ .../autosave-attribute/restore-values.html    | 367 +++++++++++
  .../autosave-attribute/restore.html           | 190 ++++++
  .../autosave-attribute/saving.html            | 211 ++++++
  .../autosave-attribute/stale.html             | 157 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 45 files changed, 4250 insertions(+)
+ 45 files changed, 4202 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
@@ -132,7 +132,7 @@ index 47919e80f5d33..393be8af0f3fd 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index 975bdf096b6c0..76e07c4155acc 100644
+index 975bdf096b6c0..7e3400dcf06b3 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -256,6 +256,7 @@
@@ -143,22 +143,7 @@ index 975bdf096b6c0..76e07c4155acc 100644
  #include "third_party/blink/renderer/core/html/forms/form_controller.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
-@@ -3553,6 +3554,14 @@ void Document::Shutdown() {
-   // Allowing script execution when the Document is shutting down can make it
-   // easy to accidentally violate this condition.
- 
-+  // Project Incubator: unloading a document saves the drafts of its forms
-+  // whose pending flag is set. It runs no script, and needs |dom_window_| for
-+  // the draft store's storage key, so it goes before anything is torn down.
-+  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-unloading
-+  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
-+    FormAutosave::SavePendingDraftsInDocument(*this);
-+  }
-+
-   GetViewportData().Shutdown();
- 
-   View()->Dispose();
-@@ -8451,6 +8460,12 @@ void Document::FinishedParsing() {
+@@ -8451,6 +8452,12 @@ void Document::FinishedParsing() {
    if (document_timing_.DomContentLoadedEventStart().is_null())
      document_timing_.MarkDomContentLoadedEventStart();
    if (!ScriptForbiddenScope::IsScriptForbidden()) {
@@ -224,10 +209,10 @@ index 4f06276fb30f3..d50d92aefc855 100644
    "forms/form_controller.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/form_autosave.cc b/third_party/blink/renderer/core/html/forms/form_autosave.cc
 new file mode 100644
-index 0000000000000..44b2efcd52a47
+index 0000000000000..fd0e7d75ecef6
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/form_autosave.cc
-@@ -0,0 +1,625 @@
+@@ -0,0 +1,600 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -255,7 +240,6 @@ index 0000000000000..44b2efcd52a47
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
-+#include "third_party/blink/renderer/platform/storage/blink_storage_key.h"
 +#include "third_party/blink/renderer/platform/weborigin/kurl.h"
 +#include "third_party/blink/renderer/platform/weborigin/security_origin.h"
 +#include "third_party/blink/renderer/platform/wtf/hash_map.h"
@@ -283,10 +267,10 @@ index 0000000000000..44b2efcd52a47
 +using DraftStore = HashMap<String, Draft>;
 +
 +// The draft stores, by storage key.
-+// TODO: arronei: drafts live in this renderer's memory. They don't survive the
-+// renderer exiting and aren't shared with other renderers. A real
-+// implementation keeps them with the storage key's local storage in the
-+// browser process.
++// TODO: arronei: drafts live in this renderer's memory, keyed by origin. They
++// don't survive the renderer exiting, aren't shared with other renderers, and
++// aren't partitioned by top-level site. A real implementation keeps them with
++// the storage key's local storage in the browser process.
 +HashMap<String, DraftStore>& DraftStores() {
 +  static base::NoDestructor<HashMap<String, DraftStore>> stores;
 +  return *stores;
@@ -304,10 +288,7 @@ index 0000000000000..44b2efcd52a47
 +  return *pending;
 +}
 +
-+// The storage key of `document`, serialized, or a null string if it has none.
-+// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft-store-of-a-form
-+// The storage key, not the origin, so that a third-party frame gets separate
-+// drafts on each top-level site (#security-privacy).
++// The storage key of `document`, or a null string if it has none.
 +String StoreKey(const Document& document) {
 +  LocalDOMWindow* window = document.domWindow();
 +  if (!window) {
@@ -317,10 +298,7 @@ index 0000000000000..44b2efcd52a47
 +  if (!origin || origin->IsOpaque()) {
 +    return String();
 +  }
-+  // TODO: arronei: ToDebugString() serializes every part of the key (origin,
-+  // top-level site, nonce, ancestor chain bit), which is all a map key needs;
-+  // a browser-side store would key on the StorageKey itself.
-+  return window->GetStorageKey().ToDebugString();
++  return origin->ToString();
 +}
 +
 +// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-key-of-a-form
@@ -362,18 +340,17 @@ index 0000000000000..44b2efcd52a47
 +}
 +
 +// https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill-field-name
-+// The autofill processing model runs in IDLExposedAutofillValue(), which
-+// gives the empty string where it jumps to "default" (no attribute, an
-+// unknown field such as "cc-foo", or too many tokens such as "shipping off").
-+// There the field name is "on" or "off" from the form owner. Otherwise the
-+// field name is the IDL-exposed value's last token, before any "webauthn".
++// Only as much as the saveable control check needs: the last token of the
++// autocomplete attribute, or "on" or "off" from the form owner.
 +String AutofillFieldName(const HTMLFormControlElementWithState& control,
 +                         const HTMLFormElement& form) {
-+  String idl_value = control.IDLExposedAutofillValue();
-+  if (idl_value.empty()) {
++  const AtomicString& attribute =
++      control.FastGetAttribute(html_names::kAutocompleteAttr);
++  String tokens = attribute.GetString().SimplifyWhiteSpace().ToAsciiLower();
++  if (tokens.empty()) {
 +    return form.ShouldAutocomplete() ? "on" : "off";
 +  }
-+  Vector<String> list = idl_value.Split(' ');
++  Vector<String> list = tokens.Split(' ');
 +  // A trailing "webauthn" token follows the field name in the grammar.
 +  if (list.back() == "webauthn") {
 +    list.pop_back();
@@ -753,12 +730,6 @@ index 0000000000000..44b2efcd52a47
 +      continue;
 +    }
 +    if (RestoreEntry(*control, entry.saved_value)) {
-+      // Session history restores state in a task after DOMContentLoaded
-+      // (FormController::ScheduleRestore()), and skips controls the user has
-+      // edited. Mark the control so, so the draft wins (#other-restoration).
-+      // TODO: arronei: a control whose entry wasn't restored because it
-+      // already had the saved value can still be overwritten by history.
-+      control->SetUserHasEditedTheField();
 +      restored.push_back(control);
 +    }
 +  }
@@ -792,17 +763,6 @@ index 0000000000000..44b2efcd52a47
 +  }
 +  for (const auto& form : forms) {
 +    form->RestoreAutosaveDraft();
-+  }
-+}
-+
-+void FormAutosave::SavePendingDraftsInDocument(Document& document) {
-+  HeapVector<Member<HTMLFormElement>> forms;
-+  for (HTMLFormElement& form :
-+       Traversal<HTMLFormElement>::DescendantsOf(document)) {
-+    forms.push_back(&form);
-+  }
-+  for (const auto& form : forms) {
-+    form->SaveAutosaveDraftIfPending();
 +  }
 +}
 +
@@ -855,10 +815,10 @@ index 0000000000000..44b2efcd52a47
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/form_autosave.h b/third_party/blink/renderer/core/html/forms/form_autosave.h
 new file mode 100644
-index 0000000000000..90a506cfd7257
+index 0000000000000..dab02d9fcf99c
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/form_autosave.h
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,85 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -907,7 +867,7 @@ index 0000000000000..90a506cfd7257
 +// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/
 +//
 +// Keeps drafts of forms with an autosave attribute in a draft store keyed by
-+// storage key, and saves, restores and clears them.
++// origin, and saves, restores and clears them.
 +class CORE_EXPORT FormAutosave {
 +  STATIC_ONLY(FormAutosave);
 +
@@ -926,10 +886,6 @@ index 0000000000000..90a506cfd7257
 +  // Restores the drafts of every form in `document`, just before
 +  // DOMContentLoaded fires.
 +  static void RestoreDraftsInDocument(Document&);
-+
-+  // Saves the draft of every form in `document` whose pending flag is set.
-+  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-unloading
-+  static void SavePendingDraftsInDocument(Document&);
 +
 +  // Called when `form` is submitted, after the submit event wasn't canceled.
 +  // Clears the draft now, or when the navigation to `action` in
@@ -1188,30 +1144,10 @@ index 03278a244c373..1bb1036230bf1 100644
 +    [RuntimeEnabled=AutosaveAttribute] void clearDraft();
  };
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..7069159df13d2 100644
+index 33f5d0b637b86..9673eda658096 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-@@ -948,8 +948,19 @@ void HTMLInputElement::ParseAttribute(
-     // right now.
-     if (!HasDirtyValue()) {
-       if (input_type_->GetValueMode() == ValueMode::kValue) {
-+        String old_value = non_attribute_value_;
-         non_attribute_value_ = ConvertSanitizedValueToStateValue(
-             *input_type_, SanitizeValue(value));
-+        // Project Incubator: the value of a control that isn't dirty follows
-+        // its value attribute, and a change of value makes the form owner's
-+        // draft pending.
-+        // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving
-+        if (old_value != non_attribute_value_ &&
-+            RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
-+          if (HTMLFormElement* form = Form()) {
-+            form->MarkAutosavePending();
-+          }
-+        }
-       }
-       UpdatePlaceholderVisibility();
-       SetNeedsStyleRecalc(
-@@ -1295,6 +1306,15 @@ void HTMLInputElement::SetChecked(bool now_checked,
+@@ -1295,6 +1295,15 @@ void HTMLInputElement::SetChecked(bool now_checked,
    SetAutofillState(autofill_state);
  
    PseudoStateChanged(CSSSelector::kPseudoChecked);

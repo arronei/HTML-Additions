@@ -1,4 +1,4 @@
-From 9ce56431ac044d678d48125805ed4243e57da700 Mon Sep 17 00:00:00 2001
+From 36e064c08d4283909c6331655c1d62ec09fe2f3b Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:06:29 -0800
 Subject: [PATCH] [Project Incubator] The relationfor and mirror attributes on
@@ -16,7 +16,7 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../core/html/forms/checkbox_input_type.cc    |  19 +
- .../core/html/forms/html_input_element.cc     | 479 ++++++++++++++++++
+ .../core/html/forms/html_input_element.cc     | 477 ++++++++++++++++++
  .../core/html/forms/html_input_element.h      |  17 +
  .../core/html/forms/html_input_element.idl    |   4 +
  .../core/html/forms/input_type_view.cc        |   1 +
@@ -26,12 +26,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../platform/runtime_enabled_features.json5   |  14 +
  .../relation-attribute/activation.html        | 224 ++++++++
  .../relation-attribute/edge-cases.html        | 267 ++++++++++
- .../relation-attribute/forms.html             |  89 ++++
+ .../relation-attribute/forms.html             | 104 ++++
  .../relation-attribute/groups.html            | 312 ++++++++++++
  .../wpt_internal/relation-attribute/idl.html  |  85 ++++
- .../relation-attribute/in-step.html           |  83 +++
+ .../relation-attribute/in-step.html           |  84 +++
  .../manual/assistive-technology-manual.html   | 148 ++++++
- .../relation-attribute/mirror.html            | 202 ++++++++
+ .../relation-attribute/mirror.html            | 203 ++++++++
  .../relation-attribute/nesting.html           | 211 ++++++++
  .../relation-attribute/parent.html            | 382 ++++++++++++++
  .../relation-attribute/propagation.html       |  83 +++
@@ -43,7 +43,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../relation-attribute/updates.html           | 160 ++++++
  .../relation-attribute/user-input.html        |  86 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 31 files changed, 3005 insertions(+)
+ 31 files changed, 3020 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/activation.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/relation-attribute/forms.html
@@ -158,7 +158,7 @@ index 9b654b0f02fc9..f7e218c1c54f9 100644
    is_in_click_handler_ = false;
    // The work we did in willDispatchClick was default handling.
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..b0302c9e472ad 100644
+index 33f5d0b637b86..f01227673b27b 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -32,6 +32,10 @@
@@ -542,35 +542,26 @@ index 33f5d0b637b86..b0302c9e472ad 100644
  }
  
  bool HTMLInputElement::LayoutObjectIsNeeded(const DisplayStyle& style) const {
-@@ -1167,6 +1478,8 @@ void HTMLInputElement::ResetImpl() {
-     SetNeedsValidityCheck();
-     UpdateView();
-   }
-+  const bool was_checked = is_checked_;
-+  const bool was_indeterminate = is_indeterminate_;
-   SetChecked(FastHasAttribute(html_names::kCheckedAttr));
-   dirty_checkedness_ = false;
-   if (FormControlType() == FormControlType::kInputCheckbox && indeterminate()) {
-@@ -1177,6 +1490,18 @@ void HTMLInputElement::ResetImpl() {
+@@ -1177,6 +1488,18 @@ void HTMLInputElement::ResetImpl() {
      setIndeterminate(FastHasAttribute(html_names::kDefaultindeterminateAttr));
      dirty_indeterminateness_ = false;
    }
-+  // Project Incubator: the relationfor and mirror attributes. A reset parent
-+  // shows the state its children give, and a reset mirrored checkbox takes the
-+  // first one's checkedness. This runs after the reset of the indeterminate
-+  // state above, which would otherwise undo the parent's update.
-+  // TODO: arronei: the spec only lists a change of the parent's checkedness
-+  // by its reset algorithm; a change of its indeterminate state by the reset
-+  // (defaultindeterminate) is treated the same way.
-+  if ((is_checked_ != was_checked || is_indeterminate_ != was_indeterminate) &&
-+      IsCheckbox(*this)) {
++  // Project Incubator: the relationfor and mirror attributes. A parent is
++  // updated after its own reset algorithm runs, whether or not that changed its
++  // checkedness, so it shows the state its children give; a reset mirrored
++  // checkbox takes the first one's checkedness. This runs after the reset of
++  // the indeterminate state above, which would otherwise undo the update.
++  // https://arronei.github.io/HTML-Additions/relation-attribute/spec/#updating-the-parent
++  // Only a parent (relationfor) or a mirrored checkbox needs it: a plain
++  // child's change already updates its parent through SetChecked().
++  if (IsCheckbox(*this) && (!RelationFor(*this).empty() || HasMirror(*this))) {
 +    UpdateRelatedCheckboxes(TreeRoot(), Form(), name_, RelationFor(*this),
 +                            HasMirror(*this));
 +  }
    TextControlElement::ResetImpl();
  }
  
-@@ -1248,6 +1573,9 @@ void HTMLInputElement::setCheckedForBinding(bool now_checked) {
+@@ -1248,6 +1571,9 @@ void HTMLInputElement::setCheckedForBinding(bool now_checked) {
               IsAutofilled() && this->Checked() == now_checked
                   ? WebAutofillState::kAutofilled
                   : WebAutofillState::kNotFilled);
@@ -580,7 +571,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
  }
  
  void HTMLInputElement::SetChecked(bool now_checked,
-@@ -1276,6 +1604,18 @@ void HTMLInputElement::SetChecked(bool now_checked,
+@@ -1276,6 +1602,18 @@ void HTMLInputElement::SetChecked(bool now_checked,
        cache->CheckedStateChanged(this);
    }
  
@@ -599,7 +590,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
    // Only send a change event for items in the document (avoid firing during
    // parsing) and don't send a change event for a radio button that's getting
    // unchecked to match other browsers. DOM is not a useful standard for this
-@@ -1314,6 +1654,112 @@ void HTMLInputElement::setIndeterminate(bool new_value) {
+@@ -1314,6 +1652,112 @@ void HTMLInputElement::setIndeterminate(bool new_value) {
      cache->CheckedStateChanged(this);
  }
  
@@ -712,7 +703,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
  unsigned HTMLInputElement::size() const {
    return size_;
  }
-@@ -1970,6 +2416,12 @@ bool HTMLInputElement::IsInnerEditorValueEmpty() const {
+@@ -1970,6 +2414,12 @@ bool HTMLInputElement::IsInnerEditorValueEmpty() const {
  void HTMLInputElement::WillChangeForm() {
    if (input_type_)
      RemoveFromRadioButtonGroup();
@@ -725,7 +716,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
    TextControlElement::WillChangeForm();
  }
  
-@@ -1978,6 +2430,12 @@ void HTMLInputElement::DidChangeForm() {
+@@ -1978,6 +2428,12 @@ void HTMLInputElement::DidChangeForm() {
    if (input_type_) {
      AddToRadioButtonGroup();
    }
@@ -738,7 +729,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
  }
  
  Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
-@@ -2030,6 +2488,13 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
+@@ -2030,6 +2486,13 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
          *this, /*old_group=*/nullptr);
    }
  
@@ -752,7 +743,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
    // DidNotifySubtreeInsertionsToDocument() re-resolves the list attribute
    // target, which cannot have changed if there is no (non-empty) list
    // attribute: DataList() is null before and after the insertion.
-@@ -2049,6 +2514,9 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2049,6 +2512,9 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
      }
    }
    input_type_view_->ClosePopupView();
@@ -762,7 +753,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
    if (insertion_point.isConnected()) {
      if (!Form()) {
        RemoveFromRadioButtonGroup();
-@@ -2060,6 +2528,10 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2060,6 +2526,10 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
    TextControlElement::RemovedFrom(insertion_point);
    DCHECK(!isConnected());
    SetListAttributeTargetObserver(nullptr);
@@ -773,7 +764,7 @@ index 33f5d0b637b86..b0302c9e472ad 100644
  
    if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      HTMLSelectElement::SelectOptgroupDatalist result =
-@@ -2105,6 +2577,13 @@ void HTMLInputElement::RequiredAttributeChanged() {
+@@ -2105,6 +2575,13 @@ void HTMLInputElement::RequiredAttributeChanged() {
  
  void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
    TextControlElement::DisabledAttributeChanged(reason);
@@ -1479,10 +1470,10 @@ index 0000000000000..7cf7783f087cf
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/forms.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/forms.html
 new file mode 100644
-index 0000000000000..4dbf4f252ec4b
+index 0000000000000..64264faa1ede5
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/forms.html
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,104 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>relationfor and mirror: form reset, submission, and constraint validation</title>
@@ -1571,6 +1562,21 @@ index 0000000000000..4dbf4f252ec4b
 +    $('p').click();
 +    assert_false($('p').validity.valueMissing || $('b').validity.valueMissing, 'once the parent checks every child, neither is missing a value (#other-features)');
 +  }, 'required on a checkbox checks that checkbox alone, as it does today');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="checkbox" id="a" name="t" checked>
++      <input type="checkbox" id="b" name="t">
++      <input type="checkbox" id="p" name="t" relationfor="t">`, 'form');
++    assert_state($, ['a', 'b', 'p'], 'xo-', 'precondition: one of two children is checked, so the parent is indeterminate (#updating-the-parent)');
++    $.root.reset();
++    assert_state($, ['a', 'b', 'p'], 'xo-',
++      'a reset that changes no checkedness leaves the parent indeterminate, also where the reset algorithm changes the indeterminate IDL attribute (#updating-the-parent)');
++    $('p').indeterminate = false;
++    $.root.reset();
++    assert_state($, ['a', 'b', 'p'], 'xo-',
++      'a reset updates the parent from its children even when only its indeterminate IDL attribute had changed (#updating-the-parent)');
++  }, 'a form reset that changes no checkedness still updates the parent');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/groups.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/groups.html
 new file mode 100644
@@ -1983,10 +1989,10 @@ index 0000000000000..325eb85dc21af
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/in-step.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/in-step.html
 new file mode 100644
-index 0000000000000..2c6f829371cc4
+index 0000000000000..fe37a5f3f6b46
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/in-step.html
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,84 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>relationfor and mirror: mirrored checkboxes that differ are brought into step</title>
@@ -2004,8 +2010,9 @@ index 0000000000000..2c6f829371cc4
 +      <form id="f"></form>
 +      <input type="checkbox" id="first" name="news" mirror>
 +      <input type="checkbox" id="named" name="other" mirror checked>
-+      <input type="text" id="typed" name="news" mirror checked>
-+      <input type="checkbox" id="owned" name="news" mirror checked form="f">`);
++      <input type="text" id="typed" name="news" mirror checked>`);
++    // Inserted once the form is in the document: a form attribute has no effect in the fixture's container before that.
++    $.root.insertAdjacentHTML('beforeend', '<input type="checkbox" id="owned" name="news" mirror checked form="f">');
 +    const all = ['first', 'named', 'typed', 'owned'];
 +    assert_state($, all, 'oxxx', 'precondition: the three checked ones aren\'t in the first one\'s group yet: another name, another type, another form owner (#checkbox-groups)');
 +    $('named').name = 'news';
@@ -2226,10 +2233,10 @@ index 0000000000000..f1aaf052144e8
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/mirror.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/mirror.html
 new file mode 100644
-index 0000000000000..1c0070370d9ef
+index 0000000000000..8c8b506b53f93
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/mirror.html
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,203 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>relationfor and mirror: mirrored checkboxes</title>
@@ -2349,8 +2356,9 @@ index 0000000000000..1c0070370d9ef
 +        <input type="checkbox" id="a" name="news" mirror checked>
 +        <input type="checkbox" id="b" name="news" mirror>
 +      </form>`);
++    assert_equals(states($('a'), $('b')), 'xx', 'precondition: #b takes the checkedness of #a, the first, when they are inserted (#in-step)');
 +    $('b').click();
-+    assert_equals(states($('a'), $('b')), 'xx', 'precondition: clicking one mirrored checkbox checks the other (#propagating-the-checkedness)');
++    assert_equals(states($('a'), $('b')), 'oo', 'precondition: clicking one mirrored checkbox unchecks the other (#propagating-the-checkedness)');
 +    $('f').reset();
 +    assert_equals(states($('a'), $('b')), 'xx',
 +      'a form reset restores each checkbox\'s own default, and then the mirrored checkboxes take the checkedness of the first in tree order, #a (#in-step)');
@@ -3253,7 +3261,7 @@ index 0000000000000..9155d18a876bd
 +const entries = (form) => [...new FormData(form)].map(([name, value]) => `${name}=${value}`).join('&');
 diff --git a/third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html b/third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html
 new file mode 100644
-index 0000000000000..47f736e76149a
+index 0000000000000..b564208615a0e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/relation-attribute/updates.html
 @@ -0,0 +1,160 @@
@@ -3325,7 +3333,7 @@ index 0000000000000..47f736e76149a
 +    assert_state($, ['p', 'q', 'a'], '--x',
 +      'renaming the parent #q into #p\'s group makes it a child there, after #p in tree order, and it is unchecked, so #p is indeterminate (#checkbox-groups, #updating-the-parent)');
 +    $('b').click();
-+    assert_state($, ['b', 'c'], 'oo', 'the u group has no parent now, so nothing changes there (#updating-the-parent)');
++    assert_state($, ['b', 'c'], 'oo', '#c has nothing to do with #b\'s click: the u group\'s parent, #q, is only updated from it (#propagating-the-checkedness)');
 +  }, 'an element that leaves one group and joins another updates both parents');
 +
 +  test((t) => {

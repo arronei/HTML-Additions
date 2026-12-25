@@ -79,10 +79,23 @@
   const isMixed = (el) => !isChecked(el) && isIndeterminate(el) && childrenOf(el).length > 0;
   const inTreeOrder = (list) => [...new Set(list)].sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
 
+  // The name, form owner, and tree of the group that each parent had children in when it was last updated.
+  const parentIn = new WeakMap();
+
   // §3.1 Update the parent. Returns whether the parent's checkedness or indeterminate state changed.
   function updateTheParent(parent) {
-    const children = childrenOf(parent);
-    if (!children.length) return false;
+    const children = childrenOf(parent), name = parent.getAttribute('relationfor');
+    if (!children.length) {
+      // Its last children left at once, so it isn't a mix of anything. A parent that itself changed groups, or lost
+      // its role to an earlier one, keeps its state.
+      const was = parentIn.get(parent);
+      const left = was?.name === name && was.form === parent.form && was.root === parent.getRootNode()
+        && isCheckbox(parent) && parentOfGroup(parent, name) === parent && isIndeterminate(parent);
+      parentIn.delete(parent);
+      if (left) { setCheckedness(parent, false); setIndeterminate(parent, false); }
+      return left;
+    }
+    parentIn.set(parent, { name, form: parent.form, root: parent.getRootNode() });
     const counted = countedChildren(children);
     const before = look(parent);
     const count = counted.filter(isChecked).length;
@@ -229,6 +242,10 @@
     get() {
       catchUp();
       return indeterminate.get.call(this);
+    },
+    set(value) {
+      catchUp();
+      indeterminate.set.call(this, value);
     },
   });
 

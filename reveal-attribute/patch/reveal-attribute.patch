@@ -1,4 +1,4 @@
-From 7f602ac01d84d08b43df6fab15c4ad268c96e43d Mon Sep 17 00:00:00 2001
+From 1649009e00feddaf53948ce51b0571d07f65ea27 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:34:21 -0800
 Subject: [PATCH] [Project Incubator] The reveal attribute on password and text
@@ -33,19 +33,21 @@ Not upstreamed: an experiment published by Project Incubator.
  third_party/blink/renderer/core/dom/element.h |   3 +
  .../renderer/core/dom/events/event_target.h   |   3 +
  .../core/dom/global_event_handlers.idl        |   2 +
+ .../core/editing/commands/editor_command.cc   |  12 +
  .../core/editing/editing_utilities.cc         |   5 +
  .../blink/renderer/core/editing/editor.cc     |  10 +
- .../editing/ime/input_method_controller.cc    |  12 +
+ .../core/editing/editor_key_bindings.cc       |   8 +
+ .../editing/ime/input_method_controller.cc    |  59 ++
  .../core/events/event_type_names.json5        |   2 +
  .../renderer/core/events/toggle_event.cc      |  12 +-
- .../core/html/forms/base_text_input_type.cc   | 120 +++++
+ .../core/html/forms/base_text_input_type.cc   | 120 ++++
  .../core/html/forms/base_text_input_type.h    |  19 +
- .../core/html/forms/html_form_element.cc      |  30 ++
+ .../core/html/forms/html_form_element.cc      |  30 +
  .../core/html/forms/html_form_element.h       |   3 +
- .../core/html/forms/html_input_element.cc     | 397 ++++++++++++++
- .../core/html/forms/html_input_element.h      |  44 ++
+ .../core/html/forms/html_input_element.cc     | 435 +++++++++++++++
+ .../core/html/forms/html_input_element.h      |  51 ++
  .../core/html/forms/html_input_element.idl    |   2 +
- .../core/html/forms/password_input_type.cc    |  59 ++-
+ .../core/html/forms/password_input_type.cc    |  59 +-
  .../core/html/forms/password_input_type.h     |   7 +
  .../core/html/forms/search_input_type.cc      |   3 +-
  .../html/forms/text_control_inner_elements.cc |  25 +
@@ -59,29 +61,29 @@ Not upstreamed: an experiment published by Project Incubator.
  .../modules/accessibility/ax_object.cc        |   6 +
  .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/reveal-attribute/README.md   |  81 +++
- .../reveal-attribute/REQUIREMENTS.md          | 411 +++++++++++++++
+ .../reveal-attribute/REQUIREMENTS.md          | 413 ++++++++++++++
  .../reveal-attribute/baseline-passes.json     |   8 +
  .../wpt_internal/reveal-attribute/css.html    | 101 ++++
- .../reveal-attribute/edge-cases.html          | 353 +++++++++++++
+ .../reveal-attribute/edge-cases.html          | 354 ++++++++++++
  .../wpt_internal/reveal-attribute/events.html | 252 +++++++++
  .../reveal-attribute/examples.html            | 142 +++++
- .../wpt_internal/reveal-attribute/hiding.html | 353 +++++++++++++
- .../wpt_internal/reveal-attribute/idl.html    | 302 +++++++++++
- .../reveal-attribute/listener-exceptions.html |  61 +++
+ .../wpt_internal/reveal-attribute/hiding.html | 353 ++++++++++++
+ .../wpt_internal/reveal-attribute/idl.html    | 302 ++++++++++
+ .../reveal-attribute/listener-exceptions.html |  61 ++
  .../manual/assistive-technology-manual.html   |  80 +++
  .../manual/masked-field-manual.html           | 113 ++++
  .../manual/password-field-manual.html         |  84 +++
- .../manual/reveal-button-manual.html          | 171 ++++++
- .../wpt_internal/reveal-attribute/masked.html | 488 ++++++++++++++++++
- .../reveal-attribute/rendering.html           |  62 +++
+ .../manual/reveal-button-manual.html          | 172 ++++++
+ .../wpt_internal/reveal-attribute/masked.html | 528 ++++++++++++++++++
+ .../reveal-attribute/rendering.html           |  62 ++
  .../reveal-attribute/resources/blank.html     |   4 +
  .../reveal-attribute/resources/manual.js      | 105 ++++
- .../reveal-attribute/resources/reveal.js      |  61 +++
+ .../reveal-attribute/resources/reveal.js      |  61 ++
  .../type-clipboard.https.html                 | 102 ++++
  .../wpt_internal/reveal-attribute/type.html   |  64 +++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 69 files changed, 4485 insertions(+), 23 deletions(-)
+ 71 files changed, 4641 insertions(+), 23 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json
@@ -644,6 +646,36 @@ index 6ad5305bff667..718aaff07b850 100644
    attribute EventHandler onscroll;
    attribute EventHandler onscrollend;
    attribute EventHandler onsecuritypolicyviolation;
+diff --git a/third_party/blink/renderer/core/editing/commands/editor_command.cc b/third_party/blink/renderer/core/editing/commands/editor_command.cc
+index 5de59fd4d38b7..3ae34b1af0264 100644
+--- a/third_party/blink/renderer/core/editing/commands/editor_command.cc
++++ b/third_party/blink/renderer/core/editing/commands/editor_command.cc
+@@ -69,6 +69,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
+ #include "third_party/blink/renderer/core/html/html_br_element.h"
+ #include "third_party/blink/renderer/core/html_names.h"
+@@ -2196,6 +2197,17 @@ bool EditorCommand::IsCurrentDocument() const {
+ 
+ bool EditorCommand::Execute(const String& parameter,
+                             Event* triggering_event) const {
++  // Project Incubator: while an input's reveal button has the focus, the
++  // user's editing commands (such as Paste from a menu) leave the field as it
++  // is and fire no beforeinput. Script's execCommand() is not affected.
++  // TODO: arronei: this also blocks the few commands that don't edit, such as
++  // ScrollPageForward from a key binding on Mac, which a button would allow.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
++  if (source_ == EditorCommandSource::kMenuOrKeyBinding &&
++      IsCurrentDocument() &&
++      HTMLInputElement::HasFocusedRevealButton(*document_)) {
++    return false;
++  }
+   if (!CanExecute(triggering_event)) {
+     return false;
+   }
 diff --git a/third_party/blink/renderer/core/editing/editing_utilities.cc b/third_party/blink/renderer/core/editing/editing_utilities.cc
 index ca2b5dd427b1b..72e9b5f81a2b1 100644
 --- a/third_party/blink/renderer/core/editing/editing_utilities.cc
@@ -681,11 +713,53 @@ index c55c86cc5f7a8..dea885a8a5f6c 100644
      return input->FormControlType() ==
                 mojom::blink::FormControlType::kInputPassword &&
             !input->ShouldRevealPassword();
+diff --git a/third_party/blink/renderer/core/editing/editor_key_bindings.cc b/third_party/blink/renderer/core/editing/editor_key_bindings.cc
+index 6df681b2629e3..c3ffcf3db5cca 100644
+--- a/third_party/blink/renderer/core/editing/editor_key_bindings.cc
++++ b/third_party/blink/renderer/core/editing/editor_key_bindings.cc
+@@ -37,6 +37,7 @@
+ #include "third_party/blink/renderer/core/events/keyboard_event.h"
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/local_frame_client.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/style/computed_style.h"
+ #include "third_party/blink/renderer/platform/instrumentation/tracing/trace_event.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+@@ -128,6 +129,13 @@ bool Editor::HandleEditingKeyboardEvent(KeyboardEvent* evt) {
+ 
+ void Editor::HandleKeyboardEvent(KeyboardEvent* evt) {
+   TRACE_EVENT0("blink", "Editor::HandleKeyboardEvent");
++  // Project Incubator: while an input's reveal button has the focus, keys type
++  // nothing in the field, run no editing command, and fire no beforeinput. The
++  // event stays unhandled, so the key does what it does on any other button.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
++  if (HTMLInputElement::HasFocusedRevealButton(*frame_->GetDocument())) {
++    return;
++  }
+   // Give the embedder a chance to handle the keyboard event.
+   if (frame_->Client()->HandleCurrentKeyboardEvent() ||
+       HandleEditingKeyboardEvent(evt)) {
 diff --git a/third_party/blink/renderer/core/editing/ime/input_method_controller.cc b/third_party/blink/renderer/core/editing/ime/input_method_controller.cc
-index 7271930d53e32..b823c2bfcaf8a 100644
+index 7271930d53e32..a2d59f674c0c0 100644
 --- a/third_party/blink/renderer/core/editing/ime/input_method_controller.cc
 +++ b/third_party/blink/renderer/core/editing/ime/input_method_controller.cc
-@@ -199,6 +199,11 @@ int ComputeAutocapitalizeFlags(const Element* element) {
+@@ -83,6 +83,15 @@ using mojom::blink::FormControlType;
+ 
+ namespace {
+ 
++// Project Incubator: whether the focused input's reveal button has the focus.
++// DOM focus stays on the input, so input methods would still type in it.
++// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
++bool RevealButtonHasFocus(ExecutionContext* context) {
++  auto* window = DynamicTo<LocalDOMWindow>(context);
++  return window && window->document() &&
++         HTMLInputElement::HasFocusedRevealButton(*window->document());
++}
++
+ bool NeedsIncrementalInsertion(const LocalFrame& frame,
+                                const String& new_text) {
+   // No need to apply incremental insertion if it doesn't support formated text.
+@@ -199,6 +208,11 @@ int ComputeAutocapitalizeFlags(const Element* element) {
    // https://html.spec.whatwg.org/C/#used-autocapitalization-hint
    if (auto* input = DynamicTo<HTMLInputElement>(*html_element)) {
      FormControlType input_type = input->FormControlType();
@@ -697,7 +771,95 @@ index 7271930d53e32..b823c2bfcaf8a 100644
      if (input_type == FormControlType::kInputEmail ||
          input_type == FormControlType::kInputUrl ||
          input_type == FormControlType::kInputPassword) {
-@@ -1831,6 +1836,13 @@ int InputMethodController::TextInputFlags() const {
+@@ -631,6 +645,10 @@ bool InputMethodController::CommitText(
+     const String& text,
+     const Vector<ImeTextSpan>& ime_text_spans,
+     int relative_caret_position) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return false;
++  }
+   bool result;
+   if (HasComposition()) {
+     result = ReplaceCompositionAndMoveCaret(text, relative_caret_position,
+@@ -656,6 +674,10 @@ bool InputMethodController::ReplaceTextAndKeepSelection(
+     const String& text,
+     const Vector<ImeTextSpan>& ime_text_spans,
+     PlainTextRange range) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return false;
++  }
+   EventQueueScope scope;
+   const PlainTextRange old_selection(GetSelectionOffsets());
+   if (!SetSelectionOffsets(range)) {
+@@ -686,6 +708,10 @@ bool InputMethodController::ReplaceTextAndMoveCaret(
+     const String& text,
+     PlainTextRange range,
+     int relative_caret_position) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return false;
++  }
+   EventQueueScope scope;
+   if (!SetSelectionOffsets(range))
+     return false;
+@@ -956,6 +982,10 @@ void InputMethodController::SetComposition(
+     int selection_start,
+     int selection_end,
+     mojom::blink::ImeState ime_state) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return;
++  }
+   RevealSelectionScope reveal_selection_scope(GetFrame());
+ 
+   // Updates styles before setting selection for composition to prevent
+@@ -1154,6 +1184,10 @@ void InputMethodController::SetCompositionFromExistingText(
+     const Vector<ImeTextSpan>& ime_text_spans,
+     wtf_size_t composition_start,
+     wtf_size_t composition_end) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return;
++  }
+   Element* target = GetDocument().FocusedElement();
+   if (!target)
+     return;
+@@ -1445,6 +1479,10 @@ bool InputMethodController::MoveCaret(int new_caret_position) {
+ }
+ 
+ void InputMethodController::ExtendSelectionAndDelete(int before, int after) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return;
++  }
+   if (!GetEditor().CanEdit())
+     return;
+   PlainTextRange selection_offsets(GetSelectionOffsets());
+@@ -1501,6 +1539,10 @@ void InputMethodController::ExtendSelectionAndDelete(int before, int after) {
+ // Ideally, we want to do the deletion without selection, however, there is no
+ // such editing command exists currently.
+ void InputMethodController::DeleteSurroundingText(int before, int after) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return;
++  }
+   if (!GetEditor().CanEdit())
+     return;
+   const PlainTextRange selection_offsets(GetSelectionOffsets());
+@@ -1598,6 +1640,10 @@ void InputMethodController::DeleteSurroundingText(int before, int after) {
+ 
+ void InputMethodController::DeleteSurroundingTextInCodePoints(int before,
+                                                               int after) {
++  // Project Incubator: nothing is typed while a reveal button has the focus.
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return;
++  }
+   DCHECK_GE(before, 0);
+   DCHECK_GE(after, 0);
+   if (!GetEditor().CanEdit())
+@@ -1831,6 +1877,13 @@ int InputMethodController::TextInputFlags() const {
    if (auto* input = DynamicTo<HTMLInputElement>(element)) {
      if (input->HasBeenPasswordField())
        flags |= kWebTextInputFlagHasBeenPasswordField;
@@ -711,6 +873,19 @@ index 7271930d53e32..b823c2bfcaf8a 100644
    }
  
    if (element->HasBeenHeuristicCustomPasswordCSS()) {
+@@ -1952,6 +2005,12 @@ WebTextInputType InputMethodController::TextInputType() const {
+   if (!IsAvailable()) {
+     return kWebTextInputTypeNone;
+   }
++  // Project Incubator: while an input's reveal button has the focus, there is
++  // no text input, as on any other button, so input methods leave the field.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
++  if (RevealButtonHasFocus(GetExecutionContext())) {
++    return kWebTextInputTypeNone;
++  }
+ 
+   // Since selection can never go inside a <canvas> element, if the user is
+   // editing inside a <canvas> with EditContext we need to handle that case
 diff --git a/third_party/blink/renderer/core/events/event_type_names.json5 b/third_party/blink/renderer/core/events/event_type_names.json5
 index da5e7c7b742ed..977a333a11007 100644
 --- a/third_party/blink/renderer/core/events/event_type_names.json5
@@ -1013,10 +1188,16 @@ index 7146b3929b134..78119a34feb48 100644
    void requestSubmit(ExceptionState& exception_state);
    void requestSubmit(HTMLElement* submitter, ExceptionState& exception_state);
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..4dc206d879b4c 100644
+index 33f5d0b637b86..4e0c34e50f21f 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-@@ -65,10 +65,12 @@
+@@ -60,15 +60,18 @@
+ #include "third_party/blink/renderer/core/dom/space_split_string.h"
+ #include "third_party/blink/renderer/core/editing/editing_utilities.h"
+ #include "third_party/blink/renderer/core/editing/frame_selection.h"
++#include "third_party/blink/renderer/core/editing/ime/input_method_controller.h"
+ #include "third_party/blink/renderer/core/editing/spellcheck/spell_checker.h"
+ #include "third_party/blink/renderer/core/editing/visible_units.h"
  #include "third_party/blink/renderer/core/events/before_text_inserted_event.h"
  #include "third_party/blink/renderer/core/events/keyboard_event.h"
  #include "third_party/blink/renderer/core/events/mouse_event.h"
@@ -1029,7 +1210,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  #include "third_party/blink/renderer/core/html/forms/color_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/email_input_type.h"
-@@ -108,8 +110,10 @@
+@@ -108,8 +111,10 @@
  #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
  #include "third_party/blink/renderer/platform/language.h"
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
@@ -1040,7 +1221,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  #include "third_party/blink/renderer/platform/wtf/math_extras.h"
  #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
  #include "ui/base/ui_base_features.h"
-@@ -174,6 +178,31 @@ HTMLInputElement::HTMLInputElement(Document& document,
+@@ -174,6 +179,31 @@ HTMLInputElement::HTMLInputElement(Document& document,
    SetHasCustomStyleCallbacks();
  }
  
@@ -1072,7 +1253,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  void HTMLInputElement::Trace(Visitor* visitor) const {
    visitor->Trace(input_type_);
    visitor->Trace(input_type_view_);
-@@ -181,6 +210,7 @@ void HTMLInputElement::Trace(Visitor* visitor) const {
+@@ -181,6 +211,7 @@ void HTMLInputElement::Trace(Visitor* visitor) const {
    visitor->Trace(image_loader_);
    visitor->Trace(nearest_ancestor_select_);
    visitor->Trace(nearest_ancestor_select_child_);
@@ -1080,7 +1261,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    TextControlElement::Trace(visitor);
  }
  
-@@ -397,12 +427,22 @@ void HTMLInputElement::DispatchFocusInEvent(
+@@ -397,12 +428,22 @@ void HTMLInputElement::DispatchFocusInEvent(
      InputDeviceCapabilities* source_capabilities) {
    if (event_type == event_type_names::kDOMFocusIn)
      input_type_view_->HandleFocusInEvent(old_focused_element, type);
@@ -1103,7 +1284,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  }
  
  void HTMLInputElement::setType(const AtomicString& type) {
-@@ -460,6 +500,12 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+@@ -460,6 +501,12 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
      return;
    }
  
@@ -1116,7 +1297,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    HTMLRangeGroupElement* const old_range_group =
        RuntimeEnabledFeatures::RangeGroupEnabled()
            ? FormControlDisabledState::NearestRangeGroupForInput(*this)
-@@ -722,6 +768,12 @@ const AtomicString& HTMLInputElement::FormControlTypeAsString() const {
+@@ -722,6 +769,12 @@ const AtomicString& HTMLInputElement::FormControlTypeAsString() const {
  bool HTMLInputElement::ShouldSaveAndRestoreFormControlState() const {
    if (!input_type_->ShouldSaveAndRestoreFormControlState())
      return false;
@@ -1129,7 +1310,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    return TextControlElement::ShouldSaveAndRestoreFormControlState();
  }
  
-@@ -947,6 +999,12 @@ void HTMLInputElement::ParseAttribute(
+@@ -947,6 +1000,12 @@ void HTMLInputElement::ParseAttribute(
      // We only need to setChanged if the form is looking at the default value
      // right now.
      if (!HasDirtyValue()) {
@@ -1142,7 +1323,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
        if (input_type_->GetValueMode() == ValueMode::kValue) {
          non_attribute_value_ = ConvertSanitizedValueToStateValue(
              *input_type_, SanitizeValue(value));
-@@ -1065,6 +1123,25 @@ void HTMLInputElement::ParseAttribute(
+@@ -1065,6 +1124,25 @@ void HTMLInputElement::ParseAttribute(
      ListAttributeTargetChanged();
      PseudoStateChanged(CSSSelector::kPseudoHasDatalist);
      UseCounter::Count(GetDocument(), WebFeature::kListAttribute);
@@ -1168,7 +1349,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    } else if (name == html_names::kWebkitdirectoryAttr) {
      TextControlElement::ParseAttribute(params);
      UseCounter::Count(GetDocument(), WebFeature::kPrefixedDirectoryAttribute);
-@@ -1424,6 +1501,12 @@ void HTMLInputElement::setValueForBinding(const String& value,
+@@ -1424,6 +1502,12 @@ void HTMLInputElement::setValueForBinding(const String& value,
                                        "to the empty string.");
      return;
    }
@@ -1181,7 +1362,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    String old_value = this->Value();
    bool was_autofilled = IsAutofilled();
    bool value_changed = old_value != value;
-@@ -1446,6 +1529,14 @@ void HTMLInputElement::SetValue(const String value,
+@@ -1446,6 +1530,14 @@ void HTMLInputElement::SetValue(const String value,
    if (!input_type_->CanSetValue(value))
      return;
  
@@ -1196,7 +1377,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    const bool had_suggested_value = !SuggestedValue().empty();
    // Clear the suggested value. Use the base class version to not trigger a view
    // update.
-@@ -1688,6 +1779,14 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
+@@ -1688,6 +1780,22 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
    }
  
    auto* keyboard_event = DynamicTo<KeyboardEvent>(evt);
@@ -1208,10 +1389,32 @@ index 33f5d0b637b86..4dc206d879b4c 100644
 +      return;
 +    }
 +  }
++  if (keyboard_event && RevealButtonHasFocus()) {
++    // Project Incubator: a key on the focused reveal button does what it does
++    // on any other button, so the field's own key handling (such as Escape
++    // clearing a search field) doesn't run. Editor types nothing.
++    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
++    TextControlElement::DefaultEventHandler(evt);
++    return;
++  }
    if (keyboard_event && evt.type() == event_type_names::kKeydown) {
      input_type_view_->HandleKeydownEvent(*keyboard_event);
      if (evt.DefaultHandled())
-@@ -1955,6 +2054,13 @@ bool HTMLInputElement::MatchesReadWritePseudoClass() const {
+@@ -1752,6 +1860,13 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
+   }
+ 
+   if (mouse_event && evt.type() == event_type_names::kMousedown) {
++    // Project Incubator: pressing on the field (or its button) takes the
++    // button's focus back to the field, where typing works again.
++    // TODO: arronei: a mousedown on the button also clears it; the spec
++    // doesn't say whether a pointer press focuses the button.
++    if (evt.isTrusted()) {
++      SetRevealButtonFocused(false);
++    }
+     input_type_view_->HandleMouseDownEvent(*mouse_event);
+     if (evt.DefaultHandled())
+       return;
+@@ -1955,6 +2070,13 @@ bool HTMLInputElement::MatchesReadWritePseudoClass() const {
    return input_type_->SupportsReadOnly() && !IsDisabledOrReadOnly();
  }
  
@@ -1225,7 +1428,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  AppearanceValue HTMLInputElement::AutoAppearance() const {
    return input_type_view_->AutoAppearance();
  }
-@@ -2060,6 +2166,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2060,6 +2182,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
    TextControlElement::RemovedFrom(insertion_point);
    DCHECK(!isConnected());
    SetListAttributeTargetObserver(nullptr);
@@ -1234,7 +1437,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  
    if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      HTMLSelectElement::SelectOptgroupDatalist result =
-@@ -2111,6 +2219,8 @@ void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
+@@ -2111,6 +2235,8 @@ void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
          *this, reason);
    }
    input_type_view_->DisabledAttributeChanged(reason);
@@ -1243,7 +1446,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
  }
  
  void HTMLInputElement::SelectColorInColorChooser(const Color& color) {
-@@ -2596,6 +2706,293 @@ void HTMLInputElement::SetShouldRevealPassword(
+@@ -2596,6 +2722,315 @@ void HTMLInputElement::SetShouldRevealPassword(
    }
  }
  
@@ -1466,6 +1669,14 @@ index 33f5d0b637b86..4dc206d879b4c 100644
 +  if (reveal_state_->button_focused == focused) {
 +    return;
 +  }
++  if (focused) {
++    // Commit a composition while the field still takes text, so nothing is
++    // committed into it after the button has the focus.
++    if (LocalFrame* frame = GetDocument().GetFrame()) {
++      frame->GetInputMethodController().FinishComposingText(
++          InputMethodController::kKeepSelection);
++    }
++  }
 +  reveal_state_->button_focused = focused;
 +  // The UA style sheet draws a focus ring on the button with this class.
 +  if (Element* button = RevealButtonElement()) {
@@ -1476,6 +1687,20 @@ index 33f5d0b637b86..4dc206d879b4c 100644
 +      button->classList().Remove(focused_class);
 +    }
 +  }
++}
++
++bool HTMLInputElement::RevealButtonHasFocus() const {
++  return RuntimeEnabledFeatures::RevealAttributeEnabled() && reveal_state_ &&
++         reveal_state_->button_focused;
++}
++
++// static
++bool HTMLInputElement::HasFocusedRevealButton(const Document& document) {
++  if (!RuntimeEnabledFeatures::RevealAttributeEnabled()) {
++    return false;
++  }
++  auto* input = DynamicTo<HTMLInputElement>(document.FocusedElement());
++  return input && input->RevealButtonHasFocus();
 +}
 +
 +void HTMLInputElement::ToggleRevealedFromUser() {
@@ -1522,9 +1747,9 @@ index 33f5d0b637b86..4dc206d879b4c 100644
 +      event.SetDefaultHandled();
 +      return;
 +    }
-+    // TODO: arronei: other keys go to the field, and focus moves back from
-+    // the button to it.
-+    SetRevealButtonFocused(false);
++    // Other keys type nothing in the field, and focus stays on the button.
++    // DefaultEventHandler() skips the field's own key handling, and Editor and
++    // InputMethodController check RevealButtonHasFocus().
 +  }
 +  // Alt+F8 works like the reveal button, as it does for the PasswordReveal
 +  // feature's button.
@@ -1538,7 +1763,7 @@ index 33f5d0b637b86..4dc206d879b4c 100644
    if (!RuntimeEnabledFeatures::AriaNotifyEnabled(GetExecutionContext())) {
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index 7e133858c627a..a84fc9f0b30de 100644
+index 7e133858c627a..346c89a1c23c6 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -49,10 +49,13 @@ class HTMLDataListElement;
@@ -1564,7 +1789,7 @@ index 7e133858c627a..a84fc9f0b30de 100644
    AppearanceValue AutoAppearance() const;
  
    void setRangeText(const String& replacement, ExceptionState&) final;
-@@ -370,6 +375,30 @@ class CORE_EXPORT HTMLInputElement
+@@ -370,6 +375,37 @@ class CORE_EXPORT HTMLInputElement
                                 PasswordVisibilityAnnouncement announcement);
    bool ShouldRevealPassword() const { return should_reveal_password_; }
  
@@ -1591,11 +1816,18 @@ index 7e133858c627a..a84fc9f0b30de 100644
 +  // Hides the password of every revealed input in `document`, for when the
 +  // page is hidden.
 +  static void HideRevealedPasswords(Document& document);
++  // Whether the reveal button has the focus. DOM focus stays on the field, so
++  // the editing and input method paths check this to type nothing.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button
++  bool RevealButtonHasFocus() const;
++  // Whether the focused element of `document` is an input whose reveal button
++  // has the focus.
++  static bool HasFocusedRevealButton(const Document& document);
 +
    void DispatchSimulatedEnter();
    AXObject* PopupRootAXObject();
    void DidNotifySubtreeInsertionsToDocument() override;
-@@ -539,6 +568,18 @@ class CORE_EXPORT HTMLInputElement
+@@ -539,6 +575,18 @@ class CORE_EXPORT HTMLInputElement
    void UpdateHasBeenPasswordField(const AtomicString& new_type_name);
  
    void AnnouncePasswordVisibility();
@@ -1614,7 +1846,7 @@ index 7e133858c627a..a84fc9f0b30de 100644
  
    void SubtreeHasChanged() final;
  
-@@ -599,6 +640,9 @@ class CORE_EXPORT HTMLInputElement
+@@ -599,6 +647,9 @@ class CORE_EXPORT HTMLInputElement
    // also updated in HTMLInputElement::InsertedInto. See
    // HTMLSelectElement::WalkAncestorsForRelatedParts.
    Member<ContainerNode> nearest_ancestor_select_child_;
@@ -2309,10 +2541,10 @@ index 0000000000000..0a3b0f81d8ceb
 +  revealed masked text field that keeps it in the Text state, hide the value.
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..a05b03ca3a762
+index 0000000000000..c2eb7f36f1bab
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,413 @@
 +# Reveal attribute: requirements and tests
 +
 +Every testable requirement in the [Reveal Attribute spec](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/),
@@ -2331,7 +2563,7 @@ index 0000000000000..a05b03ca3a762
 +activation, keys, or the clipboard permission, run by `tools/run-tests.mjs`), **manual** (a person, with a page in
 +[manual/](manual/) or the [native demo](../demo/)).
 +
-+Summary: 101 requirements. **73 covered**, **22 partly** (manual only, or in part: the reveal button is drawn by the
++Summary: 103 requirements. **74 covered**, **23 partly** (manual only, or in part: the reveal button is drawn by the
 +browser and no web-exposed or WebDriver API can press it or find it, and neither can one make the browser autofill,
 +hide the page, or read the console, spelling marks, input methods, the password manager, form history, which glyph a
 +masking character is, or what a screen reader is told), **0 gaps**, **6 untestable** (an optional "may", a
@@ -2340,7 +2572,7 @@ index 0000000000000..a05b03ca3a762
 +
 +Before the first pass the tests had 35 subtests in 5 files, and none passed in stock Chromium. That pass left 131
 +subtests in 9 files and three manual tests. The spec change added masked.html and brought the suite to 160 subtests.
-+Now there are 187 subtests in 10 files and four manual tests with 20 Pass/Fail steps and 2 informational steps (a
++Now there are 189 subtests in 10 files and four manual tests with 20 Pass/Fail steps and 2 informational steps (a
 +"should" and a "may", with no Pass or Fail), and only the two no-regression guards in
 +[baseline-passes.json](baseline-passes.json) pass without the feature.
 +
@@ -2375,8 +2607,10 @@ index 0000000000000..a05b03ca3a762
 +| RV-25 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Activating the button hides a revealed password, and reveals a hidden one (with the events). | manual/reveal-button-manual.html step 1; native demo look check | manual | partly: testdriver can't point at the button |
 +| RV-26 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | The button "must not be activatable" while the field cannot be revealed. | manual/reveal-button-manual.html steps 4 (disabled) and 6 (autofill) | manual | partly: as above |
 +| RV-27 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | The user agent may stop drawing the button while the field cannot be revealed, and while the value is empty. | — | — | untestable: optional ("may") |
-+| RV-28 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | While the field has `reveal`, and its button is rendered and can be activated, the button "must be a tab stop of its own", straight after the field: Tab in the field moves to the button, and Tab again moves on. | masked.html: "the reveal button of a field with reveal is a tab stop after the field", "the reveal button of a masked text field is a tab stop after the field", "a text field without reveal has no tab stop of its own, while a field with reveal has one"; manual/reveal-button-manual.html step 2; manual/masked-field-manual.html step 2; native demo look check "The button is a tab stop straight after the field, …" | testdriver + manual | covered (pressing the button once it has focus is manual: the key isn't specified, RV-72) |
++| RV-28 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | While the field has `reveal`, and its button is rendered and can be activated, the button "must be a tab stop of its own", straight after the field: Tab in the field moves to the button, and Tab again moves on. | masked.html: "the reveal button of a field with reveal is a tab stop after the field", "the reveal button of a masked text field is a tab stop after the field", "a text field without reveal has no tab stop of its own, while a field with reveal has one"; manual/reveal-button-manual.html step 2; manual/masked-field-manual.html step 2; native demo look check "The button is a tab stop straight after the field, …" | testdriver + manual | covered (for the keys, see RV-102 and RV-103) |
 +| RV-29 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Focusing the button doesn't move focus away from the element: `activeElement` is still the element, no `blur` fires, and the password stays as it is (also #hiding-again and #a11y). | masked.html: "pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no blur fires, and the password stays as it is" (a revealed field and a hidden one); the three tab stop subtests of RV-28 (the value stays revealed); manual/reveal-button-manual.html step 2 | testdriver + manual | covered |
++| RV-102 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | While the button has the focus, nothing is typed in the field: characters, Backspace, Delete, pasting, and input methods leave the value, and no `beforeinput` or `input` fires. Shift+Tab goes back to the field, whose selection is where it was. | masked.html: "keys other than Space, Enter, and Tab don't edit the field while its reveal button has the focus, and the caret stays in place"; manual/reveal-button-manual.html step 2 (pasting) | testdriver + manual | partly: input methods are not tested |
++| RV-103 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Space and Enter press the focused button, and don't type in the field or submit its form. | masked.html: "keys other than Space, Enter, and Tab don't edit the field while its reveal button has the focus, and the caret stays in place", "Enter on the focused reveal button presses it and does not submit the form" | testdriver | covered |
 +| RV-30 | [#the-reveal-button](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-button) | Note: activating the button doesn't run the input activation behavior or fire `click`, `input`, or `change` at the element. | manual/reveal-button-manual.html step 1 (the status line lists the events at the field) | manual | partly: as above |
 +| RV-31 | [#hiding-again](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again) | Hide when the field can no longer be revealed: `reveal` removed (content or IDL attribute), disabled (also by a fieldset), removed from the document (also with its form, or moved), at once, with a `reveal` event. Changing back doesn't reveal again. | hiding.html: "the password hides when the reveal attribute is removed", "… when the field is disabled", "… when a fieldset around the field is disabled", "… when the field is removed from the document", the "the password hides at once when …, and reveal fires" subtests for each change, and the "hiding when … fires beforereveal, then reveal" subtests (`reveal` removed, disabled, fieldset disabled, removed); masked.html: "a revealed masked text field hides when the reveal attribute is removed", "… when the field is disabled", "… when the type changes to a state that is not obscured" | testdriver | covered |
 +| RV-32 | [#hiding-again](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again) | Changes that keep the field revealable and its `type` in the same state don't hide it: other attributes, a new `reveal` value, `type="PASSWORD"`, and on a masked text field `type="TEXT"`, an unknown `type`, or no `type`. | hiding.html: "changes that keep the field revealable, such as other attributes or a new reveal value, leave it revealed", "setting the type attribute to \"PASSWORD\", the Password state in another case, leaves the password revealed"; masked.html: "a type attribute that keeps a masked text field in the Text state leaves it revealed" | testdriver | covered (derived: nothing else runs hide the password) |
@@ -2419,7 +2653,7 @@ index 0000000000000..a05b03ca3a762
 +| RV-69 | [#not-a-text-field](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#not-a-text-field) | A revealed field submits as a password field. | type.html: "a revealed field submits like any password field" | testdriver | covered |
 +| RV-70 | [#changes-to-html](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#changes-to-html) | The integration steps (content attribute and IDL lists, the attribute index, the events index, pseudo-classes). | — | — | untestable: editorial; the behavior they carry is in the rows above |
 +| RV-71 | [#a11y](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y) | The button is exposed as a toggle button, a child of the field, with a localized name such as "Show password" and a pressed state that follows the revealed state. | manual/assistive-technology-manual.html step 1; native demo look check | manual | partly: the button isn't an element, so testdriver's role and label commands can't reach it |
-+| RV-72 | [#a11y](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y) | It "must be operable with the keyboard": on a field with `reveal` it is a tab stop of its own, straight after the field; focusing the button doesn't hide the password. | the tab stop rows, RV-28 and RV-29; pressing the focused button from the keyboard: manual/reveal-button-manual.html step 2, manual/masked-field-manual.html step 2 | testdriver + manual | partly: the tab stop is automated; which key presses the button isn't specified, so pressing it is manual |
++| RV-72 | [#a11y](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y) | It "must be operable with the keyboard": on a field with `reveal` it is a tab stop of its own, straight after the field; focusing the button doesn't hide the password. | the tab stop rows, RV-28 and RV-29; pressing the focused button from the keyboard: manual/reveal-button-manual.html step 2, manual/masked-field-manual.html step 2 | testdriver + manual | partly: the tab stop and the keys are automated (RV-28, RV-29, RV-102, RV-103); a person's check with the real button is manual |
 +| RV-73 | [#a11y](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y) | The user agent "should" make assistive technologies announce a change of the state, also when it didn't come from the button. | manual/assistive-technology-manual.html step 2 (informational: no Pass or Fail) | manual | partly: a "should", and announcements need a screen reader |
 +| RV-74 | [#a11y](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y) | While the value shows, assistive technologies may read it; it isn't read later, because it hides on blur. | manual/assistive-technology-manual.html step 3 (informational: no Pass or Fail) | manual | untestable automatically: "may", and needs a screen reader |
 +| RV-75 | [#a11y](https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#a11y) | The button must be large enough to press; authors must not make it invisible or too small; authors who draw their own control should use a real control. | — | — | untestable: needs human judgment, and the rest is advice for authors |
@@ -2454,7 +2688,7 @@ index 0000000000000..a05b03ca3a762
 +
 +`node tools/run-tests.mjs --baseline reveal-attribute`, run in a stock Chromium, fails if any subtest passes that isn't
 +in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before the first pass, 0 of 35 subtests passed
-+in stock Chromium, and the proposal had no baseline-passes.json. Now 2 of 187 pass, both guards, and `--baseline`
++in stock Chromium, and the proposal had no baseline-passes.json. Now 2 of 189 pass, both guards, and `--baseline`
 +exits 0:
 +
 +| Subtest | Why it passes without the feature |
@@ -2562,7 +2796,7 @@ index 0000000000000..a05b03ca3a762
 +Before the first pass 32 of 35 subtests passed with the polyfill, and expected-failures.json listed the other 3. After
 +it 99 of 131 passed. The spec change updated the polyfill (masked text fields, the warning, hiding on any change of
 +`type`, and canceling `copy` and `cut`, which took "copying a revealed password …" off the list) and left 123 of 160
-+passing. Now 137 of 187 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with
++passing. Now 139 of 189 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with
 +`--update-expectations` after every failure was triaged, lists 50. Each is in the polyfill README's
 +[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind:
 +
@@ -2702,8 +2936,8 @@ index 0000000000000..a05b03ca3a762
 +    password field, removing `reveal` from a revealed password field leaves it revealable by that definition, yet
 +    #hiding-again gives "its reveal attribute is removed" as an example of a field that can no longer be revealed. The
 +    tests expect it to hide, as the example says.
-+13. **The tab stop's details.** The spec doesn't say which key presses the focused button (the manual steps say Space
-+    or Enter), whether a field with `tabindex="-1"` or a positive `tabindex` changes the button's place in the order,
++13. **The tab stop's details.** Settled in part by the owner on 2026-12-25: Space and Enter press the focused button, and nothing is typed in the field while the
++    button has the focus (RV-102, RV-103). The spec still doesn't say whether a field with `tabindex="-1"` or a positive `tabindex` changes the button's place in the order,
 +    or what `:focus` and `:focus-visible` match while the button has focus (the last is an open issue in the spec).
 +    The user agent may stop drawing the button while the value is empty, so the tab stop can come and go as the user
 +    types. The tests use fields with a value and no `tabindex`, and press Tab once from the field.
@@ -2847,10 +3081,10 @@ index 0000000000000..ad9b94c35322f
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..d7bb4a5b8f21a
+index 0000000000000..d763ab07e487e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
-@@ -0,0 +1,353 @@
+@@ -0,0 +1,354 @@
 +<!doctype html>
 +<title>reveal attribute: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/">
@@ -3082,11 +3316,12 @@ index 0000000000000..d7bb4a5b8f21a
 +    await nextTask(t);
 +    input.focus();
 +    await test_driver.send_keys(input, TAB);
-+    await test_driver.send_keys(input, 'x');
-+    assert_equals(input.value, 'hunter2x', 'another key goes to the field');
-+    await test_driver.send_keys(input, TAB);
-+    assert_equals(document.activeElement, input, 'focus went back to the field, so Tab reaches the button again');
-+  }, 'typing while the reveal button is focused types in the field');
++    const events = [];
++    for (const type of ['beforeinput', 'input']) input.addEventListener(type, () => events.push(type));
++    await new test_driver.Actions().keyDown('x').keyUp('x').send(); // Where the focus is; send_keys() can focus the field first.
++    assert_equals(input.value, 'hunter2', 'a letter on the focused button is not typed in the field');
++    assert_array_equals(events, [], 'and fires no beforeinput or input');
++  }, 'typing while the reveal button is focused types nothing');
 +
 +  promise_test(async (t) => {
 +    const [input, next] = fieldAndNext(t, 'type="password" value="hunter2" reveal');
@@ -4641,10 +4876,10 @@ index 0000000000000..337bffa290f95
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/manual/reveal-button-manual.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/manual/reveal-button-manual.html
 new file mode 100644
-index 0000000000000..9f3a0f81508c8
+index 0000000000000..041888a047122
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/manual/reveal-button-manual.html
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,172 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>reveal attribute: the reveal button, autofill, and hiding when the page is hidden (manual)</title>
@@ -4700,7 +4935,8 @@ index 0000000000000..9f3a0f81508c8
 +  <p>Press the reveal button with the mouse, so the password shows. Click in the password field, then use only the
 +    keyboard. Press Tab once: focus should move to the reveal button, which is a tab stop of its own straight after
 +    the field, and not to "Next field". The password should still show, and the status line should still show focus on
-+    the field and list no <code>blur</code>. Press the button from the keyboard (Space or Enter): the password should
++    the field and list no <code>blur</code>. Type a letter and paste some text: the password should not change.
++    Press the button from the keyboard (Space or Enter): the password should
 +    be hidden. Press Tab again: focus should move on to "Next field".</p>
 +</div>
 +
@@ -4818,10 +5054,10 @@ index 0000000000000..9f3a0f81508c8
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/masked.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/masked.html
 new file mode 100644
-index 0000000000000..c5df1aadd5084
+index 0000000000000..45d869b8d209b
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/masked.html
-@@ -0,0 +1,488 @@
+@@ -0,0 +1,528 @@
 +<!doctype html>
 +<title>reveal attribute: masked text fields and the masked-character property</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#masked-fields">
@@ -4831,6 +5067,7 @@ index 0000000000000..c5df1aadd5084
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
 +<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
 +<script src="/resources/testdriver-vendor.js"></script>
 +<script src="resources/reveal.js"></script>
 +<style>
@@ -5005,6 +5242,9 @@ index 0000000000000..c5df1aadd5084
 +
 +  // The reveal button is a tab stop.
 +
++  // Presses a key where the focus is. send_keys() can focus the element it is given first.
++  const pressFocused = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++
 +  promise_test(async (t) => {
 +    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-tab"><input id="rv-mask-tab-next">');
 +    const input = $('rv-mask-tab');
@@ -5016,7 +5256,7 @@ index 0000000000000..c5df1aadd5084
 +    await test_driver.send_keys(input, '\uE004');
 +    assert_not_equals(document.activeElement, next, 'on a field with reveal, the reveal button is a tab stop straight after the field, so one Tab should not reach the next field (#the-reveal-button)');
 +    assert_true(input.revealed, 'focusing the reveal button does not hide the password (#the-reveal-button, #hiding-again)');
-+    await test_driver.send_keys(document.activeElement, '\uE004');
++    await pressFocused('\uE004');
 +    assert_equals(document.activeElement, next, 'a second Tab should reach the next field (#the-reveal-button)');
 +    assert_false(input.revealed, 'and focus has now left the field, so the password hides (#hiding-again)');
 +  }, 'the reveal button of a field with reveal is a tab stop after the field');
@@ -5284,6 +5524,42 @@ index 0000000000000..c5df1aadd5084
 +    assert_equals(document.activeElement, hidden, 'the same for a field whose password is hidden (#the-reveal-button)');
 +    assert_false(hidden.revealed, 'and its password stays as it is: hidden (#the-reveal-button)');
 +  }, 'pressing Tab in a field with reveal moves to its reveal button: activeElement is still the field, no blur fires, and the password stays as it is');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="password" value="hunter2" reveal id="rv-mask-keys">');
++    const input = $('rv-mask-keys');
++    await nextTask(t);
++    input.focus();
++    input.setSelectionRange(2, 2);
++    const events = [];
++    for (const type of ['beforeinput', 'input']) input.addEventListener(type, () => events.push(type));
++    await pressFocused('\uE004');
++    for (const [key, name] of [['x', 'a letter'], ['\uE003', 'Backspace'], ['\uE017', 'Delete']]) {
++      await pressFocused(key);
++      assert_equals(input.value, 'hunter2', `${name} on the focused reveal button leaves the value as it is (#the-reveal-button)`);
++    }
++    assert_array_equals(events, [], 'and no beforeinput or input fires (#the-reveal-button)');
++    await pressFocused(' ');
++    assert_true(input.revealed, 'the button still has the focus: Space presses it (#the-reveal-button)');
++    assert_equals(input.value, 'hunter2', 'and types nothing (#the-reveal-button)');
++    await new test_driver.Actions().keyDown('\uE008').keyDown('\uE004').keyUp('\uE004').keyUp('\uE008').send();
++    assert_equals(document.activeElement, input, 'Shift+Tab goes back to the field (#the-reveal-button)');
++    await pressFocused('y');
++    assert_equals(input.value, 'huynter2', 'where typing works again, at the place where the caret was (#the-reveal-button)');
++  }, 'keys other than Space, Enter, and Tab don\'t edit the field while its reveal button has the focus, and the caret stays in place');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<form id="rv-mask-enter-form"><input type="password" value="hunter2" reveal id="rv-mask-enter"><button>Sign in</button></form>');
++    const input = $('rv-mask-enter');
++    let submits = 0;
++    $('rv-mask-enter-form').addEventListener('submit', (event) => { event.preventDefault(); submits++; });
++    await nextTask(t);
++    input.focus();
++    await pressFocused('\uE004');
++    await pressFocused('\uE007');
++    assert_true(input.revealed, 'Enter presses the focused reveal button (#the-reveal-button)');
++    assert_equals(submits, 0, 'and does not submit the form (#the-reveal-button)');
++  }, 'Enter on the focused reveal button presses it and does not submit the form');
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, '<input type="text" value="1234" reveal id="rv-mask-tab-text"><input id="rv-mask-tab-text-next">');

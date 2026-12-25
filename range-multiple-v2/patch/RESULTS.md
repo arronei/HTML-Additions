@@ -528,11 +528,11 @@ No per-test record: this check ran before the results page existed, or has no te
 
 ## Works
 
-**Passed**: 142/142 proposal tests and the patch's own web tests (10 passed, 2 skipped) on Chromium 82d80ef58c (one-off build, 2026-12-25). Memory (ASan) and performance not run on this build.
+**Passed**: 156/157 proposal tests on Chromium 82d80ef58c (one-off build, 2026-12-25). The one failure is the known gap: an input's box isn't updated after an input is added or shown. The patch's own web tests: 10 of 11 files pass (2 skipped); the failing file has the same gap. Memory (ASan) and performance not run on this build.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/range-multiple-v2`.
 
-Ran 2026-12-25 07:52 UTC on Chromium an unrecorded revision.
+Ran 2026-12-25 14:00 UTC on Chromium an unrecorded revision.
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Memory safety
@@ -545,11 +545,11 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Not passed**: Existing Chromium tests: 90 passed, 25 skipped, 1 failed: rangegroup-lifecycle.tentative.html, where the spec asks for the change event the test says shouldn't fire (see the gaps). One-off build, 2026-12-25.
+**Not passed**: Existing Chromium tests: 87 passed, 25 skipped, 2 failed because of the patch: rangegroup-disabled-state and rangegroup-lifecycle. Both look like wrong tests and are waiting for review. Two webexposed listing tests also fail with the flags off. One-off build, 2026-12-25.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-Ran 2026-12-25 07:52 UTC on Chromium an unrecorded revision.
+Ran 2026-12-25 14:00 UTC on Chromium an unrecorded revision.
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Performance
@@ -562,10 +562,10 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Pending**
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Independent review, security included: ready. Open low-risk notes: a drag can outlast its end if the page takes mouse capture and cancels pointermove; a pen lifted outside the group can leave its drag on; the lostpointercapture test in review-fixes.html can't fail, so it proves nothing.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

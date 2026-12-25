@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`json-enctype.patch`](json-enctype.patch) · <a href="json-enctype.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=json-enctype), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`1e0e8cc03e61c0029281d3878fa1d25c2400d044`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-25: it applied, built, and passed 248 of 248 tests |
 | Runtime flag | `JsonEnctype` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 48/49 proposal tests; web_tests: 3 tests ran as expected, 1 didn't: New failures: wpt_internal/json-enctype/encoding.https.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 248/248 proposal tests; web_tests: All 14 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 431 tests ran as expected (423 passed, 8 didn't), 10 didn't: 7 of them also fail without the feature. New failures: wpt_internal/json-enctype/paths.https.html, wpt_internal/json-enctype/method-and-submitter.https.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 420 tests ran as expected (413 passed, 7 didn't), 7 didn't: 7 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -104,8 +104,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 1e0e8cc03e61c0029281d3878fa1d25c2400d044
-git checkout -b incubator/json-enctype 1e0e8cc03e61c0029281d3878fa1d25c2400d044
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/json-enctype 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/json-enctype.patch
 ```
@@ -237,3 +237,13 @@ Checked against the spec's new second action check (no code change; see gaps).
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "json-enctype patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [JSON form submission](https://github.com/arronei/HTML-Additions/tree/main/json-enctype) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

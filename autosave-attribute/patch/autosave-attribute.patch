@@ -1,4 +1,4 @@
-From 5968106386eeb9d15dc73eacf4c4127f13aadfb1 Mon Sep 17 00:00:00 2001
+From 0bea47317ddc2cbcea223f5363af2b367913784a Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:36:03 -0800
 Subject: [PATCH] [Project Incubator] The autosave attribute on <form>
@@ -31,10 +31,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_form_element.cc      | 129 +++
  .../core/html/forms/html_form_element.h       |  44 +
  .../core/html/forms/html_form_element.idl     |   5 +
- .../core/html/forms/html_input_element.cc     |  25 +
+ .../core/html/forms/html_input_element.cc     |  49 +-
  .../core/html/forms/html_input_element.h      |   8 +
  .../core/html/forms/html_option_element.cc    |  21 +
  .../core/html/forms/html_option_element.h     |   2 +
+ .../core/html/forms/html_select_element.cc    |  14 +
  .../core/html/forms/html_text_area_element.cc |  23 +
  .../core/html/forms/html_text_area_element.h  |   6 +
  .../core/html/forms/listed_element.cc         |   8 +
@@ -67,7 +68,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../autosave-attribute/shadow-trees.html      | 160 ++++
  .../autosave-attribute/stale.html             | 157 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 54 files changed, 5349 insertions(+)
+ 55 files changed, 5386 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
@@ -1594,7 +1595,7 @@ index 03278a244c373..1bb1036230bf1 100644
 +    [RuntimeEnabled=AutosaveAttribute] void clearDraft();
  };
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..621878bbf9705 100644
+index 33f5d0b637b86..0dd8c8e8d3e0c 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -32,6 +32,7 @@
@@ -1623,7 +1624,7 @@ index 33f5d0b637b86..621878bbf9705 100644
      if (checked)
        SetChecked(checked);
      dirty_checkedness_ = false;
-@@ -1256,6 +1261,9 @@ void HTMLInputElement::SetChecked(bool now_checked,
+@@ -1256,14 +1261,39 @@ void HTMLInputElement::SetChecked(bool now_checked,
    SetAutofillState(autofill_state);
  
    dirty_checkedness_ = true;
@@ -1633,7 +1634,38 @@ index 33f5d0b637b86..621878bbf9705 100644
    if (Checked() == now_checked)
      return;
  
-@@ -1295,6 +1303,17 @@ void HTMLInputElement::SetChecked(bool now_checked,
+   input_type_->WillUpdateCheckedness(now_checked);
+   is_checked_ = now_checked;
+ 
+-  if (RadioButtonGroupScope* scope = GetRadioButtonGroupScope())
++  if (RadioButtonGroupScope* scope = GetRadioButtonGroupScope()) {
++    // Project Incubator: applying a checked attribute unchecks the radio
++    // button that was checked, which isn't an edit of it either: keep its
++    // dirty checkedness flag, and don't make the form pending (autosave
++    // attribute).
++    HTMLInputElement* unchecked = nullptr;
++    bool unchecked_was_dirty = false;
++    if (applying_checked_attribute_ && now_checked &&
++        RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++      unchecked = scope->CheckedButtonForGroup(GetName());
++      if (unchecked == this) {
++        unchecked = nullptr;
++      }
++      if (unchecked) {
++        unchecked_was_dirty = unchecked->dirty_checkedness_;
++        unchecked->applying_checked_attribute_ = true;
++      }
++    }
+     scope->UpdateCheckedState(this);
++    if (unchecked) {
++      unchecked->applying_checked_attribute_ = false;
++      unchecked->dirty_checkedness_ = unchecked_was_dirty;
++    }
++  }
+   InvalidateIfHasEffectiveAppearance();
+   SetNeedsValidityCheck();
+ 
+@@ -1295,6 +1325,17 @@ void HTMLInputElement::SetChecked(bool now_checked,
    SetAutofillState(autofill_state);
  
    PseudoStateChanged(CSSSelector::kPseudoChecked);
@@ -1651,7 +1683,7 @@ index 33f5d0b637b86..621878bbf9705 100644
  }
  
  void HTMLInputElement::setIndeterminate(bool new_value) {
-@@ -1495,6 +1514,9 @@ void HTMLInputElement::SetNonAttributeValue(const String& sanitized_value) {
+@@ -1495,6 +1536,9 @@ void HTMLInputElement::SetNonAttributeValue(const String& sanitized_value) {
    DCHECK_EQ(input_type_->GetValueMode(), ValueMode::kValue);
    non_attribute_value_ = sanitized_value;
    has_dirty_value_ = true;
@@ -1661,7 +1693,7 @@ index 33f5d0b637b86..621878bbf9705 100644
    DidUpdateValue();
    SetNeedsValidityCheck();
    input_type_->InRangeChanged();
-@@ -1583,6 +1605,9 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
+@@ -1583,6 +1627,9 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
    SetValueBeforeFirstUserEditIfNotSet();
    non_attribute_value_ = value;
    has_dirty_value_ = true;
@@ -1672,7 +1704,7 @@ index 33f5d0b637b86..621878bbf9705 100644
    if (InnerEditorElement()) {
      needs_to_update_view_value_ = false;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index 7e133858c627a..afc1daf41bff4 100644
+index 7e133858c627a..8524849e6796a 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -187,6 +187,11 @@ class CORE_EXPORT HTMLInputElement
@@ -1687,16 +1719,16 @@ index 7e133858c627a..afc1daf41bff4 100644
  
    String SanitizeValue(const String&) const;
  
-@@ -570,6 +575,9 @@ class CORE_EXPORT HTMLInputElement
-   unsigned has_non_empty_list_ : 1 = false;
-   unsigned state_restored_ : 1 = false;
-   unsigned parsing_in_progress_ : 1 = false;
+@@ -581,6 +586,9 @@ class CORE_EXPORT HTMLInputElement
+   unsigned is_shadow_tree_creation_scheduled_ : 1 = false;
+   unsigned scheduled_shadow_tree_creation_index_hint_
+       : kShadowTreeCreationIndexBits = 0;
 +  // Project Incubator: true while the checked attribute is applied, which
 +  // isn't an edit (autosave attribute).
 +  bool applying_checked_attribute_ = false;
-   unsigned can_receive_dropped_files_ : 1 = false;
-   unsigned should_reveal_password_ : 1 = false;
-   unsigned needs_to_update_view_value_ : 1 = true;
+   Member<InputType> input_type_;
+   Member<InputTypeView> input_type_view_;
+   // The ImageLoader must be owned by this element because the loader code
 diff --git a/third_party/blink/renderer/core/html/forms/html_option_element.cc b/third_party/blink/renderer/core/html/forms/html_option_element.cc
 index 7d12bef7f8fa3..16657c4e4ff70 100644
 --- a/third_party/blink/renderer/core/html/forms/html_option_element.cc
@@ -1763,6 +1795,38 @@ index 7eee895efebe1..9d56b96048079 100644
  
    HTMLElement* formForBinding() const override;
    bool SpatialNavigationFocused() const;
+diff --git a/third_party/blink/renderer/core/html/forms/html_select_element.cc b/third_party/blink/renderer/core/html/forms/html_select_element.cc
+index ce7288d882c45..a22794baf377e 100644
+--- a/third_party/blink/renderer/core/html/forms/html_select_element.cc
++++ b/third_party/blink/renderer/core/html/forms/html_select_element.cc
+@@ -1247,6 +1247,13 @@ void HTMLSelectElement::SelectOptionFromPopoverPickerOrListbox(
+   if (!UsesMenuList() || IsMultiple()) {
+     option->SetSelectedState(!option->Selected());
+     option->SetDirty(true);
++    // Project Incubator: the select is changed only now, so tell the form
++    // owner about the user's pick (autosave attribute, #saving).
++    if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++      if (HTMLFormElement* form = Form()) {
++        form->MarkAutosavePending(*this);
++      }
++    }
+     if (!IsMultiple()) {
+       // TODO(crbug.com/357649033): Consider using last_on_change_option_ to
+       // avoid needing to iterate options here. It currently only works for
+@@ -1726,6 +1733,13 @@ void HTMLSelectElement::SelectOptionByAccessKey(HTMLOptionElement* option) {
+                  kDispatchInputAndChangeEventFlag | kDeselectOtherOptionsFlag);
+   }
+   option->SetDirty(true);
++  // Project Incubator: the select is changed only now, so tell the form owner
++  // about the user's pick (autosave attribute, #saving).
++  if (RuntimeEnabledFeatures::AutosaveAttributeEnabled()) {
++    if (HTMLFormElement* form = Form()) {
++      form->MarkAutosavePending(*this);
++    }
++  }
+ 
+   // Whether the option was selected or de-selected, we need to set it as the
+   // active descendant by calling SetListBoxActiveSelection here. Otherwise,
 diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 index 269278ed387f6..27c5dbb782139 100644
 --- a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc

@@ -29,9 +29,9 @@ Ran 2026-12-26 10:05 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Pending**: partly run. No memory errors and no leaks under AddressSanitizer in the patch's own 12 web test files, in a build with other patches and all their features on. The existing Chromium tests that this check also covers (the regression folders) haven't been run under AddressSanitizer yet.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -39,7 +39,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -77,4 +77,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/reveal-attribute/hiding.html`: The proposal's test puts the text cursor at the end of the field before it types. No assertion changed.
   - Why: In content_shell the cursor starts at the beginning of the field. Approved on 2026-12-25.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

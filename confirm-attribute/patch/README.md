@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`confirm-attribute.patch`](confirm-attribute.patch) · <a href="confirm-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=confirm-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | **Latest run 2026-12-26 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
 | Runtime flag | `ConfirmAttribute` |
 
 ## Checks
@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 107/113 proposal tests; web_tests: 8 tests ran as expected, 4 didn't: New failures: wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/new-tab.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 145 tests ran as expected, 7 didn't: 3 of them also fail without the feature. New failures: wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/new-tab.html, wpt_internal/confirm-attribute/styling.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 107/113 proposal tests; web_tests: 8 tests ran as expected, 4 didn't: New failures: wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/new-tab.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 147 tests ran as expected, 5 didn't: 1 of them also fail without the feature. New failures: wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/new-tab.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 139 tests ran as expected, 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -104,8 +104,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/confirm-attribute dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/confirm-attribute 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/confirm-attribute.patch
 ```

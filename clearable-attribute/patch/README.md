@@ -78,6 +78,7 @@ Adds the `clearable` boolean attribute, which gives inputs, textareas and select
 - No enlarged tap target for coarse pointers, for the clear button or the remove buttons.
 - The button is never left out on an autofilled control or beside a password manager's icon (the spec's "may").
 - A pointerdown or mousedown listener that empties a file control as its clear button is pressed can still let the click open the file picker.
+- With this feature on, `inherit` on `::file-selector-button` takes a property that isn't inherited by default, such as `background-color`, from an extra box in the control instead of the control, also without the attribute. Chromium's own test `external/wpt/css/css-pseudo/file-selector-button-inherit.html` fails because of it. A fix is written and comes with the next build.
 
 ## Before you start
 

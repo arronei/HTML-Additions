@@ -2,40 +2,17 @@
 
 Every test and check behind the [patch page](README.md)'s Checks table. For anything that didn't pass or didn't run, it says why when that's known, with an excerpt of the test's log.
 
-## Latest attempt, not published
+## Works
 
-The daily run on 2026-12-26 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
+**Passed**: 183/183 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 14 tests ran as expected.
 
-### Works: Not passed
+The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/collector-element`.
 
-183/183 proposal tests; web_tests: 13 tests ran as expected, 1 didn't: New failures: wpt_internal/collector-element/linked-paste.https.html
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+13 tests: 13 passed.
 
-31 tests: 26 passed, 4 skipped, 1 failed.
-
-#### Didn't pass or didn't run
-
-- `wpt_internal/collector-element/linked-paste.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] the linked example: pasting (206) 555-0123 into the first field fills 206, 555, and 0123
-    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
-  [FAIL] without linked, a pasted number stays in the field it was pasted into
-    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
-  [FAIL] a linked collector whose pieces are not all numeric keeps every pasted character
-    promise_test: Unhandled rejection with value: object &quot;NotAllowedError: Failed to execute &#39;writeText&#39; on &#39;Clipboard&#39;: Write permission denied.&quot;
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `wpt_internal/collector-element/manual/validation-message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/linked-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-
-<details markdown="1"><summary>26 passed</summary>
+<details markdown="1"><summary>13 passed</summary>
 
 - `collector-element/tests/collected-controls.html` (21/21 subtests)
 - `collector-element/tests/disabled.html` (9/9 subtests)
@@ -50,31 +27,20 @@ Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `collector-element/tests/rendering.html` (3/3 subtests)
 - `collector-element/tests/validation.html` (35/35 subtests)
 - `collector-element/tests/value.html` (42/42 subtests)
-- `wpt_internal/collector-element/value.html`
-- `wpt_internal/collector-element/collected-controls.html`
-- `wpt_internal/collector-element/form-submission.html`
-- `wpt_internal/collector-element/examples.html`
-- `wpt_internal/collector-element/events.html`
-- `wpt_internal/collector-element/disabled.html`
-- `wpt_internal/collector-element/interface.html`
-- `wpt_internal/collector-element/pseudo-classes.html`
-- `wpt_internal/collector-element/linked.html`
-- `wpt_internal/collector-element/validation.html`
-- `wpt_internal/collector-element/rendering.html`
-- `wpt_internal/collector-element/labels.html`
-- `wpt_internal/collector-element/edge-cases.html`
 
 </details>
 
-### Memory safety: Not passed
+## Memory safety
 
-112 tests ran as expected, 1 didn't: New failures: wpt_internal/collector-element/linked-paste.https.html
+**Not passed**: 112 tests ran as expected, 1 didn't: New failures: wpt_internal/collector-element/linked-paste.https.html
+
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
 Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 149 tests: 111 passed, 36 skipped, 1 expected failure, 1 failed.
 
-#### Didn't pass or didn't run
+### Didn't pass or didn't run
 
 - `wpt_internal/collector-element/linked-paste.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
@@ -257,15 +223,17 @@ Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 </details>
 
-### Regressions: Passed
+## Regressions
 
-All 99 tests ran as expected.
+**Passed**: All 99 tests ran as expected.
+
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
 Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 131 tests: 98 passed, 32 skipped, 1 expected failure.
 
-#### Didn't pass or didn't run
+### Didn't pass or didn't run
 
 - `external/wpt/html/semantics/forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
@@ -417,67 +385,6 @@ Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 </details>
 
-### Security review: Passed
-
-- The formatter attribute is parsed with bounds-checked indexes into a WTF String (no raw buffers), and placeholders only select controls by exact name; nothing is evaluated or fetched.
-- Collected controls are only looked up in the collector's own tree and form, never across shadow roots or documents.
-- The collector holds no new pointers (lists are recomputed on the stack as HeapVectors), so no dangling references.
-- The new invalidation hooks run during DOM insertion/removal but only update cached will-validate/validity state and pseudo-class invalidation, as fieldsets already do; focus (with a layout update) only moves from reportValidity, interactive validation and label activation, where focusing is already allowed.
-- No IPC and no cross-origin access.
-- The unmatched-placeholder console warning only quotes the author's own placeholder names.
-- The linked hook only reads the collector's own collected controls.
-
-Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
-No per-test record: this check ran before the results page existed, or has no tests.
-
-## Published patch
-
-## Works
-
-**Passed**: 52/52 proposal tests; web_tests: All 8 tests ran as expected.
-
-The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/collector-element`.
-
-Ran 2026-12-18 05:17 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 0.2 minutes.
-
-15 tests: 15 passed.
-
-<details markdown="1"><summary>15 passed</summary>
-
-- `collector-element/tests/disabled.html` (2/2 subtests)
-- `collector-element/tests/form-submission.html` (5/5 subtests)
-- `collector-element/tests/interface.html` (7/7 subtests)
-- `collector-element/tests/labels.html` (3/3 subtests)
-- `collector-element/tests/pseudo-classes.html` (3/3 subtests)
-- `collector-element/tests/validation.html` (12/12 subtests)
-- `collector-element/tests/value.html` (20/20 subtests)
-- `wpt_internal/collector-element/interface.html`
-- `wpt_internal/collector-element/value.html`
-- `wpt_internal/collector-element/labels.html`
-- `wpt_internal/collector-element/pseudo-classes.html`
-- `wpt_internal/collector-element/validation.html`
-- `wpt_internal/collector-element/form-submission.html`
-- `wpt_internal/collector-element/edge-cases.html`
-- `wpt_internal/collector-element/disabled.html`
-
-</details>
-
-## Memory safety
-
-**Pending**
-
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Regressions
-
-**Pending**
-
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
 ## Performance
 
 **Pending**
@@ -492,11 +399,13 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-- The pattern attribute is parsed with bounds-checked indexes into a WTF String (no raw buffers), and placeholders only select controls by exact name; nothing is evaluated or fetched.
+- The formatter attribute is parsed with bounds-checked indexes into a WTF String (no raw buffers), and placeholders only select controls by exact name; nothing is evaluated or fetched.
 - Collected controls are only looked up in the collector's own tree and form, never across shadow roots or documents.
 - The collector holds no new pointers (lists are recomputed on the stack as HeapVectors), so no dangling references.
 - The new invalidation hooks run during DOM insertion/removal but only update cached will-validate/validity state and pseudo-class invalidation, as fieldsets already do; focus (with a layout update) only moves from reportValidity, interactive validation and label activation, where focusing is already allowed.
 - No IPC and no cross-origin access.
+- The unmatched-placeholder console warning only quotes the author's own placeholder names.
+- The linked hook only reads the collector's own collected controls.
 
 ## Changes to tests
 

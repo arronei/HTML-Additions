@@ -4,26 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 127/127 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12 tests ran as expected, 1 didn't: New failures: wpt_internal/toasts/edge-cases.html
+**Passed**: 127/127 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 13 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/toasts`.
 
-Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-13 tests: 12 passed, 1 failed.
-
-### Didn't pass or didn't run
-
-- `wpt_internal/toasts/edge-cases.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] adopting a showing toast into another document
-    promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;matches&#39;)&quot;
-  [FAIL] removing a toast while it hides
-    promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;matches&#39;)&quot;</pre>
-
-  </details>
+12 tests: 12 passed.
 
 <details markdown="1"><summary>12 passed</summary>
 

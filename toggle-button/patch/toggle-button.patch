@@ -1,4 +1,4 @@
-From beeecda3b5789b5db343fd276915c55de59b039d Mon Sep 17 00:00:00 2001
+From 1b1a3534f3d020ef49348ee9dbddf4431aa09ab6 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 17:05:26 -0800
 Subject: [PATCH] [Project Incubator] Toggle buttons: toggle, pressed and
@@ -17,7 +17,7 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../renderer/core/fullscreen/fullscreen.cc    |   9 +
- .../core/html/forms/html_button_element.cc    | 347 ++++++++++++++
+ .../core/html/forms/html_button_element.cc    | 362 +++++++++++++++
  .../core/html/forms/html_button_element.h     |  46 ++
  .../core/html/forms/html_button_element.idl   |   6 +
  .../html/forms/html_form_control_element.cc   |   5 +
@@ -25,6 +25,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/html_attribute_names.json5      |   3 +
  .../blink/renderer/core/html/keywords.json5   |   4 +
  .../core/html/media/html_media_element.cc     |   5 +
+ .../parser/html_document_parser_fastpath.cc   |   9 +
  .../renderer/core/html/resources/html.css     |  18 +
  .../modules/accessibility/ax_object.cc        |  45 ++
  .../accessibility/ax_object_cache_impl.cc     |  16 +
@@ -56,7 +57,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../toggle-button/resources/toggle.js         |  49 ++
  .../wpt_internal/toggle-button/toggle.html    | 425 ++++++++++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 43 files changed, 2802 insertions(+)
+ 44 files changed, 2826 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/toggle-button/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/toggle-button/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/toggle-button/accessibility.html
@@ -99,10 +100,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -161,7 +162,7 @@ index f494c85f8d4f6..4e5cc20745e0b 100644
      // TODO(foolip): Synchronize hover state changes with animation frames.
      // https://crbug.com/668758
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.cc b/third_party/blink/renderer/core/html/forms/html_button_element.cc
-index 5e69a446b58b9..b05bf1680fcbc 100644
+index 5e69a446b58b9..2daf92ef0a0a8 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.cc
 @@ -27,23 +27,36 @@
@@ -312,7 +313,7 @@ index 5e69a446b58b9..b05bf1680fcbc 100644
    return request;
  }
  
-@@ -392,4 +474,269 @@ bool HTMLButtonElement::SupportsBaseAppearanceInternal(
+@@ -392,4 +474,284 @@ bool HTMLButtonElement::SupportsBaseAppearanceInternal(
           value == Element::BaseAppearanceValue::kBase;
  }
  
@@ -523,7 +524,22 @@ index 5e69a446b58b9..b05bf1680fcbc 100644
 +        break;
 +      }
 +    }
++    if (!inserted_root) {
++      // A shadow host was inserted, with the whole shadow tree this is in.
++      inserted_root = &TreeRoot();
++    }
 +  }
++  // Not IsDescendantOf(): it compares isConnected() first, and the nodes that
++  // haven't been told of their insertion yet still have the old value.
++  auto is_in_inserted_subtree = [inserted_root](const Node& node) {
++    for (const Node* ancestor = &node; ancestor;
++         ancestor = ancestor->parentNode()) {
++      if (ancestor == inserted_root) {
++        return true;
++      }
++    }
++    return false;
++  };
 +  const HTMLFormElement* form = formOwner();
 +  bool after_this = false;
 +  for (HTMLButtonElement* other = Traversal<HTMLButtonElement>::Next(TreeRoot());
@@ -533,7 +549,7 @@ index 5e69a446b58b9..b05bf1680fcbc 100644
 +      continue;
 +    }
 +    if (other->toggle_join_pending_ ||
-+        (after_this && inserted_root && other->IsDescendantOf(inserted_root))) {
++        (after_this && inserted_root && is_in_inserted_subtree(*other))) {
 +      continue;
 +    }
 +    if (other->IsInToggleGroup(name, form) &&
@@ -789,6 +805,26 @@ index e40cead0557cf..5583de2c492aa 100644
  
    ScheduleNamedEvent(event_type_names::kVolumechange);
  
+diff --git a/third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc b/third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc
+index e4a7447ae7f91..e7558997db608 100644
+--- a/third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc
++++ b/third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc
+@@ -1560,6 +1560,15 @@ class HTMLFastPathParser {
+       return Fail(HtmlFastPathResult::kFailedParsingAttributes);
+     }
+     parent->ParserSetAttributes(attribute_buffer_);
++    // Project Incubator: a pressed toggle button that joins a toggle group by
++    // being inserted gives way, in HTMLButtonElement::InsertedInto(), which
++    // the fast path doesn't call. Leave toggle groups to the general parser.
++    // https://arronei.github.io/HTML-Additions/toggle-button/spec/#groups
++    if (RuntimeEnabledFeatures::ToggleButtonEnabled() &&
++        IsA<HTMLButtonElement>(*parent) &&
++        parent->FastHasAttribute(html_names::kTogglegroupAttr)) [[unlikely]] {
++      return Fail(HtmlFastPathResult::kFailedParsingAttributes);
++    }
+     // Shrink() rather than clear(), so that the (inline or heap) backing is
+     // kept for the next element.
+     attribute_buffer_.Shrink(0);
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
 index 222825f0de5c4..45107559245ca 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
@@ -3348,10 +3384,10 @@ index 0000000000000..af4f138012f56
 +  }, 'the user can close a popover with the toggle button that opened it, without a type in a form');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -3359,7 +3395,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

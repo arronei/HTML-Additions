@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toggle-button), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 110 of 110 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ToggleButton` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 1/110 proposal tests; web_tests: 11 tests ran as expected, 1 didn't: New failures: wpt_internal/toggle-button/groups.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 116 tests ran as expected, 3 didn't: 2 of them also fail without the feature. New failures: wpt_internal/toggle-button/groups.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 105 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 110/110 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 12 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -73,7 +73,6 @@ Adds toggle buttons to `<button>`, gated on `ToggleButton`, implied by HTMLAddit
 - **Not in the spec yet, so not done:** restoring the state on reload or history navigation (open issue), copying the reset state to a clone or clearing it when a button stops being a toggle button (ambiguity 10), and excluding a button that is the first child of a `select` (ambiguity 13). An author `role` other than `button` still gets the native toggle button's state only if the ARIA role allows it (ambiguity 9).
 - **Nested activation.** Chromium runs the activation behavior of an ancestor with activation behavior after a `type=button` button's, which is unchanged here: a toggle button inside another button or a link also activates that ancestor.
 - **No use counters.**
-- **Not compiled.** Written without a build; see the writer's report for what was checked by reading.
 
 ## Before you start
 
@@ -124,6 +123,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
+- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
@@ -207,6 +207,10 @@ First patch.
 
 - **Accessibility notification for command state.** When a media element's muted or paused state changes, or the fullscreen element changes, toggle buttons in the target's tree scope whose `commandfor` target it is get a checked-state-changed notification, so a screen reader doesn't announce a stale state.
 - Toggle buttons in a shadow tree that point out of it aren't found yet.
+
+**Since then**
+
+- When pressed buttons of one group are inserted together, the first in tree order stays pressed. Before, it gave way to a later one.
 
 ## Feedback
 

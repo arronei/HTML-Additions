@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 16 tests ran as expected, 3 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/edge-cases.html, wpt_internal/switch-element/switch-position.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 17 tests ran as expected, 2 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -116,6 +116,7 @@ The patch changes these files:
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
 - `third_party/blink/renderer/core/animation/css/css_animations.cc`
+- `third_party/blink/renderer/core/animation/css_number_interpolation_type.cc`
 - `third_party/blink/renderer/core/animation/interpolation_types_map.cc`
 - `third_party/blink/renderer/core/animation/number_property_functions.cc`
 - `third_party/blink/renderer/core/css/css_length_resolver.h`
@@ -134,6 +135,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/resolver/style_resolver_state.h`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/form_controller.cc`
 - `third_party/blink/renderer/core/html/forms/html_switch_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_switch_element.h`
 - `third_party/blink/renderer/core/html/forms/html_switch_element.idl`
@@ -188,8 +190,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/switch-element/state.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/switch-position.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/animation/css_number_interpolation_type.cc`
-- `third_party/blink/renderer/core/html/forms/form_controller.cc`
 
 ## Build
 
@@ -254,6 +254,11 @@ Updated to the merged spec and tests (8a1d68b).
 **Tests**
 
 - Re-synced `wpt_internal/switch-element` from the proposal, adding `drag-position.html`, `switch-position.html`, reftests/, manual/ and `REQUIREMENTS.md`; no test was changed.
+
+**Since the last test run**
+
+- A state change by script between the press and the first move no longer stops the press from becoming a drag.
+- The patch's own `edge-cases.html`: the state changes once the drag has started, and there's a new subtest for a change before it.
 
 ## Feedback
 

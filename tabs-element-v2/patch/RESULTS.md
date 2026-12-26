@@ -2,776 +2,93 @@
 
 Every test and check behind the [patch page](README.md)'s Checks table. For anything that didn't pass or didn't run, it says why when that's known, with an excerpt of the test's log.
 
-## Latest attempt, not published
+## Works
 
-The daily run on 2026-12-25 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
+**Not passed**: 300/300 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12 tests ran as expected, 3 didn't: New failures: wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/keyboard.html
 
-### Works: Not passed
+The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tabs-element-v2`.
 
-0/300 proposal tests; web_tests: 12 tests ran as expected, 3 didn't: New failures: wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/keyboard.html
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+17 tests: 14 passed, 3 failed.
 
-32 tests: 12 passed, 3 skipped, 17 failed.
+### Didn't pass or didn't run
 
-#### Didn't pass or didn't run
-
-- `tabs-element-v2/tests/accessibility.html`: **failed** (0/8 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the tab strip is a tablist and each tab is a tab, named by its text
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the active panel is a tabpanel named by its tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an author&#39;s aria-label names the tablist
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  only the active panel is a tabpanel, and the wrappers and loose elements have no tab roles
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the names of the tab and the panel follow the tab&#39;s text
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that several tabs name is named by the first of them
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the page&#39;s role and aria attributes override the built-in ones
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an inactive panel with tabindex isn&#39;t exposed
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `wpt_internal/tabs-element-v2/focus.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/tabs-element-v2/examples.html`: **failed** (FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] a click focuses the tab, a disabled one too
-    assert_equals: Tab: from there into the active panel, then out (#leaving-the-strip) expected &quot;a2&quot; but got &quot;p2&quot;
-  [FAIL] the strip is one Tab stop, at the selected tab
-    assert_equals: Tab: then the active panel&#39;s link and out (#keyboard, the last note before the keys) expected &quot;a2&quot; but got &quot;p2&quot;
-  [FAIL] an explicit tabindex on a tab overrides the roving one
-    assert_equals: and tabindex=&quot;-1&quot; takes the selected tab out of the order expected &quot;a2&quot; but got &quot;p2&quot;
-  [FAIL] Tab and Shift+Tab start from the selected tab, whichever tab has focus
-    assert_equals: Tab: from t1 straight into the active panel, not to the selected tab (#leaving-the-strip) expected &quot;a2&quot; but got &quot;p2&quot;
-  [FAIL] leaving the strip fires no focus events at the selected tab
-    assert_equals: Tab from t1 starts from the selected tab (#leaving-the-strip) expected &quot;a2&quot; but got &quot;p2&quot;
-  [FAIL] the Tab order of tabs along the bottom
-    assert_equals: Tab: with the strip after the panels, the panel comes first (#the-tabs-element, the note on tabs along the bottom) expected &quot;a1&quot; but got &quot;p1&quot;
-  [FAIL] a panel is focusable only while it is a panel stop, or has a tabindex attribute
-    assert_false: with a link in it, it isn&#39;t a panel stop, so it isn&#39;t focusable expected false got true</pre>
-
-  </details>
-- `tabs-element-v2/tests/reftests/styled-vertical.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like styled-vertical-ref.html
-  The screenshots differ in 3954 places.</pre>
-
-  </details>
-- `tabs-element-v2/tests/reftests/styled-strip.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like styled-strip-ref.html
-  The screenshots differ in 6490 places.</pre>
-
-  </details>
-- `tabs-element-v2/tests/reftests/styled-bottom.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like styled-bottom-ref.html
-  The screenshots differ in 9863 places.</pre>
-
-  </details>
-- `tabs-element-v2/tests/selection.html`: **failed** (0/35 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  with no tab marked selected, the first tab is selected, and it and its panel get the attributes
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the tab marked selected is selected
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the default skips disabled tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  when every tab is disabled, the first is selected
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a disabled tab marked selected is selected
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  when the markup marks two tabs selected, the first wins and the other loses the attribute
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  setting selected on a tab selects it and takes the attribute from the others
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  removing selected falls back to the default, which always has the attribute
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a default selection is worked out again when tabs are disabled; an explicit one stays
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  inserting a tab marked selected when a tab was already chosen removes the inserted one&#39;s attribute
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  inserting a tab marked selected over a default selection selects it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the selection is worked out again when tabs are removed or moved
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the active attribute only reports: setting or removing it changes nothing, and it is put back
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tabs element with no tabs has no selected tab and no active panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the attributes change before the call that changed the selection returns, in a tree outside the document
-  assert_equals: the first tab and its panel have the attributes, also in a tree outside the document (#reflecting) expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  when two tabs marked selected are inserted together, the first wins
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  a default selection follows every change in the tabs and in disabled
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  selecting the tab that is selected by default makes it an explicit choice
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  setting the selected attribute on the tab that is selected by default makes it a choice
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  only a selected attribute in no namespace counts, whatever its value
-  assert_equals: the tab marked selected expected &quot;b / pb&quot; but got &quot;b / none&quot;
-  FAIL  nested tabs elements have selections of their own
-  assert_equals: the outer element expected &quot;b / pb&quot; but got &quot;b / none&quot;
-  FAIL  tabs that aren&#39;t children of the strip take no part in the selection
-  Cannot read properties of undefined (reading &#39;0&#39;)
-  FAIL  removing, inserting, and moving the chosen tab
-  assert_equals: the tab marked selected expected &quot;b / pb&quot; but got &quot;b / none&quot;
-  FAIL  removing and inserting the strip and the group
-  assert_equals: the tab marked selected expected &quot;b / pb&quot; but got &quot;b / none&quot;
-  FAIL  moving and cloning a whole tabs element
-  assert_equals: the second tab is chosen expected &quot;b / pb&quot; but got &quot;none / none&quot;
-  FAIL  reflecting the selection changes only the selected and active attributes that are wrong
-  assert_equals: the first tab is selected expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  moving a tab to the front with moveBefore() selects it when nothing was chosen
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs work in a shadow tree
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  inserting a strip that already holds a tab marked selected
-  assert_equals: the first tab marked selected in a strip that is inserted with its tabs is chosen (#reflecting, step 2) expected &quot;b / none&quot; but got &quot;b c / none&quot;
-  FAIL  a choice survives taking the strip out and putting it back
-  assert_equals: without a strip there is no selected tab expected (object) null but got (undefined) undefined
-  FAIL  a default stays a default when its tab, its strip, or the tabs element is moved
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  a copy made with cloneNode() keeps the difference between a default and a choice
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  markup set with innerHTML: a default without selected, a choice with it
-  assert_equals: the first tab is selected by default expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  changing selected on a tab while it is out of the strip
-  assert_equals: the chosen tab gave up its attribute while it was out, so it isn&#39;t a choice when it is back (#reflecting, step 1) expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  moving a tab to another tabs element with moveBefore()
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `wpt_internal/tabs-element-v2/examples.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] the panel stop example
-    assert_equals: with &quot;Returns&quot; selected, Tab goes from the tab to the link expected &quot;start&quot; but got &quot;returns&quot;
-  [FAIL] the example of tabs along the bottom
-    assert_equals: the Tab key reaches the content first expected &quot;mail&quot; but got &quot;inbox&quot;
   [FAIL] the example of a selected tab that is disabled
-    assert_equals: on &quot;Review&quot;, the Right Arrow key moves to &quot;Publish&quot; and selects it expected &quot;focus publish-tab, selected publish-tab&quot; but got &quot;focus after, selected draft-tab&quot;
-  Harness: the test ran to completion.</pre>
+    assert_equals: on &quot;Review&quot;, the Right Arrow key moves to &quot;Publish&quot; and selects it expected &quot;focus publish-tab, selected publish-tab&quot; but got &quot;focus after, selected draft-tab&quot;</pre>
 
   </details>
-- `tabs-element-v2/tests/rendering.html`: **failed** (0/20 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  only the active panel&#39;s content shows, and every tab shows
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a horizontal strip shows the tabs in a row above the active panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a vertical strip shows the tabs in a column at the inline start of the active panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  inactive panels take up no room, whatever they hold
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tab[selected] and tabpanel[active] match the selected tab and the active panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the tab strip can follow the panels, for tabs along the bottom
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the elements have no special rendering outside a tabs element
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an inactive panel takes no space, whatever its size when it is active
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the strip, the group, and what is in a panel, with a horizontal strip
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the strip, the group, and what is in a panel, with a vertical strip
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the strip in right-to-left tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the strip in a vertical writing mode
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the layout follows the strip&#39;s orientation attribute as it changes
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs that don&#39;t fit stay in one row, unless the page makes the strip wrap
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the default styles are for the parts of a tabs element only, and the page can override them
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  rendering changes nothing in the DOM but the two attributes
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a vertical strip written after the panels goes on the other side
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the hidden attribute hides each part, with a horizontal strip
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the hidden attribute hides each part, with a vertical strip
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a second strip and a second group have no special rendering
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `tabs-element-v2/tests/revealing.html`: **failed** (0/16 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  a link to a panel selects its tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link to an element in an inactive panel selects that panel&#39;s tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link into nested tabs selects a tab in each of them
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link into a disabled tab&#39;s panel selects it, without change or beforetoggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link into a panel that no tab names selects nothing
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link to a tab element scrolls to it and does not select it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link fires toggle, and no beforetoggle or change
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  which links select a tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link into a panel that two tabs name
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link into other hidden content in an inactive panel shows both
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  following a link selects the tab, then scrolls to the target
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a link to a panel with nothing to focus, or to a tab, focuses it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  loading a page with a fragment that names an inactive panel selects its tab
-  assert_equals: loading a page with the fragment in its URL selects the tab too, and wins over the tab marked selected (#revealing) expected &quot;t2 / p2&quot; but got &quot;t1 / none&quot;
-  FAIL  loading a page with a fragment that names an element in an inactive panel selects its tab
-  assert_equals: loading a page with the fragment in its URL selects the tab too, and wins over the tab marked selected (#revealing) expected &quot;t2 / p2&quot; but got &quot;t1 / none&quot;
-  FAIL  a link into a panel that no tab names, in an inactive panel, selects the outer tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  loading a page with a fragment, where the strip is written after the panels
-  assert_equals: the panels were parsed before their tabs, and the browser tries again until the panel has its tab (#revealing) expected &quot;t2 / p2&quot; but got &quot;none / none&quot;</pre>
-
-  </details>
-- `tabs-element-v2/tests/pairing.html`: **failed** (0/12 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  a tab&#39;s for names its panel by ID
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  for is looked up among the panels of the tab&#39;s own tabs element only
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  with duplicates, the first panel with the ID and the first tab that names a panel are the pair
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tab without a panel can be selected and shows none; a panel without a tab never shows
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  pairing follows changes to for, to IDs, and to the panels
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  nested tabs elements keep their own tabs, panels, and IDs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  elements outside the structure take no part
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  for is compared with the whole ID, exactly, and an empty for names nothing
-  undefined is not iterable (cannot read property Symbol(Symbol.iterator))
-  FAIL  the pairing follows the order of panels with the same ID
-  assert_equals: the second tab&#39;s panel is active expected (string) &quot;pb&quot; but got (undefined) undefined
-  FAIL  changing for or an ID changes the active panel at once
-  assert_equals: the first pair expected &quot;a / pa&quot; but got &quot;none / none&quot;
-  FAIL  the same markup twice in a page: each copy pairs its own tabs and panels
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  only children of the first panel group are panels
-  Cannot read properties of undefined (reading &#39;1&#39;)</pre>
-
-  </details>
-- `tabs-element-v2/tests/keyboard.html`: **failed** (0/60 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the tab strip is one stop in the tab order, at the selected tab, and Tab goes on into the active panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an active panel with nothing in the tab order is itself a stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel with something to focus is not a stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the left and right arrow keys move to the previous and next tab, and select it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Home and End move to the first and last tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  in a vertical strip the up and down arrow keys move between tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  in right-to-left text the left and right arrow keys swap
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys stop on a disabled tab without selecting it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  with activation=&quot;manual&quot; the arrow keys only move focus, and Enter or Space selects
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Tab and Shift+Tab from any tab leave the strip as if the selected tab had focus
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  after a canceled switch, focus stays on the tab the user moved to
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a clicked tab takes focus, so the arrow keys work from it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  each arrow key works in one orientation only
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a vertical strip: wrapping, disabled tabs, Home and End, and manual activation
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Home, End, and wrapping go to the first and the last tab, disabled or not
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  right to left: wrapping, Home, End, and a vertical strip
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys swap with the direction of the strip, not with that of the tabs element
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  dir=&quot;auto&quot; can make the arrow keys swap
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys follow the writing mode
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a style that makes a column
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a style that makes a row, with orientation=vertical
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a reversed row
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a reversed row, right to left
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a reversed column
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a column in vertical-rl
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a column in vertical-lr
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a row in vertical-rl, right to left
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a row in sideways-lr
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a row in sideways-lr, right to left
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a column in sideways-rl
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: an inline-flex column
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a row that wraps upward
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a grid
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a grid, where flex-direction has no effect
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys follow the layout: a grid with orientation=vertical
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys go through the tabs in the order of reading-flow
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a reading-flow that does not apply to the layout of the strip changes nothing
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a media query that starts to match changes the keys
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a style that changes while a tab has focus changes the keys, and not the attribute
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  manual activation: every key only moves focus, and a click still selects
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an arrow key moves focus, then fires the events of the switch
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Enter and Space select the focused tab in the Automatic state, and do nothing when it is selected
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys move only in the strip that has focus, and not from inside a panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys in a strip with one tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  canceling keydown stops the keys
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys do nothing to the tabs while Ctrl is held down
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the keys do nothing to the tabs while Alt or Meta is held down, and Shift changes nothing
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Enter and Space fire a click event, which the page can cancel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Enter acts when it is pressed, and Space when it is released
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Space does nothing if focus moves while it is down, or if the page cancels keydown or keyup
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  moving to a tab scrolls it into view, and scrolls nothing when it already is
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  moving to a tab in a strip that scrolls shows that tab, and scrolls no further
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys pass over a hidden tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys pass over a tab with display: none
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys pass over a tab with visibility: hidden
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys pass over an inert tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  when the open tab is hidden, the Tab key stops at the first one that can be reached
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  when the open tab is visibility: hidden, the Tab key stops at the first one that can be reached
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  when the open tab is inert, the Tab key stops at the first one that can be reached
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the strip stop moves as a style hides tabs and shows them
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `tabs-element-v2/tests/idl.html`: **failed** (0/18 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the elements have their interfaces
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs.activation reflects, limited to known values
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabstrip.orientation reflects, limited to known values
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs.tabs and tabs.panels are live collections
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  selectedIndex, selectedTab, and activePanel read the selection, and selectedIndex sets it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs.select() selects one of the element&#39;s own tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tab.selected reads the state and selects
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tab.htmlFor and tab.disabled reflect
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabpanel.active reads the state and can&#39;t be set
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the interfaces inherit from HTMLElement and have the members the IDL says
-  HTMLTabsElement is not defined
-  FAIL  invalid values of activation and orientation read as the defaults
-  assert_equals: the missing value default (#the-tabs-element) expected (string) &quot;auto&quot; but got (undefined) undefined
-  FAIL  tabs and panels are HTMLCollections of the element&#39;s own tabs and panels only
-  assert_true: tabs is an HTMLCollection (#the-tabs-idl) expected true got false
-  FAIL  selectedIndex converts its value to a long
-  assert_equals: the first tab is selected expected (number) 0 but got (undefined) undefined
-  FAIL  setting selectedIndex to an index with no tab chooses nothing
-  assert_equals: the first tab is selected by default expected (number) 0 but got (undefined) undefined
-  FAIL  select() takes a tab of the element, and does nothing with any other
-  Cannot read properties of undefined (reading &#39;1&#39;)
-  FAIL  tab.selected on a tab outside a tabs element
-  assert_false: a tab with no tabs element isn&#39;t selected (#the-tab-idl) expected false got undefined
-  FAIL  panel, tab, htmlFor, disabled, and active, in and outside a tabs element
-  undefined is not iterable (cannot read property Symbol(Symbol.iterator))
-  FAIL  the elements can be customized built-in elements, whose reactions run before a setter returns
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `tabs-element-v2/tests/focus.html`: **failed** (0/35 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  script can focus every tab, and focusing one does not select it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a click focuses the tab, a disabled one too
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the strip is one Tab stop, at the selected tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an explicit tabindex on a tab overrides the roving one
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Tab and Shift+Tab start from the selected tab, whichever tab has focus
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  leaving the strip fires no focus events at the selected tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the Tab order of tabs along the bottom
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the active panel with nothing to focus can have focus, by script and the Tab key, but not by a click
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel is focusable only while it is a panel stop, or has a tabindex attribute
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that has focus keeps it when something focusable is added
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds only text is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds nothing is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a disabled button is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a button in a disabled fieldset is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a link with tabindex=&quot;-1&quot; is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a link that is not displayed is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a link that is hidden is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds an inert link is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds an a element without href is a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a link is not a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a link that is a child of the panel is not a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a text field is not a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds an element with tabindex=&quot;0&quot; is not a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds an editable element is not a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that holds a closed details element is not a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the Tab order of nested tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the arrow keys do nothing while the panel has focus
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  nothing in an inactive panel can have focus
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  when the selected tab is disabled, the strip&#39;s Tab stop is the first tab that isn&#39;t
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  Tab and Shift+Tab leave a strip whose selected tab is disabled, from any tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a strip whose tabs are all disabled isn&#39;t a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabindex=&quot;0&quot; doesn&#39;t make a disabled tab a Tab stop
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  leaving the strip passes a tab with tabindex=&quot;0&quot;
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabindex on a panel counts only while the panel is active
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel that has focus loses it when it becomes inactive
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `tabs-element-v2/tests/examples.html`: **failed** (0/12 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the first example
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the script example
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the beforetoggle example
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the panel stop example
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the fragment link example
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of a strip that scrolls
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of a strip that wraps
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of side tabs with manual activation
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of tabs along the bottom
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of a page&#39;s own layout
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of a panel fetched on demand
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the example of a selected tab that is disabled
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `tabs-element-v2/tests/events.html`: **failed** (0/42 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  selecting from script fires toggle at both panels a task later, and no beforetoggle or change
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a click on a tab fires beforetoggle, selects it, fires change, and then toggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a click on the selected tab does nothing
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a click on a disabled tab does nothing
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  canceling beforetoggle at the panel that closes keeps the selection
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  canceling beforetoggle at the panel that opens keeps the selection
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  beforetoggle and toggle fire only at panels that exist
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  toggle events in one task are coalesced
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  removing the active panel fires toggle at it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the panel that is active at first gets a toggle event
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  change fires at the tabs element and bubbles
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  toggle fires at the panel that closes first, then at the one that opens
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  toggle fires in a task on the same task source as the toggle events of details
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  selecting another tab and going back in one task fires toggle at both panels, with equal states
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  removing the selected tab queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  removing the active panel queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  removing the strip queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  disabling the tab that is selected by default queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  marking another tab selected queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  moving another tab to the front queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  changing the selected tab&#39;s for queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  changing the active panel&#39;s ID queues the toggle events at once
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  toggle fires only when another panel becomes active
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  switching between two tabs that share a panel fires only change
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the targets, interfaces, and flags of beforetoggle, change, and toggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the events are trusted
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  beforetoggle fires before the switch, and change after it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  either panel can refuse the user&#39;s choice, and neither can refuse script
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that selects the chosen tab from the first beforetoggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that selects the chosen tab from the second beforetoggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that disables the chosen tab from the first beforetoggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that disables the chosen tab from the second beforetoggle
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that removes the chosen tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that moves the chosen tab to another tabs element
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that removes the selected tab, so that the chosen one is the default
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that selects a third tab
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that removes the panel about to open
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a beforetoggle listener that gives the chosen tab another panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the activation behavior of a tab follows the click event
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the events of nested tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  moving the selected tab to another tabs element
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  moving the active panel to another tabs element
-  assert_true: the tabs element, version 2, is supported expected true got false</pre>
-
-  </details>
-- `tabs-element-v2/tests/parsing.html`: **failed** (0/39 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the parser makes a tabstrip and a tabpanels for tabs and panels written directly in a tabs element
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  each tab written next to its panel is sorted into the strip and the group
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a panel written in the tab strip and a tab written in the panel group go to the right wrapper
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a second tabstrip or tabpanels is merged into the first
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a nested tabs element is sorted on its own
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  complete markup is left as written
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  markup set with innerHTML is sorted too, because it goes through the parser
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  DOM methods don&#39;t move anything: a tab appended to a tabs element stays where it was put
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  panels written before the tabs: the strip still goes first
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a loose tab after a written panel group: the strip goes before the group
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a written strip after a written group stays after it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  only the wrapper that is needed is made: tabs without panels
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  only the wrapper that is needed is made: panels without tabs
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tab after the end tag of the strip goes into that strip
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tab after both wrappers goes into the strip, and a panel after it into the group
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a strip written in an open strip reopens it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a strip written in the group goes beside it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  text and elements after a loose tab stay in the strip that is open, and after a loose panel in the group
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  other content before the first tab stays where it is
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tab inside another element isn&#39;t sorted
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tab whose end tag is missing holds what follows
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  &lt;/tabs&gt; closes the wrapper that the parser opened
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  &lt;/tabs&gt; closes elements left open in it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  &lt;/tabpanel&gt; closes a p and a div left open in it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  &lt;/tabstrip&gt; and &lt;/tabpanels&gt; close a tab and a panel left open
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an end tag for a wrapper that is no longer open is ignored
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  an end tag in nested tabs never closes a wrapper or a panel of the outer ones
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tabs start tag ends a paragraph
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a tabs start tag in a button in a paragraph doesn&#39;t end the paragraph
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a b left open before the tabs goes on around them
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a b left open in a panel goes on after it
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs in a table cell
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs in a template
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  tabs nested in a loose panel
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  outside a tabs element nothing is sorted
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the wrappers that the parser makes have no attributes, and merging a wrapper overwrites none
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  every way into the parser sorts, except a fragment whose context is the tabs element or a wrapper
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  a sorted tree serializes to markup that parses to the same tree
-  assert_true: the tabs element, version 2, is supported expected true got false
-  FAIL  the selection while a page loads
-  assert_array_equals: while the page is parsed: first the default, then the first tab marked selected, which stays, and its panel as soon as its start tag is parsed (#example-streaming, #reflecting) expected property 0 to be &quot;a-tab, null: a-tab&quot; but got &quot;undefined, null: &quot; (expected array [&quot;a-tab, null: a-tab&quot;, &quot;b-tab, null: b-tab&quot;, &quot;b-tab, null: b-tab&quot;, &quot;b-tab, null: b-tab&quot;, &quot;b-tab, null: b-tab&quot;, &quot;b-tab, b: b-tab b&quot;, &quot;b-tab, b: b-tab b&quot;] got [&quot;undefined, null: &quot;, &quot;undefined, null: b-tab&quot;, &quot;undefined, null: b-tab c-tab&quot;, &quot;undefined, null: b-tab c-tab&quot;, &quot;undefined, null: b-tab c-tab&quot;, &quot;undefined, null: b-tab c-tab&quot;, &quot;undefined, null: b-tab c-tab&quot;])</pre>
-
-  </details>
-- `wpt_internal/tabs-element-v2/keyboard.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `wpt_internal/tabs-element-v2/focus.html`: **failed** (FAIL). Failed.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
-  This is a testharness.js-based test.
-  Found 6 FAIL, 0 TIMEOUT, 0 NOTRUN.
-  [FAIL] the tab strip is one stop in the tab order, at the selected tab, and Tab goes on into the active panel
-    assert_equals: then the link in the active panel expected Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt; but got Element node &lt;tabpanel id=&quot;p2&quot; active=&quot;&quot;&gt;&lt;p&gt;&lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Lin...
+  [FAIL] the strip is one Tab stop, at the selected tab
+    assert_equals: Shift+Tab: and the same back expected &quot;a2&quot; but got &quot;before&quot;
+  [FAIL] Tab and Shift+Tab start from the selected tab, whichever tab has focus
+    assert_equals: Shift+Tab: from t1 to whatever comes before the strip (#leaving-the-strip) expected &quot;before&quot; but got &quot;a2&quot;
+  [FAIL] leaving the strip fires no focus events at the selected tab
+    assert_equals: Shift+Tab from t1 starts from the selected tab (#leaving-the-strip) expected &quot;before&quot; but got &quot;a2&quot;
+  [FAIL] the Tab order of tabs along the bottom
+    assert_equals: Shift+Tab: and back expected &quot;t1&quot; but got &quot;before&quot;
+  [FAIL] a panel that has focus keeps it when something focusable is added
+    assert_equals: Shift+Tab: and back to the strip, not to the panel expected &quot;t1&quot; but got &quot;after&quot;
+  [FAIL] a panel that holds only text is a Tab stop
+    assert_equals: Shift+Tab: and the same back (#panel-stop) expected &quot;p1&quot; but got &quot;before&quot;
+  [FAIL] a panel that holds nothing is a Tab stop
+    assert_equals: Shift+Tab: and the same back (#panel-stop) expected &quot;p1&quot; but got &quot;before&quot;
+  [FAIL] a panel that holds a disabled button is a Tab stop</pre>
+
+  </details>
+- `wpt_internal/tabs-element-v2/keyboard.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  Found 4 FAIL, 0 TIMEOUT, 0 NOTRUN.
   [FAIL] a panel with something to focus is not a stop
     assert_equals: the link, not the panel expected Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt; but got Element node &lt;button id=&quot;before&quot;&gt;Before&lt;/button&gt;
   [FAIL] Tab and Shift+Tab from any tab leave the strip as if the selected tab had focus
-    assert_equals: Tab goes into the active panel, not to the selected tab expected Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt; but got Element node &lt;tabpanel id=&quot;p2&quot; active=&quot;&quot;&gt;&lt;p&gt;&lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Lin...
+    assert_equals: Shift+Tab leaves the strip from a tab after the selected one expected Element node &lt;button id=&quot;before&quot;&gt;Before&lt;/button&gt; but got Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt;
   [FAIL] the keys do nothing to the tabs while Ctrl is held down
     assert_equals: Ctrl+Left keeps its usual meaning (#keyboard) expected &quot;focus t2, selected t2&quot; but got &quot;focus t1, selected t1&quot;
   [FAIL] the keys do nothing to the tabs while Alt or Meta is held down, and Shift changes nothing
-    assert_equals: Alt+Right keeps its usual meaning (#keyboard) expected &quot;focus t1, selected t1&quot; but got &quot;focus t2, selected t2&quot;
-  [FAIL] the strip stop moves as a style hides tabs and shows them
-    assert_equals: with no tab to reach, the strip isn&#39;t a stop expected &quot;a1&quot; but got &quot;p1&quot;
-  Harness: the test ran to completion.</pre>
+    assert_equals: Alt+Right keeps its usual meaning (#keyboard) expected &quot;focus t1, selected t1&quot; but got &quot;focus t2, selected t2&quot;</pre>
 
   </details>
-- `wpt_internal/tabs-element-v2/manual/find-in-page-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/tabs-element-v2/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/tabs-element-v2/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>12 passed</summary>
+<details markdown="1"><summary>14 passed</summary>
 
-- `wpt_internal/tabs-element-v2/pairing.html`
-- `wpt_internal/tabs-element-v2/events.html`
-- `wpt_internal/tabs-element-v2/revealing.html`
-- `wpt_internal/tabs-element-v2/reftests/styled-strip.html`
-- `wpt_internal/tabs-element-v2/reftests/styled-vertical.html`
-- `wpt_internal/tabs-element-v2/reftests/styled-bottom.html`
-- `wpt_internal/tabs-element-v2/idl.html`
-- `wpt_internal/tabs-element-v2/rendering.html`
-- `wpt_internal/tabs-element-v2/accessibility.html`
-- `wpt_internal/tabs-element-v2/edge-cases.html`
-- `wpt_internal/tabs-element-v2/selection.html`
-- `wpt_internal/tabs-element-v2/parsing.html`
+- `tabs-element-v2/tests/accessibility.html` (8/8 subtests)
+- `tabs-element-v2/tests/events.html` (42/42 subtests)
+- `tabs-element-v2/tests/examples.html` (12/12 subtests)
+- `tabs-element-v2/tests/focus.html` (35/35 subtests)
+- `tabs-element-v2/tests/idl.html` (18/18 subtests)
+- `tabs-element-v2/tests/keyboard.html` (60/60 subtests)
+- `tabs-element-v2/tests/pairing.html` (12/12 subtests)
+- `tabs-element-v2/tests/parsing.html` (39/39 subtests)
+- `tabs-element-v2/tests/rendering.html` (20/20 subtests)
+- `tabs-element-v2/tests/revealing.html` (16/16 subtests)
+- `tabs-element-v2/tests/selection.html` (35/35 subtests)
+- `tabs-element-v2/tests/reftests/styled-bottom.html` (1/1 subtests)
+- `tabs-element-v2/tests/reftests/styled-strip.html` (1/1 subtests)
+- `tabs-element-v2/tests/reftests/styled-vertical.html` (1/1 subtests)
 
 </details>
 
-### Memory safety: Not passed
+## Memory safety
 
-421 tests ran as expected, 7 didn't: 4 of them also fail without the feature. New failures: wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/keyboard.html
+**Not passed**: 421 tests ran as expected, 7 didn't: 4 of them also fail without the feature. New failures: wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/keyboard.html
+
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
 Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 434 tests: 421 passed, 6 skipped, 4 known failures, 3 failed.
 
-#### Didn't pass or didn't run
+### Didn't pass or didn't run
 
 - `wpt_internal/tabs-element-v2/focus.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
   <details><summary>Log excerpt</summary>
@@ -1266,15 +583,17 @@ Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 </details>
 
-### Regressions: Passed
+## Regressions
 
-409 tests ran as expected, 4 didn't: 4 of them also fail without the feature.
+**Passed**: 409 tests ran as expected, 4 didn't: 4 of them also fail without the feature.
+
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
 Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 416 tests: 409 passed, 3 skipped, 4 known failures.
 
-#### Didn't pass or didn't run
+### Didn't pass or didn't run
 
 - `external/wpt/html/syntax/parsing/html5lib_write_single.html?file=tests19`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
 - `external/wpt/html/syntax/parsing/html5lib_url.html?file=plain-text-unsafe`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
@@ -1698,7 +1017,19 @@ Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 </details>
 
-### Security review: Passed
+## Performance
+
+**Pending**
+
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+
+This check is still running, or hasn't run yet for this version of the patch.
+
+## Security review
+
+**Passed**
+
+The patch writer's review against Chromium's security guidelines.
 
 - Rule of 2: the code handles untrusted page input (markup, script, keys) in C++, but only in the sandboxed renderer, with no new IPC, Mojo or browser-process code.
 - Parser changes only reorder where HTML elements are inserted and reopen an existing wrapper child as a second body start tag does; the stack depth limit and Attach() checks still apply.
@@ -1710,50 +1041,5 @@ Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - It found one robustness issue in the new parser code: script that moved an open wrapper under its own tabs element could get that element onto the stack of open elements twice; reopening now skips any element already on the stack.
 - Everything else runs only in the sandboxed renderer with no new IPC.
 - Attribute merges still go through the Sanitizer, beforetoggle listeners are re-checked before the selection changes, and the focus-skipping loop always moves forward and ends.
-
-Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
-No per-test record: this check ran before the results page existed, or has no tests.
-
-## Published patch
-
-## Works
-
-**Pending**
-
-The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tabs-element-v2`.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Memory safety
-
-**Pending**
-
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Regressions
-
-**Pending**
-
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Performance
-
-**Pending**
-
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Security review
-
-**Pending**
-
-The patch writer's review against Chromium's security guidelines.
-
-This check is still running, or hasn't run yet for this version of the patch.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

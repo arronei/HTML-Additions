@@ -1,4 +1,4 @@
-From 9b7308125213b69b9827938715ea14319919a1ec Mon Sep 17 00:00:00 2001
+From 9eeb6e22dba747d8def279af9a9dd3ddd2b6ce64 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
 Subject: [PATCH] [Project Incubator] JSON templates
@@ -38,11 +38,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/html_element.cc  |  50 +
  .../blink/renderer/core/html/html_element.h   |   4 +
  .../blink/renderer/core/html/html_element.idl |   7 +
- .../core/html/html_template_element.cc        |  52 +
- .../core/html/html_template_element.h         |  18 +
+ .../core/html/html_template_element.cc        |  59 ++
+ .../core/html/html_template_element.h         |  20 +
  .../core/html/html_template_element.idl       |   6 +
- .../core/html/json_template_loader.cc         | 930 ++++++++++++++++++
- .../renderer/core/html/json_template_loader.h | 129 +++
+ .../core/html/json_template_loader.cc         | 916 ++++++++++++++++++
+ .../renderer/core/html/json_template_loader.h | 126 +++
  .../renderer/core/script/script_loader.h      |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-templates/README.md     |  72 ++
@@ -55,7 +55,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-templates/csp-policies.html          | 311 ++++++
  .../wpt_internal/json-templates/csp.html      |  64 ++
  .../json-templates/data-and-reload.html       | 182 ++++
- .../json-templates/edge-cases.html            | 219 +++++
+ .../json-templates/edge-cases.html            | 236 +++++
  .../json-templates/idl-details.html           | 177 ++++
  .../wpt_internal/json-templates/idl.html      | 103 ++
  .../json-templates/in-flight.https.html       | 167 ++++
@@ -79,7 +79,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 5181 insertions(+)
+ 51 files changed, 5190 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -131,10 +131,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -535,10 +535,10 @@ index 589b261e62f39..a93f6b8fc6691 100644
  };
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
 new file mode 100644
-index 0000000000000..4058a67b217ac
+index 0000000000000..da52f9644cfe5
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.cc
-@@ -0,0 +1,935 @@
+@@ -0,0 +1,916 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1149,22 +1149,14 @@ index 0000000000000..4058a67b217ac
 +
 +JsonTemplateList::~JsonTemplateList() = default;
 +
-+ScriptValue JsonTemplateList::ToScriptValue(ScriptState* script_state,
-+                                            ScriptState* home_script_state) {
++ScriptValue JsonTemplateList::ToScriptValue(ScriptState* script_state) {
 +  v8::Isolate* isolate = script_state->GetIsolate();
-+  if (script_state != home_script_state) {
-+    // Another world or realm gets a new copy, made in its own realm, each
-+    // time, and nothing here keeps it (or its realm) alive.
-+    ScriptState::Scope scope(script_state);
++  ScriptState::Scope scope(script_state);
++  if (!script_state->World().IsMainWorld()) {
 +    return ScriptValue(
 +        isolate, ToV8Value(isolate, script_state->GetContext(), *items_));
 +  }
-+  // The template's own realm, in the main world, gets the same object each
-+  // time until the data changes. Holding it keeps alive only the realm that
-+  // the template's document already keeps alive.
-+  if (object_script_state_ != script_state || object_.IsEmpty()) {
-+    ScriptState::Scope scope(script_state);
-+    object_script_state_ = script_state;
++  if (object_.IsEmpty()) {
 +    object_.Reset(isolate,
 +                  ToV8Value(isolate, script_state->GetContext(), *items_));
 +  }
@@ -1172,7 +1164,6 @@ index 0000000000000..4058a67b217ac
 +}
 +
 +void JsonTemplateList::Trace(Visitor* visitor) const {
-+  visitor->Trace(object_script_state_);
 +  visitor->Trace(object_);
 +}
 +
@@ -1416,17 +1407,7 @@ index 0000000000000..4058a67b217ac
 +    v8::Isolate* isolate = script_state->GetIsolate();
 +    return ScriptValue(isolate, v8::Null(isolate));
 +  }
-+  // The main world of the template's own realm (its document's window, or
-+  // the window that made its document). Compared rather than looked up, since
-+  // looking up the main world's script state would create its context when
-+  // an isolated world reads data first.
-+  ScriptState* home_script_state =
-+      script_state->World().IsMainWorld() &&
-+              ExecutionContext::From(script_state) ==
-+                  owner_->GetExecutionContext()
-+          ? script_state
-+          : nullptr;
-+  return data_->ToScriptValue(script_state, home_script_state);
++  return data_->ToScriptValue(script_state);
 +}
 +
 +// https://arronei.github.io/HTML-Additions/json-templates/spec/#dom-htmltemplateelement-data
@@ -1476,10 +1457,10 @@ index 0000000000000..4058a67b217ac
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.h b/third_party/blink/renderer/core/html/json_template_loader.h
 new file mode 100644
-index 0000000000000..b62c2e84163b1
+index 0000000000000..2e36b2d3de15f
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.h
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,126 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1527,19 +1508,16 @@ index 0000000000000..b62c2e84163b1
 +
 +  const JSONArray& Items() const { return *items_; }
 +
-+  // The data object: a JavaScript copy of the list, made in the caller's
-+  // realm, so a copy never crosses a world or a realm. Only the copy for
-+  // `home_script_state` (the main world of the template's own realm) is kept,
-+  // so `data` returns the same object there; every other caller gets a new
-+  // copy, and no other realm is kept alive.
-+  ScriptValue ToScriptValue(ScriptState* script_state,
-+                            ScriptState* home_script_state);
++  // The data object: a JavaScript copy of the list. The main world has one,
++  // made when script first asks for it, and gets the same one each time, also
++  // after the template is adopted into another document. An isolated world
++  // gets a new copy each time, so an object never crosses a world.
++  ScriptValue ToScriptValue(ScriptState* script_state);
 +
 +  void Trace(Visitor*) const;
 +
 + private:
 +  const std::unique_ptr<JSONArray> items_;
-+  WeakMember<ScriptState> object_script_state_;
 +  TraceWrapperV8Reference<v8::Value> object_;
 +};
 +
@@ -2988,10 +2966,10 @@ index 0000000000000..501737dce606e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
 new file mode 100644
-index 0000000000000..a5dcb78a6c44b
+index 0000000000000..0ebb0a430f327
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,236 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: edge cases</title>
@@ -3151,18 +3129,35 @@ index 0000000000000..a5dcb78a6c44b
 +    const here = template.data;
 +    assert_equals(template.data, here, 'the same object each time in one realm');
 +    const getter = Object.getOwnPropertyDescriptor(iframe.contentWindow.HTMLTemplateElement.prototype, 'data').get;
-+    const there = getter.call(template);
-+    assert_true(there instanceof iframe.contentWindow.Array, 'the getter of another realm returns an array of that realm');
-+    assert_not_equals(there, here, 'so it is not the same object');
-+    assert_equals(JSON.stringify(there), '[{"v":1}]', 'with the same contents');
++    assert_equals(getter.call(template), here, 'the getter of another realm returns the template\'s one data object too');
 +    assert_equals(template.data, here, 'and this realm, the template\'s own, still gets the same object as before');
-+  }, 'the data object is never shared between realms');
++  }, 'a template has one data object, whichever realm\'s getter is called');
++
++  test((t) => {
++    assert_json_templates_supported();
++    const iframe = document.createElement('iframe');
++    document.body.append(iframe);
++    t.add_cleanup(() => iframe.remove());
++    const template = document.createElement('template');
++    template.data = [{ v: 1 }];
++    const before = template.data;
++    iframe.contentDocument.body.append(template);
++    assert_equals(template.data, before, 'the same object as before the move');
++    template.data = [{ v: 2 }];
++    const after = template.data;
++    assert_not_equals(after, before, 'new data gives a new object');
++    assert_equals(template.data, after, 'and the same one each time');
++  }, 'the data object stays the same when the template moves to another document');
 +
 +  promise_test(async (t) => {
 +    assert_json_templates_supported();
 +    window.copyRuns = 0;
 +    t.add_cleanup(() => { delete window.copyRuns; });
-+    const $ = fixture(t, '<template id="t"><i key="v"></i><script>if (++window.copyRuns === 1) document.getElementById("t").data = [{ v: "B" }];<\/script></template><p template="t"></p>');
++    const $ = fixture(t, '<template id="t"><i key="v"></i></template><p template="t"></p>');
++    // Scripts that innerHTML makes never run, nor do their clones, so this one is made here.
++    const script = document.createElement('script');
++    script.textContent = 'if (++window.copyRuns === 1) document.getElementById("t").data = [{ v: "B" }];';
++    $('template').content.append(script);
 +    $('template').data = [{ v: 'A' }];
 +    assert_equals(window.copyRuns, 2, 'the script in the first copy sets data, which renders again, and the second copy\'s script runs');
 +    assert_equals($('p i').textContent, 'B', 'the host shows the data set last');
@@ -5789,10 +5784,10 @@ index 0000000000000..1310edae89224
 +  }, 'a templateElement that isn\'t a template renders nothing');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5800,7 +5795,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

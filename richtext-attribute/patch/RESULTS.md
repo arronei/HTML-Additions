@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 1,690/1,690 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 39 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html. These five pass in the full browser. Performance hasn't been run.
+**Not passed**: 1,927/1,927 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 40 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html, wpt_internal/richtext-attribute/typing-beside-blocks.html. These six pass in the full browser. Performance hasn't been run.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/richtext-attribute`.
 
-Ran 2026-12-26 04:16 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-26 16:20 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-41 tests: 36 passed, 5 failed.
+43 tests: 37 passed, 6 failed.
 
 ### Didn't pass or didn't run
 
@@ -86,8 +86,14 @@ Ran 2026-12-26 04:16 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   - the example of typed Markdown: a level 1 heading (#example-typing-markdown) exp &quot;‹h1›News‹/h1›&quot; but got &quot;‹p›News‹/p›&quot;</pre>
 
   </details>
+- `wpt_internal/richtext-attribute/typing-beside-blocks.html`: **failed** (FAIL). Subtests failed in content_shell. The same test passes in the full browser.
+  <details><summary>Log excerpt</summary>
 
-<details markdown="1"><summary>36 passed</summary>
+  <pre>5 of 237 subtests: dropping text or a heading beside the only figure, and dragging text to a place beside a table.</pre>
+
+  </details>
+
+<details markdown="1"><summary>37 passed</summary>
 
 - `richtext-attribute/tests/accessibility.html` (4/4 subtests)
 - `richtext-attribute/tests/allow.html` (27/27 subtests)
@@ -122,6 +128,7 @@ Ran 2026-12-26 04:16 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `richtext-attribute/tests/structure.html` (79/79 subtests)
 - `richtext-attribute/tests/style-formats.html` (143/143 subtests)
 - `richtext-attribute/tests/typing-after-deletion.html` (38/38 subtests)
+- `richtext-attribute/tests/typing-beside-blocks.html` (237/237 subtests)
 - `richtext-attribute/tests/typing-markdown.html` (88/88 subtests)
 - `richtext-attribute/tests/undo.html` (19/19 subtests)
 - `richtext-attribute/tests/value.html` (74/74 subtests)
@@ -130,20 +137,19 @@ Ran 2026-12-26 04:16 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Passed**: No memory errors under AddressSanitizer: 36 proposal test files, the patch's own 39 web test files and 3,849 of Chromium's editing and form tests. Leak checking was off, and so was the check for a class defined twice (Chromium itself has one in this kind of build, media::VaapiDmaBufVideoFrameMapper). It ran on the patch alone, in a content_shell with Chromium's debug checks (DCHECKs) on. In that build, 1,688 of 1,690 proposal tests passed (the other 2 need a clipboard permission that content_shell doesn't give), 34 of the 39 own files (the same five fail as under Works) and 3,828 of the 3,849 existing tests (the same 21 fail without the patch). Two debug checks failed, both also with the feature off: one in four of Chromium's input-events-get-target-ranges-deleting-in-list-items tests, which Chromium lists as expected crashes (crbug.com/1462168), and a font check (last_resort_fallback) as the browser closes.
+**Pending**: not run on this version. The previous version had no memory errors under AddressSanitizer (2026-12-26, with leak checking off).
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-Ran 2026-12-26 13:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 88 minutes.
-No per-test record: this check ran before the results page existed, or has no tests.
+This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Passed**: Of the existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass.
+**Passed**: Of 3,849 existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-26 04:16 UTC on Chromium an unrecorded revision.
+Ran 2026-12-26 16:20 UTC on Chromium an unrecorded revision.
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Performance
@@ -160,7 +166,9 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-Independent review, security included. The last changes had a review of their own, which found no new lost text or crash in them; what it found is in the list of what is not implemented yet.
+- Independent reviews, security included.
+- Two reviews of the last changes found 11 problems, one of them a crash when a script turns richtext off during a drag, and all are fixed.
+- A third one, of those fixes, found no crash and no lost text; what it left is in the list of what is not implemented yet.
 
 ## Changes to tests
 

@@ -15,11 +15,13 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
+ .../public/devtools_protocol/domains/DOM.pdl  |   1 +
  .../use_counter/metrics/css_property_id.mojom |   2 +
  .../renderer/core/css/css_properties.json5    |  19 +
  .../core/css/css_property_equality.cc         |   3 +
- .../blink/renderer/core/css/css_selector.cc   |  28 +
+ .../blink/renderer/core/css/css_selector.cc   |  27 +
  .../blink/renderer/core/css/css_selector.h    |   8 +
+ .../renderer/core/css/css_test_helpers.cc     |   2 +
  .../core/css/css_value_keywords.json5         |   5 +
  .../rule_invalidation_data_visitor.cc         |   2 +
  .../core/css/parser/css_selector_parser.cc    |   2 +
@@ -58,18 +60,21 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/html_element.h   |   2 +
  .../renderer/core/html/resources/html.css     |  32 +
  .../html/shadow/shadow_element_names.json5    |   5 +
+ .../core/html/shadow/shadow_element_utils.cc  |  11 +
+ .../core/inspector/inspector_dom_agent.cc     |   5 +
  .../blink/renderer/core/layout/layout_text.cc |  79 ++-
  .../blink/renderer/core/layout/layout_text.h  |   3 +-
+ .../core/style/computed_style_constants.h     |   2 +
  .../modules/accessibility/ax_object.cc        |   6 +
  .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/reveal-attribute/README.md   |  81 +++
  .../reveal-attribute/REQUIREMENTS.md          | 414 ++++++++++++
  .../reveal-attribute/baseline-passes.json     |   8 +
  .../wpt_internal/reveal-attribute/css.html    | 101 +++
- .../reveal-attribute/edge-cases.html          | 354 ++++++++++
+ .../reveal-attribute/edge-cases.html          | 356 ++++++++++
  .../wpt_internal/reveal-attribute/events.html | 252 +++++++
  .../reveal-attribute/examples.html            | 142 ++++
- .../wpt_internal/reveal-attribute/hiding.html | 353 ++++++++++
+ .../wpt_internal/reveal-attribute/hiding.html | 356 ++++++++++
  .../wpt_internal/reveal-attribute/idl.html    | 302 +++++++++
  .../reveal-attribute/listener-exceptions.html |  61 ++
  .../manual/assistive-technology-manual.html   |  80 +++
@@ -85,7 +90,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/reveal-attribute/type.html   |  64 ++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 73 files changed, 4914 insertions(+), 23 deletions(-)
+ 78 files changed, 4939 insertions(+), 23 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json
@@ -123,10 +128,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -157,6 +162,18 @@ index 47919e80f5d33..393be8af0f3fd 100644
  inline constexpr char
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/third_party/blink/public/devtools_protocol/domains/DOM.pdl b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
+index f96796d77438c..b9067add5800a 100644
+--- a/third_party/blink/public/devtools_protocol/domains/DOM.pdl
++++ b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
+@@ -78,6 +78,7 @@ domain DOM
+       picker
+       select-listbox
+       permission-icon
++      reveal
+       overscroll-area-parent
+       skeleton
+ 
 diff --git a/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom b/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom
 index ef5a037548fa4..da2eaca460a33 100644
 --- a/third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom
@@ -215,10 +232,19 @@ index 45a01d0df2538..449be6ad006d4 100644
        return ValueEquals(a.MaskType(), b.MaskType());
      case CSSPropertyID::kMaxLines:
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..eb9ba31cd2830 100644
+index 79f07052f9900..b30efa03a8753 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
-@@ -572,9 +572,13 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+@@ -453,6 +453,8 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+       return kPseudoIdPlaceholder;
+     case kPseudoFileSelectorButton:
+       return kPseudoIdFileSelectorButton;
++    case kPseudoReveal:
++      return kPseudoIdReveal;
+     case kPseudoDetailsContent:
+       return kPseudoIdDetailsContent;
+     case kPseudoPermissionIcon:
+@@ -572,6 +574,7 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -226,13 +252,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
      case kPseudoRelativeAnchor:
      case kPseudoRequired:
      case kPseudoRightPage:
-+    // Project Incubator: ::reveal matches a UA shadow element, like
-+    // ::-webkit-* pseudo-elements, and has no PseudoId of its own.
-+    case kPseudoReveal:
-     case kPseudoRoot:
-     case kPseudoScope:
-     case kPseudoSeeking:
-@@ -778,6 +782,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+@@ -778,6 +781,7 @@ constexpr static NameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
      {"read-only", CSSSelector::kPseudoReadOnly},
      {"read-write", CSSSelector::kPseudoReadWrite},
      {"required", CSSSelector::kPseudoRequired},
@@ -240,7 +260,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
      {"right", CSSSelector::kPseudoRightPage},
      {"root", CSSSelector::kPseudoRoot},
      {"scope", CSSSelector::kPseudoScope},
-@@ -877,6 +882,16 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -877,6 +881,16 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
    }
    DCHECK(name.Is8Bit());
    std::string_view latin1_name = base::as_string_view(name.Span8());
@@ -257,7 +277,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
    const NameToPseudoStruct* match =
        std::lower_bound(pseudo_type_map, pseudo_type_map_end, latin1_name,
                         [](const NameToPseudoStruct& entry,
-@@ -939,6 +954,13 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -939,6 +953,13 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
      return CSSSelector::kPseudoUnknown;
    }
  
@@ -271,7 +291,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
    if (match->type == CSSSelector::kPseudoHasSlotted &&
        !RuntimeEnabledFeatures::CSSPseudoHasSlottedEnabled()) {
      return CSSSelector::kPseudoUnknown;
-@@ -1084,6 +1106,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1084,6 +1105,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoViewTransitionOld:
      case kPseudoViewTransitionNew:
      case kPseudoDetailsContent:
@@ -279,7 +299,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
        if (Match() != kPseudoElement) {
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
-@@ -1200,6 +1223,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1200,6 +1222,7 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoPopoverOpen:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -287,7 +307,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
      case kPseudoRelativeAnchor:
      case kPseudoRequired:
      case kPseudoRoot:
-@@ -1862,6 +1886,7 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+@@ -1862,6 +1885,7 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
            GetPseudoType() == kPseudoMarker ||
            GetPseudoType() == kPseudoPlaceholder ||
            GetPseudoType() == kPseudoFileSelectorButton ||
@@ -295,7 +315,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
            GetPseudoType() == kPseudoBackdrop ||
            GetPseudoType() == kPseudoViewTransition ||
            GetPseudoType() == kPseudoViewTransitionGroup ||
-@@ -1906,6 +1931,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1906,6 +1930,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoInterestButton:
      case kPseudoPlaceholder:
      case kPseudoFileSelectorButton:
@@ -303,7 +323,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
      case kPseudoFirstLine:
      case kPseudoFirstLetter:
      case kPseudoPicker:
-@@ -1999,6 +2025,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1999,6 +2024,7 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoPlaceholderShown:
      case kPseudoReadOnly:
      case kPseudoReadWrite:
@@ -311,7 +331,7 @@ index 79f07052f9900..eb9ba31cd2830 100644
      case kPseudoRequired:
      case kPseudoSeeking:
      case kPseudoSelectContainsInput:
-@@ -2368,6 +2395,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2368,6 +2394,7 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoPopoverOpen:
      case CSSSelector::kPseudoReadOnly:
      case CSSSelector::kPseudoReadWrite:
@@ -341,6 +361,19 @@ index 3390bef3e9234..033317185d2da 100644
      kPseudoRoot,
      kPseudoScope,
      kPseudoScrollbar,
+diff --git a/third_party/blink/renderer/core/css/css_test_helpers.cc b/third_party/blink/renderer/core/css/css_test_helpers.cc
+index 7a1d01a4e2591..7b6994bf1d7c8 100644
+--- a/third_party/blink/renderer/core/css/css_test_helpers.cc
++++ b/third_party/blink/renderer/core/css/css_test_helpers.cc
+@@ -354,6 +354,8 @@ String ToString(PseudoId pseudo_id) {
+       return "kPseudoIdResizer";
+     case kPseudoIdInputListButton:
+       return "kPseudoIdInputListButton";
++    case kPseudoIdReveal:
++      return "kPseudoIdReveal";
+     case kPseudoIdPlaceholder:
+       return "kPseudoIdPlaceholder";
+     case kPseudoIdFileSelectorButton:
 diff --git a/third_party/blink/renderer/core/css/css_value_keywords.json5 b/third_party/blink/renderer/core/css/css_value_keywords.json5
 index fa32aebb9af2c..0f2c7352efbbf 100644
 --- a/third_party/blink/renderer/core/css/css_value_keywords.json5
@@ -2483,6 +2516,65 @@ index 56c4bd5841dba..8ee2b40ef5b4c 100644
      {
        name: "-internal-input-suggested",
        Symbol: "kPseudoInternalInputSuggested",
+diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc b/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
+index 9947cee43b56f..98938bd5bf8ca 100644
+--- a/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
++++ b/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
+@@ -8,6 +8,7 @@
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
+ #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
+ #include "third_party/blink/renderer/core/html/shadow/shadow_element_names.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ 
+ namespace blink {
+ 
+@@ -53,6 +54,8 @@ const AtomicString& StringForUAShadowPseudoId(PseudoId pseudo_id) {
+   switch (pseudo_id) {
+     case kPseudoIdPlaceholder:
+       return shadow_element_names::kPseudoInputPlaceholder;
++    case kPseudoIdReveal:
++      return shadow_element_names::kPseudoPasswordRevealButton;
+     case kPseudoIdFileSelectorButton:
+       return shadow_element_names::kPseudoFileUploadButton;
+     case kPseudoIdDetailsContent:
+@@ -75,6 +78,14 @@ PseudoId PseudoIdForShadowElementName(const AtomicString& shadow_element_name) {
+   if (shadow_element_name == shadow_element_names::kPseudoInputPlaceholder) {
+     return kPseudoIdPlaceholder;
+   }
++  // Project Incubator: the PasswordReveal feature's button has no public
++  // pseudo-element without the reveal attribute's feature.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#the-reveal-pseudo-element
++  if (RuntimeEnabledFeatures::RevealAttributeEnabled() &&
++      shadow_element_name ==
++          shadow_element_names::kPseudoPasswordRevealButton) {
++    return kPseudoIdReveal;
++  }
+   if (shadow_element_name == shadow_element_names::kPseudoFileUploadButton) {
+     return kPseudoIdFileSelectorButton;
+   }
+diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
+index 8bba3d7689e44..a128f28ef771a 100644
+--- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
++++ b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
+@@ -312,6 +312,8 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
+       return protocol::DOM::PseudoTypeEnum::InputListButton;
+     case kPseudoIdPlaceholder:
+       return protocol::DOM::PseudoTypeEnum::Placeholder;
++    case kPseudoIdReveal:
++      return protocol::DOM::PseudoTypeEnum::Reveal;
+     case kPseudoIdFileSelectorButton:
+       return protocol::DOM::PseudoTypeEnum::FileSelectorButton;
+     case kPseudoIdDetailsContent:
+@@ -426,6 +428,9 @@ PseudoId InspectorDOMAgent::ProtocolPseudoTypeToPseudoId(
+   if (type == protocol::DOM::PseudoTypeEnum::InputListButton) {
+     return kPseudoIdInputListButton;
+   }
++  if (type == protocol::DOM::PseudoTypeEnum::Reveal) {
++    return kPseudoIdReveal;
++  }
+   if (type == protocol::DOM::PseudoTypeEnum::ViewTransition) {
+     return kPseudoIdViewTransition;
+   }
 diff --git a/third_party/blink/renderer/core/layout/layout_text.cc b/third_party/blink/renderer/core/layout/layout_text.cc
 index 8dca09d61c7e8..67626c2569541 100644
 --- a/third_party/blink/renderer/core/layout/layout_text.cc
@@ -2640,6 +2732,19 @@ index f68b3ee0d6579..1386fa9967bbe 100644
    void SetVariableLengthTransformResult(wtf_size_t original_length,
                                          const TextOffsetMap& offset_map);
  
+diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
+index e77f6ecf61a4e..320e85e57dd8f 100644
+--- a/third_party/blink/renderer/core/style/computed_style_constants.h
++++ b/third_party/blink/renderer/core/style/computed_style_constants.h
+@@ -117,6 +117,8 @@ enum PseudoId : uint8_t {
+   kPseudoIdScrollMarkerGroupBefore,
+   kPseudoIdResizer,
+   kPseudoIdInputListButton,
++  // Project Incubator: ::reveal of the reveal attribute.
++  kPseudoIdReveal,
+   kPseudoIdPlaceholder,
+   kPseudoIdFileSelectorButton,
+   kPseudoIdDetailsContent,
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.cc b/third_party/blink/renderer/modules/accessibility/ax_object.cc
 index 11bd78581fae5..01d75a2ae46e7 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
@@ -2705,7 +2810,7 @@ index 90770fa9e1fa2..c0d4a6eca266d 100644
        // browser
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md b/third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
 new file mode 100644
-index 0000000000000..0a3b0f81d8ceb
+index 0000000000000..3fd7062a0da0e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
 @@ -0,0 +1,81 @@
@@ -2732,7 +2837,7 @@ index 0000000000000..0a3b0f81d8ceb
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. They
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. They
 +use `testdriver.js` to click, because only a click can reveal a password. Select a test to read it. Each assertion
 +message says what the spec expects and which section says so. Every subtest that checks that something stays hidden,
 +is ignored, or is unchanged first shows, in the same subtest, that the feature is there: usually that a password does
@@ -2746,7 +2851,7 @@ index 0000000000000..0a3b0f81d8ceb
 +| [listener-exceptions.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/listener-exceptions.html) | An exception in a `beforereveal` listener doesn't stop hiding (from script or on blur), and doesn't cancel revealing. |
 +| [type.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/type.html) | A revealed field keeps its `type` (IDL and content attribute, `[type=password]`), value, and selection, submits as before, and changes nothing in the DOM. |
 +| [type-clipboard.https.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/type-clipboard.https.html) | A revealed password field and a masked text field, hidden or shown, copy and cut what a hidden password field does. It reads the clipboard, which needs a secure context, hence `.https`. |
-+| [masked.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/masked.html) | `reveal` on a text, search, tel, url, or email field (also with no `type`, an unknown one, or one in another case) masks the value with a password field's masking character, while the attribute is there; the field keeps its type, validation, selection API, and submission. A masked text field can be revealed and hidden again with the same events and `:revealed`, and hides on blur, a change of `type` (also to another masked type or to password), a removed attribute, a value from script, and `disabled`; a `type` that stays in the Text state doesn't hide it. No CSS switches the masking off: not `-webkit-text-security: none` in a rule, with an id selector, in a style attribute, or with `!important`. `masked-character` takes `auto`, the five shape keywords, or a string, and no value that unmasks; it is `auto` at first, inherited, animates discretely, and its computed value is what was specified; the character is drawn for each hidden character of both kinds of field, a string that isn't one visible character is drawn as `auto`, and the property masks nothing by itself. The reveal button of a field with `reveal` is a tab stop straight after the field: after Tab, `activeElement` is still the field, no `blur` fires, and the value stays as it is; a button hidden with `::reveal { display: none }` and a text field without `reveal` add no tab stop. A text field without `reveal` is unchanged (the second no-regression guard). |
++| [masked.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/masked.html) | `reveal` on a text, search, tel, url, or email field (also with no `type`, an unknown one, or one in another case) masks the value with a password field's masking character, while the attribute is there; the field keeps its type, validation, selection API, and submission. A masked text field can be revealed and hidden again with the same events and `:revealed`, and hides on blur, a change of `type` (also to another masked type or to password), a removed attribute, a value from script, and `disabled`; a `type` that stays in the Text state doesn't hide it. No CSS switches the masking off: not `-webkit-text-security: none` in a rule, with an id selector, in a style attribute, or with `!important`. `masked-character` takes `auto`, the five shape keywords, or a string, and no value that unmasks; it is `auto` at first, inherited, animates discretely, and its computed value is what was specified; the character is drawn for each hidden character of both kinds of field, a string that isn't one visible character is drawn as `auto`, and the property masks nothing by itself. The reveal button of a field with `reveal` is a tab stop straight after the field: after Tab, `activeElement` is still the field, no `blur` fires, and the value stays as it is, whatever the user types there, until Space or Enter presses the button; a button hidden with `::reveal { display: none }` and a text field without `reveal` add no tab stop. A text field without `reveal` is unchanged (the second no-regression guard). |
 +| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/rendering.html) | A revealed value is laid out as its own characters (a value of `W`s is wider than one of `i`s), and obscured again once hidden; other fields stay obscured. A password field without `reveal` is unchanged (the no-regression guard). |
 +| [css.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/css.html) | `::reveal` and `:revealed` are supported, `:revealed` matches only inputs whose password shows (and stops when the user agent hides it), author rules with `:revealed` and `::reveal` apply (`::reveal` through `getComputedStyle()`), user action pseudo-classes can follow `::reveal`, and the spec's CSS examples parse. |
 +| [examples.html](https://github.com/arronei/HTML-Additions/blob/main/reveal-attribute/tests/examples.html) | The spec's examples: the IDL example, the "Show password" checkbox (with real clicks), the secure-context listener, the sign-up form, the recovery code and the security answer (typed with real keys), the rule that hides every reveal button, and the three `masked-character` rules. |
@@ -2775,14 +2880,14 @@ index 0000000000000..0a3b0f81d8ceb
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. 137 of the 187 subtests
-+pass. The 50 subtests in [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each
++`node tools/run-tests.mjs --polyfill reveal-attribute` runs these tests against the polyfill. 141 of the 194 subtests
++pass. The 53 subtests in [expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each
 +explained in the polyfill's [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
 +
-+- **Limit of script** (35): script can't add `::reveal` or `:revealed` (all 8 css.html subtests, 2 in masked.html, and
++- **Limit of script** (38): script can't add `::reveal` or `:revealed` (all 8 css.html subtests, 2 in masked.html, and
 +  1 in examples.html), can't add the `masked-character` property (12 in masked.html and 1 in examples.html), can't
 +  make its button a part of the field (after Tab, `activeElement` is the polyfill's button and the field got a
-+  `blur`), can't fire trusted events, can't unmask a password field (so the `type` attribute and other attributes
++  `blur`; a paste fires its event at that button, and `focus()` or a press moves the focus between two elements), can't fire trusted events, can't unmask a password field (so the `type` attribute and other attributes
 +  change), and sees DOM mutations only a microtask late (7 "hides at once" subtests).
 +- **Polyfill gaps** (13): the polyfill's own `reveal` setter doesn't hide at once when set to false; `form.submit()`, `setRangeText()`, `setAttribute('type', 'text')`, the `value` attribute, a
 +  field moved in the document, and focus in shadow trees aren't handled; no Web IDL brand checks; the handlers aren't
@@ -3333,10 +3438,10 @@ index 0000000000000..ad9b94c35322f
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..d763ab07e487e
+index 0000000000000..58af2902b1bdb
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,356 @@
 +<!doctype html>
 +<title>reveal attribute: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/">
@@ -3522,6 +3627,8 @@ index 0000000000000..d763ab07e487e
 +  // Added with masked text fields, masked-character and the reveal button's tab stop.
 +
 +  const TAB = '\uE004';
++  // Presses a key where the focus is. send_keys() can focus the element it is given first.
++  const pressFocused = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
 +
 +  function fieldAndNext(t, attributes) {
 +    const container = document.createElement('div');
@@ -3542,7 +3649,7 @@ index 0000000000000..d763ab07e487e
 +    assert_equals(document.activeElement, input, 'Shift+Tab from the button goes back to the field');
 +    await test_driver.send_keys(input, TAB);
 +    assert_equals(document.activeElement, input, 'so the next Tab reaches the button again');
-+    await test_driver.send_keys(input, TAB);
++    await pressFocused(TAB);
 +    assert_equals(document.activeElement, next, 'and the one after that the next field');
 +  }, 'Shift+Tab from the reveal button goes back to the field');
 +
@@ -3552,10 +3659,10 @@ index 0000000000000..d763ab07e487e
 +    await nextTask(t);
 +    input.focus();
 +    await test_driver.send_keys(input, TAB);
-+    await test_driver.send_keys(input, ' ');
++    await pressFocused(' ');
 +    assert_true(input.revealed, 'Space on the focused button reveals');
 +    assert_equals(input.value, 'hunter2', 'and types nothing');
-+    await test_driver.send_keys(input, '\uE007');
++    await pressFocused('\uE007');
 +    assert_false(input.revealed, 'Enter on the focused button hides');
 +    await nextTask(t);
 +    assert_array_equals(log.filter((entry) => entry.startsWith('beforereveal')),
@@ -3570,7 +3677,7 @@ index 0000000000000..d763ab07e487e
 +    await test_driver.send_keys(input, TAB);
 +    const events = [];
 +    for (const type of ['beforeinput', 'input']) input.addEventListener(type, () => events.push(type));
-+    await new test_driver.Actions().keyDown('x').keyUp('x').send(); // Where the focus is; send_keys() can focus the field first.
++    await pressFocused('x');
 +    assert_equals(input.value, 'hunter2', 'a letter on the focused button is not typed in the field');
 +    assert_array_equals(events, [], 'and fires no beforeinput or input');
 +  }, 'typing while the reveal button is focused types nothing');
@@ -3583,7 +3690,7 @@ index 0000000000000..d763ab07e487e
 +    assert_equals(document.activeElement, input, 'precondition: a synthetic keydown moves no focus');
 +    await test_driver.send_keys(input, TAB);
 +    assert_equals(document.activeElement, input, 'the synthetic Tab didn\'t focus the button, so a real Tab does');
-+    await test_driver.send_keys(input, TAB);
++    await pressFocused(TAB);
 +    assert_equals(document.activeElement, next);
 +  }, 'a synthetic Tab keydown doesn\'t focus the reveal button');
 +
@@ -4099,10 +4206,10 @@ index 0000000000000..fd3ecbf059ce3
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/hiding.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/hiding.html
 new file mode 100644
-index 0000000000000..417e1ff2f48df
+index 0000000000000..5b9c855dda209
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/hiding.html
-@@ -0,0 +1,353 @@
+@@ -0,0 +1,356 @@
 +<!doctype html>
 +<title>reveal attribute: hiding the password again</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#hiding-again">
@@ -4380,6 +4487,9 @@ index 0000000000000..417e1ff2f48df
 +    const input = passwordField(t);
 +    await revealFromClick(input);
 +    assert_revealed(input);
++    // The cursor goes to the end here, because browsers' test drivers differ in where they put it.
++    input.focus();
++    input.setSelectionRange(input.value.length, input.value.length);
 +    await test_driver.send_keys(input, 'x');
 +    assert_equals(input.value, 'hunter2x', 'precondition: the typed character is in the value');
 +    assert_true(input.revealed, 'the user typing changes the value by the user editing it, so the password should stay revealed (#hiding-again)');
@@ -6374,10 +6484,10 @@ index 0000000000000..9fca94db8c5b9
 +  }, 'revealing changes no attribute and nothing else in the DOM');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -6385,7 +6495,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

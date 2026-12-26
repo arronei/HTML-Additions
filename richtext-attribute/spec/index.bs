@@ -584,6 +584,16 @@ uses its text length instead:
 * <code>textLength</code> returns the text length.
 * User agents should prevent the user from making an edit that would make the text length greater than
     <code>maxlength</code>, as they do for any <{textarea}>. They may cut pasted or dropped content to fit.
+    When the user inserts something in a code block, the newlines at the end of that code block that are
+    only in the field ([[#keyboard]]) and are before the caret afterward count too, since they will be in
+    the visible text once text follows them. That includes a newline that the edit itself inserts. So a
+    user agent that enforces the limit ignores Enter at the end of a code block when the text length is
+    <code>maxlength</code> or more, as in any <{textarea}>. Such newlines don't count when the user
+    inserts something anywhere else. In the same way, when the user makes an [=open block=] or types in
+    one, the newline that would separate it from the content next to it counts. That is one newline, however
+    many open blocks there are. The same goes for what the user types [=beside a block=], where that makes a
+    paragraph. Spaces and line breaks at the end of a block that are only in the
+    field ([[#empty-blocks]]) also count when the user types them or inserts something after them.
 * The field is suffering from being too long, or too short, as any <{textarea}> is: only after the user
     has edited it, and with its text length compared to <code>maxlength</code> or
     <code>minlength</code>.
@@ -620,7 +630,7 @@ says.
         <tr><td><code>h1</code> to <code>h6</code><td>A heading of that level<td>A paragraph
         <tr><td><code>ul</code>, <code>ol</code><td>A list, with an item for each <code>li</code> child. Anything else in it is removed.<td>A paragraph for each item
         <tr><td><code>blockquote</code><td>A quote<td>Its blocks
-        <tr><td><code>pre</code><td>A code block, holding its text, with a newline for each <code>br</code>, without a final newline<td>A paragraph, with a line break for each newline
+        <tr><td><code>pre</code><td>A code block, holding its text, with a newline for each <code>br</code>, without the newlines at its end<td>A paragraph, with a line break for each newline
         <tr><td><code>table</code><td>A table (below)<td>A paragraph for each cell
         <tr><td>An inline [=locked elements|locked element=] that isn't <code>img</code>, <code>video</code>, or
             <code>audio</code>, such as <code>del</code><td>A [=locked piece=] holding its content<td>Its content
@@ -651,8 +661,10 @@ A [=locked block=] is built from its element like this. In a <code>figure</code>
 <code>figcaption</code> that is the element's first or last element child, if there is one, and
 everything else is the figure's blocks. In a <code>details</code>, the summary is the first
 <code>summary</code> child, and everything else is its blocks. In a <code>dl</code>, the parts are
-its <code>dt</code> and <code>dd</code> descendants that belong to no other <code>dl</code>, in tree
-order, so <code>div</code> groups are looked through, and anything else in it is removed. A caption, a
+its <code>dt</code> and <code>dd</code> descendants with no <code>dt</code>, <code>dd</code>, or other
+<code>dl</code> between them and it, and not in an element that is removed with its content, in tree order, so <code>div</code> groups are looked through, and
+anything else in it is removed. A <code>dt</code> or <code>dd</code> inside one of the parts is content
+of that part, handled as one outside a [=locked block=] is, so its text is kept once. A caption, a
 summary, and a term are made
 [=inline content=] the way a table cell is. A locked block, or one of its parts, that ends up with no
 text, no line break, and no [=void locked piece=] in it is removed.
@@ -921,7 +933,8 @@ The user can't change what is inside a [=locked piece=]. To the user, each one i
 * It can be cut, copied, pasted, and dragged like other content, and it arrives as the same locked
     piece when the field it lands in allows <code>locked</code>. An image, video, or audio piece
     arrives only in the field it came from; see [[#clipboard]].
-* Typing next to a piece inserts text beside it, never in it.
+* Typing next to a piece inserts text beside it, never in it. For a piece that is a block, [[#empty-blocks]]
+    says where the text goes.
 * Formats apply to the content around it. A piece can sit inside bold, italic, a link, a heading, a
     list item, a quote, or a table cell when the value arrives that way. Making a selection bold makes
     the text on each side of a piece bold and leaves the piece as it was, outside the bold spans. Inside a piece, <code>formats</code> lists the formats of where
@@ -938,6 +951,102 @@ while it is selected or the caret is next to it, so that it is clear why typing 
 A [=locked piece=] only renders. An <code>img</code> shows its image, and a <code>video</code> or
 <code>audio</code> with <code>controls</code> shows controls that play it, but neither navigates,
 submits, or takes focus away from the field. A link in a piece opens as [[#links]] says.
+
+<h3 id=empty-blocks>Deleting, and blocks with no text</h3>
+
+[[#sanitizing|Sanitizing]] removes a paragraph or heading with no text, no line break, and no
+[=void locked piece=] in it, and a quote with no blocks left in it, so the value never has them. But the
+user needs a place to type. So when an edit by the user leaves such a block, it stays in the field, as an
+<dfn>open block</dfn>: Enter makes one, and so does deleting all the text of a block. The caret starts in
+it, and text typed there puts the block in the value.
+
+Until it has text, an [=open block=] isn't part of the content. The value, the [=visible text=], and the
+offsets leave it out. A caret in it has the offset of the end of the visible text before it, or 0 if there
+is none. Where a script sets the selection to that offset, a caret that is already in the open block stays
+there, and any other goes to the content ([[#selection-offsets]]). A space or a line break at the end of a
+paragraph, heading, list item, or cell, which the user typed there or which is there because they deleted
+the text after it, is the same: it stays in the field, and it is in the value once text follows it.
+
+The caret can also be <dfn lt="beside a block">beside a block</dfn>: directly before or after a table, a rule, or a [=locked block=], and not
+in any block that can hold text, such as between two figures, or before a table that comes first. The user agent
+must show the caret there. Where such a block is the first or last one of a quote, this is a place in the quote. What the user types or pastes there, or enters with an input method, goes there too:
+
+* Text goes in a new paragraph at that place, and is plain unless the user turns a format on. Enter, Shift+Enter, or a space makes an [=open block=]
+    there that is a paragraph, with the caret in it, and with the line break or the space in it. A list
+    item is different, as the third point says.
+* Pasted or dropped content that is one or more blocks goes there as those blocks.
+* Directly in a list item, whose own text isn't in a paragraph, no paragraph is made. Text, and the content of a pasted
+    paragraph or heading, goes at the [=text place before=] the caret, and so does a space or the line break of Shift+Enter. Enter
+    only moves the caret to that place. Like Enter elsewhere it fires its events and is an undo step. Other pasted
+    blocks go where the caret is.
+* Backspace just after a rule or a locked block, and Delete just before one, removes it, as [[#editing-locked]] says, and the
+    rules below for deleted content apply. With no block on that side in the field, they change nothing, and the caret
+    stays. What they do next to a table or a block with text, or at the edge of a quote or a list item, is up to the platform, but they don't
+    remove text that isn't next to the caret.
+
+The <dfn>text place before</dfn> a place directly in a list item is the end of the nearest nested block before it in the item
+that can take the text or, if there is none, the end of the item's own text. A paragraph or heading takes it at its end. A list takes it in its last item, at the
+[=text place before=] the end of that item. A quote takes it in the last of its blocks that can take it, and can't take it if there is none. A table, a code block, a rule, and a locked block don't take it.
+
+When the user deletes content, these rules apply. They also apply when the user replaces a selection, by typing, with an
+input method, or by a paste: the new content goes where the caret is once the selection is deleted, and the two are one
+change. And they apply to what a drag moves away from its place.
+
+* The blocks at the two ends of what is deleted are joined into one, which is of the kind that the first
+    one was, as for <code>setRangeText()</code>, and the caret is where the deleted content was. The blocks
+    between them are removed. If nothing is left in the joined block, it stays, as an [=open block=], or as
+    an empty list item, cell, or code block, which the content can have. A list item that stays, and whose own
+    text is all deleted, keeps the nested blocks that weren't deleted, and the caret is before them. When a list item
+    is joined to a block before it, the blocks nested in it stay, after that block or, if that block is a list item, among
+    the blocks nested in that item. They keep their place in the order of the content: when the item is joined to the
+    item it is nested in, they come before the blocks that followed the joined item.
+* What is left of a code block that is joined to another kind of block, or to a cell, becomes text of it, with a line
+    break for each newline. What is left of a block that is joined to a code block becomes plain text in it, with a newline
+    for each line break and without any [=void locked piece=]. <code>setRangeText()</code> does the same.
+* All of a table is deleted when the selection starts at or before the start of its first cell and ends at or after the
+    end of its last one. The exception is a selection that starts and ends in a table's only cell, also when it is all
+    the text of the field: it leaves the cell, empty. Otherwise all the table's cells stay, some of them empty. The text
+    of a cell isn't joined to another cell, of the same table or another one, or to a block before the table. When the
+    selection starts in a cell of a table that stays, and ends in a paragraph, heading, list item, or code block after
+    the table, what is left of that block is joined to that cell.
+* A table, a rule, or a [=locked block=] that is all deleted is removed. When it was at one end of what is
+    deleted, the block at the other end stays with what is left in it. When there is no such block, or it was
+    after the table, rule, or locked block and has nothing left in it, one [=open block=] that is a paragraph
+    takes their place. Directly in a list item, whose own text isn't in a paragraph, nothing takes their place: the caret is
+    at the [=text place before=] them.
+* Text that the user types next, until the caret moves, is bold or italic if what was deleted began in a
+    bold or italic span and took all the rest of its text, and the span is gone. Otherwise it is bold or italic as the
+    text just before the caret in the same block is or, at the start of a block, as the text after the caret is. A link, inline code, or
+    [=locked piece=] in the text (such as a <code>del</code> or a <code>mark</code>) that is all deleted is gone, and the
+    text typed next isn't in a new one. Bold or italic inside a locked piece, or in a table that is removed, doesn't count. Where a paragraph takes the place of a
+    table, a rule, or a locked block, the text typed there is plain. After a deletion, whether text typed at the
+    edge of a link that stays is in the link is up to the platform.
+
+Backspace in an [=open block=] that is a paragraph or heading, with a paragraph or heading directly before
+it, removes the open block and puts the caret at the end of the one before. Backspace in an empty list item
+with another item directly before it does the same to the item. What else Backspace and Delete do next to an
+open block is up to the platform, and so is how much a command that deletes a word or a line, such as Ctrl+Backspace, deletes at the start of
+a block. These rules are the same in both states.
+
+<code>format()</code>, <code>formats</code>, and <code>formatOptions()</code> treat an [=open block=] with
+the caret in it as a block of its kind. If <code>format()</code> changes its kind, it stays open. With the caret [=beside a block=], they
+act as if it were in an [=open block=] that is a paragraph at that place or, directly in a list item, at the
+[=text place before=] it.
+
+<div class=example id=example-emptied-block>
+    The field's value is <code>&lt;p>a&lt;/p>&lt;h2>b&lt;/h2></code>, and the caret is at the end. After
+    Backspace, the value is <code>&lt;p>a&lt;/p></code>, and the field still shows the empty heading, with
+    the caret in it. Typing "x" makes the value <code>&lt;p>a&lt;/p>&lt;h2>x&lt;/h2></code>. A second
+    Backspace instead puts the caret after "a".
+</div>
+
+<div class=example id=example-beside-blocks>
+    A field holds two figures and nothing else. The user moves the caret between them with the arrow keys and types
+    "x". The value is now the first figure, <code>&lt;p>x&lt;/p></code>, and the second figure.
+
+    In <code>&lt;ul>&lt;li>a&lt;figure>…&lt;/figure>&lt;/li>&lt;/ul></code>, with the caret after the figure, typing "x" makes the item's own text
+    "ax", because a list item can't have a paragraph after its figure.
+</div>
 
 <h3 id=typing-markdown>Typing Markdown</h3>
 
@@ -1027,10 +1136,19 @@ whether it should be.
     and they don't move between list items or table cells, so a keyboard user can always leave the
     field.
 * The arrow keys move the caret through the content in reading order, including from one table cell
-    to the next.
+    to the next. They stop [=beside a block=] wherever there is no block that can hold text on that side of it: between
+    two such blocks, and before the first or after the last one of the field or of a quote or list item. Whether the arrow keys that move
+    between lines, up and down in horizontal text, stop there too or go on to the next line of text is up to the platform. No arrow key takes the
+    caret out of the field.
 * Enter in a paragraph or heading starts a new paragraph. In a list item it starts a new item, and in
     an empty list item it ends the list. In a code block it inserts a newline. In a table cell it inserts
     a line break, since a cell holds only [=inline content=].
+* A newline at the end of a code block that the user types, or that is there because they deleted the
+    text after it, shows in the field, so that they can go on typing on the new line. The value has it once other text follows it: [[#sanitizing|sanitizing]]
+    removes every newline at the end of a code block. Until then it isn't part of the content, so the
+    [=visible text=] and the offsets don't count it, and a caret after it has the offset of the end of
+    the code block's text. Setting the selection to that offset puts the caret after such newlines
+    ([[#selection-offsets]]).
 * Shift+Enter inserts a line break.
 * The platform's shortcuts for bold and italic apply them, and fire <code>formatBold</code> and
     <code>formatItalic</code>.
@@ -1070,7 +1188,8 @@ the link's element.
 
 <h3 id=exec-command>The <code>execCommand()</code> method</h3>
 
-While a [=rich text field=] is focused, these commands of [[EXECCOMMAND]] act on it as on any
+While a [=rich text field=] is focused, or in the other cases where the user agent's commands act on a <{textarea}>, such as
+when a button took the focus and the selection is still in the field, these commands of [[EXECCOMMAND]] act on it as on any
 <{textarea}>: <code>copy</code>, <code>cut</code>, <code>delete</code>, <code>forwardDelete</code>,
 <code>insertLineBreak</code>, <code>insertParagraph</code>, <code>insertText</code>, <code>paste</code>,
 <code>redo</code>, <code>selectAll</code>, and <code>undo</code>. <code>insertText</code> inserts plain
@@ -1283,6 +1402,25 @@ position, and the offsets are the same in both states. Where blocks meet, the en
 start of the next are one apart, because one newline separates them in the visible text. A line break is
 the same.
 
+The newlines at the end of a code block that are only in the field ([[#keyboard]]) aren't in the visible
+text, so the places before, between, and after them have the same offset. Where a script gives that
+offset to <code>setSelectionRange()</code>, <code>selectionStart</code>, <code>selectionEnd</code>, or
+<code>setRangeText()</code>, it is the place after the last of them, where the user goes on typing. So <code>ta.setSelectionRange(ta.selectionStart, ta.selectionEnd)</code> doesn't take the user
+off the new line.
+
+A caret in an [=open block=] ([[#empty-blocks]]) has the offset of the end of the visible text before it.
+Where a script gives that offset, as both the start and the end, to one of these members, a caret that is in
+the open block stays there, and <code>setRangeText()</code> inserts its text there. If the caret is
+anywhere else, the offset is the place in the content.
+
+A caret [=beside a block=] that is a rule or a [=locked block=] has the offset of that edge of it. So in a paragraph
+"a" followed by a figure, offset 1 is the end of the paragraph, and offset 2 is the place before the figure. Between two of these blocks
+there is one place, with two offsets: the end of the first and the start of the second. Setting either one puts the caret
+there, and which of the two it then has is up to the user agent. The edges of a table have no offset of their own, since the offsets there are in its first and last
+cells. A caret that is beside tables only has the offset of the end of the last cell of the one before it or, if there is
+none, of the start of the first cell of the one after it. Where a script gives that offset, as both the start and the end, a caret that is already
+beside the table stays there, and any other goes in the cell.
+
 <div class=example id=example-offsets>
     The value <code>&lt;p>Some &lt;strong>bold&lt;/strong>&lt;/p>&lt;p>text&lt;/p></code> has the
     visible text <code>"Some bold\ntext"</code>. With "bold" selected, <code>selectionStart</code> is 5
@@ -1311,10 +1449,15 @@ after it.
 * It removes the content between the two positions. If the range crosses a block boundary, it joins the
     blocks at each end into one, which is of the kind that the first one was.
 * It inserts |replacement| as plain text where the removed content was, with the formatting at the
-    start position. Each newline in |replacement| becomes a line break, or stays a newline in a code
+    start position. If both positions are the same place [=beside a block=], and |replacement| isn't empty, it goes where text that the user types there would. In a
+    list item that can be before the two positions, and then it is that place that counts as the start and the end, also for the selection afterward. A replacement that
+    sanitizing removes, such as a space, changes nothing. Each newline in |replacement| becomes a line break, or stays a newline in a code
     block.
 * It [=sanitized|sanitizes=] the result, then sets the selection as |selectMode| says, counting the
-    replacement's length in visible text.
+    replacement's length in visible text. If text now follows newlines that were only in the field, they
+    are in the visible text, and the start of the replacement is counted after them. A call that changes
+    the content also removes every [=open block=] that it put no text in, and every space, line break, and newline that
+    is still only in the field.
 
 As for any <{textarea}>, these members fire no <code>input</code> event.
 
@@ -1322,7 +1465,9 @@ The <dfn attribute for=HTMLTextAreaElement>valueText</dfn> getter steps are to r
 [=visible text=] if it is a [=rich text field=], and its [=API value=] otherwise. It is the string that
 the selection offsets, the [=text length=], <code>maxlength</code>, and <code>minlength</code> count,
 so <code>valueText.slice(selectionStart, selectionEnd)</code> is the selected text, as
-<code>value.slice(selectionStart, selectionEnd)</code> is for a plain <{textarea}>. For a plain
+<code>value.slice(selectionStart, selectionEnd)</code> is for a plain <{textarea}>. While the user types
+at the end of a code block, <code>maxlength</code> can also count newlines that aren't in it yet
+([[#visible-text-section]]). For a plain
 <{textarea}>, the two are the same.
 
 <div class=example id=example-value-text>
@@ -1338,8 +1483,9 @@ A [=rich text field=] has an undo history, as any <{textarea}> does, and the use
 commands use it. In particular:
 
 * Each change the user makes, each successful call to <code>format()</code>, and each replacement of
-    typed Markdown ([[#typing-markdown]]) is an undo step.
-    Undoing it restores the content and the selection from before the change, and fires
+    typed Markdown ([[#typing-markdown]]) is an undo step. Moving content in the field with a drag is one change.
+    Undoing it restores the content, the [=open blocks=] ([[#empty-blocks]]), and the selection from
+    before the change, and fires
     <code>beforeinput</code> and <code>input</code> with the <code>inputType</code>
     <code>historyUndo</code>, or <code>historyRedo</code> for redoing.
 * Setting <code>value</code>, setting <code>defaultValue</code> while the [=dirty value flag=] is

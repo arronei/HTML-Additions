@@ -1,0 +1,178 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: more cases of typing after a deletion</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const TABLE = '<table><thead><tr><th>b</th><th>c</th></tr></thead></table>';
+  const back = [KEY.Backspace];
+  // Selects, presses the keys, and types "x". What was deleted, the selection, the keys, the value and the caret after the keys, the
+  // value after "x", and the sentence of the spec that gives it. These add to the cases in deletion.html.
+  const JOINED = 'the blocks at the two ends of what is deleted are joined into one, which is of the kind that the first one was';
+  const OTHER_END = 'the block at the other end stays with what is left in it';
+  const PLACE = 'one open block that is a paragraph takes their place';
+  const BOLD = 'bold or italic if what was deleted began in a bold or italic span and took all the rest of its text, and the span is gone';
+  const LINK = 'a link, inline code, or locked piece in the text that is all deleted is gone, and the text typed next isn\'t in a new one';
+  const BEFORE = 'the span isn\'t gone, so it is bold or italic as the text just before the caret in the same block is';
+  const IN_ITEM = 'directly in a list item nothing takes their place: the caret is at the end of the nearest nested block before them that can hold it or, if there is none, of the item\'s own text';
+  for (const [what, html, [start, end], keys, value, caret, typed, why] of [
+    ['a paragraph and all of a table', `<p>a</p>${TABLE}<p>d</p>`, [0, 5], back, '<p>d</p>', 0, '<p>x</p><p>d</p>', OTHER_END],
+    ['a table and the start of the next paragraph', `${TABLE}<p>de</p>`, [0, 5], back, '<p>e</p>', 0, '<p>xe</p>', OTHER_END],
+    ['a rule and the start of the next paragraph', '<hr><p>de</p>', [0, 3], back, '<p>e</p>', 0, '<p>xe</p>', OTHER_END],
+    ['the end of a paragraph and a rule', '<p>ab</p><hr><p>c</p>', [1, 4], back, '<p>a</p><p>c</p>', 1, '<p>ax</p><p>c</p>', OTHER_END],
+    ['two tables and what is between them', `${TABLE}<p>m</p>${TABLE}`, [0, 9], back, '', 0, '<p>x</p>', PLACE],
+    ['the only rule', '<hr>', [0, 1], back, '', 0, '<p>x</p>', PLACE],
+    ['a rule, by typing over it', '<p>a</p><hr><p>c</p>', [2, 3], [], null, null, '<p>a</p><p>x</p><p>c</p>', PLACE],
+    ['a table, a rule, and all of an item', `${TABLE}<hr><ul><li>d</li></ul>`, [0, 7], back, '', 0, '<p>x</p>', PLACE],
+    ['the end of a heading and all of an item', '<h2>ab</h2><ul><li>c</li><li>d</li></ul>', [1, 4], back, '<h2>a</h2><ul><li>d</li></ul>', 1, '<h2>ax</h2><ul><li>d</li></ul>', JOINED],
+    ['bold text in a link', '<p>a</p><p><a href="/x"><strong>b</strong></a></p>', [3, 3], back, '<p>a</p>', 1, '<p>a</p><p><strong>x</strong></p>', `${BOLD}; ${LINK}`],
+    ['bold and italic text', '<p><strong><em>b</em></strong></p>', [1, 1], back, '', 0, '<p><strong><em>x</em></strong></p>', BOLD],
+    ['the last bold letter of two', '<p><strong>bc</strong> d</p>', [2, 2], back, '<p><strong>b</strong> d</p>', 1, '<p><strong>bx</strong> d</p>', BEFORE],
+    ['the first bold letter of two', '<p>a <strong>bc</strong></p>', [2, 3], back, '<p>a <strong>c</strong></p>', 2, '<p>a x<strong>c</strong></p>', BEFORE],
+    ['bold text and a table', `<p><strong>a</strong></p>${TABLE}`, [0, 5], back, '', 0, '<p><strong>x</strong></p>', BOLD],
+    ['a rule at the end of an item', '<ul><li>a<hr></li></ul>', [2, 3], back, '<ul><li>a</li></ul>', 1, '<ul><li>ax</li></ul>', IN_ITEM],
+    ['a rule after a quote in an item', '<ul><li>a<blockquote><p>b</p></blockquote><hr></li></ul>', [4, 5], back, '<ul><li>a<blockquote><p>b</p></blockquote></li></ul>', 3, '<ul><li>a<blockquote><p>bx</p></blockquote></li></ul>', IN_ITEM],
+    ['a rule that is alone in an item', '<ul><li><hr></li></ul>', [0, 1], back, '<ul><li></li></ul>', 0, '<ul><li>x</li></ul>', IN_ITEM],
+    ['the text of an item with a list in it', '<ul><li>a<ul><li>b</li></ul></li></ul>', [0, 1], back, '<ul><li><ul><li>b</li></ul></li></ul>', 0, '<ul><li>x<ul><li>b</li></ul></li></ul>', 'a list item that stays, and whose own text is all deleted, keeps the nested blocks that weren\'t deleted, and the caret is before them'],
+    ['the end of a paragraph and the start of a code block', '<p>ab</p><pre><code>cd\ne</code></pre>', [1, 4], back, '<p>ad<br>e</p>', 1, '<p>axd<br>e</p>', 'what is left of a code block that is joined to another kind of block becomes text of it, with a line break for each newline'],
+    ['the end of a code block and the start of a paragraph', '<pre><code>ab</code></pre><p>c<strong>d</strong><br>e</p>', [1, 4], back, '<pre><code>ad\ne</code></pre>', 1, '<pre><code>axd\ne</code></pre>', 'what is left of a block that is joined to a code block becomes plain text in it, with a newline for each line break'],
+    ['a table with a bold cell, before a paragraph', `${TABLE.replace('>b<', '><strong>b</strong><')}<p>d</p>`, [0, 4], back, '<p>d</p>', 0, '<p>xd</p>', 'bold or italic in a table that is removed doesn\'t count'],
+    ['a link between words, with the text around it', '<p>a <a href="/x">b</a> c</p>', [0, 3], [], null, null, '<p>x c</p>', LINK],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start, end);
+      for (const key of keys) await test_driver.send_keys(ta, key);
+      if (value !== null) {
+        assert_equals(ta.value, value, `${why}: the value after the deletion (#empty-blocks)`);
+        assert_array_equals(range(ta), [caret, caret], 'the caret is where the deleted content was (#empty-blocks)');
+      }
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, `${why} (#empty-blocks)`);
+    }, `typing after deleting ${what}`);
+  }
+
+  // "Where a script sets the selection to that offset, a caret that is already in the open block stays there [...] A space or a line break
+  // at the end of a paragraph [...] is the same."
+  for (const [what, html, start, caret, typed] of [
+    ['a space', '<p>a b</p><p>c</p>', 3, 1, '<p>a x</p><p>c</p>'],
+    ['a line break', '<p>a<br>b</p><p>c</p>', 3, 1, '<p>a<br>x</p><p>c</p>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      await test_driver.send_keys(ta, KEY.Backspace);
+      assert_array_equals(range(ta), [caret, caret], 'the caret has the offset of the end of the visible text before it (#empty-blocks)');
+      ta.setSelectionRange(ta.selectionStart, ta.selectionEnd);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'a caret that is already there stays (#empty-blocks)');
+    }, `setting the selection to its own offset after ${what} at the end of a paragraph`);
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      await test_driver.send_keys(ta, KEY.Backspace);
+      assert_array_equals(range(ta), [caret, caret], 'precondition: the caret has the offset of the end of the visible text before it (#empty-blocks)');
+      ta.setRangeText('x');
+      assert_equals(ta.value, typed, 'setRangeText() inserts its text there (#selection-offsets)');
+    }, `setRangeText() after ${what} at the end of a paragraph`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>ab</p><p>b</p><p>c</p>', 4);
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, '<p>ab</p><p>c</p>', 'precondition: the second paragraph is open, with the caret in it');
+    ta.setRangeText('z', 0, 1);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>zbx</p><p>c</p>', 'a call that changes the content removes every other open block, so the caret is at its offset in the content (#selection-offsets)');
+  }, 'setRangeText() elsewhere removes an open block');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, `<p>a</p>${TABLE}`, 2, 5);
+    await test_driver.send_keys(ta, KEY.Backspace);
+    await test_driver.send_keys(ta, 'x');
+    await undo();
+    assert_equals(ta.value, '<p>a</p>', 'undo takes the text away (#undo)');
+    await test_driver.send_keys(ta, 'y');
+    assert_equals(ta.value, '<p>a</p><p>y</p>', 'and restores the open block, with the caret in it (#undo)');
+    await undo();
+    await undo();
+    assert_equals(ta.value, `<p>a</p>${TABLE}`, 'undoing the deletion restores the table (#undo)');
+    assert_array_equals(range(ta), [2, 5], 'and the selection (#undo)');
+  }, 'undoing the deletion of a table');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p><strong>b</strong></p>', 1);
+    await chord([KEY.Shift], KEY.Enter);
+    assert_equals(ta.value, '<p><strong>b</strong></p>', 'a line break at the end of a paragraph isn\'t in the value yet (#empty-blocks)');
+    assert_equals(ta.textLength, 1, 'or in the visible text (#empty-blocks)');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p><strong>b<br>x</strong></p>', 'it is in the value once text follows it, and the text is bold as the text before the caret is (#empty-blocks)');
+  }, 'a line break typed at the end of bold text');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p><ul><li><blockquote><p>b</p></blockquote></li></ul>', 3);
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, '<p>a</p><ul><li></li></ul>', 'the item stays, as an empty one, which the content can have (#empty-blocks)');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>a</p><ul><li><blockquote><p>x</p></blockquote></li></ul>', 'text typed there puts the block in the value (#empty-blocks)');
+  }, 'typing after deleting the text of a quote that is alone in an item');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<table><thead><tr><th>b</th><th>c</th></tr></thead><tbody><tr><td>d</td><td>e</td></tr></tbody></table>', 0, 3);
+    await test_driver.send_keys(ta, KEY.Backspace);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<table><thead><tr><th>x</th><th></th></tr></thead><tbody><tr><td>d</td><td>e</td></tr></tbody></table>',
+        'the selection doesn\'t reach the end of the last cell, so all the table\'s cells stay, some of them empty (#empty-blocks)');
+  }, 'typing after deleting the text of a table\'s first row');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>a</p>', 1);
+    await test_driver.send_keys(ta, 'x');
+    await chord([KEY.Shift], KEY.Enter);
+    await undo();
+    await test_driver.send_keys(ta, 'y');
+    assert_equals(ta.value, '<p>axy</p>', 'precondition: the line break is undone');
+    await undo();
+    assert_equals(ta.value, '<p>ax</p>', 'each change the user makes is an undo step (#undo)');
+  }, 'typing after an undo is an undo step of its own');
+
+  for (const [what, html, start, key, value] of [
+    ['Backspace', '<p>a</p><p>bcd</p>', 2, KEY.Backspace, '<p>abcd</p>'],
+    ['Delete', '<p>a</p><p>bcd</p>', 1, KEY.Delete, '<p>abcd</p>'],
+    ['Backspace, in a list,', '<ul><li>a</li><li>bcd</li></ul>', 2, KEY.Backspace, '<ul><li>abcd</li></ul>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      ta.maxLength = 5;
+      await test_driver.send_keys(ta, key);
+      assert_equals(ta.value, value, `${JOINED} (#empty-blocks), and maxlength only stops edits that make the text longer (#visible-text-section)`);
+    }, `${what} between two blocks in a field with as much text as maxlength allows`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abc</p>', 3);
+    ta.maxLength = 4;
+    await chord([KEY.Shift], KEY.Enter);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>abc</p>', 'a line break that is only in the field counts when the user types after it, so there is no room for the text (#visible-text-section)');
+    ta.maxLength = 5;
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<p>abc<br>x</p>', 'and with room for both, the text is typed (#visible-text-section)');
+  }, 'maxlength counts a line break at the end of a paragraph when text is typed after it');
+
+  for (const command of ['delete', 'cut']) {
+    promise_test(async (t) => {
+      const ta = await editing(t, '<p>a</p><hr><p>c</p>', 2, 3);
+      await test_driver.bless('execCommand', () => { ta.focus(); return document.execCommand(command); });
+      ta.focus();
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, '<p>a</p><p>x</p><p>c</p>', `${PLACE} (#empty-blocks), as when the user does it (#exec-command)`);
+    }, `execCommand("${command}") on a rule, and then typing`);
+  }
+</script>

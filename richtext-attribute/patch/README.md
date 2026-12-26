@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=richtext-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-26: it applied, built, and passed 1690 of 1690 tests |
+| Status | Verified 2026-12-26: it applied, built, and passed 1927 of 1927 tests |
 | Runtime flag | `RichTextAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 1,690/1,690 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 39 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html. These five pass in the full browser. Memory safety (ASan) and performance haven't been run. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: Of the existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 1,927/1,927 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 40 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html, wpt_internal/richtext-attribute/typing-beside-blocks.html. These six pass in the full browser. Performance hasn't been run. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run on this version. The previous version had no memory errors under AddressSanitizer (2026-12-26, with leak checking off). | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: Of 3,849 existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -63,7 +63,6 @@ Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` ru
 
 ### Not implemented yet
 
-- **Text can be lost: typing between two locked blocks, or between a rule and a locked block.** What is typed with the caret there is lost, because no paragraph is made for it. Found by reading the code; it is not tested or fixed.
 - **Drag from another editable region of the page** ([#clipboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard)): copied, not moved, when the region holds the field too. The spec only asks that a drag within the field moves.
 - **Markdown** ([#sanitizing](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing)): a subset of GFM. Link destinations aren't percent-encoded. 641 of GFM's 672 examples give the same content; the rest are the percent-encoding, the autolinks extension that the spec leaves out, and the tags that GFM filters.
 - **Performance**: hundreds of nested spans around many blocks, and removing a very large number of links at once, take more than linear time.
@@ -75,16 +74,23 @@ Adds the `richtext` attribute on `<textarea>`, behind the `RichTextAttribute` ru
 - **Enter over a selection that begins in a table cell** and takes the whole table inserts a line break in the new paragraph, not a second paragraph, since Enter in a cell is a line break.
 - **`execCommand()` in an iframe that doesn't have the focus** ([#exec-command](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#exec-command)): the edit is right, but afterward `selectionStart` and `selectionEnd` can still give the old selection, as in a plain textarea, and text inserted by a second command after a new paragraph can go to the wrong place.
 - **A word that an input method composes again**: when it is all of a link and gets longer, the added letters come after the link.
-- **A selected locked block with nothing editable before it** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)): Backspace and Delete remove it, but Shift+Backspace, Ctrl+Backspace, Enter, and `execCommand("delete")` do nothing. If no text that can be edited follows it either, typing, cut, and paste over it do nothing. Nothing is lost.
+- **A selected locked block with nothing editable before it** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)): Backspace, Delete, Enter, typing, and paste replace or remove it, but Shift+Backspace, Ctrl+Backspace, Ctrl+Delete, and `execCommand("delete")` do nothing. If the block is all of the content, cut does nothing either. Nothing is lost.
 - **Enter at the end of a quoted paragraph or heading in a list item**, with more blocks after the quote ([#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard)): what is typed next goes in a new item after those blocks. In the middle of the text, Enter is right.
 - **Delete at the end of a paragraph before a table** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)) selects the table and the break after it, as elsewhere in Chromium. The next key deletes the table and joins the paragraph after it. One undo restores both.
 - **Backspace at the start of a code block after a table** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)) makes a paragraph of only the first line of the code.
-- **The caret after `setRangeText()` next to a rule** ([#selection-offsets](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#selection-offsets)): with `"end"`, it can be one off before a rule, and text that is put after a rule in a list item can get a line break before it.
 - **Undo of text typed over a selection next to a rule** ([#undo](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#undo)): the first letter can be a step of its own.
-- **Enter over the break between two rules** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)): text typed next has a line break before it.
+- **Enter over a selected rule** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)): text typed next has a line break before it.
 - **Dropping text on content that a joined code block loses an image from** ([#clipboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard)): from reading the code, the place of the drop can be one off. Not tested.
 - **Joining a paragraph with thousands of line breaks to a code block** is slow: about 3 seconds for 4,000 in a debug build.
 - **Enter at the start of a heading in a quote in a list item** ([#keyboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#keyboard)): the text after the caret becomes a paragraph. Outside a list it stays a heading.
+- **A click in the empty space below a figure or a rule that ends the field** ([#empty-blocks](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks)) doesn't put the caret after it. The arrow keys get there.
+- **A selected figure that is all of the content**: a click elsewhere in the field doesn't deselect it.
+- **Copying a whole list and nothing else from a rich text field** ([#clipboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard)): it pastes as paragraphs, not as a list.
+- **Dragging a whole table to the place between it and the next table** ([#clipboard](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard)): from reading the code, its text goes in the first cell of the next table. Undo restores it. Not tested.
+- **Dragging the text of a table's last cell to just after the table**, or of its first cell to just before it, does nothing. From reading the code, not tested.
+- **Moving content by a drag** ([#text-length](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#text-length)) can go over `maxlength` by the one newline of the new paragraph. Nothing is cut, since the text is already gone from its old place. From reading the code, not tested.
+- **An `input` listener that sets `value` during a move by a drag**: the drop can't be undone. From reading the code, not tested.
+- **A single list or code block pasted in a list item** and cut by `maxlength` ([#text-length](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#text-length)) becomes plain text in the item. From reading the code, not tested.
 
 ## Before you start
 
@@ -223,6 +229,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/structure.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/style-formats.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/typing-after-deletion.html`
+- `third_party/blink/web_tests/wpt_internal/richtext-attribute/typing-beside-blocks.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/typing-markdown.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/undo.html`
 - `third_party/blink/web_tests/wpt_internal/richtext-attribute/value.html`
@@ -275,6 +282,16 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+Text typed beside a table, a rule or a locked block is no longer lost, as spec 41f7ca7 says.
+
+- Text typed, pasted, dropped or entered with an input method beside a table, a rule or a locked block starts a new paragraph there, or goes in the item's text in a list item. Before, it was lost beside a locked block. The caret is shown there, and the arrow keys stop there.
+- Paste after a click on a locked block works, and so does typing or pasting over a selected locked block with no text before it.
+- Up and Down past a rule at the edge of the field no longer take the caret out of the field.
+- Backspace or Delete at the edge of a paragraph next to a figure or rule removes only that block. It could also join the paragraphs around it.
+- Backspace right after Enter beside a figure removes the new empty paragraph, not the figure.
+
+**Earlier**
+
 Follows the rules for deleting and typing of spec ba762a6.
 
 - The three failures: joined list items keep their nested blocks, code blocks join as text in both directions, and text typed after a deletion gets the right bold or italic.
@@ -287,15 +304,13 @@ Follows the rules for deleting and typing of spec ba762a6.
 - Backspace and Delete now remove a selected locked block that comes first in the field.
 - Four debug-check crashes are fixed.
 
-**Earlier**
-
 - Fixes text lost when typing after deleting everything, or over a selection of several blocks, and the caret moving to a neighboring block when one block is emptied.
 - Editing, formatting, `format()`, undo and the clipboard are in the patch, and it follows the open blocks of spec 74c2ba7.
 
 **Spec 3b42cb1 (one-off build, base 82d80ef58c)**
 
 - Corrected, built and tested: 1,538/1,541 proposal tests in one run (drag.html passes 13 of 13 with a longer time limit), 42 of 48 of its own web test files, and 140 of 140 existing Chromium tests.
-- Built and tested together with the range-multiple-v2 patch, not alone. Memory (ASan) and performance not run.
+- Built and tested together with the range-multiple-v2 patch; performance not run.
 
 Third patch (2026-12-23), steps 1 and 2 of the reviewed spec.
 

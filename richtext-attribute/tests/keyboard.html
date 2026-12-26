@@ -37,6 +37,74 @@
     }, what);
   }
 
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>ab</code></pre>', 2);
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_equals(ta.value, '<pre><code>ab</code></pre>', 'the value leaves out a newline at the end of a code block (#sanitizing)');
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>ab\n\nx</code></pre>', 'but the field keeps it, so the text typed next is on the new line (#keyboard)');
+  }, 'newlines typed at the end of a code block are in the value once text follows them');
+
+  // They have the same offset as the end of the code block's text, so a script that sets it could mean either side.
+  for (const [what, before, after, end] of [
+    ['alone', '', '', 2],
+    ['before a paragraph', '', '<p>c</p>', 2],
+    ['in a quote, after a paragraph', '<p>z</p><blockquote>', '</blockquote><p>c</p>', 4],
+  ]) {
+    for (const count of [1, 2]) {
+      promise_test(async (t) => {
+        const value = (code) => `${before}<pre><code>${code}</code></pre>${after}`;
+        const ta = await editing(t, value('ab'), end);
+        for (let i = 0; i < count; i++) await test_driver.send_keys(ta, KEY.Enter);
+        assert_equals(ta.value, value('ab'), 'the value leaves the newlines out (#sanitizing)');
+        assert_array_equals(range(ta), [end, end], 'the caret has the offset of the end of the text (#keyboard)');
+        ta.setSelectionRange(ta.selectionStart, ta.selectionEnd);
+        assert_array_equals(range(ta), [end, end], 'the offsets that were set');
+        await test_driver.send_keys(ta, 'x');
+        assert_equals(ta.value, value(`ab${'\n'.repeat(count)}x`), 'the caret is after the newlines (#selection-offsets)');
+        assert_array_equals(range(ta), [end + count + 1, end + count + 1], 'which count now');
+      }, `setting the caret to the end of a code block puts it after newlines typed there: ${count}, ${what}`);
+    }
+  }
+
+  for (const [mode, expected] of [['end', [5, 5]], ['select', [4, 5]], ['start', [4, 4]], ['preserve', [4, 4]]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, '<pre><code>ab</code></pre>', 2);
+      await test_driver.send_keys(ta, KEY.Enter);
+      await test_driver.send_keys(ta, KEY.Enter);
+      ta.setRangeText('x', 2, 2, mode);
+      assert_equals(ta.value, '<pre><code>ab\n\nx</code></pre>', 'the replacement goes after the newlines (#selection-offsets)');
+      assert_array_equals(range(ta), expected, 'the replacement starts after them, at 4, now that they count (#selection-offsets)');
+    }, `setRangeText() after newlines typed at the end of a code block: "${mode}"`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>ab</code></pre><p>cd</p>', 2);
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.setSelectionRange(1, 2);
+    assert_array_equals(range(ta), [1, 2], 'the offsets that were set');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>ax</code></pre><p>cd</p>', 'the selected text is replaced');
+    ta.selectionStart = ta.selectionEnd = 2;
+    await test_driver.send_keys(ta, 'y');
+    assert_equals(ta.value, '<pre><code>axy</code></pre><p>cd</p>', 'and the newlines were in the selection, so they are gone (#selection-offsets)');
+  }, 'a selection that ends at the end of a code block holds the newlines typed there');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>ab</code></pre><p>cd</p>', 2);
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.setSelectionRange(3, 3);
+    assert_array_equals(range(ta), [3, 3], 'the start of the paragraph');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>ab</code></pre><p>xcd</p>', 'the paragraph gets the text');
+    ta.setSelectionRange(1, 1);
+    await test_driver.send_keys(ta, 'y');
+    assert_equals(ta.value, '<pre><code>ayb</code></pre><p>xcd</p>', 'and so does the middle of the code');
+  }, 'newlines typed at the end of a code block leave the other offsets as they were (#selection-offsets)');
+
   for (const [what, content, at, expected] of [
     ['a paragraph', '<p>ab</p>', 1, '<p>a<br>xb</p>'],
     ['a heading', '<h2>ab</h2>', 1, '<h2>a<br>xb</h2>'],
@@ -169,4 +237,48 @@
     await test_driver.send_keys(ta, KEY.Enter);
     assert_equals(ta.textLength, 5, 'a new paragraph would be one more, so it isn\'t made (#visible-text-section)');
   }, 'maxlength and a selection');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>ab</code></pre>', 2, 2, 'richtext="html" maxlength="4"');
+    await test_driver.send_keys(ta, KEY.Enter);
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_equals(ta.textLength, 2, 'the text length leaves the newlines out (#keyboard)');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>ab</code></pre>', 'the text and the two newlines before it would make 5 (#visible-text-section)');
+    ta.maxLength = 5;
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>ab\n\nx</code></pre>', '5 fit');
+    assert_equals(ta.textLength, 5, 'and they are the text length');
+  }, 'maxlength stops text whose newlines before it at the end of a code block would go over it');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>abc</code></pre>', 3, 3, 'richtext="html" maxlength="3"');
+    const seen = record(ta, ['input']);
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_array_equals(seen, [], 'the text length is maxlength, so Enter does nothing (#visible-text-section)');
+    ta.maxLength = 10;
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>abcx</code></pre>', 'no newline is in the field');
+  }, 'maxlength stops the first Enter at the end of a code block');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>abc</code></pre>', 3, 3, 'richtext="html" maxlength="4"');
+    await test_driver.send_keys(ta, KEY.Enter);
+    const seen = record(ta, ['input']);
+    await test_driver.send_keys(ta, KEY.Enter);
+    assert_array_equals(seen, [], 'the text and two newlines would make 5, so the second Enter does nothing (#visible-text-section)');
+    ta.maxLength = 10;
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<pre><code>abc\nx</code></pre>', 'only the first newline is in the field');
+  }, 'maxlength stops a second Enter at the end of a code block');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<pre><code>ab</code></pre><p>c</p>', 2, 2, 'richtext="html" maxlength="5"');
+    await test_driver.send_keys(ta, KEY.Enter);
+    ta.setSelectionRange(4, 4);
+    await test_driver.send_keys(ta, 'd');
+    assert_equals(ta.value, '<pre><code>ab</code></pre><p>cd</p>', 'the text length is 5, without the newline, so the text fits (#visible-text-section)');
+    await test_driver.send_keys(ta, 'e');
+    assert_equals(ta.value, '<pre><code>ab</code></pre><p>cd</p>', 'and no more does');
+  }, 'newlines typed at the end of a code block don\'t count toward maxlength for text typed elsewhere');
 </script>

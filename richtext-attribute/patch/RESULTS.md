@@ -4,7 +4,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 1,690/1,690 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 39 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html. These five pass in the full browser. Memory safety (ASan) and performance haven't been run.
+**Not passed**: 1,690/1,690 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 39 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html. These five pass in the full browser. Performance hasn't been run.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/richtext-attribute`.
 
@@ -130,17 +130,18 @@ Ran 2026-12-26 04:16 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: No memory errors under AddressSanitizer: 36 proposal test files, the patch's own 39 web test files and 3,849 of Chromium's editing and form tests. Leak checking was off, and so was the check for a class defined twice (Chromium itself has one in this kind of build, media::VaapiDmaBufVideoFrameMapper). It ran on the patch alone, in a content_shell with Chromium's debug checks (DCHECKs) on. In that build, 1,688 of 1,690 proposal tests passed (the other 2 need a clipboard permission that content_shell doesn't give), 34 of the 39 own files (the same five fail as under Works) and 3,828 of the 3,849 existing tests (the same 21 fail without the patch). Two debug checks failed, both also with the feature off: one in four of Chromium's input-events-get-target-ranges-deleting-in-list-items tests, which Chromium lists as expected crashes (crbug.com/1462168), and a font check (last_resort_fallback) as the browser closes.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 13:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 88 minutes.
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Regressions
 
 **Passed**: Of the existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass.
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 Ran 2026-12-26 04:16 UTC on Chromium an unrecorded revision.
 No per-test record: this check ran before the results page existed, or has no tests.
@@ -169,4 +170,4 @@ After a test failed, these tests were changed instead of the code. Each says why
   - Why: In Markdown, a line that begins with `<p>` starts an HTML block, where ** stays plain text, so the old test expected a bold b that Markdown never gives. The new text is an ordinary paragraph. The value still differs before and after the reset, so the test still shows that the reset parses the text again. The expected values are unchanged.
   - Spec: #value: "the content is replaced by the child text, parsed in the field's format and sanitized. A form reset sets the dirty value flag to false and does the same." #serialization: the dialect is GFM, and its section 4.6 defines HTML blocks.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

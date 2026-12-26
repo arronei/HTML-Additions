@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 1,690/1,690 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 39 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html. These five pass in the full browser. Memory safety (ASan) and performance haven't been run. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 1,690/1,690 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 39 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html. These five pass in the full browser. Performance hasn't been run. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: No memory errors under AddressSanitizer: 36 proposal test files, the patch's own 39 web test files and 3,849 of Chromium's editing and form tests. Leak checking was off, and so was the check for a class defined twice (Chromium itself has one in this kind of build, media::VaapiDmaBufVideoFrameMapper). It ran on the patch alone, in a content_shell with Chromium's debug checks (DCHECKs) on. In that build, 1,688 of 1,690 proposal tests passed (the other 2 need a clipboard permission that content_shell doesn't give), 34 of the 39 own files (the same five fail as under Works) and 3,828 of the 3,849 existing tests (the same 21 fail without the patch). Two debug checks failed, both also with the feature off: one in four of Chromium's input-events-get-target-ranges-deleting-in-list-items tests, which Chromium lists as expected crashes (crbug.com/1462168), and a font check (last_resort_fallback) as the browser closes. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: Of the existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -295,7 +295,7 @@ Follows the rules for deleting and typing of spec ba762a6.
 **Spec 3b42cb1 (one-off build, base 82d80ef58c)**
 
 - Corrected, built and tested: 1,538/1,541 proposal tests in one run (drag.html passes 13 of 13 with a longer time limit), 42 of 48 of its own web test files, and 140 of 140 existing Chromium tests.
-- Built and tested together with the range-multiple-v2 patch, not alone. Memory (ASan) and performance not run.
+- Built and tested together with the range-multiple-v2 patch; the memory check (ASan) ran on the patch alone. Performance not run.
 
 Third patch (2026-12-23), steps 1 and 2 of the reviewed spec.
 

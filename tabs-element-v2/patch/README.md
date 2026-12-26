@@ -228,6 +228,10 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 First patch.
 
+**Since the last test run**
+
+- The tests hold modifier keys in a way that also works in Chromium's own test runner. No engine code changed.
+
 ## Feedback
 
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's

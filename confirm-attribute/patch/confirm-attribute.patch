@@ -1,4 +1,4 @@
-From 8395578da09f4862be070313ee36a8de714d57a5 Mon Sep 17 00:00:00 2001
+From dd20ac29e2b5fd759cdf07f992fbcd86c7a359e2 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:07:17 -0800
 Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
@@ -69,8 +69,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/confirm-attribute/idl.html   | 140 ++++
  .../manual/assistive-technology-manual.html   |  91 +++
  .../manual/prompt-manual.html                 | 124 ++++
- .../confirm-attribute/new-tab.html            |  91 +++
- .../confirm-attribute/prompt.html             | 230 +++++++
+ .../confirm-attribute/new-tab.html            | 101 +++
+ .../confirm-attribute/prompt.html             | 231 +++++++
  .../reftests/backdrop-ref.html                |   6 +
  .../confirm-attribute/reftests/backdrop.html  |  20 +
  .../confirm-attribute/resources/helpers.js    |  88 +++
@@ -79,7 +79,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../confirm-attribute/styling.html            |  90 +++
  .../confirm-attribute/submit.html             | 280 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 66 files changed, 3880 insertions(+), 9 deletions(-)
+ 66 files changed, 3891 insertions(+), 9 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.cc
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
@@ -3831,10 +3831,10 @@ index 0000000000000..9b9ee5918891b
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html
 new file mode 100644
-index 0000000000000..8ad0f1aac6b93
+index 0000000000000..7c6c6b4d595ed
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/new-tab.html
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,101 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: links opened in a new tab or window</title>
@@ -3872,10 +3872,22 @@ index 0000000000000..8ad0f1aac6b93
 +    })();
 +  });
 +
-+  // Each step gets a tick of its own, so the key is still down when the pointer is pressed and released.
-+  const controlClick = (el) => new test_driver.Actions()
-+    .keyDown(CONTROL).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
-+    .keyUp(CONTROL).send();
++  // Presses the pointer on el while a key is held.
++  const clickWith = async (el, key, name) => {
++    if (window.eventSender) {
++      // Chromium's own test runner can't mix keys and the pointer in test_driver.Actions.
++      const box = el.getBoundingClientRect();
++      eventSender.mouseMoveTo(box.x + box.width / 2, box.y + box.height / 2);
++      eventSender.mouseDown(0, [name]);
++      eventSender.mouseUp(0, [name]);
++      return;
++    }
++    // Each step gets a tick of its own, so the key is still down when the pointer is pressed and released.
++    await new test_driver.Actions()
++      .keyDown(key).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
++      .keyUp(key).send();
++  };
++  const controlClick = (el) => clickWith(el, CONTROL, 'ctrlKey');
 +  const middleClick = (el) => {
 +    const actions = new test_driver.Actions();
 +    return actions.pointerMove(0, 0, { origin: el })
@@ -3883,9 +3895,7 @@ index 0000000000000..8ad0f1aac6b93
 +  };
 +
 +  const SHIFT = '\uE008';
-+  const shiftClick = (el) => new test_driver.Actions()
-+    .keyDown(SHIFT).addTick().pointerMove(0, 0, { origin: el }).addTick().pointerDown().addTick().pointerUp().addTick()
-+    .keyUp(SHIFT).send();
++  const shiftClick = (el) => clickWith(el, SHIFT, 'shiftKey');
 +
 +  // In a browser without the feature, the key that declines would follow the focused link in this page and end the
 +  // test run, so each subtest first checks that the browser has the feature.
@@ -3928,10 +3938,10 @@ index 0000000000000..8ad0f1aac6b93
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
 new file mode 100644
-index 0000000000000..af3689769bae6
+index 0000000000000..b2288ec0bed75
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/prompt.html
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,231 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: the prompt</title>
@@ -3990,8 +4000,9 @@ index 0000000000000..af3689769bae6
 +    const $ = fixture(t, BUTTON + `<button type="button" id="other">Other</button>`);
 +    const events = record(t);
 +    await test_driver.click($('b'));
-+    // test_driver.click() refuses an element that something covers, so click where it is.
-+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('other') }).pointerDown().pointerUp().send();
++    // Test runners refuse to click an element that something covers, so click where it is.
++    const box = $('other').getBoundingClientRect();
++    await new test_driver.Actions().pointerMove(Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)).pointerDown().pointerUp().send();
 +    const answer = answered($('b'));
 +    await press(ESC);
 +    await answer;

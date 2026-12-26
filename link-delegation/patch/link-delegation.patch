@@ -1,4 +1,4 @@
-From 3fbf1ac43dd860d0b69b40771d440b07633dce41 Mon Sep 17 00:00:00 2001
+From a7a4762f59f66c70a1a3a57373e957e2446df032 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 13:17:10 -0800
 Subject: [PATCH] [Project Incubator] Link delegation: the activates attribute
@@ -47,7 +47,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../link-delegation/baseline-passes.json      |   1 +
  .../wpt_internal/link-delegation/buttons.html | 205 ++++++
  .../link-delegation/delegation.html           | 494 ++++++++++++++
- .../link-delegation/edge-cases.html           | 244 +++++++
+ .../link-delegation/edge-cases.html           | 252 ++++++++
  .../wpt_internal/link-delegation/events.html  | 352 ++++++++++
  .../wpt_internal/link-delegation/idl.html     | 140 ++++
  .../manual/assistive-technology-manual.html   |  49 ++
@@ -55,10 +55,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../link-delegation/manual/steps.js           |  45 ++
  .../wpt_internal/link-delegation/nesting.html | 134 ++++
  .../link-delegation/rendering.html            | 167 +++++
- .../link-delegation/resources/delegation.js   | 106 +++
+ .../link-delegation/resources/delegation.js   | 111 ++++
  .../link-delegation/resources/opened.html     |  12 +
  tools/metrics/histograms/enums.xml            |   2 +
- 40 files changed, 3189 insertions(+)
+ 40 files changed, 3202 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.cc
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/README.md
@@ -1854,7 +1854,7 @@ index 0000000000000..aba1fcf84c5d9
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html b/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html
 new file mode 100644
-index 0000000000000..5fab868ee51ee
+index 0000000000000..a2e046b723323
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html
 @@ -0,0 +1,494 @@
@@ -1944,10 +1944,10 @@ index 0000000000000..5fab868ee51ee
 +    const $ = fixture(t, '<div activates="a"><div id="host"></div><a id="a" href="#a">A</a></div>');
 +    $('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Text</p><button type="button">B</button>';
 +    const links = recordLinks(t);
-+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('host').shadowRoot.querySelector('button') }).pointerDown().pointerUp().send();
++    await press($('host').shadowRoot.querySelector('button'));
 +    await settle();
 +    assert_array_equals(links, [], 'a button in a shadow tree keeps its click (#finding-the-area)');
-+    await new test_driver.Actions().pointerMove(0, 0, { origin: $('host').shadowRoot.querySelector('p') }).pointerDown().pointerUp().send();
++    await press($('host').shadowRoot.querySelector('p'));
 +    assert_array_equals(links, ['a'], 'text in a shadow tree delegates (#finding-the-area)');
 +  }, 'shadow trees in the area');
 +
@@ -2354,10 +2354,10 @@ index 0000000000000..5fab868ee51ee
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html b/third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html
 new file mode 100644
-index 0000000000000..e3fa0de479d4f
+index 0000000000000..cb5fa57624185
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,252 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<meta name="timeout" content="long">
@@ -2562,7 +2562,15 @@ index 0000000000000..e3fa0de479d4f
 +    t.add_cleanup(() => getSelection().removeAllRanges());
 +    const clicks = record($('b'));
 +    const SHIFT = '\uE008';
-+    await at(new test_driver.Actions(), [$('area'), 20, 0]).keyDown(SHIFT).pointerDown().pointerUp().keyUp(SHIFT).send();
++    if (window.eventSender) {
++      // Chromium's own test runner can't mix keys and the mouse in test_driver.Actions.
++      const box = $('area').getBoundingClientRect();
++      eventSender.mouseMoveTo(box.x + box.width / 2 + 20, box.y + box.height / 2);
++      eventSender.mouseDown(0, ['shiftKey']);
++      eventSender.mouseUp(0, ['shiftKey']);
++    } else {
++      await at(new test_driver.Actions(), [$('area'), 20, 0]).keyDown(SHIFT).pointerDown().pointerUp().keyUp(SHIFT).send();
++    }
 +    await settle();
 +    assert_false(getSelection().isCollapsed, 'precondition: Shift+click extended the selection');
 +    assert_equals(clicks.length, 1, 'the pointer did not move, so the click is delegated (#activation)');
@@ -3604,10 +3612,10 @@ index 0000000000000..7b99d9cb92f76
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/resources/delegation.js b/third_party/blink/web_tests/wpt_internal/link-delegation/resources/delegation.js
 new file mode 100644
-index 0000000000000..d857fa1670891
+index 0000000000000..b6d14058ac4ba
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/resources/delegation.js
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,111 @@
 +// Helpers for the link delegation tests.
 +'use strict';
 +
@@ -3663,6 +3671,11 @@ index 0000000000000..d857fa1670891
 +// Real pointer input. Each point is an element, for its center, or [element, x, y], for an offset from its center.
 +const at = (actions, point) => {
 +  const [origin, x, y] = Array.isArray(point) ? point : [point, 0, 0];
++  if (origin.getRootNode() !== document) {
++    // Chromium's own test runner refuses an element in a shadow tree, so move to where it is.
++    const box = origin.getBoundingClientRect();
++    return actions.pointerMove(Math.round(box.x + box.width / 2 + x), Math.round(box.y + box.height / 2 + y));
++  }
 +  return actions.pointerMove(x, y, { origin });
 +};
 +

@@ -83,7 +83,6 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 - Only the `CleanUpActivationBehavior` path (shipped) asks for buttons and inputs; the legacy `DOMActivate` path doesn't.
 - Not built or run while writing: compiles and behavior are verified by reading only.
 - `webexposed` global interface listings will need new baselines for `confirmMessage`, `onconfirm` and `ondecline`.
-- In content_shell, testdriver may reject a pointer action whose origin element is covered by the prompt ("element event-dispatch intercepted"), as the old prompt.html subtest 'the rest of the page is inert while the prompt is open' did; the new tests check inertness with focus instead.
 
 ## Before you start
 

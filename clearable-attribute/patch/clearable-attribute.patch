@@ -584,10 +584,10 @@ index 4f06276fb30f3..61b5b7648f2c4 100644
    "forms/color_chooser_client.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/clear_button_element.cc b/third_party/blink/renderer/core/html/forms/clear_button_element.cc
 new file mode 100644
-index 0000000000000..ed0ba02bf179a
+index 0000000000000..440a89e960960
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/clear_button_element.cc
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,416 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -835,7 +835,8 @@ index 0000000000000..ed0ba02bf179a
 +  files->Add(&file);
 +  if (input.DispatchEvent(*BeforeInput(files)) !=
 +          DispatchEventResult::kNotCanceled ||
-+      !Contains(*input.files(), file)) {
++      // A listener may have changed the type, and then there is no list.
++      !input.files() || !Contains(*input.files(), file)) {
 +    return false;
 +  }
 +  // The other files keep their order.
@@ -904,12 +905,15 @@ index 0000000000000..ed0ba02bf179a
 +}
 +
 +void ClearButtonElement::DefaultEventHandler(Event& event) {
-+  HTMLFormControlElement* control = Control();
++  // The button was shown when the user pressed it, or the event would have hit
++  // what is under it. What a listener has done since, such as emptying or
++  // disabling the control, stops the clear, but never makes the click one on
++  // the rest of the control. If the listener rebuilt the control, there is no
++  // Control() any more.
 +  auto* mouse_event = DynamicTo<MouseEvent>(event);
-+  if (control && mouse_event && event.isTrusted() &&
++  if (mouse_event && event.isTrusted() &&
 +      mouse_event->button() ==
-+          static_cast<int16_t>(WebPointerProperties::Button::kLeft) &&
-+      IsShown(*control)) {
++          static_cast<int16_t>(WebPointerProperties::Button::kLeft)) {
 +    if (event.type() == event_type_names::kMousedown) {
 +      // The press doesn't move the text cursor, select an option, or open a
 +      // select's picker.
@@ -920,6 +924,11 @@ index 0000000000000..ed0ba02bf179a
 +      // The click doesn't open a date or file picker.
 +      event.preventDefault();
 +      event.SetDefaultHandled();
++      // These do nothing if the button isn't shown any more.
++      HTMLFormControlElement* control = Control();
++      if (!control) {
++        return;
++      }
 +      if (!file_) {
 +        ClearTheControl(*control);
 +      } else if (auto* input = DynamicTo<HTMLInputElement>(control)) {
@@ -1831,10 +1840,10 @@ index 8d8520308276f..26feedd7bdff8 100644
      "code",
      "codebase",
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0de5c4..7a721fde61464 100644
+index 222825f0de5c4..78e8c9d579b8a 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
-@@ -551,6 +551,133 @@ input[type="search" i]:enabled:read-write:-webkit-any(:focus,:hover)::-webkit-se
+@@ -551,6 +551,139 @@ input[type="search" i]:enabled:read-write:-webkit-any(:focus,:hover)::-webkit-se
      pointer-events: auto;
  }
  
@@ -1851,13 +1860,19 @@ index 222825f0de5c4..7a721fde61464 100644
 +        align-items: center;
 +        justify-content: center;
 +        flex: none;
-+        align-self: stretch;
++        align-self: center;
 +        inline-size: 1em;
 +        overflow: hidden;
 +        white-space: nowrap;
 +        cursor: default;
 +        user-select: none !important;
 +        -webkit-user-modify: read-only !important;
++    }
++
++    /* Beside a file list the whole strip is the button, so that a click above or
++     * below the cross doesn't open the file picker. */
++    input[type="file" i]::clear-icon {
++        align-self: stretch;
 +    }
 +
 +    /* The cross is the content of ::clear-icon, which its ::before draws. */
@@ -2139,7 +2154,7 @@ index 90770fa9e1fa2..02f550bae23da 100644
      // iterations. This shipped in M148 and the flag can be removed in M150.
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md b/third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md
 new file mode 100644
-index 0000000000000..0b74bd44858de
+index 0000000000000..8d8e88feddc62
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md
 @@ -0,0 +1,68 @@
@@ -2163,7 +2178,7 @@ index 0000000000000..0b74bd44858de
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 +test to read it. All but the first use `testdriver.js` to click and press keys.
 +
 +| Test | What it checks |
@@ -2213,10 +2228,10 @@ index 0000000000000..0b74bd44858de
 +spec doesn't say what it should return.
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/clearable-attribute/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..768de980fbe38
+index 0000000000000..e6b77529f483b
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/REQUIREMENTS.md
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,254 @@
 +# Clearable attribute: requirements and tests
 +
 +Every testable requirement in the [Clearable Attribute spec](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/),
@@ -2229,11 +2244,11 @@ index 0000000000000..768de980fbe38
 +`tools/run-tests.mjs`), **reftest** (a page that must look like its reference), **manual** (a person, with a page in
 +[manual/](manual/) or the [native demo](../demo/)).
 +
-+Summary: 91 requirements. **75 covered**, **14 partly** (by eye, or in part), **0 gaps**, **1 untestable**, **1 n/a**.
++Summary: 94 requirements. **78 covered**, **14 partly** (by eye, or in part), **0 gaps**, **1 untestable**, **1 n/a**.
 +
-+Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 221 in 19 files
++Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 233 in 19 files
 +(4 of them reftests), and none passes without the feature, so [baseline-passes.json](baseline-passes.json) is empty. There are 4
-+manual pages. With the polyfill 171 pass and 50 are expected failures.
++manual pages. With the polyfill 181 pass and 52 are expected failures.
 +
 +No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
 +
@@ -2332,6 +2347,9 @@ index 0000000000000..768de980fbe38
 +| CL-89 | [#accessibility-mapping](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#accessibility-mapping) | No separate announcement is made. | manual/assistive-technology-manual.html step 2 | manual | partly: what a screen reader says has no API |
 +| CL-90 | [#more-examples](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#more-examples) | The examples do what the spec says. | examples.html: "the first example: every control of the form can be emptied", "the beforeinput example: a page asks before a long draft is thrown away", "the select example", "the example that keeps the cover photo", "the IDL example", "the filter bar example: one input listener hears every clear" | testdriver | covered |
 +| CL-91 | [#security-privacy](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#security-privacy) | The events fire only for a clear the user made: a click or a key press that script dispatches clears nothing. | events.html: "a click or a key press that script dispatches does not clear"; clear.html: "click() on the control does not clear it" | testdriver | covered |
++| CL-92 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click fires `click` at the element, and the clear comes after its listeners: canceling it, also on an ancestor, stops the clear, with no `beforeinput`. | events.html: the 5 "…: canceling the click on the clear button stops the clear", "canceling the click in a listener on an ancestor stops the clear" | testdriver | covered, but for a drop-down select, whose button has no standard place |
++| CL-93 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing), [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Canceling `keydown` stops what the key does: Delete and Backspace clear nothing and remove no file, and the arrow keys don’t move the active file. | events.html: the 4 "…: canceling keydown keeps Delete and Backspace from clearing"; files.html: "canceling keydown keeps the active file, and keeps the arrow keys from moving" | testdriver | covered |
++| CL-94 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | A click on a remove button fires `click` at the element, and canceling it keeps the file. | file-list.html: "canceling the click on a file's remove button keeps the file" | testdriver | covered |
 +
 +## Changes to existing subtests (approved by the owner 2026-12-23)
 +
@@ -2354,7 +2372,7 @@ index 0000000000000..768de980fbe38
 +
 +## Polyfill results
 +
-+50 expected failures. **Limit of script**: no script can do it, short of fetching and parsing the page's style sheets as text,
++52 expected failures. **Limit of script**: no script can do it, short of fetching and parsing the page's style sheets as text,
 +since the browser drops rules with selectors it doesn't know. **Polyfill gap**: a script could, and this one doesn't.
 +**Polyfill bug**: the polyfill does something wrong. The numbers are the differences in the
 +[polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
@@ -2363,11 +2381,11 @@ index 0000000000000..768de980fbe38
 +| --- | --- | --- |
 +| limit of script (18) | events.html "the events of a clear are trusted" | Script can't fire a trusted event (6). |
 +| | styling.html, all 8; file-list.html, the 4 "… is a supported selector", "::file-list exists only on a file control with both multiple and clearable", "::file-item::clear-icon styles the remove buttons, and not the clear button of the control"; reftests/clear-icon.html, clear-icon-color.html, clear-icon-select.html | Script can't add a pseudo-element (2). |
-+| polyfill gap (25) | types.html "the slot is inside the content box, so a clearable control is no wider"; slot.html "a clearable text control that shows its button is no wider than a plain one", "the text of a textarea is laid out before a slot of 1em, which stays when the button is not shown"; pointer.html "the slot is inside the content box, before the padding and the border"; reftests/slot.html | The slot is extra padding, which an author's padding replaces (1). |
-+| | file-list.html, the other 6 | The list is an element after the control, not in its box (9), and the test's padding replaces the slot (1). |
++| polyfill gap (27) | types.html "the slot is inside the content box, so a clearable control is no wider"; slot.html "a clearable text control that shows its button is no wider than a plain one", "the text of a textarea is laid out before a slot of 1em, which stays when the button is not shown"; pointer.html "the slot is inside the content box, before the padding and the border"; reftests/slot.html | The slot is extra padding, which an author's padding replaces (1). |
++| | file-list.html, the other 7 | The list is an element after the control, not in its box (9), and the test's padding replaces the slot (1). |
 +| | types.html, the 4 "…: a partial entry is not empty, and is cleared" | `validity.badInput` shows a partial entry, and the polyfill doesn't look (4). |
 +| | keyboard.html, the 2 undo subtests | An editing command, not a set value, would keep the history (5). |
-+| | select.html, the 3 "a base-select drop-down: …" and "clicking the clear button of a list box deselects every option" | No cross on a list box, and the test's padding replaces a base-select's slot (8). |
++| | select.html, the 3 "a base-select drop-down: …" and "clicking the clear button of a list box deselects every option"; events.html "a list box: canceling the click on the clear button stops the clear" | No cross on a list box, and the test's padding replaces a base-select's slot (8). |
 +| | types.html "an unknown type is the Text state, so it has a clear button"; events.html "in a shadow tree, beforeinput and input reach the host, and change does not" | Unknown types and shadow trees are skipped (12). |
 +| | pointer.html "in a vertical text field the clear button is at the bottom"; files.html "in a vertical writing mode the arrow keys follow the block axis" | Only horizontal text is handled (13). |
 +| polyfill bug (7) | idl.html, the 3 "…: clearable is a Web IDL attribute" | The accessors don't throw for another kind of element (14). |
@@ -2420,7 +2438,7 @@ index 0000000000000..768de980fbe38
 +
 +## What was run against what
 +
-+- **The polyfill** passes 171 of the 221.
++- **The polyfill** passes 181 of the 233.
 +- **A reference model**, a scratch copy of the polyfill with its gaps and bugs closed where the tests need it, passes 26 more: the
 +  partial entries, shadow trees, vertical text, the file list's remove buttons, the list box, and all 3 base-select clicks.
 +- **Three reftests** (slot, clear-icon, clear-icon-color) match their references, for their `input` rows, when Chromium's own search
@@ -2461,8 +2479,8 @@ index 0000000000000..768de980fbe38
 +7. **The cross of a tall control.** The slot is as tall as the content box, and the button is centered in it. Is a click in the slot above
 +   the cross a click on the button? And with a file list, the control's own cross lands beside the middle file, next to that file's
 +   cross. The tests click the center.
-+8. **Events around the click and the keys.** Does `click` fire at the control for a click on the cross? Does canceling `keydown`, or holding
-+   Ctrl, keep Delete from clearing? Not tested.
++8. **Keys held with Delete.** Does holding Ctrl, Alt, or Shift keep Delete from clearing? Not tested. (Canceling the click or the
++   `keydown` was open here too. The spec now says that it stops the clear: CL-92 to CL-94.)
 +9. **Autofilled and password controls.** The button may be left out where a password manager draws an icon. The type=password subtests
 +   assume that no such icon is there.
 +10. **Which options become dirty.** Step 5 says "Set the dirtiness of every option whose selectedness changed to true". It can mean "set
@@ -2956,10 +2974,10 @@ index 0000000000000..5f66eb1815841
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html b/third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html
 new file mode 100644
-index 0000000000000..4fe3981aa0aa5
+index 0000000000000..07e1bced88775
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,265 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Clearable attribute: the events of a clear</title>
@@ -3053,6 +3071,55 @@ index 0000000000000..4fe3981aa0aa5
 +      await clear(a, kind);
 +      assert_true(isEmpty(a), 'and once it is enabled again, it can be cleared (#clearing)');
 +    }, `${kind.kind}: a beforeinput listener that disables the control stops the clear`);
++  }
++
++  // Canceling the event that would start a clear. The drop-down select's button has no standard place, and the button of
++  // a control with a file list is tested in file-list.html, so those two are cleared by key only.
++  for (const kind of CONTROLS.filter(({ kind }) => !['a drop-down select', 'a file control with multiple'].includes(kind))) {
++    promise_test(async (t) => {
++      const a = await make(t, kind);
++      const events = recordAll(a);
++      const targets = [];
++      const cancel = (event) => { targets.push(event.target); event.preventDefault(); };
++      a.addEventListener('click', cancel);
++      await clickButton(a);
++      assert_array_equals(targets, [a], 'a click on the clear button should fire click at the control (#clearing)');
++      assert_array_equals(types(events), [], 'the click was canceled, so no clear starts (#clearing)');
++      assert_equals(content(a), kind.held, 'and the control keeps its content (#clearing)');
++      a.removeEventListener('click', cancel);
++      await clickButton(a);
++      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the next click, not canceled, should clear (#clearing)');
++      assert_true(isEmpty(a), 'and empty the control (#clearing)');
++    }, `${kind.kind}: canceling the click on the clear button stops the clear`);
++  }
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<div id="parent"><input id="a" value="Lisbon" clearable></div>');
++    const events = recordAll($('#a'));
++    $('#parent').addEventListener('click', (event) => event.preventDefault(), { once: true });
++    await clickButton($('#a'));
++    assert_array_equals(types(events), [], 'the clear waits for every listener, so an ancestor can stop it too (#clearing)');
++    assert_equals($('#a').value, 'Lisbon', 'and the control keeps its content (#clearing)');
++    await clickButton($('#a'));
++    assert_equals($('#a').value, '', 'the next click, not canceled, should clear (#clearing)');
++  }, 'canceling the click in a listener on an ancestor stops the clear');
++
++  for (const kind of CONTROLS.filter(({ kind }) => /file|select|list/.test(kind))) {
++    promise_test(async (t) => {
++      const a = await make(t, kind);
++      const events = recordAll(a);
++      const cancel = (event) => event.preventDefault();
++      a.addEventListener('keydown', cancel);
++      a.focus();
++      await press(DELETE);
++      await press(BACKSPACE);
++      assert_array_equals(types(events), [], 'both keys were canceled, so no clear starts (#clearing)');
++      assert_equals(content(a), kind.held, 'and the control keeps its content (#clearing)');
++      a.removeEventListener('keydown', cancel);
++      await press(DELETE);
++      assert_array_equals(types(events), ['beforeinput', 'input', 'change'], 'the next Delete, not canceled, should clear (#clearing)');
++      assert_true(isEmpty(a), 'and empty the control (#clearing)');
++    }, `${kind.kind}: canceling keydown keeps Delete and Backspace from clearing`);
 +  }
 +
 +  const LISTENERS = {
@@ -3314,10 +3381,10 @@ index 0000000000000..91bcb50b2711d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/file-list.html b/third_party/blink/web_tests/wpt_internal/clearable-attribute/file-list.html
 new file mode 100644
-index 0000000000000..c251e2de2e050
+index 0000000000000..872107df5378c
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/file-list.html
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,142 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Clearable attribute: the file list and its remove buttons</title>
@@ -3420,6 +3487,19 @@ index 0000000000000..c251e2de2e050
 +    await clickRemove(a, 0);
 +    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'the next click removes it');
 +  }, 'canceling beforeinput keeps the file whose remove button was clicked');
++
++  promise_test(async (t) => {
++    const { a } = await withFiles(t);
++    const events = recordAll(a);
++    const targets = [];
++    a.addEventListener('click', (event) => { targets.push(event.target); event.preventDefault(); }, { once: true });
++    await clickRemove(a, 0);
++    assert_array_equals(targets, [a], 'a click on a remove button should fire click at the control (#files)');
++    assert_array_equals(types(events), [], 'the click was canceled, so no removal starts (#files)');
++    assert_equals(a.files.length, 3, 'and the file stays (#files)');
++    await clickRemove(a, 0);
++    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'the next click, not canceled, removes it');
++  }, "canceling the click on a file's remove button keeps the file");
 +
 +  promise_test(async (t) => {
 +    const { a } = await withFiles(t);
@@ -3580,10 +3660,10 @@ index 0000000000000..8da3d485b3074
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/files.html b/third_party/blink/web_tests/wpt_internal/clearable-attribute/files.html
 new file mode 100644
-index 0000000000000..03605381a9596
+index 0000000000000..a795b370a3061
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/files.html
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,219 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Clearable attribute: removing one file of several</title>
@@ -3628,6 +3708,22 @@ index 0000000000000..03605381a9596
 +    await press(BACKSPACE);
 +    assert_array_equals(names(a), [], 'and the last');
 +  }, 'after a file is removed the next one is active');
++
++  promise_test(async (t) => {
++    const a = await withThree(t);
++    const events = recordEvents(a);
++    const cancel = (event) => event.preventDefault();
++    await press(ARROW_DOWN);
++    a.addEventListener('keydown', cancel);
++    await press(ARROW_DOWN);
++    await press(DELETE);
++    await press(BACKSPACE);
++    assert_array_equals(names(a), ['beach.jpg', 'cat.png', 'dinner.jpg'], 'canceled keys should remove no file (#files)');
++    assert_array_equals(events, [], 'and fire nothing (#files)');
++    a.removeEventListener('keydown', cancel);
++    await press(DELETE);
++    assert_array_equals(names(a), ['cat.png', 'dinner.jpg'], 'the canceled down arrow left the first file active, so Delete removes that one (#files)');
++  }, 'canceling keydown keeps the active file, and keeps the arrow keys from moving');
 +
 +  promise_test(async (t) => {
 +    const a = await withThree(t);
@@ -5375,10 +5471,10 @@ index 0000000000000..11365fcfb36f9
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/types.html b/third_party/blink/web_tests/wpt_internal/clearable-attribute/types.html
 new file mode 100644
-index 0000000000000..d49d1bc67c706
+index 0000000000000..f593fb9b2e018
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/types.html
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,130 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Clearable attribute: the states it applies to</title>
@@ -5447,14 +5543,16 @@ index 0000000000000..d49d1bc67c706
 +  }, 'the slot is inside the content box, so a clearable control is no wider');
 +
 +  // The states the attribute does not apply to (#the-clearable-attribute). A click listener keeps the click from
-+  // submitting, or from opening a color picker, which would take the next input.
++  // submitting, or from opening a color picker, which would take the next input. It goes before the type changes,
++  // because a canceled click doesn't clear (#clearing).
 +  const others = { checkbox: 'on', radio: 'on', range: '30', color: '#336699', button: 'Go', submit: 'Go', reset: 'Go', image: 'Go', hidden: 'x' };
 +  for (const [type, value] of Object.entries(others)) {
 +    promise_test(async (t) => {
 +      const $ = await fixture(t, `<input id="a" type="${type}" value="${value}" clearable style="inline-size: 60px; block-size: 24px"><br><input id="b" value="a" clearable>`);
 +      const a = $('#a');
 +      const events = [];
-+      a.addEventListener('click', (event) => event.preventDefault());
++      const cancel = (event) => event.preventDefault();
++      a.addEventListener('click', cancel);
 +      a.addEventListener('beforeinput', () => events.push('beforeinput'));
 +      if (type !== 'hidden') {
 +        await clickButton(a);
@@ -5466,6 +5564,7 @@ index 0000000000000..d49d1bc67c706
 +      if (type === 'range') assert_not_equals(a.value, '', 'the value');
 +      else assert_equals(a.value, value, 'the value');
 +      assert_true(a.clearable, 'though the attribute is reflected (#idl)');
++      a.removeEventListener('click', cancel);
 +      a.type = 'text';
 +      a.value = 'Lisbon';
 +      a.style.cssText = '';
@@ -5526,6 +5625,68 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
+diff --git a/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc b/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
+index 02bc921b0095c..9ced2cd73f613 100644
+--- a/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
++++ b/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
+@@ -10,6 +10,27 @@
+ 
+ namespace blink {
+ 
++namespace {
++
++// The style that a new anonymous block, a line of a <textarea>, starts with.
++// Project Incubator: `style` has the slot of the clear button as padding, which
++// must not be taken off each line again.
++// https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
++const ComputedStyle& LineStyle(const ComputedStyle& style) {
++  if (!RuntimeEnabledFeatures::ClearableAttributeEnabled() ||
++      !style.MayHavePadding()) {
++    return style;
++  }
++  ComputedStyleBuilder builder(style);
++  builder.SetPaddingTop(Length::Fixed(0));
++  builder.SetPaddingRight(Length::Fixed(0));
++  builder.SetPaddingBottom(Length::Fixed(0));
++  builder.SetPaddingLeft(Length::Fixed(0));
++  return *builder.TakeStyle();
++}
++
++}  // namespace
++
+ LayoutTextControlInnerEditor::LayoutTextControlInnerEditor(Element* element)
+     : LayoutBlockFlow(element),
+       is_multiline_(IsA<HTMLTextAreaElement>(element->OwnerShadowHost())) {}
+@@ -55,7 +76,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
+       last_anonymous->AddChild(new_child);
+       return;
+     }
+-    auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
++    auto* anonymous =
++        LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
+     LayoutBlockFlow::AddChild(anonymous);
+     anonymous->AddChild(new_child);
+     return;
+@@ -75,7 +97,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
+         return;
+       }
+     }
+-    auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
++    auto* anonymous =
++        LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
+     LayoutBlockFlow::AddChild(anonymous, before_child);
+     anonymous->AddChild(new_child);
+     return;
+@@ -85,7 +108,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
+     before_parent->AddChild(new_child, before_child);
+     return;
+   }
+-  auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
++  auto* anonymous =
++      LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
+   LayoutBlockFlow::AddChild(anonymous, before_parent);
+   before_parent->MoveChildrenTo(anonymous, before_parent->FirstChild(),
+                                 before_child);
 -- 
 2.54.0.windows.1
 

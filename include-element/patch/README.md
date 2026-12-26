@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=include-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 194 of 195 tests.** See the Checks table and the results page. |
+| Status | **Built; passed 198 of 198 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `IncludeElement` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 34/36 proposal tests; web_tests: 6 tests ran as expected, 2 didn't: New failures: wpt_internal/include-element/loading.html, wpt_internal/include-element/sanitizing.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 198/198 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. web_tests: 22 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -85,7 +85,6 @@ Adds the `include` element, which fetches an HTML fragment and puts it in the pa
 - Fragment navigation to an element inside an include that loads later happens when the include loads, unless the user has scrolled, the scroll position was restored from history, or the URL has changed. As with any fragment navigation, focus moves away from a field the user was typing in. It isn't done for a link clicked after the page has loaded, or for a text fragment (`:~:text=`).
 - A fragment that arrives while the parser is still adding the include's fallback children is inserted, and the parser may then add the rest of the fallback after it.
 - Which CSP directive governs the request is an open issue in the spec; the request uses the fetch request context (connect-src).
-- Not verified by building: the patch was written without a compiler.
 
 ## Before you start
 
@@ -283,7 +282,6 @@ Brought up to the spec and the 194-subtest tests of 37b8e86.
 **Since then**
 
 - Includes that came in a fragment from another origin load without credentials and without the HTTP cache, also when they are cloned or moved, or are nested deeper.
-- Not compiled yet.
 
 ## Feedback
 

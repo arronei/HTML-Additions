@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=rating-input), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 234 of 234 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `RatingInput,ClearableAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 234/234 proposal tests; web_tests: 30 tests ran as expected, 1 didn't: New failures: wpt_internal/rating-input/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 332 tests ran as expected, 8 didn't: 6 of them also fail without the feature. New failures: wpt_internal/rating-input/edge-cases.html, wpt_internal/rating-input/dragging.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 303 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 234/234 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 30 tests ran as expected, 1 didn't: New failures: wpt_internal/rating-input/edge-cases.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -225,6 +225,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/rating-input/value.html`
 - `tools/metrics/histograms/enums.xml`
 - `tools/metrics/histograms/metadata/blink/enums.xml`
+- `third_party/blink/renderer/core/input/mouse_event_manager.cc`
 
 ## Build
 

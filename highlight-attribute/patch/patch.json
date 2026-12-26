@@ -1,7 +1,7 @@
 {
   "flag": "HighlightAttribute",
   "summary": "Adds the `highlight` attribute, level 1 of the proposal, which colors the code in a `<code>` element, gated on `HighlightAttribute`, implied by HTMLAdditions.\n\n**Languages**\n\n- `<code highlight=\"…\">` is tokenized in Blink by small table-driven C++ tokenizers for CSS, HTML, JavaScript, JSON and TypeScript.\n- HTML includes the CSS in `<style>` and the JavaScript or JSON in `<script>`, by its case-insensitive type.\n- They work over the code text: all descendant text, so a token can cross a child element.\n\n**Styling**\n\n- Tokens are painted as a new highlight layer, below every other highlight.\n- The new `::token(<custom-ident> [, <custom-ident>]?)` highlight pseudo-element styles them. It takes part in highlight inheritance and `getComputedStyle()`.\n- A UA default theme (`light-dark()` colors for 11 categories) matches `code` elements (`code::token(…)`, in the tag bucket). So elements in the code, such as `<mark>`, inherit the code's token styles.\n\n**Copying**\n\n- Copying, cutting or dragging highlighted code writes the painted token colors as inline styles in the `text/html` data.\n\n**API**\n\n- `HTMLElement.highlight` reflects the attribute, and `CSS.highlightLanguages` lists the names the tokenizers accept.",
-  "gaps": "- Not built: every API was checked against the worktree headers only. Least sure: `std::ranges::is_sorted` in `static_assert`s over the `std::array` keyword tables, `base::NoDestructor<std::array<AtomicString, N>>` initialised from a lambda, and the `HeapHashMap<WeakMember<const Text>, unsigned>` in `CodeHighlighter`.\n- Tokens are recomputed for the whole `<code>` element on any change to its text or attribute (no incremental tokenizing), and code text past 1 MiB is shown as plain text.\n- JavaScript: a template literal is one string token (the code in `${}` isn't tokenized), and declarations are recognised with a simple look-behind, not a parser (both marked TODO).\n- CSS: a comment inside a selector is colored as the selector. HTML: character references in attribute values aren't decoded before the `type` of a `<script>` is read.\n- Ink overflow ignores `::token()` text decorations and shadows, so a thick `text-decoration` or a `text-shadow` on a token can be clipped at the line box edges.\n- In copied HTML of inline code that doesn't preserve white space, a lone space at the edge of a token piece may become a non-breaking space.\n- DevTools shows `::token()` styles as `::highlight` (the protocol has no token pseudo type).\n- `webexposed/global-interface-listing` baselines are not updated for `HTMLElement.highlight` and `CSS.highlightLanguages`.",
+  "gaps": "- Tokens are recomputed for the whole `<code>` element on any change to its text or attribute (no incremental tokenizing), and code text past 1 MiB is shown as plain text.\n- JavaScript: a template literal is one string token (the code in `${}` isn't tokenized), and declarations are recognised with a simple look-behind, not a parser (both marked TODO).\n- CSS: a comment inside a selector is colored as the selector. HTML: character references in attribute values aren't decoded before the `type` of a `<script>` is read.\n- Ink overflow ignores `::token()` text decorations and shadows, so a thick `text-decoration` or a `text-shadow` on a token can be clipped at the line box edges.\n- In copied HTML of inline code that doesn't preserve white space, a lone space at the edge of a token piece may become a non-breaking space.\n- DevTools shows `::token()` styles as `::highlight` (the protocol has no token pseudo type).\n- `webexposed/global-interface-listing` baselines are not updated for `HTMLElement.highlight` and `CSS.highlightLanguages`.",
   "changes": "Brought up to the reviewed spec (proposal ddc4cbc0be0c).\n\n**What changed**\n\n- Added the five tokenizers (`core/highlight/code_tokenizer.*`, with the rules that a word after `.` or `?.` is a property or function, a word after `new`/`class`/`extends`/`instanceof` is a type even before `(`, names after `as` in TypeScript imports and exports aren't types, and `<script type>` compares ASCII case-insensitively).\n- `CodeHighlighter`, a Document supplement that caches each `<code>`'s tokens and drops them on text, tree or attribute changes.\n- The `::token()` pseudo-element (new `PseudoId` and `PseudoType`, parser that rejects CSS-wide keywords and `default` as names or languages, matching, highlight inheritance keyed by category or category plus language, `getComputedStyle()`).\n- The default theme as a UA `RuleSet` matched for every element.\n- A token highlight layer in `HighlightOverlay`/`HighlightPainter`.\n- Token colors in the copy/drag markup serializer.\n- Unlike `::highlight()`, a universal `::token()` style is recomputed wherever an element's color scheme differs from its parent's, so `light-dark()` follows each element's color-scheme.\n- `CSS.highlightLanguages` now comes from the tokenizer table.\n- Brought up to proposal 12e6ca01bd1d (owner's decision): the default theme's rules are now `code::token(…)` (HTML namespace) instead of `::token(…)`, so they sit in the `code` tag bucket and match only the code element; an element in the code with no `::token()` rule keeps the code's token styles through the inherited `HighlightData`, so the author's colors reach a word in a `<mark>`.\n- Token repaint on a style change no longer requires the element's own `::token()` rule, so text in such a child repaints when the code's token styles change.\n\n**Tests**\n\n- Tests resynced byte for byte from the proposal's tests/ and `edge-cases.html` extended for serialization, CSS-wide keywords, `light-dark()` in a nested color scheme, NUL in names, and nested or changing code.\n- Resynced `token-pseudo-element.html` (two renamed subtests, one new), `README.md` and `REQUIREMENTS.md`, added `reftests/child-element.html`, and extended `edge-cases.html` with a nested child and a dynamic rule change.",
   "proposal_commit": "12e6ca01bd1d567c4c4147144d34bdf7e4d2a066",
   "regression_tests": [
@@ -19,27 +19,30 @@
     "ok": true,
     "notes": "New C++ parsing of page-controlled text: the tokenizers scan the code text of `<code highlight>` elements. They are plain index loops over a WTF::String that read only inside the range being scanned (lookahead goes through `At(i, end)`, which returns 0 past the end), with std::array tables, no recursion beyond one level of embedding (HTML into CSS/JS/JSON), and roughly linear time; code text is capped at 1 MiB. Token offsets are clamped to each Text node and to the painted fragment before use. Tokens are cached in a Document supplement keyed by WeakMember element and Text, so removed nodes are dropped by GC; no raw pointers are kept. No script runs during style, layout, paint or copy; nothing crosses origins or processes. The copied HTML holds only resolved colors and decoration values, not the token category or language, and is built with the existing attribute-value escaping. `::token()` keys use U+0000 as the category/language separator, which CSS cannot produce (the CSS tokenizer turns NUL into U+FFFD), so a selector can't forge a language key."
   },
-  "chromium_revision": "82d80ef58c5649e3c0adce480df0e1e476d55c7e",
-  "written": "2026-12-23T00:00:00Z",
+  "chromium_revision": "dc3b9634bb4664b52211370ae928274251ffc280",
+  "written": "2026-12-25T20:35:02Z",
   "gates": {
     "works": {
-      "ok": false,
-      "detail": "12/27 proposal tests; web_tests: 3 tests ran as expected, 8 didn't: New failures: wpt_internal/highlight-attribute/token-pseudo-element.html, wpt_internal/highlight-attribute/reftests/dynamic.html, wpt_internal/highlight-attribute/reftests/unknown-language.html, wpt_internal/highlight-attribute/reftests/javascript.html, wpt_internal/highlight-attribute/reftests/css.html, wpt_internal/highlight-attribute/reftests/json.html, wpt_internal/highlight-attribute/reftests/html.html, wpt_internal/highlight-attribute/reftests/typescript.html",
-      "minutes": 0.9,
-      "passed": 12,
-      "total": 27
+      "ok": true,
+      "detail": "133/133 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 69 tests ran as expected.",
+      "minutes": null,
+      "ran": "2026-12-26T05:48:00Z",
+      "chromium_revision": "dc3b9634bb4664b52211370ae928274251ffc280",
+      "passed": 133,
+      "total": 133
     },
     "review": {
       "ok": true,
-      "detail": "Only a reflected DOMString attribute (generated bindings, no C++ parsing) and a getter that returns a constant list of strings. No untrusted input parsed in C++, no new pointers or GC members, no IPC, no script during style or layout, nothing cross-origin; the frozen array is cached per CSS namespace object, so per window.",
-      "minutes": 0.0
+      "detail": "New C++ parsing of page-controlled text: the tokenizers scan the code text of `<code highlight>` elements. They are plain index loops over a WTF::String that read only inside the range being scanned (lookahead goes through `At(i, end)`, which returns 0 past the end), with std::array tables, no recursion beyond one level of embedding (HTML into CSS/JS/JSON), and roughly linear time; code text is capped at 1 MiB. Token offsets are clamped to each Text node and to the painted fragment before use. Tokens are cached in a Document supplement keyed by WeakMember element and Text, so removed nodes are dropped by GC; no raw pointers are kept. No script runs during style, layout, paint or copy; nothing crosses origins or processes. The copied HTML holds only resolved colors and decoration values, not the token category or language, and is built with the existing attribute-value escaping. `::token()` keys use U+0000 as the category/language separator, which CSS cannot produce (the CSS tokenizer turns NUL into U+FFFD), so a selector can't forge a language key.",
+      "minutes": null
     }
   },
   "applies": true,
   "builds": true,
-  "built_on": "Local",
+  "built_on": "Cloud",
   "tests": {
-    "passed": 132,
+    "passed": 133,
     "total": 133
-  }
+  },
+  "verified": null
 }

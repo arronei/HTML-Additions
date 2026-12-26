@@ -4,11 +4,50 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**: 262/262 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 262/262 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 19 tests ran as expected, 1 didn't: New failures: wpt_internal/json-templates/edge-cases.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/json-templates`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+20 tests: 19 passed, 1 failed.
+
+### Didn't pass or didn't run
+
+- `wpt_internal/json-templates/edge-cases.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  [FAIL] the data object is never shared between realms
+    assert_true: the getter of another realm returns an array of that realm expected true got false
+  [FAIL] a script in a copy that sets data renders again without breaking the first render
+    assert_equals: the script in the first copy sets data, which renders again, and the second copy&#39;s script runs expected 2 but got 0</pre>
+
+  </details>
+
+<details markdown="1"><summary>19 passed</summary>
+
+- `json-templates/tests/accessibility.html` (3/3 subtests)
+- `json-templates/tests/binding-values.html` (18/18 subtests)
+- `json-templates/tests/binding.html` (12/12 subtests)
+- `json-templates/tests/csp-headers.html` (3/3 subtests)
+- `json-templates/tests/csp-policies.html` (32/32 subtests)
+- `json-templates/tests/csp.html` (6/6 subtests)
+- `json-templates/tests/data-and-reload.html` (13/13 subtests)
+- `json-templates/tests/idl-details.html` (12/12 subtests)
+- `json-templates/tests/idl.html` (8/8 subtests)
+- `json-templates/tests/in-flight.https.html` (9/9 subtests)
+- `json-templates/tests/interactions.html` (9/9 subtests)
+- `json-templates/tests/loading-details.html` (27/27 subtests)
+- `json-templates/tests/loading.html` (15/15 subtests)
+- `json-templates/tests/rendering.html` (11/11 subtests)
+- `json-templates/tests/request.https.html` (12/12 subtests)
+- `json-templates/tests/security.html` (41/41 subtests)
+- `json-templates/tests/shadow-and-documents.html` (12/12 subtests)
+- `json-templates/tests/template-for.html` (3/3 subtests)
+- `json-templates/tests/when-to-render.html` (16/16 subtests)
+
+</details>
 
 ## Memory safety
 

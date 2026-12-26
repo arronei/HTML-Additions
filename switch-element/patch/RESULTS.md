@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 16 tests ran as expected, 3 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/edge-cases.html, wpt_internal/switch-element/switch-position.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/switch-element`.
 
-Ran 2026-12-25 23:56 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-18 tests: 17 passed, 1 failed.
+21 tests: 17 passed, 4 failed.
 
 ### Didn't pass or didn't run
 
@@ -19,6 +19,30 @@ Ran 2026-12-25 23:56 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
   <pre>FAIL  switch-position() is valid wherever a number is
   assert_true: switch-position() is &quot;valid wherever a &lt;number&gt; is valid&quot; (#the-thumb-position): transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) expected true got false</pre>
+
+  </details>
+- `wpt_internal/switch-element/dragging.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  [FAIL] a drag ends when the user presses Space
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;</pre>
+
+  </details>
+- `wpt_internal/switch-element/edge-cases.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  [FAIL] a state change by script during a drag cancels it
+    assert_true: what script set expected true got false</pre>
+
+  </details>
+- `wpt_internal/switch-element/switch-position.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  [FAIL] switch-position() is valid wherever a number is
+    assert_true: switch-position() is &quot;valid wherever a &lt;number&gt; is valid&quot; (#the-thumb-position): transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) expected true got false</pre>
 
   </details>
 

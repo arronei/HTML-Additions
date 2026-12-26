@@ -1,6 +1,10 @@
 // Shared by the tree element tests.
 'use strict';
 
+// Chromium's own test runner leaves links out of the Tab order unless a test asks for them. Browsers on Windows and
+// Linux, and Chrome on macOS, have them in it, and these tests count on that.
+if (window.testRunner) testRunner.overridePreference('WebKitTabToLinksPreferenceKey', true);
+
 // Inserts markup for one test, waits for it to render, and removes it afterward. Returns a function that finds an
 // element in it by selector.
 async function fixture(t, html) {

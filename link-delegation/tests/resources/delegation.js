@@ -53,6 +53,11 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 // Real pointer input. Each point is an element, for its center, or [element, x, y], for an offset from its center.
 const at = (actions, point) => {
   const [origin, x, y] = Array.isArray(point) ? point : [point, 0, 0];
+  if (origin.getRootNode() !== document) {
+    // Chromium's own test runner refuses an element in a shadow tree, so move to where it is.
+    const box = origin.getBoundingClientRect();
+    return actions.pointerMove(Math.round(box.x + box.width / 2 + x), Math.round(box.y + box.height / 2 + y));
+  }
   return actions.pointerMove(x, y, { origin });
 };
 

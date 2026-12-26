@@ -1302,10 +1302,10 @@ index 0000000000000..19879ba5f0288
 +};
 diff --git a/third_party/blink/renderer/core/html/html_tree_item_element.cc b/third_party/blink/renderer/core/html/html_tree_item_element.cc
 new file mode 100644
-index 0000000000000..8bc1a4374ea02
+index 0000000000000..902dc336e8aff
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tree_item_element.cc
-@@ -0,0 +1,510 @@
+@@ -0,0 +1,532 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1767,6 +1767,28 @@ index 0000000000000..8bc1a4374ea02
 +  return false;
 +}
 +
++// Whether a click is on the row's toggle, anywhere across its inline extent and
++// on its line, including the row's padding around a single line. A click without
++// a position, such as one from click(), isn't.
++bool HTMLTreeItemElement::IsOnToggle(const MouseEvent& event,
++                                     Element& row) {
++  Element* toggle = event.HasPosition() ? RowToggle(row) : nullptr;
++  if (!toggle) {
++    return false;
++  }
++  DOMRect* rect = toggle->GetBoundingClientRect();
++  DOMRect* row_rect = row.GetBoundingClientRect();
++  const double x = event.clientX();
++  const double y = event.clientY();
++  // More room below the toggle than above it is for the row's other lines.
++  const double above = rect->top() - row_rect->top();
++  const double below = row_rect->bottom() - rect->bottom();
++  const double bottom =
++      below <= above + 1 ? row_rect->bottom() : rect->bottom();
++  return rect->width() > 0 && x >= rect->left() && x < rect->right() &&
++         y >= row_rect->top() && y < bottom;
++}
++
 +// https://arronei.github.io/HTML-Additions/tree-element/spec/#pointer
 +bool HTMLTreeItemElement::HandleRowClick(MouseEvent& event) {
 +  Node* target = event.RawTarget() ? event.RawTarget()->ToNode() : nullptr;
@@ -1785,6 +1807,9 @@ index 0000000000000..8bc1a4374ea02
 +      return false;
 +    }
 +  }
++  // Whether the click is on the item's toggle, for step 3. The focusing steps
++  // can scroll, so this comes first.
++  const bool on_toggle = IsOnToggle(event, *row);
 +  // Step 2.
 +  if (GetDocument().FocusedElement() != this) {
 +    FocusFromUser();
@@ -1792,15 +1817,12 @@ index 0000000000000..8bc1a4374ea02
 +      return true;
 +    }
 +  }
-+  // Step 3: a click on a branch's toggle, anywhere across its inline extent.
-+  auto* branch = DynamicTo<HTMLBranchElement>(this);
-+  if (Element* toggle = branch ? RowToggle(*row) : nullptr) {
-+    DOMRect* rect = toggle->GetBoundingClientRect();
-+    const double x = event.clientX();
-+    if (rect->width() > 0 && x >= rect->left() && x < rect->right()) {
++  // Step 3. Toggling a leaf does nothing.
++  if (on_toggle) {
++    if (auto* branch = DynamicTo<HTMLBranchElement>(this)) {
 +      branch->ToggleBranch();
-+      return true;
 +    }
++    return true;
 +  }
 +  // Steps 4 and 5.
 +  Activate(&event);
@@ -1818,10 +1840,10 @@ index 0000000000000..8bc1a4374ea02
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tree_item_element.h b/third_party/blink/renderer/core/html/html_tree_item_element.h
 new file mode 100644
-index 0000000000000..8a6e57bcf55e0
+index 0000000000000..358786d7e5fa8
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tree_item_element.h
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,115 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1915,6 +1937,7 @@ index 0000000000000..8a6e57bcf55e0
 +  void DefaultEventHandler(Event&) override;
 +
 +  bool HandleKeydown(KeyboardEvent&);
++  static bool IsOnToggle(const MouseEvent&, Element& row);
 +  bool HandleRowClick(MouseEvent&);
 +  void EnsureRowToggle(HTMLLabelElement&);
 +

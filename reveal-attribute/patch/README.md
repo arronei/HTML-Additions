@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 11/11 of the patch's own web test files pass. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12/12 of the patch's own web test files pass. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -87,7 +87,11 @@ Adds the `reveal` attribute to `<input>`, which gives a field a button that show
 - Page hide only finds inputs in the document tree, not in shadow trees.
 - The password also hides when the window loses focus, because the focused field gets a blur.
 - A read-only field's reveal button doesn't respond to clicks (the existing button ignores read-only fields), though `revealed` can still be set.
-- The autofill rule relies on `IsAutofilled()`, which user edits clear in `SetValueFromRenderer()`; not verified against the browser-side autofill and password manager flows. A masked text field's autofill preview (suggested value) isn't masked, and whether the browser saves its value in form history wasn't checked (the browser side doesn't know the field is masked).
+- Autofill: a value that autofill or a password manager filled in stays hidden until the user types or deletes in the field. The known limits:
+  - A value that script sets after a fill stays hidden too, also after the field was emptied or the form was reset, until the user edits it. So a page that handles every key itself and sets the value never gets a field that can be revealed again.
+  - A password that the browser generated stays hidden even after the user edits it, because the browser marks it as filled in again after each edit.
+  - While autofill pastes into a field, a page that moves the focus to another autofilled field gets the text pasted there, and that other field can then be revealed.
+  - Whether the browser saves a masked text field's value in form history wasn't checked (the browser side doesn't know the field is masked).
 - Masked text fields: autocorrection and spell checking are turned off through the IME flags, but on-screen keyboards' predictive text and learning depend on the platform honoring them.
 - `masked-character`: keywords map to U+2022, U+25E6, U+25AA, U+2217 and U+2665; `auto` keeps the `-webkit-text-security` character (U+2022 for disc), so an author `-webkit-text-security: circle` or `square` still changes a password field's character (Ambiguity 18). It isn't exposed in Typed OM as a string.
 - With the PasswordReveal feature also on, its own button logic is used for password fields without the attribute, unchanged; it doesn't follow this spec's rules for a user agent's own button (#ua-button).
@@ -161,6 +165,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/editing/ime/input_method_controller.cc`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
 - `third_party/blink/renderer/core/events/toggle_event.cc`
+- `third_party/blink/renderer/core/exported/web_element.cc`
 - `third_party/blink/renderer/core/html/forms/base_text_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/base_text_input_type.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
@@ -187,6 +192,7 @@ The patch changes these files:
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md`
+- `third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/css.html`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html`
@@ -256,12 +262,18 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+A password that autofill filled in or suggests stays hidden until the user edits it.
+
+- Before, while a field was revealed, pointing at an autofill suggestion drew the suggested password in the clear. A suggestion is now always masked, also in a masked text field.
+- Before, a page's script could make an autofilled value revealable, for example by reformatting it. Now only an edit by the user does that. Script commands, a form reset, a copy of the field and autofill's own paste don't.
+- New web test: `autofill.html`.
+
+**Earlier**
+
 `getComputedStyle(input, '::reveal')` returns the reveal button's style.
 
 - `::reveal` now has a pseudo-element ID of its own, as `::file-selector-button` has. Before, it returned empty values.
 - Developer tools name the button `::reveal`.
-
-**Earlier**
 
 Tests resynced from the proposal: `masked.html` now gives the password field reveal too, so its `scrollWidth` comparison is like for like (the known test problem is gone).
 

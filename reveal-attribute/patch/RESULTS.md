@@ -4,11 +4,11 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 11/11 of the patch's own web test files pass.
+**Passed**: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12/12 of the patch's own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/reveal-attribute`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 10:05 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 10 tests: 10 passed.
 
@@ -53,7 +53,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Security review
 
-**Not passed**
+**Passed**
 
 The patch writer's review against Chromium's security guidelines.
 
@@ -63,7 +63,10 @@ The patch writer's review against Chromium's security guidelines.
 - Script (beforereveal) runs only where events already fire or at the top of an operation before anything changes: the blur dispatch, the reveal button's click and the field's keydown default handlers, the revealed and value setters (before the value changes), form reset after the reset event and before the controls reset (the list is copied first, as before), PrepareForSubmission just before the submit event, form.submit() before the submission is scheduled, the visibility change before visibilitychange, and the reveal event task.
 - Paths in the middle of DOM or value changes (ParseAttribute, UpdateType, DisabledAttributeChanged, RemovedFrom, SetValue) only change state and defer beforereveal to the task; they never run script.
 - The keydown handler updates the style and layout tree to see whether the button is rendered, outside style and layout.
-- Marked not ok because the privacy rule the spec relies on, that an autofilled value can't be shown until the user edits it, depends on HTMLFormControlElement::IsAutofilled() staying set for every autofill and password manager fill path, which I couldn't verify by reading Blink alone, and because a masked text field's autofill preview isn't masked.
+- The rule that an autofilled value can't be shown until the user edits it no longer depends on IsAutofilled() alone: the field keeps its own flag, set by every fill, by a clone and by autofill's paste, and cleared only by an edit by the user.
+- Suggested values are always masked.
+- Independent review of the whole patch: ok, by reading the code; no memory-safety problem, no script at an unsafe time and no path in normal use that shows a filled-in value in the clear.
+- It found one contrived way around the rule, which needs a page that moves the focus while autofill pastes (see the known gaps).
 
 ## Changes to tests
 

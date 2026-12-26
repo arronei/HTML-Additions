@@ -43,12 +43,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../editing/ime/input_method_controller.cc    |  59 ++
  .../core/events/event_type_names.json5        |   2 +
  .../renderer/core/events/toggle_event.cc      |  12 +-
+ .../renderer/core/exported/web_element.cc     |  15 +
  .../core/html/forms/base_text_input_type.cc   | 120 ++++
  .../core/html/forms/base_text_input_type.h    |  19 +
  .../core/html/forms/html_form_element.cc      |  30 +
  .../core/html/forms/html_form_element.h       |   3 +
- .../core/html/forms/html_input_element.cc     | 469 +++++++++++++
- .../core/html/forms/html_input_element.h      |  58 ++
+ .../core/html/forms/html_input_element.cc     | 520 ++++++++++++++-
+ .../core/html/forms/html_input_element.h      |  74 +++
  .../core/html/forms/html_input_element.idl    |   2 +
  .../core/html/forms/password_input_type.cc    |  59 +-
  .../core/html/forms/password_input_type.h     |   7 +
@@ -69,6 +70,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/reveal-attribute/README.md   |  81 +++
  .../reveal-attribute/REQUIREMENTS.md          | 414 ++++++++++++
+ .../reveal-attribute/autofill.html            | 128 ++++
  .../reveal-attribute/baseline-passes.json     |   8 +
  .../wpt_internal/reveal-attribute/css.html    | 101 +++
  .../reveal-attribute/edge-cases.html          | 356 ++++++++++
@@ -90,9 +92,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/reveal-attribute/type.html   |  64 ++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 78 files changed, 4939 insertions(+), 23 deletions(-)
+ 80 files changed, 5147 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
+ create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/css.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
@@ -1151,6 +1154,50 @@ index 5a83568078f85..f427caed623c2 100644
  }
  
  ToggleEvent::ToggleEvent(const AtomicString& type,
+diff --git a/third_party/blink/renderer/core/exported/web_element.cc b/third_party/blink/renderer/core/exported/web_element.cc
+index ce469ac2c18b7..8eae97e37f3c1 100644
+--- a/third_party/blink/renderer/core/exported/web_element.cc
++++ b/third_party/blink/renderer/core/exported/web_element.cc
+@@ -71,6 +71,7 @@
+ #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
+ #include "third_party/blink/renderer/core/html/custom/custom_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_label_element.h"
+ #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
+ #include "third_party/blink/renderer/core/html/html_element.h"
+@@ -446,6 +447,13 @@ void WebElement::PasteText(const WebString& text,
+   if (!target) {
+     return;
+   }
++  // Project Incubator: autofill's paste looks like an edit by the user, but the
++  // text comes from the user agent, so the reveal attribute can't reveal it,
++  // also when the page cancels the paste and puts the text in by itself.
++  auto* input = blink::DynamicTo<HTMLInputElement>(element);
++  if (input) {
++    input->SetValueFilledByAutofill();
++  }
+   // Fires "paste" event.
+   if (!ClipboardCommands::DispatchSyntheticPasteEvent(*target, text)) {
+     return;
+@@ -469,10 +477,17 @@ void WebElement::PasteText(const WebString& text,
+   if (frame->GetInputMethodController().GetActiveEditContext()) {
+     return;
+   }
++  if (input) {
++    input->SetAutofillIsPasting(true);
++  }
+   // Fires "textInput" and "input".
+   target->DispatchEvent(*TextEvent::CreateForPlainTextPaste(
+       frame->DomWindow(), text,
+       /*should_smart_replace=*/smart_replace));
++  if (input) {
++    input->SetAutofillIsPasting(false);
++    input->SetValueFilledByAutofill();
++  }
+ }
+ 
+ std::vector<WebLabelElement> WebElement::Labels() const {
 diff --git a/third_party/blink/renderer/core/html/forms/base_text_input_type.cc b/third_party/blink/renderer/core/html/forms/base_text_input_type.cc
 index 9c969c29da86c..75a57a01bff08 100644
 --- a/third_party/blink/renderer/core/html/forms/base_text_input_type.cc
@@ -1410,10 +1457,18 @@ index 7146b3929b134..78119a34feb48 100644
    void requestSubmit(ExceptionState& exception_state);
    void requestSubmit(HTMLElement* submitter, ExceptionState& exception_state);
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..a1772fc971d2d 100644
+index 33f5d0b637b86..931942297ceba 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-@@ -60,15 +60,18 @@
+@@ -48,6 +48,7 @@
+ #include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
+ #include "third_party/blink/renderer/core/css/css_property_names.h"
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
++#include "third_party/blink/renderer/core/css_value_keywords.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/dom/dom_token_list.h"
+ #include "third_party/blink/renderer/core/dom/element_traversal.h"
+@@ -60,15 +61,18 @@
  #include "third_party/blink/renderer/core/dom/space_split_string.h"
  #include "third_party/blink/renderer/core/editing/editing_utilities.h"
  #include "third_party/blink/renderer/core/editing/frame_selection.h"
@@ -1432,7 +1487,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  #include "third_party/blink/renderer/core/html/forms/color_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/email_input_type.h"
-@@ -108,8 +111,10 @@
+@@ -108,8 +112,10 @@
  #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
  #include "third_party/blink/renderer/platform/language.h"
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
@@ -1443,7 +1498,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  #include "third_party/blink/renderer/platform/wtf/math_extras.h"
  #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
  #include "ui/base/ui_base_features.h"
-@@ -174,6 +179,31 @@ HTMLInputElement::HTMLInputElement(Document& document,
+@@ -174,6 +180,31 @@ HTMLInputElement::HTMLInputElement(Document& document,
    SetHasCustomStyleCallbacks();
  }
  
@@ -1475,7 +1530,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  void HTMLInputElement::Trace(Visitor* visitor) const {
    visitor->Trace(input_type_);
    visitor->Trace(input_type_view_);
-@@ -181,6 +211,7 @@ void HTMLInputElement::Trace(Visitor* visitor) const {
+@@ -181,6 +212,7 @@ void HTMLInputElement::Trace(Visitor* visitor) const {
    visitor->Trace(image_loader_);
    visitor->Trace(nearest_ancestor_select_);
    visitor->Trace(nearest_ancestor_select_child_);
@@ -1483,7 +1538,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    TextControlElement::Trace(visitor);
  }
  
-@@ -397,12 +428,22 @@ void HTMLInputElement::DispatchFocusInEvent(
+@@ -397,12 +429,22 @@ void HTMLInputElement::DispatchFocusInEvent(
      InputDeviceCapabilities* source_capabilities) {
    if (event_type == event_type_names::kDOMFocusIn)
      input_type_view_->HandleFocusInEvent(old_focused_element, type);
@@ -1506,7 +1561,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  }
  
  void HTMLInputElement::setType(const AtomicString& type) {
-@@ -460,6 +501,14 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+@@ -460,6 +502,14 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
      return;
    }
  
@@ -1521,7 +1576,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    HTMLRangeGroupElement* const old_range_group =
        RuntimeEnabledFeatures::RangeGroupEnabled()
            ? FormControlDisabledState::NearestRangeGroupForInput(*this)
-@@ -722,6 +771,12 @@ const AtomicString& HTMLInputElement::FormControlTypeAsString() const {
+@@ -722,6 +772,12 @@ const AtomicString& HTMLInputElement::FormControlTypeAsString() const {
  bool HTMLInputElement::ShouldSaveAndRestoreFormControlState() const {
    if (!input_type_->ShouldSaveAndRestoreFormControlState())
      return false;
@@ -1534,7 +1589,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    return TextControlElement::ShouldSaveAndRestoreFormControlState();
  }
  
-@@ -947,6 +1002,12 @@ void HTMLInputElement::ParseAttribute(
+@@ -947,6 +1003,12 @@ void HTMLInputElement::ParseAttribute(
      // We only need to setChanged if the form is looking at the default value
      // right now.
      if (!HasDirtyValue()) {
@@ -1547,7 +1602,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
        if (input_type_->GetValueMode() == ValueMode::kValue) {
          non_attribute_value_ = ConvertSanitizedValueToStateValue(
              *input_type_, SanitizeValue(value));
-@@ -1065,6 +1126,26 @@ void HTMLInputElement::ParseAttribute(
+@@ -1065,6 +1127,29 @@ void HTMLInputElement::ParseAttribute(
      ListAttributeTargetChanged();
      PseudoStateChanged(CSSSelector::kPseudoHasDatalist);
      UseCounter::Count(GetDocument(), WebFeature::kListAttribute);
@@ -1559,6 +1614,9 @@ index 33f5d0b637b86..a1772fc971d2d 100644
 +    // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#masked-fields
 +    if (params.old_value.IsNull() != value.IsNull()) {
 +      HidePasswordIfCannotReveal();
++      if (!SuggestedValue().empty()) {
++        UpdatePlaceholderText();  // Masks or unmasks the suggested value.
++      }
 +      // Puts the field's selection back if select-all at the button moved it.
 +      ReturnFocusFromRevealButton();
 +      if (auto* text_type = DynamicTo<BaseTextInputType>(input_type_.Get())) {
@@ -1574,7 +1632,27 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    } else if (name == html_names::kWebkitdirectoryAttr) {
      TextControlElement::ParseAttribute(params);
      UseCounter::Count(GetDocument(), WebFeature::kPrefixedDirectoryAttribute);
-@@ -1424,6 +1505,12 @@ void HTMLInputElement::setValueForBinding(const String& value,
+@@ -1328,6 +1413,7 @@ void HTMLInputElement::CloneNonAttributePropertiesFrom(const Element& source,
+ 
+   non_attribute_value_ = source_element.non_attribute_value_;
+   has_dirty_value_ = source_element.has_dirty_value_;
++  value_filled_by_autofill_ = source_element.value_filled_by_autofill_;
+   SetChecked(source_element.is_checked_);
+   dirty_checkedness_ = source_element.dirty_checkedness_;
+   is_indeterminate_ = source_element.is_indeterminate_;
+@@ -1394,7 +1480,10 @@ void HTMLInputElement::SetSuggestedValue(const String& value) {
+   // Update the suggested value revelation.
+   if (auto* placeholder = PlaceholderElement()) {
+     const AtomicString reveal("reveal-password");
+-    if (should_reveal_password_) {
++    // Project Incubator: `revealed` shows the user's own value, not one that
++    // autofill suggests. The page gets no event for a suggestion, so that it
++    // can't notice one.
++    if (should_reveal_password_ && !revealed()) {
+       placeholder->classList().Add(reveal);
+     } else {
+       placeholder->classList().Remove(reveal);
+@@ -1424,6 +1513,12 @@ void HTMLInputElement::setValueForBinding(const String& value,
                                        "to the empty string.");
      return;
    }
@@ -1587,7 +1665,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    String old_value = this->Value();
    bool was_autofilled = IsAutofilled();
    bool value_changed = old_value != value;
-@@ -1446,6 +1533,14 @@ void HTMLInputElement::SetValue(const String value,
+@@ -1446,6 +1541,14 @@ void HTMLInputElement::SetValue(const String value,
    if (!input_type_->CanSetValue(value))
      return;
  
@@ -1602,7 +1680,31 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    const bool had_suggested_value = !SuggestedValue().empty();
    // Clear the suggested value. Use the base class version to not trigger a view
    // update.
-@@ -1688,6 +1783,22 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
+@@ -1580,6 +1683,14 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
+          input_type_->SanitizeUserInputValue(value).empty());
+ 
+   DCHECK(!value.IsNull());
++  // Project Incubator: once the user changes the value, it can be revealed.
++  // Undoing an edit from before autofill gets here with the text unchanged,
++  // and execCommand() and autofill's paste aren't the user.
++  if (!autofill_is_pasting_ && LastChangeWasUserEdit() &&
++      value != non_attribute_value_ &&
++      InnerEditorValue() != input_type_->VisibleValue()) {
++    value_filled_by_autofill_ = false;
++  }
+   SetValueBeforeFirstUserEditIfNotSet();
+   non_attribute_value_ = value;
+   has_dirty_value_ = true;
+@@ -1599,6 +1710,8 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
+ 
+   // Clear autofill flag (and yellow background) on user edit.
+   SetAutofillState(WebAutofillState::kNotFilled);
++  // Project Incubator: execCommand() can bring a filled-in value back.
++  HidePasswordIfCannotReveal();
+ }
+ 
+ EventDispatchHandlingState* HTMLInputElement::LegacyPreActivationBehavior(
+@@ -1688,6 +1801,22 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
    }
  
    auto* keyboard_event = DynamicTo<KeyboardEvent>(evt);
@@ -1625,7 +1727,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    if (keyboard_event && evt.type() == event_type_names::kKeydown) {
      input_type_view_->HandleKeydownEvent(*keyboard_event);
      if (evt.DefaultHandled())
-@@ -1752,6 +1863,18 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
+@@ -1752,6 +1881,18 @@ void HTMLInputElement::DefaultEventHandler(Event& evt) {
    }
  
    if (mouse_event && evt.type() == event_type_names::kMousedown) {
@@ -1644,7 +1746,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
      input_type_view_->HandleMouseDownEvent(*mouse_event);
      if (evt.DefaultHandled())
        return;
-@@ -1955,6 +2078,13 @@ bool HTMLInputElement::MatchesReadWritePseudoClass() const {
+@@ -1955,6 +2096,13 @@ bool HTMLInputElement::MatchesReadWritePseudoClass() const {
    return input_type_->SupportsReadOnly() && !IsDisabledOrReadOnly();
  }
  
@@ -1658,7 +1760,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  AppearanceValue HTMLInputElement::AutoAppearance() const {
    return input_type_view_->AutoAppearance();
  }
-@@ -2060,6 +2190,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2060,6 +2208,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
    TextControlElement::RemovedFrom(insertion_point);
    DCHECK(!isConnected());
    SetListAttributeTargetObserver(nullptr);
@@ -1667,7 +1769,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  
    if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      HTMLSelectElement::SelectOptgroupDatalist result =
-@@ -2111,6 +2243,8 @@ void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
+@@ -2111,6 +2261,8 @@ void HTMLInputElement::DisabledAttributeChanged(DisabledChangedReason reason) {
          *this, reason);
    }
    input_type_view_->DisabledAttributeChanged(reason);
@@ -1676,7 +1778,31 @@ index 33f5d0b637b86..a1772fc971d2d 100644
  }
  
  void HTMLInputElement::SelectColorInColorChooser(const Color& color) {
-@@ -2596,6 +2730,341 @@ void HTMLInputElement::SetShouldRevealPassword(
+@@ -2376,7 +2528,22 @@ void HTMLInputElement::CreateInnerEditorElementIfNecessary() const {
+ }
+ 
+ HTMLElement* HTMLInputElement::UpdatePlaceholderText() {
+-  return input_type_view_->UpdatePlaceholderText(!SuggestedValue().empty());
++  HTMLElement* placeholder =
++      input_type_view_->UpdatePlaceholderText(!SuggestedValue().empty());
++  // Project Incubator: the placeholder element also draws the value that
++  // autofill suggests. A masked text field masks it, as html.css does for a
++  // password field.
++  if (placeholder && RuntimeEnabledFeatures::RevealAttributeEnabled()) {
++    if (!SuggestedValue().empty() && IsMaskedTextField()) {
++      placeholder->SetInlineStyleProperty(CSSPropertyID::kWebkitTextSecurity,
++                                          CSSValueID::kDisc,
++                                          /*important=*/true);
++    } else {
++      placeholder->RemoveInlineStyleProperty(
++          CSSPropertyID::kWebkitTextSecurity);
++    }
++  }
++  return placeholder;
+ }
+ 
+ String HTMLInputElement::GetPlaceholderValue() const {
+@@ -2596,6 +2763,355 @@ void HTMLInputElement::SetShouldRevealPassword(
    }
  }
  
@@ -1746,13 +1872,27 @@ index 33f5d0b637b86..a1772fc971d2d 100644
 +
 +// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#can-be-revealed
 +bool HTMLInputElement::CanRevealPassword() const {
-+  // TODO: arronei: the spec allows revealing an autofilled value once the
-+  // user edits it. IsAutofilled() is cleared by user edits in
-+  // SetValueFromRenderer(), but the autofill agent may keep it set in some
-+  // flows; not verified against the browser side.
++  // Only an edit by the user clears both autofill flags. Script could put the
++  // same value back after emptying the field or resetting the form, so those
++  // don't, but an empty field has nothing to hide. While autofill previews a
++  // suggestion, the field draws that instead of its value.
 +  return RuntimeEnabledFeatures::RevealAttributeEnabled() &&
 +         FastHasAttribute(html_names::kRevealAttr) && IsObscuredField() &&
-+         isConnected() && !IsDisabledFormControl() && !IsAutofilled();
++         isConnected() && !IsDisabledFormControl() && !IsAutofilled() &&
++         !IsPreviewed() && SuggestedValue().empty() &&
++         (!value_filled_by_autofill_ || Value().empty());
++}
++
++void HTMLInputElement::SetAutofillState(WebAutofillState autofill_state) {
++  TextControlElement::SetAutofillState(autofill_state);
++  if (autofill_state == WebAutofillState::kAutofilled) {
++    SetValueFilledByAutofill();
++  }
++}
++
++void HTMLInputElement::SetValueFilledByAutofill() {
++  value_filled_by_autofill_ = true;
++  HidePasswordIfCannotReveal();
 +}
 +
 +// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#reveal-the-password
@@ -2019,7 +2159,7 @@ index 33f5d0b637b86..a1772fc971d2d 100644
    if (!RuntimeEnabledFeatures::AriaNotifyEnabled(GetExecutionContext())) {
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.h b/third_party/blink/renderer/core/html/forms/html_input_element.h
-index 7e133858c627a..7152ca077a046 100644
+index 7e133858c627a..441eae4b47e04 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.h
 @@ -49,10 +49,13 @@ class HTMLDataListElement;
@@ -2036,7 +2176,18 @@ index 7e133858c627a..7152ca077a046 100644
  class UIEvent;
  struct DateTimeChooserParameters;
  
-@@ -343,6 +346,8 @@ class CORE_EXPORT HTMLInputElement
+@@ -198,6 +201,10 @@ class CORE_EXPORT HTMLInputElement
+   // A null value indicates that the suggested value should be hidden.
+   void SetSuggestedValue(const String& value) override;
+ 
++  // Project Incubator: also remembers that autofill filled the value in.
++  void SetAutofillState(
++      WebAutofillState = WebAutofillState::kAutofilled) override;
++
+   ScriptObject valueAsDate(ScriptState* script_state) const;
+   void setValueAsDate(ScriptState* script_state,
+                       const ScriptObject& value,
+@@ -343,6 +350,8 @@ class CORE_EXPORT HTMLInputElement
  
    bool MatchesReadOnlyPseudoClass() const final;
    bool MatchesReadWritePseudoClass() const final;
@@ -2045,7 +2196,7 @@ index 7e133858c627a..7152ca077a046 100644
    AppearanceValue AutoAppearance() const;
  
    void setRangeText(const String& replacement, ExceptionState&) final;
-@@ -370,6 +375,44 @@ class CORE_EXPORT HTMLInputElement
+@@ -370,6 +379,50 @@ class CORE_EXPORT HTMLInputElement
                                 PasswordVisibilityAnnouncement announcement);
    bool ShouldRevealPassword() const { return should_reveal_password_; }
  
@@ -2061,8 +2212,14 @@ index 7e133858c627a..7152ca077a046 100644
 +  bool IsObscuredField() const;
 +  // Whether the element "can be revealed": the feature is on, it is a
 +  // connected, enabled obscured field with a reveal attribute, and its value
-+  // wasn't autofilled.
++  // wasn't filled in or suggested by autofill, or the user has edited it since.
 +  bool CanRevealPassword() const;
++  // Autofill put text in the field in a way that IsAutofilled() doesn't show,
++  // such as pasting into the selection. The value can't be revealed until the
++  // user edits it.
++  // https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#autofill
++  void SetValueFilledByAutofill();
++  void SetAutofillIsPasting(bool pasting) { autofill_is_pasting_ = pasting; }
 +  // The spec's "reveal the password" and "hide the password". Hiding fires
 +  // beforereveal at once if `can_run_script`; callers in the middle of DOM or
 +  // value changes pass false, and beforereveal then fires just before the
@@ -2090,7 +2247,7 @@ index 7e133858c627a..7152ca077a046 100644
    void DispatchSimulatedEnter();
    AXObject* PopupRootAXObject();
    void DidNotifySubtreeInsertionsToDocument() override;
-@@ -539,6 +582,18 @@ class CORE_EXPORT HTMLInputElement
+@@ -539,6 +592,18 @@ class CORE_EXPORT HTMLInputElement
    void UpdateHasBeenPasswordField(const AtomicString& new_type_name);
  
    void AnnouncePasswordVisibility();
@@ -2109,13 +2266,19 @@ index 7e133858c627a..7152ca077a046 100644
  
    void SubtreeHasChanged() final;
  
-@@ -599,6 +654,9 @@ class CORE_EXPORT HTMLInputElement
+@@ -599,6 +664,15 @@ class CORE_EXPORT HTMLInputElement
    // also updated in HTMLInputElement::InsertedInto. See
    // HTMLSelectElement::WalkAncestorsForRelatedParts.
    Member<ContainerNode> nearest_ancestor_select_child_;
 +  // Project Incubator: the reveal attribute's state, created the first time
 +  // the password is revealed.
 +  Member<RevealState> reveal_state_;
++  // Whether autofill filled in the value and the user hasn't edited it since.
++  // Unlike IsAutofilled(), script can't clear it, and a clone gets it with the
++  // value.
++  bool value_filled_by_autofill_ = false;
++  // Whether autofill is pasting into the field, which looks like a user edit.
++  bool autofill_is_pasting_ = false;
  
    FRIEND_TEST_ALL_PREFIXES(HTMLInputElementTest, RadioKeyDownDCHECKFailure);
  };
@@ -3315,6 +3478,140 @@ index 0000000000000..4ddeaba2ff71c
 +    repeated refusals each warn (an open issue asks whether autofill refusals should), or what the message says beyond
 +    "why the value was not revealed". Dragging selected text out of a revealed field is another way a value leaves it;
 +    the spec speaks of copying and cutting only.
+diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html
+new file mode 100644
+index 0000000000000..3fd24895782f4
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html
+@@ -0,0 +1,128 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>reveal attribute: values that autofill filled in</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#autofill">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/reveal.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // Only Chromium's own test runner can fill a field as autofill does, through window.internals.
++  const CONTROL = '<input type="password" id="control" value="mine" reveal>';
++  const TYPES = ['password', 'text'];
++  const field = (type) => `<input type="${type}" id="a" reveal>${CONTROL}`;
++  const type = (key) => new test_driver.Actions().keyDown(key).keyUp(key).send();
++  const drawn = (input) => {
++    const suggested = internals.shadowRoot(input).getElementById('placeholder');
++    return getComputedStyle(suggested).webkitTextSecurity;
++  };
++
++  // The same click reveals a field that autofill didn't fill, so the feature is there.
++  async function assert_stays_hidden($, input, why) {
++    await revealAllFromClick($('control'), input);
++    assert_revealed($('control'), 'precondition: the field that was not autofilled');
++    assert_false(input.revealed, why);
++    $('control').revealed = false;
++  }
++
++  for (const kind of TYPES) {
++    promise_test(async (t) => {
++      const $ = fixture(t, field(kind));
++      internals.setAutofilledValue($('a'), 'secret');
++      assert_equals($('a').value, 'secret', 'precondition: filled in');
++      await assert_stays_hidden($, $('a'), 'an autofilled value can\'t be revealed (#autofill)');
++      $('a').focus();
++      $('a').setSelectionRange(6, 6);
++      await type('x');
++      assert_equals($('a').value, 'secretx', 'precondition: the user edited it');
++      await revealFromClick($('a'));
++      assert_true($('a').revealed, 'it can after the user edits it (#autofill)');
++    }, `${kind}: an autofilled value can be revealed only after an edit by the user`);
++
++    promise_test(async (t) => {
++      const $ = fixture(t, field(kind));
++      internals.setAutofilledValue($('a'), 'secret');
++      $('a').setRangeText('', 0, 0);
++      await assert_stays_hidden($, $('a'), 'setRangeText() isn\'t an edit by the user (#autofill)');
++      $('a').value = $('a').value;
++      await assert_stays_hidden($, $('a'), 'and neither is setting the same value');
++      const { value } = $('a');
++      $('a').value = '';
++      $('a').value = value;
++      await assert_stays_hidden($, $('a'), 'nor is emptying the field and putting the value back');
++      $('a').value = 'sec-ret';
++      await assert_stays_hidden($, $('a'), 'nor is putting it in another format, as many sites do on blur');
++      $('a').focus();
++      document.execCommand('insertText', false, 'x');
++      assert_not_equals($('a').value, 'sec-ret', 'precondition: execCommand() edited it');
++      await assert_stays_hidden($, $('a'), 'nor is execCommand()');
++      const filled = $('a').value;
++      const clone = $('a').cloneNode();
++      assert_equals(clone.value, filled, 'precondition: the clone has the value');
++      $('a').after(clone);
++      await assert_stays_hidden($, clone, 'the clone has the autofilled value too');
++    }, `${kind}: script can't make an autofilled value revealable`);
++
++    promise_test(async (t) => {
++      const $ = fixture(t, field(kind));
++      $('a').focus();
++      await type('a');
++      internals.setAutofilledValue($('a'), 'secret');
++      testRunner.execCommand('Undo');
++      assert_equals($('a').value, 'secret', 'precondition: undo leaves the value as it was filled in');
++      await assert_stays_hidden($, $('a'), 'undo changed nothing, so it isn\'t an edit (#autofill)');
++    }, `${kind}: undoing an edit from before autofill doesn't make the value revealable`);
++
++    promise_test(async (t) => {
++      const $ = fixture(t, `<form id="f">${field(kind)}</form>`);
++      internals.setAutofilledValue($('a'), 'secret');
++      $('a').value = '';
++      await revealFromClick($('a'));
++      assert_true($('a').revealed, 'an empty field has nothing to hide');
++      internals.setAutofilledValue($('a'), 'secret');
++      assert_false($('a').revealed, 'filling the field in hides it');
++      $('f').reset();
++      await revealFromClick($('a'));
++      assert_true($('a').revealed, 'an emptied field has nothing to hide after a reset either');
++      internals.setAutofilledValue($('a'), 'secret');
++      const { value } = $('a');
++      $('f').reset();
++      $('a').value = value;
++      await assert_stays_hidden($, $('a'), 'putting the value back after a reset isn\'t an edit by the user (#autofill)');
++    }, `${kind}: an empty field can be revealed, and filling it in hides it, also after a reset`);
++
++    promise_test(async (t) => {
++      const $ = fixture(t, field(kind));
++      $('a').value = 'mine';
++      internals.setSuggestedValue($('a'), 'secret');
++      assert_equals(drawn($('a')), 'disc', 'a suggested value is masked');
++      internals.setSuggestedValue($('a'), '');
++      await revealFromClick($('a'));
++      assert_true($('a').revealed, 'precondition: the user\'s own value is revealed');
++      const log = recordReveal($('a'));
++      await nextTask(t);
++      log.length = 0;
++      internals.setSuggestedValue($('a'), 'secret');
++      assert_equals(drawn($('a')), 'disc', 'a suggested value is masked also while the user\'s own value is revealed (#autofill)');
++      await nextTask(t);
++      assert_array_equals(log, [], 'and the page doesn\'t notice');
++      internals.setSuggestedValue($('a'), '');
++      assert_true($('a').revealed, 'the user\'s own value still shows after the suggestion is gone');
++    }, `${kind}: a value that autofill suggests is masked`);
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input id="a" placeholder="A hint">');
++    internals.setSuggestedValue($('a'), 'secret');
++    assert_equals(drawn($('a')), 'none', 'precondition: a plain text field shows a suggested value');
++    $('a').setAttribute('reveal', '');
++    assert_equals(drawn($('a')), 'disc', 'adding the attribute masks it (#masked-fields)');
++    internals.setSuggestedValue($('a'), '');
++    assert_equals(drawn($('a')), 'none', 'the placeholder isn\'t masked');
++  }, 'text: a suggested value is masked when the attribute is added, and the placeholder is not');
++</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json b/third_party/blink/web_tests/wpt_internal/reveal-attribute/baseline-passes.json
 new file mode 100644
 index 0000000000000..4ac774806ef7d

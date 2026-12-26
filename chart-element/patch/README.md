@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 246/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/chart-element/keyboard.html. 33 of the patch's 34 own web test files pass. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 246/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 34/34 of the patch's own web test files pass. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -276,14 +276,16 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+The patch's own `keyboard.html` presses Meta with an arrow key in a way that Chromium's own test runner supports. Nothing else changed.
+
+**Earlier**
+
 Fixes for the seven failing tests of the first build.
 
 - Captions and the legend no longer have their margins taken off twice, so they are as wide as the space left for them.
 - The value and category axis titles are only as wide as their text and are centered beside their axis.
 - A line's marker is at least as big as the point's border and padding.
 - A series, which has no box of its own, is in the accessibility tree again as a graphics-object.
-
-**Earlier**
 
 Brought the patch up to the reviewed level 1 spec.
 

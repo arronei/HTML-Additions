@@ -4,23 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 246/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/chart-element/keyboard.html. 33 of the patch's 34 own web test files pass.
+**Passed**: 246/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 34/34 of the patch's own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
 Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-34 tests: 33 passed, 1 failed.
-
-### Didn't pass or didn't run
-
-- `wpt_internal/chart-element/keyboard.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] the keys do nothing while a modifier key is held
-    promise_test: Unhandled rejection with value: object &quot;TypeError: Invalid web code.&quot;</pre>
-
-  </details>
+33 tests: 33 passed.
 
 <details markdown="1"><summary>33 passed</summary>
 

@@ -34,7 +34,7 @@
     },
     set(value) { this.setAttribute('json', `${value}`.toWellFormed()); },
   });
-  for (const [name, attribute] of [['template', 'template'], ['key', 'key']]) {
+  for (const [name, attribute] of [['template', 'template'], ['templateKey', 'key']]) {
     Object.defineProperty(HTMLElement.prototype, name, {
       configurable: true,
       enumerable: true,

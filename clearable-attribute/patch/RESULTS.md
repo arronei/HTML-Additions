@@ -4,7 +4,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/keyboard.html. 20 of the patch's 21 own web test files pass. That file fails only on two optional checks: undo does not bring the cleared text back in one step.
+**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. 2 more subtests check something optional, that one undo brings the cleared text back; the patch doesn't do that, and they aren't counted. web_tests: New failures: wpt_internal/clearable-attribute/keyboard.html. 20 of the patch's 21 own web test files pass. That file fails only on two optional checks: undo does not bring the cleared text back in one step.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/clearable-attribute`.
 

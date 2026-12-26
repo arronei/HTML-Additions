@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`highlight-attribute.patch`](highlight-attribute.patch) · <a href="highlight-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=highlight-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 133 of 133 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | Verified 2026-12-26: it applied, built, and passed 133 of 133 tests |
 | Runtime flag | `HighlightAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 133/133 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 69 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 1204 of 1252 tests ran as expected; 48 didn't: 47 also fail with every proposal feature off and 1 is caused by other patches in the build. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes. 1 test was flaky. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 133/133 proposal tests; web_tests: All 69 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 1199 tests ran as expected, 53 didn't: 52 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 1130 tests ran as expected, 53 didn't: 52 of them also fail without the feature. Unsteady: external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -83,8 +83,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/highlight-attribute dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/highlight-attribute 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/highlight-attribute.patch
 ```

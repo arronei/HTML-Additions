@@ -93,6 +93,7 @@ Adds JSON data binding to `<template>`: a template loads or is given JSON, and t
 - Report-only policies don't report a template that lacks the nonce (an open issue in the spec).
 - No use counters, DevTools initiator or Resource Timing initiator type beyond `other`.
 - The `data` getter returns the same object only in the main world of the template's own realm; other worlds and realms get a new copy on each read.
+- The `key` property that the spec adds to every HTML element hides a page's own global named `key` in inline event handlers. Two of Chromium's own tests, `fast/events/tabindex-focus-chain.html` and `fast/events/window-open-after-keypress.html`, fail with the feature on for this reason.
 
 ## Before you start
 

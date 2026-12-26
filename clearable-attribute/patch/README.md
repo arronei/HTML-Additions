@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/keyboard.html. 18 of the patch's 21 own web test files pass. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/keyboard.html. 20 of the patch's 21 own web test files pass. That file fails only on two optional checks: undo does not bring the cleared text back in one step. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -144,15 +144,20 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/html_select_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.idl`
+- `third_party/blink/renderer/core/html/forms/input_type_view.cc`
+- `third_party/blink/renderer/core/html/forms/input_type_view.h`
 - `third_party/blink/renderer/core/html/forms/listed_element.cc`
 - `third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc`
+- `third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h`
 - `third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc`
 - `third_party/blink/renderer/core/html/forms/text_field_input_type.cc`
+- `third_party/blink/renderer/core/html/forms/text_field_input_type.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
@@ -191,7 +196,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/textarea.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/types.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc`
 
 ## Build
 
@@ -239,6 +243,14 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+The clear button is made only for controls that have the attribute.
+
+- Before, every text field, date and time field and textarea had a hidden clear button in its shadow tree, and a plain text field got a container for it. That changed the result of eight of Chromium's own editing tests on pages that don't use `clearable`.
+- Setting the attribute later adds the button (and the container) and keeps the focus and selection. Removing it leaves the button with no box.
+- A select still has its button in its shadow tree without the attribute, with no box.
+
+**Earlier**
 
 Closed the gaps of the first patch.
 

@@ -4,41 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 172/213 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. when.html and which.html stopped with a timeout, so their 41 subtests count as not passed. web_tests: New failures: wpt_internal/fielderror-element/pointer.html. 16 of the patch's 17 own web test files pass.
+**Passed**: 214/214 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 17/17 of the patch's own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/fielderror-element`.
 
-Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-17 tests: 14 passed, 3 failed.
+16 tests: 16 passed.
 
-### Didn't pass or didn't run
-
-- `fielderror-element/tests/when.html`: **failed** (TIMEOUT). The file stopped with a timeout before it reported any subtest.
-  <details><summary>Log excerpt</summary>
-
-  <pre>harness TIMEOUT: The runner timed out.</pre>
-
-  </details>
-- `fielderror-element/tests/which.html`: **failed** (TIMEOUT). The file stopped with a timeout before it reported any subtest.
-  <details><summary>Log excerpt</summary>
-
-  <pre>harness TIMEOUT: The runner timed out.</pre>
-
-  </details>
-- `wpt_internal/fielderror-element/pointer.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] leaving the field with the Tab key shows the message even if a pointer happens to be pressed
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] the message waits for the activation behavior of the click too, such as a submission
-    assert_object_equals: the click event&#39;s activation behavior, which submits the other form, is part of the wait (#when) expected property &quot;click&quot; missing
-  [FAIL] a message waits for the click also when the message of another control is showing
-    assert_object_equals: each control waits for the click for itself, also when another message shows already (#when) expected property &quot;change&quot; missing</pre>
-
-  </details>
-
-<details markdown="1"><summary>14 passed</summary>
+<details markdown="1"><summary>16 passed</summary>
 
 - `fielderror-element/tests/accessibility.html` (4/4 subtests)
 - `fielderror-element/tests/focus.html` (4/4 subtests)
@@ -54,6 +28,8 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `fielderror-element/tests/submission.html` (23/23 subtests)
 - `fielderror-element/tests/trees.html` (5/5 subtests)
 - `fielderror-element/tests/what.html` (16/16 subtests)
+- `fielderror-element/tests/when.html` (21/21 subtests)
+- `fielderror-element/tests/which.html` (21/21 subtests)
 
 </details>
 

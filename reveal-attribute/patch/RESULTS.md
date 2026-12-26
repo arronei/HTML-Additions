@@ -4,51 +4,17 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 193/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html. 8 of the patch's 11 own web test files pass.
+**Passed**: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 11/11 of the patch's own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/reveal-attribute`.
 
-Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-13 tests: 9 passed, 4 failed.
+10 tests: 10 passed.
 
-### Didn't pass or didn't run
+<details markdown="1"><summary>10 passed</summary>
 
-- `reveal-attribute/tests/css.html`: **failed** (7/8 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  author rules with ::reveal style the reveal button, as seen by getComputedStyle()
-  assert_equals: ::reveal represents the reveal button, so the author&#39;s color should apply to it (#the-reveal-pseudo-element) expected &quot;rgb(102, 51, 153)&quot; but got &quot;&quot;</pre>
-
-  </details>
-- `wpt_internal/reveal-attribute/css.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] author rules with ::reveal style the reveal button, as seen by getComputedStyle()
-    assert_equals: ::reveal represents the reveal button, so the author&#39;s color should apply to it (#the-reveal-pseudo-element) expected &quot;rgb(102, 51, 153)&quot; but got &quot;&quot;</pre>
-
-  </details>
-- `wpt_internal/reveal-attribute/edge-cases.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] Shift+Tab from the reveal button goes back to the field
-    assert_equals: and the one after that the next field expected Element node &lt;input class=&quot;next&quot;&gt;&lt;/input&gt; but got Element node &lt;input type=&quot;password&quot; value=&quot;hunter2&quot; reveal=&quot;&quot;&gt;&lt;/input&gt;
-  [FAIL] Space and Enter on the focused reveal button reveal and hide
-    assert_true: Space on the focused button reveals expected true got false
-  [FAIL] a synthetic Tab keydown doesn&#39;t focus the reveal button
-    assert_equals: expected Element node &lt;input class=&quot;next&quot;&gt;&lt;/input&gt; but got Element node &lt;input type=&quot;password&quot; value=&quot;hunter2&quot; reveal=&quot;&quot;&gt;&lt;/input&gt;</pre>
-
-  </details>
-- `wpt_internal/reveal-attribute/hiding.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] the password stays revealed while the user types and deletes
-    assert_equals: precondition: the typed character is in the value expected &quot;hunter2x&quot; but got &quot;xhunter2&quot;</pre>
-
-  </details>
-
-<details markdown="1"><summary>9 passed</summary>
-
+- `reveal-attribute/tests/css.html` (8/8 subtests)
 - `reveal-attribute/tests/events.html` (20/20 subtests)
 - `reveal-attribute/tests/examples.html` (8/8 subtests)
 - `reveal-attribute/tests/hiding.html` (53/53 subtests)
@@ -98,5 +64,14 @@ The patch writer's review against Chromium's security guidelines.
 - Paths in the middle of DOM or value changes (ParseAttribute, UpdateType, DisabledAttributeChanged, RemovedFrom, SetValue) only change state and defer beforereveal to the task; they never run script.
 - The keydown handler updates the style and layout tree to see whether the button is rendered, outside style and layout.
 - Marked not ok because the privacy rule the spec relies on, that an autofilled value can't be shown until the user edits it, depends on HTMLFormControlElement::IsAutofilled() staying set for every autofill and password manager fill path, which I couldn't verify by reading Blink alone, and because a masked text field's autofill preview isn't masked.
+
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `wpt_internal/reveal-attribute/edge-cases.html`: After Tab has moved the focus to the reveal button, keys are pressed where the focus is (`test_driver.Actions()`), not with `send_keys(input, …)`. No assertion changed.
+  - Why: In content_shell, `send_keys()` focuses the element it is given first, which moves the focus from the button back to the field, so the test pressed the key in the wrong place. Approved on 2026-12-25.
+- `wpt_internal/reveal-attribute/hiding.html`: The proposal's test puts the text cursor at the end of the field before it types. No assertion changed.
+  - Why: In content_shell the cursor starts at the beginning of the field. Approved on 2026-12-25.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

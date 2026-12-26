@@ -4,30 +4,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/keyboard.html. 18 of the patch's 21 own web test files pass.
+**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/keyboard.html. 20 of the patch's 21 own web test files pass. That file fails only on two optional checks: undo does not bring the cleared text back in one step.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/clearable-attribute`.
 
-Ran 2026-12-26 02:44 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-23 tests: 20 passed, 3 failed.
+21 tests: 20 passed, 1 failed.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/clearable-attribute/edge-cases.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] nesting: a control in a shadow tree
-    promise_test: Unhandled rejection with value: object &quot;Error: element in different document or iframe&quot;</pre>
-
-  </details>
-- `wpt_internal/clearable-attribute/events.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] in a shadow tree, beforeinput and input reach the host, and change does not
-    promise_test: Unhandled rejection with value: object &quot;Error: element in different document or iframe&quot;</pre>
-
-  </details>
 - `wpt_internal/clearable-attribute/keyboard.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
   <details><summary>Log excerpt</summary>
 

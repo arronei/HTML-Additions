@@ -4,77 +4,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 239/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/chart-areas.html, wpt_internal/chart-element/hidden.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/marks.html. 29 of the patch's 34 own web test files pass.
+**Not passed**: 246/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/chart-element/keyboard.html. 33 of the patch's 34 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
-Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-38 tests: 29 passed, 9 failed.
+34 tests: 33 passed, 1 failed.
 
 ### Didn't pass or didn't run
 
-- `chart-element/tests/accessibility.html`: **failed** (7/8 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value
-  assert_equals: series role expected &quot;graphics-object&quot; but got &quot;none&quot;</pre>
-
-  </details>
-- `chart-element/tests/chart-areas.html`: **failed** (16/20 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the caption and the legend are laid out with their own font and margins
-  assert_approx_equals: and on the right expected 370 +/- 1.5 but got 320
-  FAIL  each axis title is next to its axis, outside the plot area
-  assert_less_than: the category axis title is next to the category axis, along the bottom expected a number less than 24 but got 24
-  FAIL  in a horizontal chart the axis titles change places
-  assert_less_than: the value axis title is next to the value axis, along the bottom expected a number less than 24 but got 24
-  FAIL  in right-to-left text, the axis at the inline-start edge is on the right
-  assert_less_than: and the category axis title along the bottom expected a number less than 24 but got 24</pre>
-
-  </details>
-- `chart-element/tests/hidden.html`: **failed** (10/11 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  hidden series and points are not in the accessibility tree
-  assert_equals: precondition: and a series expected &quot;graphics-object&quot; but got &quot;none&quot;</pre>
-
-  </details>
-- `chart-element/tests/marks.html`: **failed** (30/31 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  a line marker is centered on its position whatever its size
-  assert_approx_equals: padding makes a marker bigger expected 20 +/- 1.5 but got 8</pre>
-
-  </details>
-- `wpt_internal/chart-element/accessibility.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value
-    assert_equals: series role expected &quot;graphics-object&quot; but got &quot;none&quot;</pre>
-
-  </details>
-- `wpt_internal/chart-element/chart-areas.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] the caption and the legend are laid out with their own font and margins
-    assert_approx_equals: and on the right expected 370 +/- 1.5 but got 320
-  [FAIL] each axis title is next to its axis, outside the plot area
-    assert_less_than: the category axis title is next to the category axis, along the bottom expected a number less than 24 but got 24
-  [FAIL] in a horizontal chart the axis titles change places
-    assert_less_than: the value axis title is next to the value axis, along the bottom expected a number less than 24 but got 24
-  [FAIL] in right-to-left text, the axis at the inline-start edge is on the right
-    assert_less_than: and the category axis title along the bottom expected a number less than 24 but got 24</pre>
-
-  </details>
-- `wpt_internal/chart-element/hidden.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] hidden series and points are not in the accessibility tree
-    assert_equals: precondition: and a series expected &quot;graphics-object&quot; but got &quot;none&quot;</pre>
-
-  </details>
 - `wpt_internal/chart-element/keyboard.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
   <details><summary>Log excerpt</summary>
 
@@ -82,23 +21,20 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
     promise_test: Unhandled rejection with value: object &quot;TypeError: Invalid web code.&quot;</pre>
 
   </details>
-- `wpt_internal/chart-element/marks.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
 
-  <pre>[FAIL] a line marker is centered on its position whatever its size
-    assert_approx_equals: padding makes a marker bigger expected 20 +/- 1.5 but got 8</pre>
+<details markdown="1"><summary>33 passed</summary>
 
-  </details>
-
-<details markdown="1"><summary>29 passed</summary>
-
+- `chart-element/tests/accessibility.html` (8/8 subtests)
+- `chart-element/tests/chart-areas.html` (20/20 subtests)
 - `chart-element/tests/data-model.html` (13/13 subtests)
 - `chart-element/tests/dynamic.html` (17/17 subtests)
+- `chart-element/tests/hidden.html` (11/11 subtests)
 - `chart-element/tests/hit-testing.html` (16/16 subtests)
 - `chart-element/tests/interface.html` (28/28 subtests)
 - `chart-element/tests/keyboard.html` (23/23 subtests)
 - `chart-element/tests/layout.html` (19/19 subtests)
 - `chart-element/tests/legend.html` (15/15 subtests)
+- `chart-element/tests/marks.html` (31/31 subtests)
 - `chart-element/tests/point-text.html` (7/7 subtests)
 - `chart-element/tests/pointer.html` (4/4 subtests)
 - `chart-element/tests/reftests/category-labels.html` (1/1 subtests)

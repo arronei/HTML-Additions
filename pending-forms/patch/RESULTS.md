@@ -4,23 +4,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 190/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/pending-forms/algorithm.html, wpt_internal/pending-forms/blocking.html, wpt_internal/pending-forms/replaced.https.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/wait-until.html. 11 of the patch's 18 own web test files pass.
+**Not passed**: 191/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/pending-forms/edge-cases.html, wpt_internal/pending-forms/replaced.https.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/targets-tab.https.html. 13 of the patch's 18 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/pending-forms`.
 
-Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-24 tests: 14 passed, 10 failed.
+22 tests: 15 passed, 7 failed.
 
 ### Didn't pass or didn't run
 
-- `pending-forms/tests/algorithm.html`: **failed** (16/17 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  each form has its own pending submissions
-  assert_equals: both forms were submitted: the elements that match :submitting (#the-submitting-pseudo-class) expected &quot;one b1 two b2&quot; but got &quot;two b2&quot;</pre>
-
-  </details>
 - `pending-forms/tests/replaced.https.html`: **failed** (10/11 subtests). Subtests failed in Chrome.
   <details><summary>Log excerpt</summary>
 
@@ -37,20 +30,7 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   assert_true: the state has no time limit: the form is submitting for as long as the new tab waits for the response (#submission-over), after 0 ms expected true got false</pre>
 
   </details>
-- `wpt_internal/pending-forms/algorithm.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] each form has its own pending submissions
-    assert_equals: both forms were submitted: the elements that match :submitting (#the-submitting-pseudo-class) expected &quot;one b1 two b2&quot; but got &quot;two b2&quot;</pre>
-
-  </details>
-- `wpt_internal/pending-forms/blocking.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] a form in a shadow tree works the same
-    promise_test: Unhandled rejection with value: object &quot;Error: element in different document or iframe&quot;</pre>
-
-  </details>
+- `wpt_internal/pending-forms/edge-cases.html`: **failed** (FAIL). The file gave no test results in Chromium's own test runner.
 - `wpt_internal/pending-forms/replaced.https.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
   <details><summary>Log excerpt</summary>
 
@@ -89,10 +69,10 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
     assert_true: the state has no time limit: the form is submitting for as long as the new tab waits for the response (#submission-over), after 0 ms expected true got false</pre>
 
   </details>
-- `wpt_internal/pending-forms/wait-until.html`: **failed** (FAIL). The picture didn't match its reference.
 
-<details markdown="1"><summary>14 passed</summary>
+<details markdown="1"><summary>15 passed</summary>
 
+- `pending-forms/tests/algorithm.html` (17/17 subtests)
 - `pending-forms/tests/blocking.html` (15/15 subtests)
 - `pending-forms/tests/fully-active.html` (7/7 subtests)
 - `pending-forms/tests/idl.html` (9/9 subtests)

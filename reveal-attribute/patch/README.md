@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=reveal-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 193 of 194 tests on 2026-12-26.** See the Checks table and the results page. |
+| Status | **Built; passed 194 of 194 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `RevealAttribute,CSSRevealedPseudoClass` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 193/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html. 8 of the patch's 11 own web test files pass. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 11/11 of the patch's own web test files pass. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -91,7 +91,6 @@ Adds the `reveal` attribute to `<input>`, which gives a field a button that show
 - Masked text fields: autocorrection and spell checking are turned off through the IME flags, but on-screen keyboards' predictive text and learning depend on the platform honoring them.
 - `masked-character`: keywords map to U+2022, U+25E6, U+25AA, U+2217 and U+2665; `auto` keeps the `-webkit-text-security` character (U+2022 for disc), so an author `-webkit-text-security: circle` or `square` still changes a password field's character (Ambiguity 18). It isn't exposed in Typed OM as a string.
 - With the PasswordReveal feature also on, its own button logic is used for password fields without the attribute, unchanged; it doesn't follow this spec's rules for a user agent's own button (#ua-button).
-- `::reveal` has no PseudoId of its own: `getComputedStyle(input, '::reveal')` returns the input's style, so css.html "author rules with ::reveal style the reveal button, as seen by getComputedStyle()" is expected to fail, and the UA style of the button stays on `::-internal-reveal`.
 - `webexposed` global interface listings and the CSS property listings will need new baselines for `reveal`, `revealed`, `onbeforereveal`, `onreveal` and `masked-character`.
 
 ## Before you start
@@ -134,11 +133,13 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
 - `third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_property_equality.cc`
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
@@ -177,8 +178,11 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_element.h`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/layout/layout_text.cc`
 - `third_party/blink/renderer/core/layout/layout_text.h`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md`
@@ -251,6 +255,13 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+`getComputedStyle(input, '::reveal')` returns the reveal button's style.
+
+- `::reveal` now has a pseudo-element ID of its own, as `::file-selector-button` has. Before, it returned empty values.
+- Developer tools name the button `::reveal`.
+
+**Earlier**
 
 Tests resynced from the proposal: `masked.html` now gives the password field reveal too, so its `scrollWidth` comparison is like for like (the known test problem is gone).
 

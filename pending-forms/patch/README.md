@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=pending-forms), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 190 of 194 tests on 2026-12-26.** See the Checks table and the results page. |
+| Status | **Built; passed 191 of 194 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `PendingForms` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 190/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/pending-forms/algorithm.html, wpt_internal/pending-forms/blocking.html, wpt_internal/pending-forms/replaced.https.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/wait-until.html. 11 of the patch's 18 own web test files pass. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 191/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/pending-forms/edge-cases.html, wpt_internal/pending-forms/replaced.https.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/targets-tab.https.html. 13 of the patch's 18 own web test files pass. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -234,6 +234,13 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Each form has its own pending submission, also when a second form replaces the first one's navigation.
+
+- When another form's navigation takes the place of a form's own in the same frame, the first form stops submitting in a task of its own, not in the middle of the second form's submission. Before, it stopped while the second form was still being submitted, so its `submitting` state was gone too early.
+- A form that submits again itself still ends its earlier submission at once.
+
+**Earlier**
 
 Follows HTML-Additions 58d37b9.
 

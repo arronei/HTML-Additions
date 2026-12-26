@@ -1,0 +1,665 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: typing beside a locked block, a rule, or a table</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#empty-blocks">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const F1 = '<figure><p>F1</p></figure>';
+  const F2 = '<figure><p>F2</p></figure>';
+  const DETAILS = '<details><summary>s</summary><p>d</p></details>';
+  const DL = '<dl><dt>t</dt><dd><p>d</p></dd></dl>';
+  const TABLE = '<table><thead><tr><th>t</th><th>u</th></tr></thead></table>';
+
+  // Copies plain text from an input, so that a paste has only text/plain.
+  async function copy(t, string) {
+    const input = document.createElement('input');
+    document.body.append(input);
+    t.add_cleanup(() => input.remove());
+    input.value = string;
+    input.focus();
+    input.select();
+    await chord([KEY.Mod], 'c');
+  }
+
+  // "The caret can also be beside a block: directly before or after a table, a rule, or a locked block, and not in any block that can hold
+  // text." "Text goes in a new paragraph at that place, and is plain unless the user turns a format on."
+  const PLACE = 'beside a block, text goes in a new paragraph at that place';
+  // What the place is, the value, the offset of the caret there, and the value once "x" is there.
+  const places = [
+    ['between two figures, at the end of the first', `<p>a</p>${F1}${F2}<p>c</p>`, 4, `<p>a</p>${F1}<p>x</p>${F2}<p>c</p>`],
+    ['between two figures, at the start of the second', `<p>a</p>${F1}${F2}<p>c</p>`, 5, `<p>a</p>${F1}<p>x</p>${F2}<p>c</p>`],
+    ['between two figures that are all of the content', F1 + F2, 2, `${F1}<p>x</p>${F2}`],
+    ['between two description lists', DL + DL, 3, `${DL}<p>x</p>${DL}`],
+    ['before a figure at the start', `${F1}<p>c</p>`, 0, `<p>x</p>${F1}<p>c</p>`],
+    ['after a figure at the end', `<p>a</p>${F1}`, 4, `<p>a</p>${F1}<p>x</p>`],
+    ['after a figure at the end, with a rule before it', `<hr>${F1}`, 4, `<hr>${F1}<p>x</p>`],
+    ['before the only figure', F1, 0, `<p>x</p>${F1}`],
+    ['after the only figure', F1, 2, `${F1}<p>x</p>`],
+    ['before the only disclosure', DETAILS, 0, `<p>x</p>${DETAILS}`],
+    ['after the only disclosure', DETAILS, 3, `${DETAILS}<p>x</p>`],
+    ['before a figure at the start, with a table after it', F1 + TABLE, 0, `<p>x</p>${F1}${TABLE}`],
+    ['after a figure at the end, with a table before it', TABLE + F1, 6, `${TABLE}${F1}<p>x</p>`],
+    ['between two figures in a quote', `<blockquote><p>a</p>${F1}${F2}<p>c</p></blockquote>`, 4, `<blockquote><p>a</p>${F1}<p>x</p>${F2}<p>c</p></blockquote>`],
+    ['between two figures that are all of a quote', `<p>y</p><blockquote>${F1}${F2}</blockquote><p>z</p>`, 4, `<p>y</p><blockquote>${F1}<p>x</p>${F2}</blockquote><p>z</p>`],
+    ['before the only figure, in a quote', `<blockquote>${F1}</blockquote>`, 0, `<blockquote><p>x</p>${F1}</blockquote>`],
+    ['after the only figure, in a quote', `<blockquote>${F1}</blockquote>`, 2, `<blockquote>${F1}<p>x</p></blockquote>`],
+  ];
+  for (const [what, html, offset, typed] of places) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, `${PLACE} (#empty-blocks)`);
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes the text and the paragraph away (#undo)');
+      await redo();
+      assert_equals(ta.value, typed, 'and redo brings them back (#undo)');
+    }, `typing ${what}`);
+    promise_test(async (t) => {
+      await copy(t, 'x');
+      const ta = await editing(t, html, offset);
+      await chord([KEY.Mod], 'v');
+      assert_equals(ta.value, typed, `${PLACE} (#empty-blocks)`);
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes the text and the paragraph away (#undo)');
+    }, `pasting plain text ${what}`);
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      ta.setRangeText('x');
+      assert_equals(ta.value, typed, 'setRangeText() at the place inserts where typed text would go (#selection-offsets)');
+    }, `setRangeText() ${what}`);
+  }
+
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 2);
+    ta.setRangeText('');
+    assert_equals(ta.value, F1 + F2, 'an empty replacement makes no paragraph (#selection-offsets)');
+    ta.setRangeText('x', 2, 2, 'select');
+    assert_equals(ta.value, `${F1}<p>x</p>${F2}`);
+    assert_array_equals(range(ta), [3, 4], 'the replacement is selected (#selection-offsets)');
+  }, 'setRangeText() between two figures: no replacement, and the selection');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 2);
+    for (const key of ['x', 'y']) await test_driver.send_keys(ta, key);
+    assert_equals(ta.value, `${F1}<p>xy</p>${F2}`, 'the text typed next goes in the same paragraph (#empty-blocks)');
+  }, 'typing two characters between two figures');
+
+  // The text is plain, unless the user turns a format on.
+  promise_test(async (t) => {
+    const ta = await editing(t, `<p><strong>a</strong></p>${F1}`, 4);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `<p><strong>a</strong></p>${F1}<p>x</p>`, 'the text of the new paragraph is plain (#empty-blocks)');
+  }, 'typing after a figure that follows bold text');
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 2);
+    ta.format('bold');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `${F1}<p><strong>x</strong></p>${F2}`, 'the text has the format that was turned on (#format-method)');
+  }, 'typing bold text between two figures');
+
+  // A line break or a space there isn't content until text follows it.
+  for (const [what, press, expected] of [
+    ['Shift+Enter', () => chord([KEY.Shift], KEY.Enter), '<p><br>x</p>'],
+    ['a space', (ta) => test_driver.send_keys(ta, ' '), null],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, F1 + F2, 2);
+      await press(ta);
+      assert_equals(ta.value, F1 + F2, 'it isn\'t in the value yet (#empty-blocks)');
+      await test_driver.send_keys(ta, 'x');
+      const made = ta.value.slice(F1.length, -F2.length);
+      if (expected) assert_equals(made, expected, 'text after it makes a paragraph of both (#empty-blocks)');
+      else assert_in_array(made, ['<p>x</p>', '<p> x</p>', '<p>&nbsp;x</p>'], 'text after it makes a paragraph (#empty-blocks)');
+      assert_true(ta.value.startsWith(F1) && ta.value.endsWith(F2), 'between the figures');
+    }, `${what} between two figures, then text`);
+  }
+
+  // Beside a paragraph. The end of its text is an offset of its own.
+  for (const [what, block, length] of [['a figure', F1, 2], ['a rule', '<hr>', 1]]) {
+    for (const [where, html, offset, typed] of [
+      [`between a paragraph and ${what} after it`, `<p>a</p>${block}`, 2, `<p>a</p><p>x</p>${block}`],
+      [`between ${what} and a paragraph after it`, `${block}<p>c</p>`, length, `${block}<p>x</p><p>c</p>`],
+      [`at the end of a paragraph before ${what}`, `<p>a</p>${block}`, 1, `<p>ax</p>${block}`],
+      [`at the start of a paragraph after ${what}`, `${block}<p>c</p>`, length + 1, `${block}<p>xc</p>`],
+    ]) {
+      promise_test(async (t) => {
+        const ta = await editing(t, html, offset);
+        assert_array_equals(range(ta), [offset, offset], 'the offset reads back (#selection-offsets)');
+        await test_driver.send_keys(ta, 'x');
+        assert_equals(ta.value, typed, 'the place beside the block isn\'t the paragraph\'s (#empty-blocks)');
+      }, `typing ${where}`);
+      promise_test(async (t) => {
+        await copy(t, 'x');
+        const ta = await editing(t, html, offset);
+        await chord([KEY.Mod], 'v');
+        assert_equals(ta.value, typed, 'the place beside the block isn\'t the paragraph\'s (#empty-blocks)');
+      }, `pasting plain text ${where}`);
+    }
+  }
+
+  // maxlength counts the visible text, with the newline that separates the new paragraph (#visible-text-section).
+  for (const [what, max, expected] of [
+    ['room for both', 7, `${F1}<p>x</p>${F2}`],
+    ['room for the newline only', 6, F1 + F2],
+    ['no room', 5, F1 + F2],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, F1 + F2, 2);
+      assert_equals(ta.textLength, 5, 'precondition: the length');
+      ta.maxLength = max;
+      for (const key of ['x', 'y']) await test_driver.send_keys(ta, key);
+      assert_equals(ta.value, expected, 'the text and the new newline count (#visible-text-section)');
+    }, `maxlength, typing between two figures: ${what}`);
+    promise_test(async (t) => {
+      await copy(t, 'xy');
+      const ta = await editing(t, F1 + F2, 2);
+      ta.maxLength = max;
+      await chord([KEY.Mod], 'v');
+      // "They may cut pasted or dropped content to fit", or paste nothing.
+      assert_in_array(ta.value, [expected, F1 + F2], 'the text and the new newline count (#visible-text-section)');
+    }, `maxlength, pasting between two figures: ${what}`);
+  }
+  promise_test(async (t) => {
+    const ta = await editing(t, `<ul><li>a${F1}</li></ul>`, 4);
+    ta.maxLength = 5;
+    for (const key of ['x', 'y']) await test_driver.send_keys(ta, key);
+    assert_equals(ta.value, `<ul><li>ax${F1}</li></ul>`, 'no paragraph is made, so only the text counts (#visible-text-section)');
+  }, 'maxlength, typing after a figure in a list item');
+
+  // Pasting blocks. Content copied from another field has text/html.
+  async function copyContent(t, html) {
+    const source = await editing(t, html);
+    source.select();
+    await chord([KEY.Mod], 'c');
+  }
+  // The same for any HTML, whatever the platform copies for a selection.
+  async function copyHTML(t, html) {
+    const input = document.body.appendChild(document.createElement('input'));
+    t.add_cleanup(() => input.remove());
+    input.value = 'copied';
+    input.focus();
+    input.select();
+    input.addEventListener('copy', (event) => {
+      event.clipboardData.setData('text/html', html);
+      event.preventDefault();
+    });
+    await chord([KEY.Mod], 'c');
+  }
+  for (const [what, copied, html, offset, expected] of [
+    ['only a list between two figures', '<ul><li>x</li><li>y</li></ul>', F1 + F2, 2, `${F1}<ul><li>x</li><li>y</li></ul>${F2}`],
+    ['only a list after a figure in a list item', '<ul><li>x</li><li>y</li></ul>', `<ul><li>a${F1}</li></ul>`, 4, `<ul><li>a${F1}<ul><li>x</li><li>y</li></ul></li></ul>`],
+    ['two paragraphs between two figures', '<p>x</p><p>y</p>', F1 + F2, 2, `${F1}<p>x</p><p>y</p>${F2}`],
+    ['a list and a paragraph between two figures', '<ul><li>x</li></ul><p>y</p>', F1 + F2, 2, `${F1}<ul><li>x</li></ul><p>y</p>${F2}`],
+    ['a rule and a paragraph before a figure', '<hr><p>x</p>', F1, 0, `<hr><p>x</p>${F1}`],
+    ['a rule between two figures in a list item', '<p>x</p><hr>', `<ul><li>a${F1}${F2}</li></ul>`, 4, `<ul><li>ax${F1}<hr>${F2}</li></ul>`],
+    ['a figure between two figures in a list item', `<p>x</p>${F1}`, `<ul><li>a${F2}${F2}</li></ul>`, 4, `<ul><li>ax${F2}${F1}${F2}</li></ul>`],
+    ['a list and a paragraph after a figure in a list item', '<ul><li>x</li></ul><p>y</p>', `<ul><li>a${F1}</li></ul>`, 4, `<ul><li>ay${F1}<ul><li>x</li></ul></li></ul>`],
+    ['a heading after a figure in a list item', '<h2>x</h2>', `<ul><li>a${F1}</li></ul>`, 4, `<ul><li>ax${F1}</li></ul>`],
+  ]) {
+    promise_test(async (t) => {
+      await (what.startsWith('only') ? copyHTML : copyContent)(t, copied);
+      const ta = await editing(t, html, offset);
+      await chord([KEY.Mod], 'v');
+      assert_equals(ta.value, expected, 'blocks go at the place, and in a list item the text that it can\'t hold there goes where typed text would (#clipboard)');
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes all of it away (#undo)');
+    }, `pasting ${what}`);
+  }
+
+  // "Enter, Shift+Enter, or a space makes an open block there that is a paragraph, with the caret in it."
+  for (const [what, html, offset, typed] of places.filter(([what]) => /^(between two figures, at the end|before the only figure$|after the only figure$)/.test(what))) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      await test_driver.send_keys(ta, KEY.Enter);
+      assert_equals(ta.value, html, 'Enter leaves an open block, which isn\'t in the value (#empty-blocks)');
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'text typed there puts it in the value (#empty-blocks)');
+    }, `Enter ${what}`);
+  }
+  for (const [what, html, offset, typed] of [
+    ['before a rule', '<p>a</p><hr>', 2, '<p>a</p><p>x</p><hr>'],
+    ['after the only rule', '<hr>', 1, '<hr><p>x</p>'],
+    ['between two rules', '<hr><hr>', 1, '<hr><p>x</p><hr>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      await test_driver.send_keys(ta, KEY.Enter);
+      assert_equals(ta.value, html, 'Enter leaves an open block (#empty-blocks)');
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'with no line break before the text typed there (#empty-blocks)');
+    }, `Enter ${what}`);
+  }
+
+  // Beside a table no offset tells the place from one in a cell, so only the arrow keys and the pointer get there. Next to a paragraph the arrow
+  // keys don't have to stop (#keyboard). Where they don't, the caret is in the cell, and `cell` has the value with x and with Enter and x there.
+  for (const [what, html, start, key, typed, cell = []] of [
+    ['before the only table', TABLE, 0, KEY.Left, `<p>x</p>${TABLE}`],
+    ['after the only table', TABLE, 3, KEY.Right, `${TABLE}<p>x</p>`],
+    ['between a paragraph and a table', `<p>a</p>${TABLE}`, 1, KEY.Right, `<p>a</p><p>x</p>${TABLE}`,
+      [`<p>a</p>${TABLE.replace('t<', 'xt<')}`, `<p>a</p>${TABLE.replace('t<', '<br>xt<')}`]],
+    ['between a table and a paragraph', `${TABLE}<p>c</p>`, 4, KEY.Left, `${TABLE}<p>x</p><p>c</p>`,
+      [`${TABLE.replace('u<', 'ux<')}<p>c</p>`, `${TABLE.replace('u<', 'u<br>x<')}<p>c</p>`]],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      await test_driver.send_keys(ta, key);
+      await test_driver.send_keys(ta, 'x');
+      assert_in_array(ta.value, [typed, ...cell.slice(0, 1)], `${PLACE} (#empty-blocks)`);
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes the text and the paragraph away (#undo)');
+    }, `typing ${what}`);
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      await test_driver.send_keys(ta, key);
+      await test_driver.send_keys(ta, KEY.Enter);
+      if (!cell.length) assert_equals(ta.value, html, 'Enter leaves an open block, and doesn\'t go in a cell (#empty-blocks)');
+      await test_driver.send_keys(ta, 'x');
+      assert_in_array(ta.value, [typed, ...cell.slice(1)], 'text typed there puts it in the value (#empty-blocks)');
+    }, `Enter ${what}`);
+    promise_test(async (t) => {
+      await copy(t, 'x');
+      const ta = await editing(t, html, start);
+      await test_driver.send_keys(ta, key);
+      await chord([KEY.Mod], 'v');
+      assert_in_array(ta.value, [typed, ...cell.slice(0, 1)], `${PLACE} (#empty-blocks)`);
+    }, `pasting plain text ${what}`);
+  }
+  promise_test(async (t) => {
+    const ta = await editing(t, TABLE, 3);
+    await test_driver.send_keys(ta, KEY.Right);
+    assert_array_equals(range(ta), [3, 3], 'the caret reads as the end of the last cell (#selection-offsets)');
+    ta.setSelectionRange(3, 3);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `${TABLE}<p>x</p>`, 'a script that sets that offset leaves the caret there (#selection-offsets)');
+  }, 'setSelectionRange() to the offset of a caret that is beside a table');
+  promise_test(async (t) => {
+    const ta = await editing(t, TABLE, 0);
+    ta.setSelectionRange(3, 3);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, TABLE.replace('u', 'ux'), 'and any other caret goes in the cell (#selection-offsets)');
+  }, 'setSelectionRange() to the end of a table from a cell');
+
+  // The arrow keys "stop beside a block wherever there is no block that can hold text on that side of it: between two such blocks, and before
+  // the first or after the last one of the field or of a quote or list item." They can stop next to a paragraph too. Each stop here is the
+  // offsets that the place can have.
+  for (const [what, html, stops] of [
+    ['two figures between paragraphs', `<p>a</p>${F1}${F2}<p>c</p>`, [[0], [1], [4, 5], [8], [9]]],
+    ['two figures', F1 + F2, [[0], [2, 3], [5]]],
+    ['two rules', '<hr><hr>', [[0], [1, 2], [3]]],
+    ['a figure in a quote', `<p>a</p><blockquote>${F1}</blockquote><p>c</p>`, [[0], [1], [2], [4], [5], [6]]],
+    ['two figures in a list item', `<ul><li>a${F1}${F2}</li></ul><p>c</p>`, [[0], [1], [4, 5], [7], [8], [9]]],
+    ['a figure that is all of a list item', `<ul><li>${F1}</li></ul><p>c</p>`, [[0], [2], [3], [4]]],
+  ]) {
+    for (const [key, name, order] of [[KEY.Right, 'Right', stops], [KEY.Left, 'Left', stops.toReversed()]]) {
+      promise_test(async (t) => {
+        const ta = await editing(t, html, order[0][0]);
+        const seen = [ta.selectionStart];
+        for (let i = 0; i < 12; i++) {
+          await test_driver.send_keys(ta, key);
+          assert_equals(ta.selectionStart, ta.selectionEnd, 'the selection is a caret');
+          seen.push(ta.selectionStart);
+        }
+        for (const stop of order) assert_true(stop.some((n) => seen.includes(n)), `${name} stops at ${stop.join(' or ')} (#keyboard), and it was at ${seen}`);
+        assert_in_array(seen.at(-1), order.at(-1), 'and it stays at the last place in the field (#keyboard)');
+      }, `${name} through ${what}`);
+    }
+  }
+  for (const [key, name, start] of [[KEY.Down, 'Down', 0], [KEY.Up, 'Up', 5]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, F1 + F2, start);
+      for (let i = 0; i < 4; i++) await test_driver.send_keys(ta, key);
+      await test_driver.send_keys(ta, 'x');
+      assert_in_array(ta.value, [`<p>x</p>${F1}${F2}`, `${F1}<p>x</p>${F2}`, `${F1}${F2}<p>x</p>`], `${name} doesn't take the caret out of the field (#keyboard)`);
+    }, `typing after ${name}, four times, in a field with only two figures`);
+  }
+
+  // "Directly in a list item, whose own text isn't in a paragraph, no paragraph is made. Text [...] goes at the text place before the caret":
+  // "the end of the nearest nested block before it in the item that can take the text or, if there is none, the end of the item's own text."
+  const ITEM = 'directly in a list item, text goes at the text place before the caret';
+  for (const [what, html, offset, typed] of [
+    ['between two figures in a list item', `<ul><li>a${F1}${F2}</li></ul><p>z</p>`, 4, `<ul><li>ax${F1}${F2}</li></ul><p>z</p>`],
+    ['between two figures in a list item with no text', `<ul><li>${F1}${F2}</li></ul><p>z</p>`, 2, `<ul><li>x${F1}${F2}</li></ul><p>z</p>`],
+    ['before a figure in a list item with no text', `<ul><li>${F1}</li></ul><p>z</p>`, 0, `<ul><li>x${F1}</li></ul><p>z</p>`],
+    ['after a figure in the last list item', `<ul><li>a${F1}</li></ul>`, 4, `<ul><li>ax${F1}</li></ul>`],
+    ['after a figure that follows a nested list in a list item', `<ul><li>a<ul><li>b</li><li>c</li></ul>${F1}</li></ul>`, 8, `<ul><li>a<ul><li>b</li><li>cx</li></ul>${F1}</li></ul>`],
+    ['after a figure that follows a nested list whose last item ends with a figure', `<ul><li>a<ul><li>b${F1}</li></ul>${F2}</li></ul>`, 9, `<ul><li>a<ul><li>bx${F1}</li></ul>${F2}</li></ul>`],
+    ['after a figure that follows a quote that ends with a rule in a list item', `<ul><li>a<blockquote><p>b</p><hr></blockquote>${F1}</li></ul>`, 8, `<ul><li>a<blockquote><p>bx</p><hr></blockquote>${F1}</li></ul>`],
+    ['after a figure that follows a quote with only a rule in a list item', `<ul><li>a<blockquote><hr></blockquote>${F1}</li></ul>`, 6, `<ul><li>ax<blockquote><hr></blockquote>${F1}</li></ul>`],
+    ['after a figure that follows a code block in a list item', `<ul><li>a<pre><code>b</code></pre>${F1}</li></ul>`, 6, `<ul><li>ax<pre><code>b</code></pre>${F1}</li></ul>`],
+    ['between two figures after a quote in a list item', `<ul><li>a<blockquote><p>b</p></blockquote>${F1}${F2}</li></ul><p>z</p>`, 6, `<ul><li>a<blockquote><p>bx</p></blockquote>${F1}${F2}</li></ul><p>z</p>`],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, `${ITEM} (#empty-blocks)`);
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes the text away (#undo)');
+    }, `typing ${what}`);
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      const seen = record(ta);
+      await test_driver.send_keys(ta, KEY.Enter);
+      assert_equals(ta.value, html, 'Enter only moves the caret to that place (#empty-blocks)');
+      assert_equals(names(seen), 'beforeinput insertParagraph, input insertParagraph', 'and fires its events (#empty-blocks)');
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, `${ITEM} (#empty-blocks)`);
+      await undo();
+      assert_equals(ta.value, html, 'undo takes the text away (#undo)');
+      seen.length = 0;
+      await undo();
+      assert_equals(names(seen), 'beforeinput historyUndo, input historyUndo', 'and Enter is an undo step (#undo)');
+      assert_equals(ta.value, html);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, 'after which the caret is where it was (#undo)');
+    }, `Enter ${what}`);
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      ta.setRangeText('x');
+      assert_equals(ta.value, typed, 'setRangeText() inserts where typed text would go (#selection-offsets)');
+    }, `setRangeText() ${what}`);
+  }
+  promise_test(async (t) => {
+    const ta = await editing(t, '<ul><li>a<hr><hr></li></ul>', 3);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, '<ul><li>ax<hr><hr></li></ul>', `${ITEM}, with no line break (#empty-blocks)`);
+  }, 'typing between two rules in a list item');
+
+  // "it is that place that counts as the start and the end, also for the selection afterward."
+  for (const [mode, expected] of [['select', [1, 3]], ['start', [1, 1]], ['end', [3, 3]], ['preserve', [6, 6]]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, `<ul><li>a${F1}</li></ul>`, 4);
+      ta.setRangeText('xy', 4, 4, mode);
+      assert_equals(ta.value, `<ul><li>axy${F1}</li></ul>`, 'the text goes at the text place before (#selection-offsets)');
+      assert_array_equals(range(ta), expected, 'that place counts as the start and the end (#selection-offsets)');
+    }, `setRangeText() after a figure in a list item, with the selection mode ${mode}`);
+  }
+  for (const [what, html, offset] of [['between two figures', F1 + F2, 2], ['after a figure in a list item', `<ul><li>a${F1}</li></ul>`, 4], ['before a figure in a list item with no text', `<ul><li>${F1}</li></ul>`, 0]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, offset);
+      const caret = range(ta); // Between two figures, either of the two offsets.
+      ta.setRangeText(' ');
+      assert_equals(ta.value, html, 'a replacement that sanitizing removes changes nothing (#selection-offsets)');
+      assert_array_equals(range(ta), caret, 'and the caret stays (#selection-offsets)');
+    }, `setRangeText() with a space ${what}`);
+  }
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 5);
+    ta.setRangeText('xy', 2, 2, 'preserve');
+    assert_equals(ta.value, `${F1}<p>xy</p>${F2}`);
+    assert_array_equals(range(ta), [8, 8], 'a caret after the text stays where it was in the content (#selection-offsets)');
+  }, 'setRangeText() between two figures preserves a caret after them');
+
+  // "Between two of these blocks there is one place, with two offsets", so a range of both removes nothing.
+  for (const [what, html, start, expected, selected] of [
+    ['two figures', F1 + F2, 2, `${F1}<p>x</p>${F2}`, [3, 4]],
+    ['two rules', '<hr><hr>', 1, '<hr><p>x</p><hr>', [2, 3]],
+    ['two figures in a list item', `<ul><li>a${F1}${F2}</li></ul>`, 4, `<ul><li>ax${F1}${F2}</li></ul>`, [1, 2]],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, 0);
+      ta.setRangeText('x', start, start + 1, 'select');
+      assert_equals(ta.value, expected, 'both offsets are the same place, and the text goes where typed text would (#selection-offsets)');
+      assert_array_equals(range(ta), selected, 'and the replacement is selected (#selection-offsets)');
+    }, `setRangeText() from one to the other offset between ${what}`);
+  }
+
+  // Shift+Enter and a space go at that place too, and are only in the field.
+  promise_test(async (t) => {
+    const ta = await editing(t, `<ul><li>a${F1}</li></ul>`, 4);
+    await chord([KEY.Shift], KEY.Enter);
+    assert_equals(ta.value, `<ul><li>a${F1}</li></ul>`, 'the line break isn\'t in the value yet (#empty-blocks)');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `<ul><li>a<br>x${F1}</li></ul>`, 'the line break is at the text place before the caret (#empty-blocks)');
+  }, 'Shift+Enter after a figure in a list item, then text');
+  promise_test(async (t) => {
+    const ta = await editing(t, `<ul><li>a${F1}</li></ul>`, 4);
+    await test_driver.send_keys(ta, ' ');
+    assert_equals(ta.value, `<ul><li>a${F1}</li></ul>`, 'the space isn\'t in the value yet (#empty-blocks)');
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `<ul><li>a x${F1}</li></ul>`, 'the space is at the text place before the caret (#empty-blocks)');
+  }, 'a space after a figure in a list item, then text');
+
+  // "With the caret beside a block, they act as if it were in an open block that is a paragraph at that place or, directly in a list item, at
+  // the text place before it."
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 2);
+    assert_array_equals([...ta.formats], [], 'a paragraph has no format');
+    assert_true(ta.format('heading', { level: 2 }));
+    assert_equals(ta.value, F1 + F2, 'the heading is an open block (#empty-blocks)');
+    assert_array_equals([...ta.formats], ['heading']);
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `${F1}<h2>x</h2>${F2}`, 'and is where the caret was (#empty-blocks)');
+  }, 'format("heading") between two figures');
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 2);
+    assert_true(ta.format('link', { href: 'https://a.example/' }));
+    assert_equals(ta.value, `${F1}<p><a href="https://a.example/">https://a.example/</a></p>${F2}`, 'the link is in a paragraph there (#empty-blocks)');
+    await undo();
+    assert_equals(ta.value, F1 + F2, 'one undo takes it away (#undo)');
+  }, 'format("link") between two figures');
+  promise_test(async (t) => {
+    const ta = await editing(t, `<ol start="3"><li><strong>a</strong>${F1}</li></ol>`, 4);
+    assert_array_equals([...ta.formats].sort(), ['bold', 'list'], 'the formats at the text place before the caret (#empty-blocks)');
+    const options = ta.formatOptions('list');
+    assert_equals(options.ordered, true, 'formatOptions() is about that place too (#empty-blocks)');
+    assert_true(ta.format('bold'));
+    await test_driver.send_keys(ta, 'x');
+    assert_equals(ta.value, `<ol start="3"><li><strong>a</strong>x${F1}</li></ol>`, 'and so is format() (#empty-blocks)');
+  }, 'formats, formatOptions(), and format() after a figure in a list item');
+  promise_test(async (t) => {
+    const ta = await editing(t, `<ul><li>a<blockquote><h2>b</h2></blockquote>${F1}</li></ul>`, 6);
+    assert_in_array('heading', [...ta.formats], 'the text place before the caret is in the heading (#empty-blocks)');
+    assert_equals(ta.formatOptions('heading').level, 2);
+  }, 'formats after a figure that follows a heading in a quote in a list item');
+
+  // The same without the focus, such as from a toolbar button that takes it.
+  for (const [how, prepare] of [
+    ['after the field lost focus', (ta) => ta.blur()],
+    ['in a field that never had the focus', () => {}],
+  ]) {
+    promise_test(async (t) => {
+      const ta = how.startsWith('after') ? await editing(t, F1 + F2, 2) : await field(t);
+      ta.value = F1 + F2;
+      ta.setSelectionRange(2, 2);
+      prepare(ta);
+      assert_array_equals([...ta.formats], [], 'the caret is in no quote');
+      assert_true(ta.format('quote'));
+      assert_equals(ta.value, F1 + F2, 'the quote is an open block, and no figure is in it (#empty-blocks)');
+      ta.setRangeText('x');
+      assert_equals(ta.value, `${F1}<blockquote><p>x</p></blockquote>${F2}`, 'and is where the caret was (#empty-blocks)');
+    }, `format("quote") between two figures, ${how}`);
+  }
+
+  // "a caret that is in the open block stays there, and setRangeText() inserts its text there"
+  promise_test(async (t) => {
+    const ta = await editing(t, F1 + F2, 2);
+    assert_true(ta.format('heading', { level: 2 }));
+    ta.setRangeText('x');
+    assert_equals(ta.value, `${F1}<h2>x</h2>${F2}`, 'the text goes in the open block (#selection-offsets)');
+  }, 'setRangeText() in an open heading between two figures');
+
+  // "the newline that would separate it from the content next to it counts"
+  for (const [max, typed] of [[5, F1 + F2], [6, F1 + F2], [7, `${F1}<p>x</p>${F2}`]]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, F1 + F2, 2);
+      ta.maxLength = max;
+      const seen = record(ta, ['input']);
+      await test_driver.send_keys(ta, KEY.Enter);
+      assert_equals(names(seen), max > 5 ? 'input insertParagraph' : '', 'Enter fits if the one newline that it needs does (#text-length)');
+      if (max > 5) {
+        await test_driver.send_keys(ta, 'x');
+        assert_equals(ta.value, typed, 'and text fits if there is room for it too');
+      }
+    }, `Enter between two figures with maxlength ${max}`);
+  }
+
+  // The arrow keys in vertical text.
+  for (const [mode, key, name] of [['vertical-rl', KEY.Down, 'Down'], ['vertical-lr', KEY.Down, 'Down'], ['vertical-rl', KEY.Left, 'Left'], ['vertical-lr', KEY.Right, 'Right']]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, F1 + F2, 0);
+      ta.style.writingMode = mode;
+      const seen = [];
+      for (let i = 0; i < 4; i++) {
+        await test_driver.send_keys(ta, key);
+        seen.push(ta.selectionStart);
+      }
+      if (key === KEY.Down) assert_true(seen.includes(2) || seen.includes(3), `the key along the line stops between the figures (#keyboard), and it was at ${seen}`);
+      await test_driver.send_keys(ta, 'x');
+      // The keys that move between lines may stay where they are, as Down does in horizontal text.
+      const stays = key === KEY.Down ? [] : [`<p>x</p>${F1}${F2}`];
+      assert_in_array(ta.value, [...stays, `${F1}<p>x</p>${F2}`, `${F1}${F2}<p>x</p>`], `${name} doesn't take the caret out of the field (#keyboard)`);
+    }, `${name} through two figures in ${mode} text`);
+  }
+
+  // "Backspace just after a rule or a locked block, and Delete just before one, removes it [...] With no block on that side in the
+  // field, they change nothing, and the caret stays."
+  for (const [what, block] of [['a figure', F1], ['a rule', '<hr>']]) {
+    const length = block === F1 ? 2 : 1;
+    for (const [key, name, html, offset, expected, typed] of [
+      [KEY.Backspace, 'Backspace after', `<p>a</p>${block}<p>c</p>`, 2 + length, '<p>a</p><p>c</p>', '<p>a</p><p>x</p><p>c</p>'],
+      [KEY.Delete, 'Delete before', `<p>a</p>${block}<p>c</p>`, 2, '<p>a</p><p>c</p>', '<p>a</p><p>x</p><p>c</p>'],
+      [KEY.Backspace, 'Backspace after the last block', block, length, '', '<p>x</p>'],
+      [KEY.Delete, 'Delete before the first block', block, 0, '', '<p>x</p>'],
+      [KEY.Backspace, 'Backspace in a list item, after', `<ul><li>a${block}</li></ul>`, 2 + length, '<ul><li>a</li></ul>', '<ul><li>ax</li></ul>'],
+      [KEY.Delete, 'Delete in a list item, before', `<ul><li>a${block}</li></ul>`, 2, '<ul><li>a</li></ul>', '<ul><li>ax</li></ul>'],
+      [KEY.Backspace, 'Backspace before the first block', block, 0, block, `<p>x</p>${block}`],
+      [KEY.Delete, 'Delete after the last block', block, length, block, `${block}<p>x</p>`],
+    ]) {
+      promise_test(async (t) => {
+        const ta = await editing(t, html, offset);
+        await test_driver.send_keys(ta, key);
+        assert_equals(ta.value, expected, expected === html ? 'nothing is on that side, so nothing changes (#empty-blocks)' : 'the block next to the caret is gone, and nothing else (#editing-locked)');
+        await test_driver.send_keys(ta, 'x');
+        assert_equals(ta.value, typed, 'and the caret is at that place (#empty-blocks)');
+      }, `${name}: ${what}`);
+    }
+    for (const [key, name, offset] of [[KEY.Delete, 'Delete at the end of the paragraph before', 1], [KEY.Backspace, 'Backspace at the start of the paragraph after', 2 + length + 1]]) {
+      promise_test(async (t) => {
+        const ta = await editing(t, `<p>a</p>${block}<p>c</p>`, offset);
+        await test_driver.send_keys(ta, key);
+        assert_equals(ta.valueText.replace(/[^ac]/g, ''), 'ac', 'no text that isn\'t next to the caret is gone (#empty-blocks)');
+      }, `${name} ${what}`);
+    }
+  }
+
+  // Cutting a selection that is only a locked block removes the block.
+  promise_test(async (t) => {
+    const ta = await editing(t, `<p>a</p>${F1}<p>c</p>`, 2, 4);
+    await chord([KEY.Mod], 'x');
+    assert_equals(ta.value, '<p>a</p><p>c</p>', 'the locked block is gone (#editing-locked)');
+    await undo();
+    assert_equals(ta.value, `<p>a</p>${F1}<p>c</p>`, 'one undo brings it back (#undo)');
+  }, 'cutting a selection that is only a figure');
+
+  // "when the item is joined to the item it is nested in, they come before the blocks that followed the joined item."
+  promise_test(async (t) => {
+    const ta = await editing(t, `<ul><li>a<ul><li>b${F1}</li></ul>${F2}</li></ul>`, 2);
+    await test_driver.send_keys(ta, KEY.Backspace);
+    assert_equals(ta.value, `<ul><li>ab${F1}${F2}</li></ul>`, 'the figures are in the order they were in (#empty-blocks)');
+  }, 'Backspace at the start of a nested item keeps the order of the blocks');
+
+  // "When there is no such block [...] one open block that is a paragraph takes their place." These rules "also apply when the user replaces a
+  // selection, by typing, with an input method, or by a paste."
+  const REPLACED = 'an open block that is a paragraph takes the place of a locked block that is all deleted, and the new content goes there';
+  for (const [what, html, start, end, typed] of [
+    ['the only figure', F1, 0, 2, '<p>x</p>'],
+    ['the only figure of a quote', `<blockquote>${F1}</blockquote>`, 0, 2, '<blockquote><p>x</p></blockquote>'],
+    ['the only disclosure', DETAILS, 0, 3, '<p>x</p>'],
+    ['the first of two figures', F1 + F2, 0, 2, `<p>x</p>${F2}`],
+    ['the second of two figures', F1 + F2, 3, 5, `${F1}<p>x</p>`],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start, end);
+      await test_driver.send_keys(ta, 'x');
+      assert_equals(ta.value, typed, `${REPLACED} (#empty-blocks)`);
+    }, `typing over ${what}`);
+    promise_test(async (t) => {
+      await copy(t, 'x');
+      const ta = await editing(t, html, start, end);
+      await chord([KEY.Mod], 'v');
+      assert_equals(ta.value, typed, `${REPLACED} (#empty-blocks)`);
+    }, `pasting plain text over ${what}`);
+  }
+
+  // Where a locked block is depends on the platform's fonts, so this clicks down the field until one selects it.
+  for (const [what, html, start, end, typed] of [
+    ['between two paragraphs', `<p>a</p>${F1}<p>c</p>`, 2, 4, '<p>a</p><p>x</p><p>c</p>'],
+    ['in a quote', `<blockquote><p>a</p>${F1}<p>c</p></blockquote>`, 2, 4, '<blockquote><p>a</p><p>x</p><p>c</p></blockquote>'],
+    ['in a list item', `<ul><li>a${F1}</li><li>c</li></ul>`, 2, 4, '<ul><li>ax</li><li>c</li></ul>'],
+  ]) {
+    for (const [how, act] of [
+      ['typing', (ta) => test_driver.send_keys(ta, 'x')],
+      ['pasting plain text', () => chord([KEY.Mod], 'v')],
+    ]) {
+      promise_test(async (t) => {
+        await copy(t, 'x');
+        const ta = await editing(t, html, 0);
+        ta.style.cssText = 'width: 400px; height: 250px';
+        const { left, top } = ta.getBoundingClientRect();
+        for (let y = 10; y < 200 && !(ta.selectionStart === start && ta.selectionEnd === end); y += 8)
+          await new test_driver.Actions().pointerMove(Math.round(left + 200), Math.round(top + y)).pointerDown().pointerUp().send();
+        assert_array_equals(range(ta), [start, end], 'precondition: a click selects the figure as a block (#editing-locked)');
+        await act(ta);
+        assert_equals(ta.value, typed, `${REPLACED}, or in a list item it goes in the item's own text (#empty-blocks)`);
+      }, `${how} after a click on a figure ${what}`);
+    }
+  }
+
+  // "No arrow key takes the caret out of the field." Which side of the rule it is on is open.
+  for (const [what, html, start, key, values] of [
+    ['Down before the only rule', '<hr>', 0, KEY.Down, ['<p>x</p><hr>', '<hr><p>x</p>']],
+    ['Up after the only rule', '<hr>', 1, KEY.Up, ['<p>x</p><hr>', '<hr><p>x</p>']],
+    ['Down, twice, before a rule at the end', '<p>a</p><hr>', 0, KEY.Down, ['<p>a</p><p>x</p><hr>', '<p>a</p><hr><p>x</p>', '<p>ax</p><hr>']],
+    ['Up, twice, after a rule at the start', '<hr><p>c</p>', 3, KEY.Up, ['<p>x</p><hr><p>c</p>', '<hr><p>x</p><p>c</p>', '<hr><p>xc</p>']],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, start);
+      for (let i = 0; i < (what.includes('twice') ? 2 : 1); i++) await test_driver.send_keys(ta, key);
+      await test_driver.send_keys(ta, 'x');
+      assert_in_array(ta.value, values, 'the caret is still in the content, so the text is in the value (#keyboard)');
+    }, `typing after ${what}`);
+  }
+
+  // "Pasted or dropped content that is one or more blocks goes there as those blocks." Dropped text is as typed there.
+  for (const [what, data, html, block] of [
+    ['text beside the only figure', { 'text/plain': 'x' }, F1, '<p>x</p>'],
+    ['a heading beside the only figure', { 'text/html': '<h2>x</h2>' }, F1, '<h2>x</h2>'],
+  ]) {
+    promise_test(async (t) => {
+      const ta = await editing(t, html, 0);
+      ta.style = 'width: 300px; height: 200px; font: 20px/1 monospace';
+      const source = document.body.appendChild(document.createElement('div'));
+      t.add_cleanup(() => source.remove());
+      source.draggable = true;
+      source.textContent = 'drag me';
+      source.addEventListener('dragstart', (event) => {
+        event.dataTransfer.effectAllowed = 'all';
+        for (const [type, value] of Object.entries(data)) event.dataTransfer.setData(type, value);
+      });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const box = ta.getBoundingClientRect();
+      const to = [Math.round(box.left + 150), Math.round(box.top + 180)];
+      await new test_driver.Actions().pointerMove(...to).pointerDown().pointerUp().send();
+      // Which side of the figure that is on is open.
+      assert_in_array(ta.selectionStart, [0, ta.valueText.length], 'precondition: a click below the figure puts the caret beside it');
+      const expected = ta.selectionStart ? html + block : block + html;
+      const { left, top } = source.getBoundingClientRect();
+      const [x, y] = [Math.round(left + 10), Math.round(top + 5)];
+      await new test_driver.Actions().pointerMove(x, y).pointerDown().pointerMove(x + 6, y).pointerMove(x + 12, y + 4)
+        .pointerMove(to[0] - 1, to[1]).pointerMove(...to).pointerUp().send();
+      await tasks(t);
+      assert_equals(ta.value, expected, `${PLACE} (#empty-blocks)`);
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes it away (#undo)');
+    }, `dropping ${what}`);
+  }
+</script>

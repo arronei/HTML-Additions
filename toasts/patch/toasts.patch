@@ -1,4 +1,4 @@
-From af9786090e094888d3e8924aaadec9698865b1ae Mon Sep 17 00:00:00 2001
+From 93749a99e82e76fc3de6c979071d200ba6bb1d60 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 03:58:59 -0800
 Subject: [PATCH] [Project Incubator] popover=toast
@@ -17,6 +17,7 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag_descriptions.h            |    6 +
  .../core/css/resolver/style_adjuster.cc       |    9 +
  .../core/css/resolver/style_resolver.cc       |   10 +
+ .../renderer/core/css/style_recalc_change.cc  |    6 +
  third_party/blink/renderer/core/dom/build.gni |    2 +
  .../blink/renderer/core/dom/document.cc       |    9 +
  .../blink/renderer/core/dom/document.h        |   10 +
@@ -39,7 +40,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../web_tests/wpt_internal/toasts/clock.html  |  309 +++++
  .../wpt_internal/toasts/controls.html         |   84 ++
  .../toasts/controls.optional.html             |   85 ++
- .../wpt_internal/toasts/edge-cases.html       |  135 +++
+ .../wpt_internal/toasts/edge-cases.html       |  137 +++
  .../wpt_internal/toasts/keyboard.html         |  352 ++++++
  .../manual/assistive-technology-manual.html   |  114 ++
  .../manual/browser-interface-manual.html      |   88 ++
@@ -55,7 +56,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../web_tests/wpt_internal/toasts/stack.html  |  551 +++++++++
  .../web_tests/wpt_internal/toasts/time.html   |   58 +
  tools/metrics/histograms/enums.xml            |    2 +
- 43 files changed, 4624 insertions(+), 1 deletion(-)
+ 44 files changed, 4632 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/dom/toast_controller.cc
  create mode 100644 third_party/blink/renderer/core/dom/toast_controller.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/toasts/README.md
@@ -96,10 +97,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -185,6 +186,23 @@ index eceaeb17ed965..0652c6e161cd3 100644
    if (StyleBaseData* base_data = state.StyleBuilder().BaseData()) {
      if (base_data->GetBaseComputedStyle()->Display() == EDisplay::kNone) {
        // Elements which are transitioning to display:none should become inert:
+diff --git a/third_party/blink/renderer/core/css/style_recalc_change.cc b/third_party/blink/renderer/core/css/style_recalc_change.cc
+index 5c18caa2cfc26..d981c64dd6749 100644
+--- a/third_party/blink/renderer/core/css/style_recalc_change.cc
++++ b/third_party/blink/renderer/core/css/style_recalc_change.cc
+@@ -83,6 +83,12 @@ bool StyleRecalcChange::ShouldUpdatePseudoElement(
+   if (pseudo_element.NeedsLayoutSubtreeUpdate()) {
+     return true;
+   }
++  // Project Incubator: the ::backdrop of an element that is moved to the end of
++  // the top layer has this set, and the element's own style may be the same.
++  // https://arronei.github.io/HTML-Additions/toasts/spec/#placement
++  if (pseudo_element.GetForceReattachLayoutTree()) {
++    return true;
++  }
+   if (!RecalcFlagDependent()) {
+     return false;
+   }
 diff --git a/third_party/blink/renderer/core/dom/build.gni b/third_party/blink/renderer/core/dom/build.gni
 index 1a50665e5bcd7..ee58cc1568817 100644
 --- a/third_party/blink/renderer/core/dom/build.gni
@@ -2982,10 +3000,10 @@ index 0000000000000..00c38874bce73
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/toasts/edge-cases.html b/third_party/blink/web_tests/wpt_internal/toasts/edge-cases.html
 new file mode 100644
-index 0000000000000..d3605781578fb
+index 0000000000000..1d6efa215fbd7
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toasts/edge-cases.html
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,137 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>popover=toast: edge cases of the Chromium patch</title>
@@ -3032,13 +3050,14 @@ index 0000000000000..d3605781578fb
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, '<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>');
-+    await show($('a'), $('b'));
++    const a = $('a');
++    await show(a, $('b'));
 +    const other = document.implementation.createHTMLDocument('');
-+    other.adoptNode($('a'));
-+    assert_false(isOpen($('a')), 'a toast that is adopted into another document stops showing (#toast-list)');
++    other.adoptNode(a);
++    assert_false(isOpen(a), 'a toast that is adopted into another document stops showing (#toast-list)');
 +    await rendered();
 +    assert_true(isShown($('b')), 'and the other toast stays');
-+    assert_throws_dom('InvalidStateError', () => $('a').showPopover(), 'a toast outside a rendered document can\'t be shown');
++    assert_throws_dom('InvalidStateError', () => a.showPopover(), 'a toast outside a rendered document can\'t be shown');
 +  }, 'adopting a showing toast into another document');
 +
 +  promise_test(async (t) => {
@@ -3102,13 +3121,14 @@ index 0000000000000..d3605781578fb
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, '<button id="out">Elsewhere</button><div id="a" popover="toast">A <button id="b">Undo</button></div>');
++    const a = $('a');
 +    $('out').focus();
-+    await show($('a'));
++    await show(a);
 +    $('b').focus();
-+    $('a').addEventListener('beforetoggle', () => $('a').remove(), { once: true });
-+    $('a').hidePopover();
++    a.addEventListener('beforetoggle', () => a.remove(), { once: true });
++    a.hidePopover();
 +    await rendered();
-+    assert_false(isOpen($('a')), 'a toast removed by its own beforetoggle handler while it hides is hidden');
++    assert_false(isOpen(a), 'a toast removed by its own beforetoggle handler while it hides is hidden');
 +  }, 'removing a toast while it hides');
 +
 +  promise_test(async (t) => {
@@ -5197,10 +5217,10 @@ index 0000000000000..1421a4cb884c5
 +  }, 'focus or the pointer in one toast holds them all');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5208,7 +5228,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=note-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 182 of 182 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `NoteElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 144/148 proposal tests; web_tests: 6 tests ran as expected, 7 didn't: New failures: wpt_internal/note-element/rendering.html, wpt_internal/note-element/interface.html, wpt_internal/note-element/keyboard.html, wpt_internal/note-element/focus.html, wpt_internal/note-element/calls.html, wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/dynamic.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 470 tests ran as expected, 9 didn't: 2 of them also fail without the feature. New failures: wpt_internal/note-element/keyboard.html, wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/focus.html, wpt_internal/note-element/rendering.html, wpt_internal/note-element/dynamic.html, wpt_internal/note-element/interface.html, wpt_internal/note-element/calls.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 464 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 182/182 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 13/13 of the patch's own web test files pass. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -124,6 +124,7 @@ The patch changes these files:
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
+- `third_party/blink/renderer/core/css/counters_attachment_context.cc`
 - `third_party/blink/renderer/core/css/css_identifier_value_mappings.h`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_selector.cc`
@@ -142,6 +143,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/dom/node.h`
 - `third_party/blink/renderer/core/dom/pseudo_element.cc`
 - `third_party/blink/renderer/core/dom/pseudo_element_data.h`
+- `third_party/blink/renderer/core/dom/tree_scope.cc`
 - `third_party/blink/renderer/core/editing/frame_selection.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/html_note_element.cc`
@@ -157,6 +159,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/layout/layout_object.cc`
 - `third_party/blink/renderer/core/layout/layout_object.h`
 - `third_party/blink/renderer/core/page/focus_controller.cc`
+- `third_party/blink/renderer/core/style/computed_style.cc`
 - `third_party/blink/renderer/core/style/computed_style.h`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/core/style/display_style.h`
@@ -186,8 +189,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/note-element/resources/fixture.js`
 - `third_party/blink/web_tests/wpt_internal/note-element/resources/helpers.js`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/css/counters_attachment_context.cc`
-- `third_party/blink/renderer/core/dom/tree_scope.cc`
 
 ## Build
 
@@ -235,6 +236,12 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+A note whose computed float changes to or from footnote is laid out again.
+
+- Before, a note that changed from `float: left` to `float: footnote` kept its old box and stayed where it was, because both compute to `display: block`.
+
+**Earlier**
 
 Brought up to the reviewed tests (27 to 181 subtests).
 

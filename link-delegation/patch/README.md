@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [``](https://chromium.googlesource.com/chromium/src/+/) |
-| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 145 of 147 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 145/147 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 5 tests ran as expected, 3 didn't: New failures: wpt_internal/link-delegation/delegation.html, wpt_internal/link-delegation/edge-cases.html, wpt_internal/link-delegation/events.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 1413 tests ran as expected, 6 didn't: 4 of them also fail with every proposal feature off, and json-templates, which was in the same build, causes the other two. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -72,7 +72,8 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 - With pointer capture, the release node is the one the browser reports, the captured element (REQUIREMENTS.md ambiguity 3).
 - Blink keeps no FnLock, Hyper, Super or SymbolLock state, so `getModifierState()` is false for them on both the click and the delegated click.
 - Blink gives every `<summary>` activation behavior. A `<summary>` that isn't its details' first one is treated as having none, as in HTML, so a click on it still delegates.
-- Nothing was built or run. Everything was checked by reading only, including an independent review of identifiers, signatures and switches.
+- Two of the proposal's tests (selecting text in the area) couldn't check anything in this run, because no text was selected.
+- In the patch's own web tests, five failures come from Chromium's test runner: it can't click inside a shadow tree, or mix keys with the mouse. The proposal's tests cover the same behavior in Chrome and pass. Three aren't explained yet: a click on a list box in the area, a link with a `target`, and a middle or plain click in the area after one on an image map, which passed in an earlier run.
 
 ## Before you start
 
@@ -95,8 +96,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 
-git checkout -b incubator/link-delegation 
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/link-delegation dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```
@@ -216,6 +217,8 @@ Second version, after an independent review of 0794fa24328eb.
 
 **Tests**
 
+- The click with the new-tab key goes through the input of Chromium's own test runner when the tests run there. No assertion changes.
+- `edge-cases.html`: one test's cleanup looked for an element that was already gone, so the last two tests didn't run.
 - `edge-cases.html` adds the popover case, Shift+click, a double-click, a MathML link in an area and every modifier.
 
 **First version** (0794fa24328eb, HTML-Additions aed699f)
@@ -228,3 +231,13 @@ Second version, after an independent review of 0794fa24328eb.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "link-delegation patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [Link delegation](https://github.com/arronei/HTML-Additions/tree/main/link-delegation) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

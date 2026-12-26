@@ -4,19 +4,25 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/keyboard.html
+**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. 2 more subtests check something optional, that one undo brings the cleared text back; the patch doesn't do that, and they aren't counted. web_tests: New failures: wpt_internal/clearable-attribute/keyboard.html. 20 of the patch's 21 own web test files pass. That file fails only on two optional checks: undo does not bring the cleared text back in one step.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/clearable-attribute`.
 
-Ran 2026-12-26 02:44 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-23 tests: 20 passed, 3 failed.
+21 tests: 20 passed, 1 failed.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/clearable-attribute/edge-cases.html`: **failed** (FAIL). Subtests failed in content_shell; their messages were not kept.
-- `wpt_internal/clearable-attribute/events.html`: **failed** (FAIL). Subtests failed in content_shell; their messages were not kept.
-- `wpt_internal/clearable-attribute/keyboard.html`: **failed** (FAIL). Subtests failed in content_shell; their messages were not kept.
+- `wpt_internal/clearable-attribute/keyboard.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[PRECONDITION_FAILED] a text control: clearing is one step in the undo history (should)
+    one undo should bring the whole value back (a &quot;should&quot;, #clearing); the value is &quot;&quot;
+  [PRECONDITION_FAILED] a textarea: clearing is one step in the undo history (should)
+    one undo should bring the whole value back (a &quot;should&quot;, #clearing); the value is &quot;&quot;</pre>
+
+  </details>
 
 <details markdown="1"><summary>20 passed</summary>
 
@@ -47,7 +53,7 @@ Ran 2026-12-26 02:44 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -55,7 +61,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -85,4 +91,4 @@ The patch writer's review against Chromium's security guidelines.
 - The remove and clear buttons act only on trusted input, behind a cancelable beforeinput, and can only remove files, never add one or open the picker.
 - Conditions: (1) the html.css comment now says the !important only matches the control's own rule (done); (2) the spec's Security and privacy considerations should say drawn names and ::file-list/::file-item are author-stylable presentation, not a trusted indicator (done in the spec, d41dc69).
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

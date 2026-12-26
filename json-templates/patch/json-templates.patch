@@ -1,10 +1,10 @@
-From 9b7308125213b69b9827938715ea14319919a1ec Mon Sep 17 00:00:00 2001
+From 9b97d8df413c4accb5ce8116e68556a6d385c3ec Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
 Subject: [PATCH] [Project Incubator] JSON templates
 
 Adds json, data and reload() on template, and template, templateElement,
-key and bindAttrs (a DOMTokenList) on HTML elements. A template with json
+templateKey (for the key attribute) and bindAttrs (a DOMTokenList) on HTML elements. A template with json
 that is browsing-context connected fetches it from a task (destination
 json, CORS, same-origin credentials, connect-src), decodes UTF-8 without a
 BOM, and keeps a list; data copies a value through JSON and renders at
@@ -38,11 +38,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/html_element.cc  |  50 +
  .../blink/renderer/core/html/html_element.h   |   4 +
  .../blink/renderer/core/html/html_element.idl |   7 +
- .../core/html/html_template_element.cc        |  52 +
- .../core/html/html_template_element.h         |  18 +
+ .../core/html/html_template_element.cc        |  59 ++
+ .../core/html/html_template_element.h         |  20 +
  .../core/html/html_template_element.idl       |   6 +
- .../core/html/json_template_loader.cc         | 930 ++++++++++++++++++
- .../renderer/core/html/json_template_loader.h | 129 +++
+ .../core/html/json_template_loader.cc         | 916 ++++++++++++++++++
+ .../renderer/core/html/json_template_loader.h | 126 +++
  .../renderer/core/script/script_loader.h      |  13 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/json-templates/README.md     |  72 ++
@@ -55,8 +55,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-templates/csp-policies.html          | 311 ++++++
  .../wpt_internal/json-templates/csp.html      |  64 ++
  .../json-templates/data-and-reload.html       | 182 ++++
- .../json-templates/edge-cases.html            | 219 +++++
- .../json-templates/idl-details.html           | 177 ++++
+ .../json-templates/edge-cases.html            | 236 +++++
+ .../json-templates/idl-details.html           | 184 ++++
  .../wpt_internal/json-templates/idl.html      | 103 ++
  .../json-templates/in-flight.https.html       | 167 ++++
  .../json-templates/interactions.html          | 114 +++
@@ -79,7 +79,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 5181 insertions(+)
+ 51 files changed, 5197 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -131,10 +131,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -345,7 +345,7 @@ index 5eadf45e9f689..74fddae31edf4 100644
    void setDir(const AtomicString&);
  
 diff --git a/third_party/blink/renderer/core/html/html_element.idl b/third_party/blink/renderer/core/html/html_element.idl
-index 2574682d6beab..72c2080ccaf6a 100644
+index 2574682d6beab..6e687d28a749a 100644
 --- a/third_party/blink/renderer/core/html/html_element.idl
 +++ b/third_party/blink/renderer/core/html/html_element.idl
 @@ -91,6 +91,13 @@
@@ -356,7 +356,7 @@ index 2574682d6beab..72c2080ccaf6a 100644
 +    // https://arronei.github.io/HTML-Additions/json-templates/
 +    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect] attribute DOMString template;
 +    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect=template] attribute Element? templateElement;
-+    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect] attribute DOMString key;
++    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect=key] attribute DOMString templateKey;
 +    [RuntimeEnabled=JsonTemplates, SameObject, PutForwards=value] readonly attribute DOMTokenList bindAttrs;
 +
      // Non-standard APIs
@@ -535,10 +535,10 @@ index 589b261e62f39..a93f6b8fc6691 100644
  };
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.cc b/third_party/blink/renderer/core/html/json_template_loader.cc
 new file mode 100644
-index 0000000000000..4058a67b217ac
+index 0000000000000..da52f9644cfe5
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.cc
-@@ -0,0 +1,935 @@
+@@ -0,0 +1,916 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1149,22 +1149,14 @@ index 0000000000000..4058a67b217ac
 +
 +JsonTemplateList::~JsonTemplateList() = default;
 +
-+ScriptValue JsonTemplateList::ToScriptValue(ScriptState* script_state,
-+                                            ScriptState* home_script_state) {
++ScriptValue JsonTemplateList::ToScriptValue(ScriptState* script_state) {
 +  v8::Isolate* isolate = script_state->GetIsolate();
-+  if (script_state != home_script_state) {
-+    // Another world or realm gets a new copy, made in its own realm, each
-+    // time, and nothing here keeps it (or its realm) alive.
-+    ScriptState::Scope scope(script_state);
++  ScriptState::Scope scope(script_state);
++  if (!script_state->World().IsMainWorld()) {
 +    return ScriptValue(
 +        isolate, ToV8Value(isolate, script_state->GetContext(), *items_));
 +  }
-+  // The template's own realm, in the main world, gets the same object each
-+  // time until the data changes. Holding it keeps alive only the realm that
-+  // the template's document already keeps alive.
-+  if (object_script_state_ != script_state || object_.IsEmpty()) {
-+    ScriptState::Scope scope(script_state);
-+    object_script_state_ = script_state;
++  if (object_.IsEmpty()) {
 +    object_.Reset(isolate,
 +                  ToV8Value(isolate, script_state->GetContext(), *items_));
 +  }
@@ -1172,7 +1164,6 @@ index 0000000000000..4058a67b217ac
 +}
 +
 +void JsonTemplateList::Trace(Visitor* visitor) const {
-+  visitor->Trace(object_script_state_);
 +  visitor->Trace(object_);
 +}
 +
@@ -1416,17 +1407,7 @@ index 0000000000000..4058a67b217ac
 +    v8::Isolate* isolate = script_state->GetIsolate();
 +    return ScriptValue(isolate, v8::Null(isolate));
 +  }
-+  // The main world of the template's own realm (its document's window, or
-+  // the window that made its document). Compared rather than looked up, since
-+  // looking up the main world's script state would create its context when
-+  // an isolated world reads data first.
-+  ScriptState* home_script_state =
-+      script_state->World().IsMainWorld() &&
-+              ExecutionContext::From(script_state) ==
-+                  owner_->GetExecutionContext()
-+          ? script_state
-+          : nullptr;
-+  return data_->ToScriptValue(script_state, home_script_state);
++  return data_->ToScriptValue(script_state);
 +}
 +
 +// https://arronei.github.io/HTML-Additions/json-templates/spec/#dom-htmltemplateelement-data
@@ -1476,10 +1457,10 @@ index 0000000000000..4058a67b217ac
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.h b/third_party/blink/renderer/core/html/json_template_loader.h
 new file mode 100644
-index 0000000000000..b62c2e84163b1
+index 0000000000000..2e36b2d3de15f
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.h
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,126 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1527,19 +1508,16 @@ index 0000000000000..b62c2e84163b1
 +
 +  const JSONArray& Items() const { return *items_; }
 +
-+  // The data object: a JavaScript copy of the list, made in the caller's
-+  // realm, so a copy never crosses a world or a realm. Only the copy for
-+  // `home_script_state` (the main world of the template's own realm) is kept,
-+  // so `data` returns the same object there; every other caller gets a new
-+  // copy, and no other realm is kept alive.
-+  ScriptValue ToScriptValue(ScriptState* script_state,
-+                            ScriptState* home_script_state);
++  // The data object: a JavaScript copy of the list. The main world has one,
++  // made when script first asks for it, and gets the same one each time, also
++  // after the template is adopted into another document. An isolated world
++  // gets a new copy each time, so an object never crosses a world.
++  ScriptValue ToScriptValue(ScriptState* script_state);
 +
 +  void Trace(Visitor*) const;
 +
 + private:
 +  const std::unique_ptr<JSONArray> items_;
-+  WeakMember<ScriptState> object_script_state_;
 +  TraceWrapperV8Reference<v8::Value> object_;
 +};
 +
@@ -1676,7 +1654,7 @@ index 90770fa9e1fa2..a6e2e22150c1f 100644
        status: "experimental",
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/README.md b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 new file mode 100644
-index 0000000000000..f30e4319ea5e4
+index 0000000000000..78c831556a820
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/README.md
 @@ -0,0 +1,72 @@
@@ -1701,7 +1679,7 @@ index 0000000000000..f30e4319ea5e4
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a
 +test to read it.
 +
 +[resources/](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/resources/) has the data and helpers that the tests share. In [fixture.js](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/resources/fixture.js),
@@ -1722,7 +1700,7 @@ index 0000000000000..f30e4319ea5e4
 +| [csp.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/csp.html) | Under a policy with a nonce, only a template with that nonce loads data. `connect-src` governs the request, and a bound `style` attribute is blocked as an inline style. |
 +| [data-and-reload.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/data-and-reload.html) | `data` with lists and objects, copied through JSON, and what throws; `reload()`; when the data becomes null, and when it stays; hosts in a tree that isn't connected; an empty list. |
 +| [idl-details.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/idl-details.html) | Where the attributes are, custom element reactions, also when `data` is set, `json` as a `USVString` in the element's own document, `bindAttrs` as a `DOMTokenList`, and `templateElement`'s rules. |
-+| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/idl.html) | `json` reflects its content attribute as a URL, on `HTMLTemplateElement` only. `template`, `key`, and `bindAttrs` reflect on HTML elements, and `templateElement` returns or sets the referenced element. |
++| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/idl.html) | `json` reflects its content attribute as a URL, on `HTMLTemplateElement` only. `template`, `templateKey`, and `bindAttrs` reflect on HTML elements, and `templateElement` returns or sets the referenced element. |
 +| [in-flight.https.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/in-flight.https.html) | With responses held back by a service worker: the fallback stays and the window's `load` event doesn't wait; changing or removing `json`, removing the template, `reload()`, and setting `data` each abort the fetch, and a value that throws doesn't. |
 +| [interactions.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/interactions.html) | The spec's examples, templates in tables and selects, form controls, custom elements in the copies, hosts in copies, and copied IDs. |
 +| [loading-details.html](https://github.com/arronei/HTML-Additions/blob/main/json-templates/tests/loading-details.html) | The events, response types, UTF-8, what isn't JSON, JSON that is neither a list nor an object, a list with no objects in it, an empty `json`, setting `json` again, nested templates, and templates in a page's markup. |
@@ -1754,7 +1732,7 @@ index 0000000000000..f30e4319ea5e4
 +  emptied `template` attribute, and data that becomes null at once.
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..79eaf09669dc6
+index 0000000000000..7cd3c0ac1cb33
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/REQUIREMENTS.md
 @@ -0,0 +1,190 @@
@@ -1845,7 +1823,7 @@ index 0000000000000..79eaf09669dc6
 +| JT-51 | [#template-idl-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#template-idl-attribute) | `templateElement` reflects as an element reference: getter, setter, null, and HTML's rules for when the reference is forgotten or out of reach. | idl.html: "templateElement returns the element the ID refers to", "templateElement can be set to an element"; idl-details.html: "templateElement accepts an Element, null or undefined, and nothing else", "templateElement returns only an element in a tree that contains the host", "setting template to the empty string forgets an element set through templateElement", "the templateElement example", "the setters run custom element reactions before they return" | automated | covered |
 +| JT-52 | [#key-content-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#key-content-attribute) | `key` marks an element in a template's contents, an SVG or MathML element too. "Outside a template's contents, and in copies that have already been rendered, the attribute has no effect." | binding-values.html: "each copy is bound from its own item, and keys have no effect outside a template"; binding.html: "attribute names keep their case, in the data and in bindattrs, on elements that aren't HTML elements" | automated | covered |
 +| JT-53 | [#key-content-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#key-content-attribute) | Keys needn't be unique: "Every element in a copy whose key matches a property receives that property's value." | binding.html: "every element with a matching key receives the value" | automated | covered |
-+| JT-54 | [#key-idl-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#key-idl-attribute) | `key` reflects as a string. | idl.html: "key reflects the key content attribute on HTML elements"; idl-details.html: "the setters run custom element reactions before they return" | automated | covered |
++| JT-54 | [#key-idl-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#key-idl-attribute) | `templateKey` reflects `key` as a string, and elements have no `key` property. | idl.html: "templateKey reflects the key content attribute on HTML elements"; idl-details.html: "elements have no key property", "the setters run custom element reactions before they return" | automated | covered |
 +| JT-55 | [#bindattrs-content-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-content-attribute) | Bindable attribute names: split on ASCII white space, exact, with no wildcards; none without the attribute. | binding.html: "bindattrs is a set of space-separated attribute names", "attributes that bindattrs does not list are neither set nor removed"; binding-values.html: "plain values leave attributes alone, and only ASCII white space separates the names in bindattrs", "the table in the bindattrs example" | automated | covered |
 +| JT-56 | [#bindattrs-content-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-content-attribute) | Step 3: names are ASCII lowercased for an HTML element in an HTML document, and only there. | binding.html: "bindattrs is a set of space-separated attribute names", "attribute names keep their case, in the data and in bindattrs, on elements that aren't HTML elements"; binding-values.html: "names are lowercased as ASCII only"; shadow-and-documents.html: "names keep their case in an XML document" | automated | covered |
 +| JT-57 | [#bindattrs-idl-attribute](https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-idl-attribute) | `bindAttrs` is a `DOMTokenList`, `[SameObject, PutForwards=value]`; `supports()` throws. | idl.html: "bindAttrs is a DOMTokenList that reflects the bindattrs content attribute"; idl-details.html: "bindAttrs is the same list after an assignment, and is indexed", "bindAttrs has DOMTokenList's methods and errors", "the setters run custom element reactions before they return" | automated | covered |
@@ -1874,7 +1852,7 @@ index 0000000000000..79eaf09669dc6
 +| JT-106 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 4: those names are refused in any case, also where attribute names keep their case. | security.html: "the guarded names are refused in any case on SVG and MathML elements, so none works when the page is parsed again"; shadow-and-documents.html: "the guarded names are refused in any case in an XML document" | automated | covered |
 +| JT-77 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: `animate`, `animateMotion`, `animateTransform` and `set`, in the SVG namespace, take no attributes. | binding.html: "is, nonce, and the SVG animation elements are never bound, even when bindattrs lists them"; security.html: "the four SVG animation elements take no attributes at all", "an HTML element that is named like an SVG animation element binds normally" | automated | covered |
 +| JT-104 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: a `base` element, and a `meta` element that has `http-equiv`, take no attributes. | security.html: "a base element takes no attributes from data", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
-+| JT-109 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: data never sets or removes the `name` of a `meta` element, and a `meta` element named `referrer`, in any case, takes no attributes. Others take what they list. | security.html: "data can't name a meta element, or change one that sets the referrer policy", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
++| JT-109 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 5: data never sets or removes the `name` of a `meta` element, and a `meta` element that has a `name` takes no attributes. One with neither `name` nor `http-equiv` takes what it lists. | security.html: "data can't name a meta element, or change one that has a name", "http-equiv is refused, and a meta element that has it takes no attributes" | automated | covered |
 +| JT-78 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 6: false and null remove the attribute (after the guards). | binding-values.html: "true sets an attribute to the empty string, and false and null remove one that the template gave"; security.html: "the guarded attributes can't be removed by data either"; binding.html: "an object sets the attributes that bindattrs lists, and its #text property sets the text" | automated | covered |
 +| JT-79 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Steps 7 and 8: lists and objects are ignored; true sets the empty string; numbers use ToString. | binding-values.html: "a list or an object as an attribute or as #text leaves what the template wrote", "true sets an attribute to the empty string, and false and null remove one that the template gave", "numbers bind as JavaScript converts them to strings, in text and in attributes" | automated | covered |
 +| JT-80 | [#binding-values](https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values) | Step 9: a value that the basic URL parser gives the scheme `javascript` is refused, for every attribute, however it is spelled; nothing else is. | binding.html: "event handler attributes, srcdoc, and javascript: URLs are never set, even when bindattrs lists them"; security.html: "a javascript: URL is refused in every attribute, on every element", "a javascript: URL is recognized however it is spelled", "values that only mention javascript: are set" | automated | covered |
@@ -2988,10 +2966,10 @@ index 0000000000000..501737dce606e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
 new file mode 100644
-index 0000000000000..a5dcb78a6c44b
+index 0000000000000..50df8fc60a898
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/edge-cases.html
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,236 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: edge cases</title>
@@ -3113,7 +3091,7 @@ index 0000000000000..a5dcb78a6c44b
 +    const div = document.createElement('div');
 +    div.setAttribute('key', 'x');
 +    div.setAttribute('template', 'nope');
-+    assert_equals(div.key, 'x');
++    assert_equals(div.templateKey, 'x');
 +    assert_equals(div.template, 'nope');
 +    assert_equals(div.templateElement, null);
 +  }, 'the attributes reflect on a disconnected element');
@@ -3151,18 +3129,35 @@ index 0000000000000..a5dcb78a6c44b
 +    const here = template.data;
 +    assert_equals(template.data, here, 'the same object each time in one realm');
 +    const getter = Object.getOwnPropertyDescriptor(iframe.contentWindow.HTMLTemplateElement.prototype, 'data').get;
-+    const there = getter.call(template);
-+    assert_true(there instanceof iframe.contentWindow.Array, 'the getter of another realm returns an array of that realm');
-+    assert_not_equals(there, here, 'so it is not the same object');
-+    assert_equals(JSON.stringify(there), '[{"v":1}]', 'with the same contents');
++    assert_equals(getter.call(template), here, 'the getter of another realm returns the template\'s one data object too');
 +    assert_equals(template.data, here, 'and this realm, the template\'s own, still gets the same object as before');
-+  }, 'the data object is never shared between realms');
++  }, 'a template has one data object, whichever realm\'s getter is called');
++
++  test((t) => {
++    assert_json_templates_supported();
++    const iframe = document.createElement('iframe');
++    document.body.append(iframe);
++    t.add_cleanup(() => iframe.remove());
++    const template = document.createElement('template');
++    template.data = [{ v: 1 }];
++    const before = template.data;
++    iframe.contentDocument.body.append(template);
++    assert_equals(template.data, before, 'the same object as before the move');
++    template.data = [{ v: 2 }];
++    const after = template.data;
++    assert_not_equals(after, before, 'new data gives a new object');
++    assert_equals(template.data, after, 'and the same one each time');
++  }, 'the data object stays the same when the template moves to another document');
 +
 +  promise_test(async (t) => {
 +    assert_json_templates_supported();
 +    window.copyRuns = 0;
 +    t.add_cleanup(() => { delete window.copyRuns; });
-+    const $ = fixture(t, '<template id="t"><i key="v"></i><script>if (++window.copyRuns === 1) document.getElementById("t").data = [{ v: "B" }];<\/script></template><p template="t"></p>');
++    const $ = fixture(t, '<template id="t"><i key="v"></i></template><p template="t"></p>');
++    // Scripts that innerHTML makes never run, nor do their clones, so this one is made here.
++    const script = document.createElement('script');
++    script.textContent = 'if (++window.copyRuns === 1) document.getElementById("t").data = [{ v: "B" }];';
++    $('template').content.append(script);
 +    $('template').data = [{ v: 'A' }];
 +    assert_equals(window.copyRuns, 2, 'the script in the first copy sets data, which renders again, and the second copy\'s script runs');
 +    assert_equals($('p i').textContent, 'B', 'the host shows the data set last');
@@ -3213,10 +3208,10 @@ index 0000000000000..a5dcb78a6c44b
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/idl-details.html b/third_party/blink/web_tests/wpt_internal/json-templates/idl-details.html
 new file mode 100644
-index 0000000000000..bbeb75e82c800
+index 0000000000000..209f9daf2a1c6
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/idl-details.html
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,184 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: the IDL attributes, in detail</title>
@@ -3235,7 +3230,7 @@ index 0000000000000..bbeb75e82c800
 +
 +  test(() => {
 +    for (const [prototype, name, writable] of [[HTMLTemplateElement.prototype, 'json', true], [HTMLTemplateElement.prototype, 'data', true],
-+      [HTMLElement.prototype, 'template', true], [HTMLElement.prototype, 'templateElement', true], [HTMLElement.prototype, 'key', true], [HTMLElement.prototype, 'bindAttrs', true]]) {
++      [HTMLElement.prototype, 'template', true], [HTMLElement.prototype, 'templateElement', true], [HTMLElement.prototype, 'templateKey', true], [HTMLElement.prototype, 'bindAttrs', true]]) {
 +      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
 +      assert_true(!!descriptor, `${name} should be on ${prototype[Symbol.toStringTag]}'s prototype, as the IDL says`);
 +      assert_equals(typeof descriptor.get, 'function', `${name} should have a getter`);
@@ -3245,9 +3240,16 @@ index 0000000000000..bbeb75e82c800
 +    assert_equals(HTMLTemplateElement.prototype.reload.length, 0, 'reload() takes no arguments');
 +    assert_equals(document.createElement('p').data, undefined, 'data and reload() are on templates only');
 +    for (const element of [document.createElement('x-y'), document.createElement('unknown'), document.createElement('template')]) {
-+      assert_equals(element.template + element.key, '', `${element.localName} should have template and key, as every HTML element does`);
++      assert_equals(element.template + element.templateKey, '', `${element.localName} should have template and templateKey, as every HTML element does`);
 +    }
 +  }, 'the attributes are accessors on the interfaces that the IDL names');
++
++  test(() => {
++    const element = document.createElement('p');
++    element.setAttribute('key', 'k');
++    assert_false('key' in element, 'the property is templateKey, so that a page\'s own key stays reachable in event handler content attributes (#key-idl-attribute)');
++    assert_equals(element.templateKey, 'k', 'templateKey reflects the key content attribute');
++  }, 'elements have no key property');
 +
 +  test(() => {
 +    const template = document.createElement('template');
@@ -3281,8 +3283,8 @@ index 0000000000000..bbeb75e82c800
 +    assert_equals(take(), 'template=', 'and so should templateElement, which sets the attribute to the empty string');
 +    element.templateElement = null;
 +    assert_equals(take(), 'template=null', 'and null, which removes it');
-+    element.key = 'k';
-+    assert_equals(take(), 'key=k', 'and key (#key-idl-attribute)');
++    element.templateKey = 'k';
++    assert_equals(take(), 'key=k', 'and templateKey (#key-idl-attribute)');
 +    element.bindAttrs = 'href';
 +    assert_equals(take(), 'bindattrs=href', `and assigning to bindAttrs ${BIND}`);
 +    element.bindAttrs.add('title');
@@ -3396,13 +3398,13 @@ index 0000000000000..bbeb75e82c800
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/idl.html b/third_party/blink/web_tests/wpt_internal/json-templates/idl.html
 new file mode 100644
-index 0000000000000..b9f665035aaf3
+index 0000000000000..aaff0cd5e9a00
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/idl.html
 @@ -0,0 +1,103 @@
 +<!doctype html>
 +<meta charset="utf-8">
-+<title>JSON templates: the json, data, template, key, and bindAttrs IDL attributes and reload()</title>
++<title>JSON templates: the json, data, template, templateKey, and bindAttrs IDL attributes and reload()</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#json-idl-attribute">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#template-idl-attribute">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#key-idl-attribute">
@@ -3432,7 +3434,7 @@ index 0000000000000..b9f665035aaf3
 +    assert_true('json' in HTMLTemplateElement.prototype, 'on HTMLTemplateElement');
 +  }, 'json is on HTMLTemplateElement only');
 +
-+  for (const [name, attribute] of [['template', 'template'], ['key', 'key']]) {
++  for (const [name, attribute] of [['template', 'template'], ['templateKey', 'key']]) {
 +    test(() => {
 +      for (const localName of ['div', 'tbody', 'template', 'select']) {
 +        const element = document.createElement(localName);
@@ -5789,10 +5791,10 @@ index 0000000000000..1310edae89224
 +  }, 'a templateElement that isn\'t a template renders nothing');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5800,7 +5802,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

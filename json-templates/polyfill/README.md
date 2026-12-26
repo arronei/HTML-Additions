@@ -62,7 +62,7 @@ python -m http.server
 | 2.3 Loading the data | `updateJsonData`, `dataUrl`, `toList` |
 | 3.1 The content attribute | `referencedTemplate`, `templateHosts` |
 | 2.4 Content Security Policy | `requiredNonce`, `lacksARequiredNonce`, `nonceMayBeStolen` |
-| 3.2, 4.2, and 5.2 The IDL attributes | `template`, `templateElement`, `key` getters and setters, `BindAttrsList`, `getTheAttrAssociatedElement` |
+| 3.2, 4.2, and 5.2 The IDL attributes | `template`, `templateElement`, `templateKey` getters and setters, `BindAttrsList`, `getTheAttrAssociatedElement` |
 | 5.1 The content attribute | `bindableAttributeNames`, `attributeName` |
 | 6.1 When to render | `update` and the `MutationObserver` |
 | 6.2 Rendering a template | `renderTemplate`, `renderedData` |

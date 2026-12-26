@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=select-multiple), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 94 of 94 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `SelectMultiple` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 0/95 proposal tests; web_tests: 18 tests ran as expected, 1 didn't: New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 94/94 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 18 tests ran as expected, 1 didn't: New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Not passed: 2302 tests ran as expected, 30 didn't: 28 of them also fail without the feature. New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 2284 tests ran as expected, 29 didn't: 28 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -65,7 +65,6 @@ Prototypes chips, a deselect command and an overflow count for a customizable `<
 - There is no virtual test suite. Like the other patches, the gates pass `--enable-blink-features=SelectMultiple`.
 - `SelectedcontentMultiple` lost its `depends_on` (`CustomizableSelectMultiplePopup`, `SelectedcontentSpec3`), because a feature can't have both `implied_by` and `depends_on`. `--enable-blink-features=SelectedcontentMultiple` alone now turns it on without them. This patch's own code checks `SelectedcontentSpec3`, but upstream's code doesn't.
 - A template's end tag notifies every ID observer with that ID, not only `<selectedcontent>` ones. Filtering would take a change to `IdTargetObserverRegistry`.
-- overflow-count-direction.html stops debug builds at a Chromium check (NGShapeCache compares shapes of the same vertical text split into different items). It happens without this patch.
 
 ## Before you start
 

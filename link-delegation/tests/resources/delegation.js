@@ -78,6 +78,16 @@ async function press(from, to = from, { button = 0 } = {}) {
 
 // Clicks with the key held that opens a new tab.
 async function newTabClick(point) {
+  if (window.eventSender) {
+    // Chromium's own test runner can't mix keys and the mouse in test_driver.Actions.
+    const [element, x, y] = Array.isArray(point) ? point : [point, 0, 0];
+    const box = element.getBoundingClientRect();
+    eventSender.mouseMoveTo(box.x + box.width / 2 + x, box.y + box.height / 2 + y);
+    eventSender.mouseDown(0, [newTabModifier]);
+    eventSender.mouseUp(0, [newTabModifier]);
+    await settle();
+    return;
+  }
   await at(new test_driver.Actions(), point).keyDown(NEW_TAB_KEY).pointerDown().pointerUp()
     .keyUp(NEW_TAB_KEY).send();
   await settle();

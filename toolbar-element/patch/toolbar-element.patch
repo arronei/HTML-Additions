@@ -1,4 +1,4 @@
-From c4c17b487b82c8ab3979f6d3a2728cfaa7426bf5 Mon Sep 17 00:00:00 2001
+From 609933c6a0b2d8c3206a3af1c721a742e270a090 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 18:00:45 -0800
 Subject: [PATCH] [Project Incubator] The toolbar element
@@ -17,11 +17,11 @@ https://arronei.github.io/HTML-Additions/toolbar-element/
  .../core/editing/selection_controller.cc      |   18 +
  .../blink/renderer/core/html/build.gni        |    2 +
  .../html/forms/form_control_disabled_state.cc |   16 +
- .../core/html/forms/html_label_element.cc     |   11 +
+ .../core/html/forms/html_label_element.cc     |   18 +-
  .../core/html/forms/listed_element.cc         |   22 +
  .../renderer/core/html/forms/select_type.cc   |    9 +
  .../renderer/core/html/html_tag_names.json5   |    6 +
- .../core/html/html_toolbar_element.cc         | 1188 +++++++++++++++++
+ .../core/html/html_toolbar_element.cc         | 1209 +++++++++++++++++
  .../renderer/core/html/html_toolbar_element.h |  176 +++
  .../core/html/html_toolbar_element.idl        |   18 +
  .../renderer/core/html/resources/html.css     |   59 +
@@ -46,10 +46,10 @@ https://arronei.github.io/HTML-Additions/toolbar-element/
  .../toolbar-element/more-fields.html          |  139 ++
  .../toolbar-element/more-menu.html            |  474 +++++++
  .../toolbar-element/orientation.html          |   98 ++
- .../toolbar-element/resources/toolbar.js      |   58 +
+ .../toolbar-element/resources/toolbar.js      |   67 +
  .../wpt_internal/toolbar-element/target.html  |  262 ++++
  tools/metrics/histograms/enums.xml            |    2 +
- 43 files changed, 3911 insertions(+)
+ 43 files changed, 3947 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.idl
@@ -85,10 +85,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -314,7 +314,7 @@ index b7eb46a11f7b3..9b3e1c97eb63f 100644
          control->AncestorDisabledStateWasChanged(reason);
        } else if (element.IsFormAssociatedCustomElement()) {
 diff --git a/third_party/blink/renderer/core/html/forms/html_label_element.cc b/third_party/blink/renderer/core/html/forms/html_label_element.cc
-index 3b665ff122ae5..87c3c74cabe98 100644
+index 3b665ff122ae5..223e4c16b3d85 100644
 --- a/third_party/blink/renderer/core/html/forms/html_label_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_label_element.cc
 @@ -47,6 +47,7 @@
@@ -325,23 +325,36 @@ index 3b665ff122ae5..87c3c74cabe98 100644
  #include "third_party/blink/renderer/core/html_names.h"
  #include "third_party/blink/renderer/core/input/event_handler.h"
  #include "third_party/blink/renderer/core/layout/layout_object.h"
-@@ -255,6 +256,16 @@ void HTMLLabelElement::DefaultEventHandlerInternal(Event& evt) {
-       }
-     }
+@@ -225,13 +226,28 @@ void HTMLLabelElement::DefaultEventHandlerInternal(Event& evt) {
+ 
+     GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kInput);
  
 +    // Project Incubator: the activation of a label in a toolbar whose target
-+    // has the focus leaves the focus there, unless its control uses a key.
++    // has the focus leaves the focus there, unless its control uses a key. The
++    // press didn't change the selection, so a range that is selected is in the
++    // target and not a drag over the label: the control still gets the click.
 +    // https://arronei.github.io/HTML-Additions/toolbar-element/spec/#target-focus
 +    // TODO: arronei: this reuses the "label text is selected" path, which
 +    // skips focusing the control and nothing else.
 +    // Only for the user's press, not for label.click() from script.
-+    if (RuntimeEnabledFeatures::ToolbarElementEnabled() && evt.isTrusted() &&
-+        HTMLToolbarElement::ShouldKeepFocusOnPress(*this)) {
++    const bool toolbar_keeps_focus =
++        RuntimeEnabledFeatures::ToolbarElementEnabled() && evt.isTrusted() &&
++        HTMLToolbarElement::ShouldKeepFocusOnPress(*this);
++    if (toolbar_keeps_focus) {
 +      is_label_text_selected = true;
 +    }
-     processing_click_ = true;
-     if (element->IsMouseFocusable() ||
-         element->IsShadowHostWithDelegatesFocus()) {
++
+     // If the click is not simulated and the text of the label element
+     // is selected by dragging over it, then return without passing the
+     // click event to control element.
+     // Note: check if it is a MouseEvent because a click event may
+     // not be an instance of a MouseEvent if created by document.createEvent().
+     auto* mouse_event = DynamicTo<MouseEvent>(evt);
+-    if (mouse_event && mouse_event->HasPosition()) {
++    if (!toolbar_keeps_focus && mouse_event && mouse_event->HasPosition()) {
+       if (LocalFrame* frame = GetDocument().GetFrame()) {
+         // Check if there is a selection and click is not on the
+         // selection.
 diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
 index 3b3977bd454ec..767a27da3a26d 100644
 --- a/third_party/blink/renderer/core/html/forms/listed_element.cc
@@ -435,10 +448,10 @@ index 93ddab877bd76..d171fdcdce936 100644
        interfaceName: "HTMLTableRowElement",
 diff --git a/third_party/blink/renderer/core/html/html_toolbar_element.cc b/third_party/blink/renderer/core/html/html_toolbar_element.cc
 new file mode 100644
-index 0000000000000..185e12f43ad98
+index 0000000000000..b9425130ceaed
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_toolbar_element.cc
-@@ -0,0 +1,1188 @@
+@@ -0,0 +1,1209 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -448,6 +461,7 @@ index 0000000000000..185e12f43ad98
 +#include <array>
 +#include <optional>
 +
++#include "base/no_destructor.h"
 +#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
 +#include "third_party/blink/renderer/bindings/core/v8/v8_focus_options.h"
 +#include "third_party/blink/renderer/bindings/core/v8/v8_scroll_into_view_options.h"
@@ -479,6 +493,8 @@ index 0000000000000..185e12f43ad98
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/keywords.h"
 +#include "third_party/blink/renderer/core/layout/layout_box.h"
++#include "third_party/blink/renderer/core/page/focus_controller.h"
++#include "third_party/blink/renderer/core/page/page.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/platform/bindings/exception_state.h"
 +#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
@@ -499,14 +515,14 @@ index 0000000000000..185e12f43ad98
 +// so that this patch stacks with others that add "orientation" (the tabs
 +// element, version 2). These names are interned like the generated ones.
 +const QualifiedName& ToolbarOrientationAttr() {
-+  DEFINE_STATIC_LOCAL(const QualifiedName, name,
-+                      (AtomicString("orientation")));
-+  return name;
++  static const base::NoDestructor<QualifiedName> name(
++      AtomicString("orientation"));
++  return *name;
 +}
 +
 +const QualifiedName& ToolbarOverflowAttr() {
-+  DEFINE_STATIC_LOCAL(const QualifiedName, name, (AtomicString("overflow")));
-+  return name;
++  static const base::NoDestructor<QualifiedName> name(AtomicString("overflow"));
++  return *name;
 +}
 +
 +// The keys that a toolbar handles.
@@ -570,8 +586,14 @@ index 0000000000000..185e12f43ad98
 +
 +// The element that a key press in `document` is for: the focused element, or
 +// the host of the user agent shadow tree that it is in, such as a date field.
++// While the focus is in a nested document, it is the element that holds that
++// document, such as an iframe: the outer document has no focused element then.
 +Element* KeyTarget(Document& document) {
 +  Element* element = document.FocusedElement();
++  if (!element && document.GetFrame() && document.GetPage()) {
++    element = document.GetPage()->GetFocusController().FocusedFrameOwnerElement(
++        *document.GetFrame());
++  }
 +  while (element && element->IsInUserAgentShadowRoot()) {
 +    element = element->OwnerShadowHost();
 +  }
@@ -841,17 +863,17 @@ index 0000000000000..185e12f43ad98
 +  // The computed writing-mode and direction say which sides are the ends.
 +  const WritingDirectionMode writing_direction = style->GetWritingDirection();
 +  if (style->IsDisplayFlex() || style->IsDisplayWebkitBox()) {
-+    // The main-end side, or the main-start side when flex-direction is
-+    // reversed and reading-flow: flex-visual puts the items in the order in
-+    // which they are seen.
-+    const bool reversed = style->ResolvedIsReverseFlexDirection() &&
-+                          style->ReadingFlow() == EReadingFlow::kFlexVisual;
++    // The main-end side, which a reversed flex-direction puts at the start of
++    // the axis. With reading-flow: flex-visual the items of a reversed one are
++    // in the order in which they are seen, so it is the opposite side then.
++    const bool toward_start = style->ResolvedIsReverseFlexDirection() &&
++                              style->ReadingFlow() != EReadingFlow::kFlexVisual;
 +    if (style->ResolvedIsColumnFlexDirection()) {
-+      return reversed ? writing_direction.BlockStart()
-+                      : writing_direction.BlockEnd();
++      return toward_start ? writing_direction.BlockStart()
++                          : writing_direction.BlockEnd();
 +    }
-+    return reversed ? writing_direction.InlineStart()
-+                    : writing_direction.InlineEnd();
++    return toward_start ? writing_direction.InlineStart()
++                        : writing_direction.InlineEnd();
 +  }
 +  return vertical_state ? writing_direction.BlockEnd()
 +                        : writing_direction.InlineEnd();
@@ -1094,6 +1116,18 @@ index 0000000000000..185e12f43ad98
 +               focused_uses_axis ? &focused_marker : nullptr);
 +  const wtf_size_t index = items.Find(&element);
 +  if (index == kNotFound) {
++    // A radio button whose group has another button among the items: the group
++    // is one tab stop, also when the checked button isn't the focused one. If
++    // sequential navigation can't stop at that item, because another button of
++    // the group had the focus last, this one stays the stop.
++    if (const HTMLInputElement* radio = GroupedRadio(element)) {
++      for (Element* item : items) {
++        const HTMLInputElement* other = GroupedRadio(*item);
++        if (other && InSameRadioGroup(*radio, *other)) {
++          return item != focused && !item->IsKeyboardFocusableSlow();
++        }
++      }
++    }
 +    // Not an item: the toolbar changes nothing.
 +    return true;
 +  }
@@ -1220,9 +1254,9 @@ index 0000000000000..185e12f43ad98
 +  // Connected toolbars with a for attribute, in every document of this
 +  // thread. Weak, so a toolbar that is collected leaves it.
 +  using ToolbarSet = GCedHeapHashSet<WeakMember<HTMLToolbarElement>>;
-+  DEFINE_STATIC_LOCAL(Persistent<ToolbarSet>, toolbars,
-+                      (MakeGarbageCollected<ToolbarSet>()));
-+  return *toolbars;
++  static base::NoDestructor<Persistent<ToolbarSet>> toolbars(
++      MakeGarbageCollected<ToolbarSet>());
++  return **toolbars;
 +}
 +
 +void HTMLToolbarElement::UpdateToolbarsWithTarget() {
@@ -2929,7 +2963,7 @@ index 0000000000000..25a48849f013b
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/toolbar-element/fields.html b/third_party/blink/web_tests/wpt_internal/toolbar-element/fields.html
 new file mode 100644
-index 0000000000000..4c2e822eb6fe2
+index 0000000000000..58b5ed59604a7
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toolbar-element/fields.html
 @@ -0,0 +1,82 @@
@@ -3004,13 +3038,13 @@ index 0000000000000..4c2e822eb6fe2
 +  }, 'a checkbox uses no arrow keys');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, around('<div id="x" tabindex="0" style="overflow: auto; width: 40px; height: 40px"><div style="width: 40px; height: 200px"></div></div>'));
++    const $ = await fixture(t, around('<div id="x" tabindex="0" style="overflow: auto; width: 40px; height: 40px"><div style="width: 10px; height: 200px"></div></div>'));
 +    $('#b').focus();
 +    assert_equals(await path('Right', 'Down', 'Right'), 'x x c', 'it scrolls up and down, and not sideways (#used-keys)');
 +  }, 'an area that scrolls');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, around('<div id="x" tabindex="0" style="overflow: auto; width: 40px; height: 40px"><div style="width: 40px; height: 200px"></div></div>'));
++    const $ = await fixture(t, around('<div id="x" tabindex="0" style="overflow: auto; width: 40px; height: 40px"><div style="width: 10px; height: 200px"></div></div>'));
 +    $('#x').focus();
 +    assert_equals(await path('End', 'Home', 'Right'), 'x x c', 'it keeps Home and End (#used-keys)');
 +  }, 'Home and End in an area that scrolls');
@@ -3467,7 +3501,7 @@ index 0000000000000..daeb0325585a2
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/toolbar-element/more-fields.html b/third_party/blink/web_tests/wpt_internal/toolbar-element/more-fields.html
 new file mode 100644
-index 0000000000000..4c37aef5b6fdb
+index 0000000000000..ebf20aa466d5d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toolbar-element/more-fields.html
 @@ -0,0 +1,139 @@
@@ -3576,7 +3610,7 @@ index 0000000000000..4c37aef5b6fdb
 +  }, 'an area that scrolls sideways');
 +
 +  promise_test(async (t) => {
-+    const $ = await fixture(t, around('<div id="x" style="overflow: auto; width: 40px; height: 40px"><div style="width: 40px; height: 200px"></div></div>'));
++    const $ = await fixture(t, around('<div id="x" style="overflow: auto; width: 40px; height: 40px"><div style="width: 10px; height: 200px"></div></div>'));
 +    assert_implements_optional(await (async () => { $('#x').focus(); return where() === 'x'; })(), 'the browser lets the keyboard focus an area that scrolls');
 +    $('#b').focus();
 +    assert_equals(await path('Right', 'Right'), 'x c', 'it is a focusable area, so it is an item (#items)');
@@ -4196,12 +4230,16 @@ index 0000000000000..a34c81ddc0729
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/toolbar-element/resources/toolbar.js b/third_party/blink/web_tests/wpt_internal/toolbar-element/resources/toolbar.js
 new file mode 100644
-index 0000000000000..c7af22db38f86
+index 0000000000000..e1143f2e40a80
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toolbar-element/resources/toolbar.js
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,67 @@
 +// Helpers for the toolbar tests. Load it after testdriver.js, testdriver-actions.js, and testdriver-vendor.js.
 +'use strict';
++
++// Chromium's own test runner leaves links out of the Tab order unless a test asks for them. Browsers on Windows and
++// Linux, and Chrome on macOS, have them in it, and these tests count on that.
++if (window.testRunner) testRunner.overridePreference('WebKitTabToLinksPreferenceKey', true);
 +
 +const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))));
 +
@@ -4232,6 +4270,11 @@ index 0000000000000..c7af22db38f86
 +  for (const key of keys) {
 +    const parts = key.split('+').map((name) => KEY[name] ?? name);
 +    assert_true(parts.every((part) => part.length === 1), `${key} is made of keys that WebDriver has`);
++    if (window.eventSender && key.startsWith('Meta+')) {
++      // Chromium's own test runner has no Meta key in test_driver.Actions.
++      eventSender.keyDown(key.slice('Meta+'.length), ['metaKey']);
++      continue;
++    }
 +    const actions = new test_driver.Actions();
 +    for (const part of parts) actions.keyDown(part);
 +    for (const part of parts.reverse()) actions.keyUp(part);
@@ -4527,10 +4570,10 @@ index 0000000000000..a092325093bbf
 +  }, 'Esc while the page has a CloseWatcher');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -4538,7 +4581,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

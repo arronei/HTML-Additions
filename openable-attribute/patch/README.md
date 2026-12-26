@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=openable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory, review; see the results page. |
+| Status | **Built; passed 126 of 126 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `OpenableAttribute` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 0/126 proposal tests; web_tests: 6 tests ran as expected, 1 didn't: New failures: wpt_internal/openable-attribute/groups.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 606 tests ran as expected, 8 didn't: 7 of them also fail without the feature. New failures: wpt_internal/openable-attribute/groups.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 600 tests ran as expected, 7 didn't: 7 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 612 of 614 tests ran as expected; 2 didn't, and all of those also fail with every proposal feature off. 3 crashes in Chromium's debug checks are in Chromium's own list of expected crashes. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -57,7 +57,6 @@ Prototypes the `openable` attribute: any HTML element but `details`, `dialog`, `
 
 ### Not implemented yet
 
-- Not built or run yet: compile errors are possible.
 - No tests of the patch's own beyond the proposal's (moveBefore between trees, accessibility, invalidation of `:open` in `:has()`).
 - The per-element state (pending source, opener, toggle tracker) lives in a side table, not `ElementRareData`.
 - Group lookups walk the whole tree.
@@ -139,6 +138,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/resources/openable.js`
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html`
 - `tools/metrics/histograms/enums.xml`
+- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 
 ## Build
 

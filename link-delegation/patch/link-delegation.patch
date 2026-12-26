@@ -1,4 +1,4 @@
-From 5a97208bc34eb1a7fcb5fa74de9bacb147394dbd Mon Sep 17 00:00:00 2001
+From 3fbf1ac43dd860d0b69b40771d440b07633dce41 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 13:17:10 -0800
 Subject: [PATCH] [Project Incubator] Link delegation: the activates attribute
@@ -34,7 +34,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/html_element.cc  |  10 +
  .../blink/renderer/core/html/html_element.h   |   5 +
  .../blink/renderer/core/html/html_element.idl |   4 +
- .../renderer/core/html/link_delegation.cc     | 598 ++++++++++++++++++
+ .../renderer/core/html/link_delegation.cc     | 603 ++++++++++++++++++
  .../renderer/core/html/link_delegation.h      | 104 +++
  .../renderer/core/html/resources/html.css     |  46 ++
  .../core/input/mouse_event_manager.cc         |  21 +
@@ -46,19 +46,19 @@ Not upstreamed: an experiment published by Project Incubator.
  .../link-delegation/accessibility.html        |  61 ++
  .../link-delegation/baseline-passes.json      |   1 +
  .../wpt_internal/link-delegation/buttons.html | 205 ++++++
- .../link-delegation/delegation.html           | 494 +++++++++++++++
- .../link-delegation/edge-cases.html           | 243 +++++++
- .../wpt_internal/link-delegation/events.html  | 352 +++++++++++
+ .../link-delegation/delegation.html           | 494 ++++++++++++++
+ .../link-delegation/edge-cases.html           | 244 +++++++
+ .../wpt_internal/link-delegation/events.html  | 352 ++++++++++
  .../wpt_internal/link-delegation/idl.html     | 140 ++++
  .../manual/assistive-technology-manual.html   |  49 ++
  .../manual/other-ways-manual.html             |  71 +++
  .../link-delegation/manual/steps.js           |  45 ++
  .../wpt_internal/link-delegation/nesting.html | 134 ++++
  .../link-delegation/rendering.html            | 167 +++++
- .../link-delegation/resources/delegation.js   |  96 +++
+ .../link-delegation/resources/delegation.js   | 106 +++
  .../link-delegation/resources/opened.html     |  12 +
  tools/metrics/histograms/enums.xml            |   2 +
- 40 files changed, 3173 insertions(+)
+ 40 files changed, 3189 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.cc
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/README.md
@@ -93,10 +93,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -444,10 +444,10 @@ index 2574682d6beab..d8d5e74dab186 100644
  
 diff --git a/third_party/blink/renderer/core/html/link_delegation.cc b/third_party/blink/renderer/core/html/link_delegation.cc
 new file mode 100644
-index 0000000000000..2d21f1440a527
+index 0000000000000..1e258e0584186
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/link_delegation.cc
-@@ -0,0 +1,598 @@
+@@ -0,0 +1,603 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -464,6 +464,7 @@ index 0000000000000..2d21f1440a527
 +#include "third_party/blink/renderer/core/dom/element.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/events/event_dispatcher.h"
 +#include "third_party/blink/renderer/core/dom/events/event_path.h"
 +#include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
 +#include "third_party/blink/renderer/core/dom/pseudo_element.h"
@@ -658,7 +659,11 @@ index 0000000000000..2d21f1440a527
 +      event.GetSyntheticEventType(), event.GetMenuSourceType(),
 +      /*prevent_counting_as_interaction=*/true);
 +  delegated->SetTrusted(event.isTrusted());
-+  target.DispatchEvent(*delegated);
++  // Not target.DispatchEvent(), which makes every event trusted.
++  if (!target.GetExecutionContext()) {
++    return;
++  }
++  EventDispatcher::DispatchEvent(target, *delegated);
 +}
 +
 +}  // namespace
@@ -844,7 +849,7 @@ index 0000000000000..2d21f1440a527
 +  // When `node` is a pseudo-element, the path starts at its element.
 +  const EventPath& path = event.GetEventPath();
 +  for (wtf_size_t i = node.IsPseudoElement() ? 0 : 1; i < path.size(); ++i) {
-+    Node* path_node = path[i].GetNode();
++    Node* path_node = &path[i].GetNode();
 +    auto* element = DynamicTo<Element>(path_node);
 +    if (element && IsClickArea(*element)) {
 +      return element;
@@ -2349,10 +2354,10 @@ index 0000000000000..5fab868ee51ee
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html b/third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html
 new file mode 100644
-index 0000000000000..57c0101b00741
+index 0000000000000..e3fa0de479d4f
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,244 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<meta name="timeout" content="long">
@@ -2542,8 +2547,9 @@ index 0000000000000..57c0101b00741
 +
 +  promise_test(async (t) => {
 +    const $ = fixture(t, '<div id="p" popover="auto"><p id="area" activates="b">In the popover</p></div><button type="button" id="b">B</button>');
-+    $('p').showPopover();
-+    t.add_cleanup(() => { if ($('p').matches(':popover-open')) $('p').hidePopover(); });
++    const popover = $('p');
++    popover.showPopover();
++    t.add_cleanup(() => { if (popover.matches(':popover-open')) popover.hidePopover(); });
 +    const clicks = record($('b'));
 +    await click($('area'));
 +    assert_equals(clicks.length, 1, 'precondition: the click is delegated to the button');
@@ -3598,10 +3604,10 @@ index 0000000000000..7b99d9cb92f76
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/resources/delegation.js b/third_party/blink/web_tests/wpt_internal/link-delegation/resources/delegation.js
 new file mode 100644
-index 0000000000000..65dac28c98b62
+index 0000000000000..d857fa1670891
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/resources/delegation.js
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,106 @@
 +// Helpers for the link delegation tests.
 +'use strict';
 +
@@ -3682,6 +3688,16 @@ index 0000000000000..65dac28c98b62
 +
 +// Clicks with the key held that opens a new tab.
 +async function newTabClick(point) {
++  if (window.eventSender) {
++    // Chromium's own test runner can't mix keys and the mouse in test_driver.Actions.
++    const [element, x, y] = Array.isArray(point) ? point : [point, 0, 0];
++    const box = element.getBoundingClientRect();
++    eventSender.mouseMoveTo(box.x + box.width / 2 + x, box.y + box.height / 2 + y);
++    eventSender.mouseDown(0, [newTabModifier]);
++    eventSender.mouseUp(0, [newTabModifier]);
++    await settle();
++    return;
++  }
 +  await at(new test_driver.Actions(), point).keyDown(NEW_TAB_KEY).pointerDown().pointerUp()
 +    .keyUp(NEW_TAB_KEY).send();
 +  await settle();
@@ -3717,10 +3733,10 @@ index 0000000000000..ee3140c39d927
 +  }
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -3728,7 +3744,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

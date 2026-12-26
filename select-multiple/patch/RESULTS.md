@@ -2,356 +2,78 @@
 
 Every test and check behind the [patch page](README.md)'s Checks table. For anything that didn't pass or didn't run, it says why when that's known, with an excerpt of the test's log.
 
-## Latest attempt, not published
+## Works
 
-The daily run on 2026-12-25 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
+**Not passed**: 94/94 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 18 tests ran as expected, 1 didn't: New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html
 
-### Works: Not passed
+The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/select-multiple`.
 
-0/95 proposal tests; web_tests: 18 tests ran as expected, 1 didn't: New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html
+Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+19 tests: 17 passed, 2 failed.
 
-39 tests: 18 passed, 2 skipped, 19 failed.
+### Didn't pass or didn't run
 
-#### Didn't pass or didn't run
-
-- `select-multiple/tests/deselect.html`: **failed** (0/26 subtests). Subtests failed in Chrome with only this feature on.
+- `select-multiple/tests/reftests/overflow-count-direction.html`: **failed** (0/0 subtests). Subtests failed in Chrome.
   <details><summary>Log excerpt</summary>
 
-  <pre>FAIL  a click on the button deselects its item
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  input and then change fire at the select
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  input and change are trusted
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  input and change fire in a task of their own
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the command event can be canceled
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  a disabled option stays selected
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the focus moves to another item
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  pressing Enter removes one item after another
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  a button acts only on the item it is in
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the keyword matches in any case
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  button.command returns the keyword
-  assert_equals: the canonical keyword (#the-deselect-command) expected &quot;deselect&quot; but got &quot;&quot;
-  FAIL  canceling the click stops the command
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  stopping propagation of the click does not stop the command
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the command event is like that of any command
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the command event is trusted
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  a command listener deselects or removes the option
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  a command listener removes the multiple attribute
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  a target is valid only if it is the option of the button&#39;s item
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  deselecting makes the option dirty
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the focus stays where it is if it was not in the item
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  after the last item, the focus goes to the one before it
-  assert_not_equals: there is an item for Cherry got disallowed value undefined
-  FAIL  the focus skips an item that was deselected in the same task
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the focus goes to the first deselect button of the next item
-  assert_not_equals: precondition: the template is used (#filling) got disallowed value null
-  FAIL  a click on the button&#39;s content, and Space
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  a deselect button in the select&#39;s button is inert
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the select&#39;s button shows the copies of a template too
-  assert_not_equals: there is an item for Apple got disallowed value undefined</pre>
+  <pre>harness TIMEOUT: The runner timed out.</pre>
 
   </details>
-- `select-multiple/tests/reftests/overflow-count.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
+- `wpt_internal/select-multiple/reftests/overflow-count-direction.html`: **failed** (CRASH). Crashed.
   <details><summary>Log excerpt</summary>
 
-  <pre>FAIL  looks like overflow-count-ref.html
-  The screenshots differ in 161 places.</pre>
+  <pre>Test output:
+  STDERR: [65349:65349:1226/054323.477968:FATAL:third_party/blink/renderer/platform/fonts/shaping/ng_shape_cache.h:255] DCHECK failed: *cached_result == *other_sh
+  STDERR: #0 base::debug::CollectStackTrace()
+  STDERR: #1 base::debug::StackTrace::StackTrace()
+  STDERR: #2 logging::LogMessage::Flush()
+  STDERR: #3 logging::LogMessage::~LogMessage()
+  STDERR: #4 logging::(anonymous namespace)::DCheckLogMessage::~DCheckLogMessage()
+  STDERR: #5 logging::CheckError::~CheckError()
+  STDERR: #6 blink::InlineNode::ShapeText()
+  STDERR: #7 blink::InlineNode::ShapeTextIncludingFirstLine()
+  STDERR: #8 blink::InlineNode::PrepareLayout()
+  STDERR: #9 blink::InlineNode::EnsureData()
+  STDERR: #10 blink::BlockNode::FirstChild()
+  STDERR: #11 blink::CalculateMinMaxSizesIgnoringChildren()
+  STDERR: #12 blink::BlockLayoutAlgorithm::ComputeMinMaxSizes()</pre>
 
   </details>
-- `select-multiple/tests/reftests/overflow-count-where.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
 
-  <pre>FAIL  looks like overflow-count-where-ref.html
-  The screenshots differ in 83 places.</pre>
+<details markdown="1"><summary>17 passed</summary>
 
-  </details>
-- `select-multiple/tests/reftests/overflow-count-none.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-none-ref.html
-  The screenshots differ in 155 places.</pre>
-
-  </details>
-- `select-multiple/tests/reftests/overflow-count-margins.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-margins-ref.html
-  The screenshots differ in 1211 places.</pre>
-
-  </details>
-- `select-multiple/tests/reftests/overflow-count-lines.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-lines-ref.html
-  The screenshots differ in 35 places.</pre>
-
-  </details>
-- `select-multiple/tests/reftests/overflow-count-items.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-items-ref.html
-  The screenshots differ in 895 places.</pre>
-
-  </details>
-- `select-multiple/tests/reftests/overflow-count-dynamic.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-dynamic-ref.html
-  The screenshots differ in 49 places.</pre>
-
-  </details>
-- `select-multiple/tests/reftests/overflow-count-content.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-content-ref.html
-  The screenshots differ in 83 places.</pre>
-
-  </details>
-- `select-multiple/tests/reftests/overflow-count-direction.html`: **failed** (0/1 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like overflow-count-direction-ref.html
-  The screenshots differ in 173 places.</pre>
-
-  </details>
-- `select-multiple/tests/rendering.html`: **failed** (0/3 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the items in the button are in a row
-  assert_equals: display (#rendering) expected &quot;flex&quot; but got &quot;inline&quot;
-  FAIL  the list in the picker wraps
-  assert_equals: display (#rendering) expected &quot;flex&quot; but got &quot;inline&quot;
-  FAIL  the default content of ::overflow-count
-  assert_true: the pseudo-element is supported (#overflow-count) expected true got false</pre>
-
-  </details>
-- `select-multiple/tests/picker.html`: **failed** (0/9 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  opening the picker with a click focuses an option
-  assert_greater_than: precondition: the items have buttons (#filling) expected a number greater than 0 but got 0
-  FAIL  opening the picker with Space focuses an option
-  assert_greater_than: precondition: the items have buttons (#filling) expected a number greater than 0 but got 0
-  FAIL  opening the picker when no enabled option is selected
-  assert_not_equals: precondition: the item has a link to pass over (#filling) got disallowed value null
-  FAIL  an autofocus attribute in the picker wins
-  assert_greater_than: precondition: the items have buttons (#filling) expected a number greater than 0 but got 0
-  FAIL  an autofocus attribute on a disabled option
-  assert_greater_than: precondition: the items have buttons (#filling) expected a number greater than 0 but got 0
-  FAIL  opening the picker again, and with showPicker()
-  assert_greater_than: precondition: the items have buttons (#filling) expected a number greater than 0 but got 0
-  FAIL  an autofocus attribute on the buttons
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  Tab goes through the buttons, and the arrow keys through the options
-  assert_greater_than: precondition: the items have buttons (#filling) expected a number greater than 0 but got 0
-  FAIL  a list after the options
-  assert_not_equals: there is an item for Apple got disallowed value undefined</pre>
-
-  </details>
-- `select-multiple/tests/parsing.html`: **failed** (0/3 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the template is parsed after the select
-  assert_array_equals: without the template, and once it is there (#filling) expected property 0 to be &quot;Apple&quot; but got &quot;&quot; (expected array [&quot;Apple&quot;, &quot;&lt;i&gt;Apple&lt;/i&gt;&quot;] got [&quot;&quot;, &quot;&quot;])
-  FAIL  a template that is still being parsed
-  assert_array_equals: the template is not used until its end tag is parsed, and then all of it is (#the-multipletemplate-attribute) expected property 0 to be &quot;Apple&quot; but got &quot;&quot; (expected array [&quot;Apple&quot;, &quot;Apple&quot;, &quot;Apple&quot;, &quot;&lt;i&gt;Apple&lt;/i&gt;&lt;u&gt;!&lt;/u&gt;&quot;] got [&quot;&quot;, &quot;&quot;, &quot;&quot;, &quot;&quot;])
-  FAIL  the template is parsed before the select
-  assert_equals: (#filling) expected &quot;&lt;i&gt;Apple&lt;/i&gt;&quot; but got &quot;&quot;</pre>
-
-  </details>
-- `select-multiple/tests/overflow.html`: **failed** (0/4 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  overflow items keep their computed styles, and are not hit
-  assert_true: precondition: the options are cloned expected true got false
-  FAIL  a click on the count opens the picker
-  assert_true: precondition: the options are cloned expected true got false
-  FAIL  a list in the picker that is too narrow hides no items
-  assert_true: precondition: the options are cloned expected true got false
-  FAIL  the computed style of ::overflow-count
-  assert_equals: a page can style it (#overflow-count) expected &quot;rgb(1, 2, 3)&quot; but got &quot;&quot;</pre>
-
-  </details>
-- `select-multiple/tests/idl.html`: **failed** (0/12 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  multipleTemplateElement is an accessor on HTMLSelectedContentElement
-  assert_not_equals: HTMLSelectedContentElement.prototype has it (#idl) got disallowed value undefined
-  FAIL  the getter returns the template with the ID
-  assert_equals: the template with the ID (#idl) expected (object) Element node &lt;template id=&quot;chip&quot;&gt;&lt;slot&gt;&lt;/slot&gt;&lt;button type=&quot;button&quot; co... but got (undefined) undefined
-  FAIL  the setter connects a template that has no ID
-  assert_equals: setting an element empties the attribute (#idl) expected &quot;&quot; but got &quot;chip&quot;
-  FAIL  setting null disconnects the template
-  assert_equals: at first (#idl) expected (object) Element node &lt;template id=&quot;chip&quot;&gt;&lt;slot&gt;&lt;/slot&gt;&lt;button type=&quot;button&quot; co... but got (undefined) undefined
-  FAIL  the setter throws for an element that is not a template
-  assert_throws_js: a div (#idl) function &quot;() =&gt; { $(&#39;#list&#39;).multipleTemplateElement = document.createElement(&#39;div&#39;); }&quot; did not throw
-  FAIL  the template has to be in the same tree
-  assert_equals: in the same tree (#the-multipletemplate-attribute) expected (object) Element node &lt;template id=&quot;chip&quot;&gt;&lt;slot&gt;&lt;/slot&gt;&lt;button type=&quot;button&quot; co... but got (undefined) undefined
-  FAIL  a selectedcontent that is not in a select
-  assert_equals: a new element has no template (#idl) expected (object) null but got (undefined) undefined
-  FAIL  two templates and another element have the same ID
-  assert_equals: the first template with the ID, past the div that has it too (#idl) expected (object) Element node &lt;template id=&quot;chip&quot;&gt;&lt;u&gt;&lt;slot&gt;&lt;/slot&gt;&lt;/u&gt;&lt;/template&gt; but got (undefined) undefined
-  FAIL  a template that script set, outside the document and in it
-  assert_equals: a template that is in no tree (#idl) expected null but got Element node &lt;template&gt;&lt;/template&gt;
-  FAIL  script can connect a template from a tree around the select
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  the setter runs custom element reactions
-  assert_array_equals: before the next statement (#idl) lengths differ, expected array [&quot;null to &quot;] length 1, got [] length 0
-  FAIL  setting one template with no ID after another
-  assert_equals: the attribute is empty both times (#idl) expected &quot;&quot; but got &quot;chip&quot;</pre>
-
-  </details>
-- `select-multiple/tests/forms.html`: **failed** (0/3 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the form data, and a reset
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  a button with no type attribute in a form
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  removing the last item of a required select
-  assert_not_equals: there is an item for Apple got disallowed value undefined</pre>
-
-  </details>
-- `select-multiple/tests/disabled.html`: **failed** (0/6 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the button of a disabled option is disabled
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the button follows the option when that is disabled later
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  a button with a disabled attribute of its own
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  the buttons in a disabled select are disabled
-  assert_not_equals: there is an item for Apple got disallowed value undefined
-  FAIL  a command listener disables the option or the select
-  assert_not_equals: there is an item for Banana got disallowed value undefined
-  FAIL  the focus skips the button of a disabled option
-  assert_not_equals: there is an item for Cherry got disallowed value undefined</pre>
-
-  </details>
-- `select-multiple/tests/template.html`: **failed** (0/20 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  each item is a copy of the template, with the option&#39;s contents in place of the slot
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  only the selected items are shown
-  assert_equals: every item is a child of the selectedcontent (#filling) expected 4 but got 0
-  FAIL  an option with only a label
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  a template with two slots, or with none
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  elements that are left out of a selectedcontent are left out of the copy
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  selecting and deselecting does not fill the template again
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  an option that is added later
-  assert_equals: there is a new item (#filling) expected 5 but got 0
-  FAIL  changing the attribute
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  changing the template
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  the attribute has no effect on a select without multiple
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  the template is filled in the same step as the options are cloned
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  a select in a shadow tree
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  an option with a label attribute and children
-  assert_not_equals: the options are cloned got disallowed value undefined
-  FAIL  an SVG script is left out of the copy
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  the template is added, removed, or gets another ID
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  another template with the ID is added in front
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  selects can share a template, and a select can use more than one
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  the items follow the options
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  the copy goes inside the clone
-  assert_greater_than: the options are cloned expected a number greater than 0 but got 0
-  FAIL  a select that gets the multiple attribute later
-  assert_equals: precondition: the attribute is supported (#idl) expected (object) Element node &lt;template id=&quot;chip&quot;&gt;&lt;i&gt;&lt;slot&gt;&lt;/slot&gt;&lt;/i&gt;&lt;/template&gt; but got (undefined) undefined</pre>
-
-  </details>
-- `wpt_internal/select-multiple/reftests/overflow-count-direction.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Crash log:
-  crash log for renderer (pid &lt;unknown&gt;):
-  STDOUT: #CRASHED - renderer
-  STDERR: [23476:14800:1225/113957.101:FATAL:third_party\blink\renderer\platform\fonts\shaping\ng_shape_cache.h:255] DCHECK failed: *cached_result == *other_shape_result (&quot;#chars=2, dir=0, runs[2]{0:{start=0, #chars=1, dir=\u0004, script=Latn, glyphs[1]{0:{char=0, glyph=14}}}1:{start=1, #chars=1, dir=\u0004, script=Latn, glyphs[1]{0:{char=0, glyph=21}}}}&quot; vs. &quot;#chars=2, dir=0, runs[1]{0:{start=0, #chars=2, dir=\u0004, script=Latn, glyphs[2]{0:{char=0, glyph=14}1:{char=1, glyph=21}}}}&quot;). 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7ffb5f706195+15] (o:\base\debug\stack_trace_win.cc:428)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7ffb5f6e0e62+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7ffb5f53eb7e+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7ffb5f53ea59+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ffb5f50956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7ffb5f508bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::InlineNode::ShapeText [0x7ffb2428ca5e+1d4e]
-  STDERR: 	blink_core!blink::InlineNode::ShapeTextIncludingFirstLine [0x7ffb2427edcb+cb]
-  STDERR: 	blink_core!blink::InlineNode::PrepareLayout [0x7ffb2427e046+96]
-  STDERR: 	blink_core!blink::InlineNode::EnsureData [0x7ffb242835ed+d]
-  STDERR: 	blink_core!blink::BlockNode::FirstChild [0x7ffb23f6fa69+189]
-  STDERR: 	blink_core!blink::CalculateMinMaxSizesIgnoringChildren [0x7ffb2446dc4d+8d]</pre>
-
-  </details>
-- `wpt_internal/select-multiple/manual/appearance-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/select-multiple/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-
-<details markdown="1"><summary>18 passed</summary>
-
-- `wpt_internal/select-multiple/rendering.html`
-- `wpt_internal/select-multiple/overflow.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-content.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-where.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-items.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-margins.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-lines.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-dynamic.html`
-- `wpt_internal/select-multiple/reftests/overflow-count.html`
-- `wpt_internal/select-multiple/reftests/overflow-count-none.html`
-- `wpt_internal/select-multiple/idl.html`
-- `wpt_internal/select-multiple/deselect.html`
-- `wpt_internal/select-multiple/disabled.html`
-- `wpt_internal/select-multiple/forms.html`
-- `wpt_internal/select-multiple/parsing.html`
-- `wpt_internal/select-multiple/template.html`
-- `wpt_internal/select-multiple/picker.html`
-- `wpt_internal/select-multiple/edge-cases.html`
+- `select-multiple/tests/deselect.html` (26/26 subtests)
+- `select-multiple/tests/disabled.html` (6/6 subtests)
+- `select-multiple/tests/forms.html` (3/3 subtests)
+- `select-multiple/tests/idl.html` (12/12 subtests)
+- `select-multiple/tests/overflow.html` (4/4 subtests)
+- `select-multiple/tests/parsing.html` (3/3 subtests)
+- `select-multiple/tests/picker.html` (9/9 subtests)
+- `select-multiple/tests/rendering.html` (3/3 subtests)
+- `select-multiple/tests/template.html` (20/20 subtests)
+- `select-multiple/tests/reftests/overflow-count-content.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count-dynamic.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count-items.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count-lines.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count-margins.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count-none.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count-where.html` (1/1 subtests)
+- `select-multiple/tests/reftests/overflow-count.html` (1/1 subtests)
 
 </details>
 
-### Memory safety: Not passed
+## Memory safety
 
-2302 tests ran as expected, 30 didn't: 28 of them also fail without the feature. New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html
+**Not passed**: 2302 tests ran as expected, 30 didn't: 28 of them also fail without the feature. New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html
+
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
 Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 2355 tests: 2256 passed, 23 skipped, 1 unexpected pass, 46 expected failures, 28 known failures, 1 failed.
 
-#### Didn't pass or didn't run
+### Didn't pass or didn't run
 
 - `wpt_internal/select-multiple/reftests/overflow-count-direction.html`: **failed** (CRASH CRASH CRASH CRASH). Crashed.
   <details><summary>Log excerpt</summary>
@@ -3330,15 +3052,17 @@ Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 </details>
 
-### Regressions: Passed
+## Regressions
 
-2284 tests ran as expected, 29 didn't: 28 of them also fail without the feature.
+**Passed**: 2284 tests ran as expected, 29 didn't: 28 of them also fail without the feature.
+
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
 Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 2334 tests: 2237 passed, 21 skipped, 1 unexpected pass, 47 expected failures, 28 known failures.
 
-#### Didn't pass or didn't run
+### Didn't pass or didn't run
 
 - `fast/forms/select/menulist-deselect-update.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
@@ -6282,48 +6006,6 @@ Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 </details>
 
-### Security review: Passed
-
-- **Input:** no untrusted input is parsed in C++.
-- **Template activation:** the copy is made with `importNode` into the live document, which activates template content that was inert: inline event handlers, `<style>`, `<link rel=stylesheet>` and `<meta http-equiv>`.
-  - This happens once per option, and again each time the options are cloned.
-  - Only `script`, `frame`, `iframe`, `embed` and `object` (also in shadow trees) are removed before the copy is connected.
-  - This is same-origin author markup, so it's not a vulnerability.
-- **Script timing:** the deselect command runs script (`command`, then `input` and `change` in a posted task) only from a button's activation behavior. After the event, the command steps re-check the select, `multiple`, the selectedness and the disabled state. The template update is queued through upstream's microtask (`QueueSelectedcontentUpdate`). No script runs during style or layout.
-- **Layout side effects:** layout only stores the overflow count on the `<selectedcontent>` and marks counters dirty. It skips both under `DisableLayoutSideEffectsScope`. A changed count schedules a frame, which runs no script. The hidden boxes are laid out with `SetIsHiddenDueToLayout`.
-- **Lifetimes:** garbage-collected objects are held with `Member`/`WeakMember` (the set template is a `WeakMember`) and traced. The ID observer is unregistered on removal and re-registered on insertion. The posted task holds the select with `WrapWeakPersistent`.
-- **Integers:** the count narrows with `base::checked_cast<int>`.
-- **No IPC, nothing cross-origin.** A DevTools protocol enum value (`overflow-count`) is added.
-
-Ran 2026-12-25 20:34 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
-No per-test record: this check ran before the results page existed, or has no tests.
-
-## Published patch
-
-## Works
-
-**Pending**
-
-The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/select-multiple`.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Memory safety
-
-**Pending**
-
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
-## Regressions
-
-**Pending**
-
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
-
-This check is still running, or hasn't run yet for this version of the patch.
-
 ## Performance
 
 **Pending**
@@ -6338,6 +6020,15 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-Independent senior-owner review: correctness, security and compile ok, no blocking findings; minor fixes in 0f8148ad8e456 (flag guard, linear overflow fit, hit-test scope, stale count, disabled-check cost, security notes).
+- **Input:** no untrusted input is parsed in C++.
+- **Template activation:** the copy is made with `importNode` into the live document, which activates template content that was inert: inline event handlers, `<style>`, `<link rel=stylesheet>` and `<meta http-equiv>`.
+  - This happens once per option, and again each time the options are cloned.
+  - Only `script`, `frame`, `iframe`, `embed` and `object` (also in shadow trees) are removed before the copy is connected.
+  - This is same-origin author markup, so it's not a vulnerability.
+- **Script timing:** the deselect command runs script (`command`, then `input` and `change` in a posted task) only from a button's activation behavior. After the event, the command steps re-check the select, `multiple`, the selectedness and the disabled state. The template update is queued through upstream's microtask (`QueueSelectedcontentUpdate`). No script runs during style or layout.
+- **Layout side effects:** layout only stores the overflow count on the `<selectedcontent>` and marks counters dirty. It skips both under `DisableLayoutSideEffectsScope`. A changed count schedules a frame, which runs no script. The hidden boxes are laid out with `SetIsHiddenDueToLayout`.
+- **Lifetimes:** garbage-collected objects are held with `Member`/`WeakMember` (the set template is a `WeakMember`) and traced. The ID observer is unregistered on removal and re-registered on insertion. The posted task holds the select with `WrapWeakPersistent`.
+- **Integers:** the count narrows with `base::checked_cast<int>`.
+- **No IPC, nothing cross-origin.** A DevTools protocol enum value (`overflow-count`) is added.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

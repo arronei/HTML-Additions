@@ -660,7 +660,7 @@ index 7d12bef7f8fa3..3ef820f7ffc61 100644
        !RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/html_select_element.cc b/third_party/blink/renderer/core/html/forms/html_select_element.cc
-index 6afbb6ac06c84..5615f4d56cb4d 100644
+index 6afbb6ac06c84..4b687c4e03c7a 100644
 --- a/third_party/blink/renderer/core/html/forms/html_select_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_select_element.cc
 @@ -61,6 +61,7 @@
@@ -770,7 +770,7 @@ index 6afbb6ac06c84..5615f4d56cb4d 100644
    visitor->Trace(children_descendant_counts_map_);
    visitor->Trace(descendant_selectedcontents_);
    visitor->Trace(select_type_);
-@@ -2559,6 +2617,107 @@ HTMLElement* HTMLSelectElement::ListBoxForFilter() const {
+@@ -2559,6 +2617,116 @@ HTMLElement* HTMLSelectElement::ListBoxForFilter() const {
    return nullptr;
  }
  
@@ -833,7 +833,16 @@ index 6afbb6ac06c84..5615f4d56cb4d 100644
 +  }
 +  has_select_filter_layout_ = has_filter;
 +  if (root) {
-+    UpdateUserAgentShadowTree(*root);
++    HTMLElement* picker = select_type_->PopoverPickerElement();
++    if (picker && picker->popoverOpen() && !NumDescendantInputs()) {
++      // A new shadow tree would have a new picker, which is closed. An open
++      // picker stays open, and only what is in it changes. (The prototype with
++      // nested inputs has another layout.)
++      select_type_->CreateShadowSubtree(*root);
++      root->SetNeedsAssignmentRecalc();
++    } else {
++      UpdateUserAgentShadowTree(*root);
++    }
 +  }
 +  PseudoStateChanged(CSSSelector::kPseudoSelectHasSelectFilter);
 +}
@@ -943,10 +952,10 @@ index 0b256f61a4612..b344cd3ec1d87 100644
    friend class ListBoxSelectType;
 diff --git a/third_party/blink/renderer/core/html/forms/html_select_filter_element.cc b/third_party/blink/renderer/core/html/forms/html_select_filter_element.cc
 new file mode 100644
-index 0000000000000..e957b13206423
+index 0000000000000..c7b824871f848
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_select_filter_element.cc
-@@ -0,0 +1,1055 @@
+@@ -0,0 +1,1083 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -969,6 +978,7 @@ index 0000000000000..e957b13206423
 +#include "third_party/blink/renderer/core/css/css_property_names.h"
 +#include "third_party/blink/renderer/core/css/css_property_value_set.h"
 +#include "third_party/blink/renderer/core/css/css_selector.h"
++#include "third_party/blink/renderer/core/css/style_change_reason.h"
 +#include "third_party/blink/renderer/core/css_value_keywords.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
@@ -976,6 +986,7 @@ index 0000000000000..e957b13206423
 +#include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
 +#include "third_party/blink/renderer/core/dom/focus_params.h"
 +#include "third_party/blink/renderer/core/dom/shadow_root.h"
++#include "third_party/blink/renderer/core/editing/editing_utilities.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
 +#include "third_party/blink/renderer/core/events/before_filter_event.h"
 +#include "third_party/blink/renderer/core/events/input_event.h"
@@ -1069,8 +1080,9 @@ index 0000000000000..e957b13206423
 +
 +// `content: none` on ::no-matches takes its box away.
 +// https://arronei.github.io/HTML-Additions/filterable-select/spec/#no-matches
-+bool NoMatchesContentIsNone(const HTMLElement& no_matches) {
-+  const ComputedStyle* style = no_matches.GetComputedStyle();
++bool NoMatchesContentIsNone(HTMLElement& no_matches) {
++  // The box is display: none while it is hidden, and has no stored style then.
++  const ComputedStyle* style = no_matches.EnsureComputedStyle();
 +  const ContentData* content = style ? style->GetContentData() : nullptr;
 +  return content && content->IsNone();
 +}
@@ -1260,7 +1272,15 @@ index 0000000000000..e957b13206423
 +    const DisplayStyle& style) const {
 +  // A selectfilter that isn't in use isn't rendered, whatever its display.
 +  // https://arronei.github.io/HTML-Additions/filterable-select/spec/#base-only
-+  return IsInUse() && HTMLElement::LayoutObjectIsNeeded(style);
++  // This runs while styles are recalculated too, when a list box that is about
++  // to be rendered has its style but no layout object yet. So it doesn't ask
++  // for one, as IsInUse() does.
++  const HTMLSelectElement* owner = nearest_select_;
++  const bool in_use = owner && !owner->UsesMenuList()
++                          ? isConnected() && owner->SelectFilter() == this &&
++                                owner->IsAppearanceBase()
++                          : IsInUse();
++  return in_use && HTMLElement::LayoutObjectIsNeeded(style);
 +}
 +
 +bool HTMLSelectFilterElement::MatchesReadWritePseudoClass() const {
@@ -1475,7 +1495,9 @@ index 0000000000000..e957b13206423
 +
 +  // Steps 1-2.
 +  String query = StripAndCollapseAsciiWhitespace(field_->Value());
-+  if (!IsInUse() || query.length() < MinimumLength()) {
++  // The value of a new text field is the null string, which isn't equal to the
++  // empty string.
++  if (query.empty() || !IsInUse() || query.length() < MinimumLength()) {
 +    query = g_empty_string;
 +  }
 +
@@ -1782,7 +1804,14 @@ index 0000000000000..e957b13206423
 +    return false;
 +  }
 +  // Insert the text at the caret, or in place of the selection, as an edit
-+  // by the user, with beforeinput and input.
++  // by the user, with beforeinput and input. HandleTextInputEvent() doesn't
++  // fire beforeinput, whose listeners can cancel it or move the focus.
++  if (DispatchBeforeInputInsertText(filter->field_, text) !=
++          DispatchEventResult::kNotCanceled ||
++      !filter->FieldIsFocused()) {
++    event.SetDefaultHandled();
++    return true;
++  }
 +  if (LocalFrame* frame = owner.GetDocument().GetFrame()) {
 +    frame->GetEventHandler().HandleTextInputEvent(text, &event);
 +  }
@@ -1942,7 +1971,15 @@ index 0000000000000..e957b13206423
 +  if (in_use != was_in_use_) {
 +    was_in_use_ = in_use;
 +    // LayoutObjectIsNeeded() depends on whether the filter is in use.
-+    SetForceReattachLayoutTree();
++    if (in_use && !GetComputedStyle()) {
++      // No style is stored for an element without a box, and nothing is
++      // reattached without one.
++      SetNeedsStyleRecalc(kLocalStyleChange,
++                          StyleChangeReasonForTracing::Create(
++                              style_change_reason::kControl));
++    } else {
++      SetForceReattachLayoutTree();
++    }
 +    if (in_use) {
 +      UpdateFilter();
 +    } else {
@@ -2230,7 +2267,7 @@ index 0000000000000..c51dd741aa87d
 +                           optional DOMString direction);
 +};
 diff --git a/third_party/blink/renderer/core/html/forms/select_type.cc b/third_party/blink/renderer/core/html/forms/select_type.cc
-index 9195479541698..5c372d036b31c 100644
+index 9195479541698..ecfb8e6a1c39a 100644
 --- a/third_party/blink/renderer/core/html/forms/select_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/select_type.cc
 @@ -34,7 +34,9 @@
@@ -2323,7 +2360,37 @@ index 9195479541698..5c372d036b31c 100644
      }
      return PopoverHideResult::kHidden;
    }
-@@ -614,6 +668,20 @@ void MenuListSelectType::CreateShadowSubtree(ShadowRoot& root) {
+@@ -595,6 +649,29 @@ bool MenuListSelectType::HandlePopupOpenKeyboardEvent() {
+ void MenuListSelectType::CreateShadowSubtree(ShadowRoot& root) {
+   Document& doc = select_->GetDocument();
+ 
++  // Project Incubator: the select got or lost its selectfilter while the picker
++  // is open. The picker stays, and what is in it is replaced.
++  // https://arronei.github.io/HTML-Additions/filterable-select/spec/#rendering
++  if (popover_ && popover_->parentNode() == &root) {
++    // A new slot for the options too: the old one gets a slotchange event for
++    // its removal, which isn't expected in a user agent shadow tree.
++    popover_->RemoveChildren();
++    popover_options_slot_ = MakeGarbageCollected<HTMLSlotElement>(doc);
++    popover_options_slot_->SetIdAttribute(shadow_element_names::kSelectOptions);
++    if (select_->UsesSelectFilterLayout()) {
++      popover_input_slot_ = MakeGarbageCollected<HTMLSlotElement>(doc);
++      popover_input_slot_->SetIdAttribute(shadow_element_names::kSelectInput);
++      popover_->AppendChild(popover_input_slot_);
++      listbox_ = CreateSelectFilterListbox(doc, *popover_options_slot_);
++      popover_->AppendChild(listbox_);
++    } else {
++      popover_input_slot_ = nullptr;
++      listbox_ = nullptr;
++      popover_->AppendChild(popover_options_slot_);
++    }
++    return;
++  }
++
+   inner_element_ = MakeGarbageCollected<MenuListInnerElement>(doc);
+   inner_element_->setAttribute(html_names::kAriaHiddenAttr, keywords::kTrue);
+   inner_element_->SetShadowPseudoId(shadow_element_names::kSelectInnerElement);
+@@ -614,6 +691,20 @@ void MenuListSelectType::CreateShadowSubtree(ShadowRoot& root) {
    popover_options_slot_ = MakeGarbageCollected<HTMLSlotElement>(doc);
    popover_options_slot_->SetIdAttribute(shadow_element_names::kSelectOptions);
  
@@ -2344,7 +2411,7 @@ index 9195479541698..5c372d036b31c 100644
    if (RuntimeEnabledFeatures::FilterableSelectEnabled() &&
        select_->NumDescendantInputs()) {
      // In this case, the shadow root should have a place to slot inputs and
-@@ -649,6 +717,50 @@ void MenuListSelectType::CreateShadowSubtree(ShadowRoot& root) {
+@@ -649,6 +740,50 @@ void MenuListSelectType::CreateShadowSubtree(ShadowRoot& root) {
  }
  
  void MenuListSelectType::ManuallyAssignSlots() {
@@ -2395,7 +2462,7 @@ index 9195479541698..5c372d036b31c 100644
    if (RuntimeEnabledFeatures::FilterableSelectEnabled()) {
      // When there are any descendant input elements of the select, we should
      // have popover_input_slot_ to slot them into. Otherwise,
-@@ -1930,6 +2042,19 @@ void ListBoxSelectType::CreateShadowSubtree(ShadowRoot& root) {
+@@ -1930,6 +2065,19 @@ void ListBoxSelectType::CreateShadowSubtree(ShadowRoot& root) {
    option_slot_ = MakeGarbageCollected<HTMLSlotElement>(doc);
    option_slot_->SetIdAttribute(shadow_element_names::kSelectOptions);
  
@@ -2415,7 +2482,7 @@ index 9195479541698..5c372d036b31c 100644
    if (RuntimeEnabledFeatures::FilterableSelectEnabled() &&
        select_->NumDescendantInputs()) {
      input_slot_ = MakeGarbageCollected<HTMLSlotElement>(doc);
-@@ -1952,6 +2077,38 @@ void ListBoxSelectType::CreateShadowSubtree(ShadowRoot& root) {
+@@ -1952,6 +2100,38 @@ void ListBoxSelectType::CreateShadowSubtree(ShadowRoot& root) {
  }
  
  void ListBoxSelectType::ManuallyAssignSlots() {

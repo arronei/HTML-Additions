@@ -693,7 +693,8 @@
     .richtext-editor[data-empty]::before { content: attr(data-placeholder); position: absolute; inset: .5em .5em auto;
       color: GrayText; pointer-events: none; }
     .richtext-editor[contenteditable=false] { opacity: .7; }
-    .richtext-editor > :first-child { margin-block-start: 0; }
+    .richtext-editor > :first-child, .richtext-editor > p[data-gap=selection]:first-child + * { margin-block-start: 0; }
+    .richtext-editor p[data-gap=selection] { position: absolute; margin: 0; }
     .richtext-editor blockquote { margin-inline: 0; padding-inline-start: 1em;
       border-inline-start: .2em solid color-mix(in srgb, currentColor 40%, transparent); }
     .richtext-editor pre { padding: .5em; background: color-mix(in srgb, currentColor 7%, transparent); overflow: auto; }
@@ -808,7 +809,9 @@
       const n = getSelection().anchorNode, field = f ?? byEditor.get((n?.nodeType === 1 ? n : n?.parentElement)?.closest('.richtext-editor'));
       if (field?.editor.isContentEditable && getSelection().rangeCount) {
         const before = snapshot(field);
-        if (emptyOnlyCell(field)) {
+        const between = deleteBetween(field);
+        if (between) openGap(field);
+        if (between || deleteBeside(field, name !== 'delete') || emptyOnlyCell(field)) {
           field.undo.push(before);
           field.redo.length = 0;
           field.lastType = 'execCommand';
@@ -828,6 +831,14 @@
     if (/^(copy|paste|selectall)$/.test(name)) return nativeExec.apply(this, arguments); // Their own events do the work.
     // The browser fires no beforeinput for a script's command, so the undo step is recorded here.
     record(f, 'execCommand');
+    deleteBetween(f);
+    if (/^insert(text|html|linebreak)$/.test(name)) {
+      const place = leaveGap(f);
+      if (place) getSelection().collapse(...roomBeside(...place));
+    } else if (caretBeside(f)) {
+      openGap(f);
+      if (name === 'insertparagraph') { f.editor.dispatchEvent(new InputEvent('input', { inputType: 'insertParagraph', bubbles: false })); return true; }
+    }
     f.scripted = true; // #typing-markdown: text that script inserts isn't typed.
     try { return nativeExec.call(this, command, false, value); } finally { f.scripted = false; }
   };
@@ -836,8 +847,23 @@
   document.addEventListener('selectionchange', () => {
     const sel = getSelection(), n = sel.anchorNode;
     const f = sel.rangeCount && byEditor.get((n?.nodeType === 1 ? n : n?.parentElement)?.closest('.richtext-editor'));
-    if (f) f.range = sel.getRangeAt(0).cloneRange();
+    if (!f) return;
+    f.range = sel.getRangeAt(0).cloneRange();
+    if (gapOf(n)) {
+      for (const gap of f.editor.querySelectorAll('p[data-gap]')) if (isOpen(gap) && !gap.contains(n) && !gap.contains(sel.focusNode)) gap.remove();
+      if (sel.isCollapsed) gapOf(n).dataset.gap = '';
+      return;
+    }
+    dropGaps(f);
+    showMoved(f);
   });
+  function showMoved(f) {
+    const place = caretBeside(f), moved = f.moved; // A key or a click put the caret there.
+    f.moved = false;
+    const next = place && [place[0].childNodes[place[1] - 1], place[0].childNodes[place[1]]].filter((b) => b?.nodeType === 1);
+    // Next to a block with text the browser has a caret of its own.
+    if (next && !next.some((b) => b.matches('p, h1, h2, h3, h4, h5, h6, pre, ul, ol, blockquote')) && (moved || next.some((b) => b.matches(APART)))) showCaret(f);
+  }
   // #selection-offsets: offsets count visible text: the offset of a point is the length of the visible text before it.
   // #keyboard: the newlines at the end of a code block aren't content, so they don't count.
   const endNewlines = (pre) => /\n*$/.exec(codeText(pre, '\n'))[0].length;
@@ -856,11 +882,32 @@
   const OPEN = 'p, h1, h2, h3, h4, h5, h6, div', LEAF = `${OPEN}, li, th, td, pre, hr`, VOID = [...VOID_LOCKED].join(', ');
   const isOpen = (block) => !block.textContent && !block.querySelector(VOID);
   const openBlocks = (editor) => [...editor.querySelectorAll(OPEN)].filter(isOpen);
+  // #empty-blocks: a place beside a rule, a table, or a locked block, which isn't in a block that can hold text. The point is directly in
+  // the field, a quote, or a list item.
+  const APART = ['hr', ...LOCKED_BLOCK].join(', ');
+  // A browser has no caret between two blocks that can't be edited, so while the caret is at such a place the field has a gap there: an open
+  // paragraph that stands for the place, and goes when the caret does.
+  const gapOf = (node) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest('p[data-gap]') ?? null;
+  const placeOf = (gap) => [gap.parentNode, [...gap.parentNode.childNodes].indexOf(gap)];
+  function dropGaps(f) { // One that has text is a paragraph like any other.
+    for (const gap of f.editor.querySelectorAll('p[data-gap]')) if (isOpen(gap)) gap.remove(); else gap.removeAttribute('data-gap');
+  }
+  const gapFilled = (f) => { for (const gap of f.editor.querySelectorAll('p[data-gap]')) if (!isOpen(gap)) gap.removeAttribute('data-gap'); };
+  const besideAt = (editor, node, offset) => {
+    if (node !== editor && !/^(blockquote|li)$/.test(node.localName) || !editor.contains(node) || node !== editor && node.closest('[contenteditable=false]')) return null;
+    let [before, after] = [node.childNodes[offset - 1], node.childNodes[offset]];
+    if (after && gapOf(after) === after) after = after.nextSibling;
+    const is = (n, selector) => n?.nodeType === 1 && n.matches(selector);
+    return is(before, APART) ? 'end' : is(after, APART) ? 'start' : is(before, 'table') ? 'end' : is(after, 'table') ? 'start' : null;
+  };
   const offsetOf = (editor, node, offset) => {
+    if (gapOf(node)) [node, offset] = placeOf(gapOf(node));
     const r = document.createRange();
     r.setStart(editor, 0);
     r.setEnd(node, offset);
     let n = visibleText(r.cloneContents()).length;
+    // #selection-offsets: before a figure that comes after a paragraph is the start of the figure, one after the paragraph's end.
+    if (offset && besideAt(editor, node, offset) === 'start') n++;
     if (rawOffsets) return n;
     for (const pre of editor.querySelectorAll('pre')) n -= newlinesBefore(pre, node, offset);
     for (const block of openBlocks(editor)) { // Each one that begins before the point has a newline next to it.
@@ -901,6 +948,8 @@
       } else if (x.localName === 'br' || !x.firstChild) {
         const i = [...x.parentNode.childNodes].indexOf(x), at = offsetOf(editor, x.parentNode, i);
         if (at === n) return [x.parentNode, i];
+        const after = x.localName === 'hr' ? offsetOf(editor, x, 0) : -1; // A rule is one character.
+        if (after === n || after - 1 === n) return [x.parentNode, after === n ? i + 1 : i];
         if (at > n) break;
       }
     }
@@ -929,26 +978,184 @@
   function outward(editor, r) {
     // A point at the very start or end of a piece's text is the position before or after the piece, not inside it.
     const side = (piece, node, offset, inside) => {
-      const at = offsetOf(editor, node, offset), i = [...piece.parentNode.childNodes].indexOf(piece);
-      if (at === offsetOf(editor, piece.parentNode, i)) return 'before';
-      return at === offsetOf(editor, piece.parentNode, i + 1) ? 'after' : inside;
+      const at = offsetOf(editor, node, offset);
+      if (at === offsetOf(editor, piece, 0)) return 'before';
+      return at === offsetOf(editor, piece, piece.childNodes.length) ? 'after' : inside;
     };
-    const a = pieceOf(editor, r.startContainer), b = pieceOf(editor, r.endContainer);
+    const a = pieceOf(editor, r.startContainer, true), b = pieceOf(editor, r.endContainer, true);
     const end = b && side(b, r.endContainer, r.endOffset, 'after');
     if (a) { if (side(a, r.startContainer, r.startOffset, 'before') === 'before') r.setStartBefore(a); else r.setStartAfter(a); }
     if (b) { if (end === 'before') r.setEndBefore(b); else r.setEndAfter(b); }
     return r;
   }
-  // #empty-blocks: a caret in an open block stays there when script sets the selection to its own offset.
+  // #empty-blocks: a caret in an open block, or in the gap beside a block, stays there when script sets the selection to its own offset.
   const openCaret = (f, start, end) => {
     const r = rawOffsets || start !== end ? null : savedRange(f), block = r?.collapsed && ancestor(f, r.startContainer, OPEN);
     return block && isOpen(block) && offsetOf(f.editor, r.startContainer, r.startOffset) === start ? r : null;
   };
+  // #empty-blocks: where text goes that is typed beside a block: in a new paragraph, or, directly in a list item, at the end of the nearest
+  // nested block before the place that can hold it, or of the item's own text. Returns the point, and makes the paragraph.
+  function roomBeside(node, offset) {
+    if (node.localName !== 'li') {
+      const p = el('p');
+      p.append(el('br'));
+      node.insertBefore(p, node.childNodes[offset] ?? null);
+      return [p, 0];
+    }
+    const [e, i] = textPlace(node, offset);
+    if (e.nodeType === 1 && !i) e.prepend(el('br')); // So that the browser has a line to type in.
+    return [e, i];
+  }
+  function textPlace(node, offset) { // Directly in a list item.
+    const endOf = (e) => { // The end of the text of a paragraph, a heading, or an item.
+      let i = e.childNodes.length;
+      while (i && (BLOCKS.has(e.childNodes[i - 1].localName))) i--;
+      let last = e.childNodes[i - 1];
+      while (/^(strong|em|b|i)$/.test(last?.localName) && last.lastChild) last = last.lastChild; // A caret after bold text is in it.
+      if (last?.nodeType === 3) return [last, last.length];
+      return [e, i];
+    };
+    const within = (e, before) => { // The last place in e, before its child at `before`, that can hold text.
+      for (let i = before; i--;) {
+        const c = e.childNodes[i];
+        if (/^(p|h[1-6])$/.test(c.localName)) return endOf(c);
+        const found = /^(ul|ol|blockquote)$/.test(c.localName) && within(c, c.childNodes.length);
+        if (found) return found;
+        if (c.localName === 'li') return within(c, c.childNodes.length);
+      }
+      return e.localName === 'li' ? endOf(e) : null;
+    };
+    return within(node, offset);
+  }
+  // The place beside a block that the caret is at, if it is at one.
+  const caretBeside = (f) => {
+    const r = getSelection().rangeCount && getSelection().getRangeAt(0);
+    if (!r?.collapsed || !f.editor.contains(r.startContainer)) return null;
+    const gap = gapOf(r.startContainer);
+    return gap && isOpen(gap) ? placeOf(gap) : besideAt(f.editor, r.startContainer, r.startOffset) ? [r.startContainer, r.startOffset] : null;
+  };
+  function leaveGap(f) { // Puts the caret at the place itself. Returns the place.
+    const place = caretBeside(f);
+    if (!place) return null;
+    const [parent, offset] = place;
+    let next = parent.childNodes[offset];
+    while (next && gapOf(next) === next && isOpen(next)) next = next.nextSibling;
+    dropGaps(f);
+    getSelection().collapse(parent, next ? [...parent.childNodes].indexOf(next) : parent.childNodes.length);
+    return [parent, getSelection().anchorOffset];
+  }
+  // #empty-blocks: the arrow keys stop at a place beside a block where there is no block that can hold text on that side. Up and Down are
+  // only handled from such a place. Returns whether the caret was moved, or can't go on.
+  function stepBeside(f, forward, vertical) {
+    const { editor } = f, sel = getSelection(), gap = sel.isCollapsed && gapOf(sel.anchorNode);
+    const block = gap || (!vertical && sel.isCollapsed && ancestor(f, sel.anchorNode, `${OPEN}, pre, li`));
+    if (!block || pieceOf(editor, block, true)) return false;
+    const side = (e) => forward ? e.nextElementSibling : e.previousElementSibling, edge = (e) => forward ? e.firstElementChild : e.lastElementChild;
+    const at = offsetOf(editor, sel.anchorNode, sel.anchorOffset), nested = block.localName === 'li' && [...block.children].find((c) => BLOCKS.has(c.localName));
+    const last = block.localName === 'li' && nested ? [...block.childNodes].indexOf(nested) : block.childNodes.length;
+    if (!gap) {
+      const r = document.createRange();
+      r.selectNodeContents(block);
+      r.setEnd(block, last);
+      if (at !== (forward ? offsetOf(editor, block, 0) + visibleText(r.cloneContents()).length : offsetOf(editor, block, 0))) return false;
+    }
+    let over = forward && nested ? nested : side(block);
+    const put = (node, offset) => { dropGaps(f); sel.collapse(node, offset); showCaret(f); return true; };
+    const beside = (e, after) => { dropGaps(f); return put(e.parentNode, [...e.parentNode.childNodes].indexOf(e) + after); };
+    if (!over) return !!gap && block.parentNode === editor; // The end of the field: the caret stays in it.
+    if (!over.matches(APART)) {
+      // The edge of a quote or a list whose first or last block holds no text is such a place too.
+      while (over && /^(blockquote|ul|ol|li)$/.test(over.localName) && !(over.localName === 'li' && forward)) over = edge(over);
+      if (over?.matches(APART)) return beside(over, forward ? 0 : 1);
+      if (!gap || !over) return false;
+      const cell = over.localName === 'table' ? [...over.querySelectorAll('th, td')].at(forward ? 0 : -1) : over;
+      sel.selectAllChildren(cell);
+      if (forward) sel.collapseToStart(); else sel.collapseToEnd();
+      return true;
+    }
+    const next = side(over);
+    if (next && !next.matches(`${APART}, table`)) return false;
+    return beside(over, forward ? 1 : 0);
+  }
+  // #editing-locked: deleting backward just after a locked block, or forward just before it, removes it. An open block takes its place.
+  // Beside another block it deletes nothing. Returns whether the caret was beside a block.
+  function deleteBeside(f, forward) {
+    if (!caretBeside(f)) return false;
+    showCaret(f);
+    const gap = gapOf(getSelection().anchorNode), block = forward ? gap.nextElementSibling : gap.previousElementSibling;
+    if (block?.matches(APART)) { block.remove(); openGap(f); }
+    else if (block && /^(p|h[1-6])$/.test(block.localName)) {
+      getSelection().selectAllChildren(block);
+      if (forward) getSelection().collapseToStart(); else getSelection().collapseToEnd();
+      dropGaps(f);
+    }
+    return true;
+  }
+  // #empty-blocks: Backspace at the start of the first item of a list that is the first block in another item joins the two. The blocks nested
+  // in it come before the ones that followed it. Returns whether it did.
+  function joinItem(f) {
+    const sel = getSelection(), li = sel.isCollapsed && ancestor(f, sel.anchorNode, 'li'), list = li?.parentNode, outer = list?.parentNode;
+    if (!li || gapOf(sel.anchorNode) || outer.localName !== 'li' || li.previousElementSibling || [...outer.children].find((c) => BLOCKS.has(c.localName)) !== list) return false;
+    const r = new Range();
+    r.setStart(li, 0);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    if (r.toString() || r.cloneContents().querySelector('br, img, hr, video, audio')) return false;
+    const nodes = [...li.childNodes], nested = nodes.findIndex((n) => BLOCKS.has(n.localName));
+    const own = nested < 0 ? nodes : nodes.slice(0, nested), mark = document.createTextNode('');
+    list.before(mark, ...own, ...(nested < 0 ? [] : nodes.slice(nested)));
+    li.remove();
+    if (!list.firstElementChild) list.remove();
+    let [e, i] = [mark.parentNode, [...mark.parentNode.childNodes].indexOf(mark)];
+    mark.remove();
+    if (e.childNodes[i - 1]?.nodeType === 3) [e, i] = [e.childNodes[i - 1], e.childNodes[i - 1].length];
+    sel.collapse(e, i);
+    return true;
+  }
+  // The gap that the caret is in becomes an open block, or, in a list item, the caret goes where text goes.
+  function openGap(f) {
+    const gap = gapOf(getSelection().anchorNode);
+    if (gap?.parentNode.localName === 'li') getSelection().collapse(...roomBeside(...leaveGap(f)));
+    else gap?.removeAttribute('data-gap');
+    dropGaps(f);
+  }
+  // A selection from one such place to another has a gap at each end. Deletes what is between them, and leaves the caret in the first.
+  function deleteBetween(f) {
+    const r = getSelection().rangeCount && getSelection().getRangeAt(0), [a, b] = r ? [gapOf(r.startContainer), gapOf(r.endContainer)] : [];
+    if (!a || !b || a === b || a.parentNode !== b.parentNode) return false;
+    while (a.nextSibling !== b) a.nextSibling.remove();
+    b.remove();
+    a.dataset.gap = '';
+    getSelection().collapse(a, 0);
+    return true;
+  }
+  const makeGap = (place) => {
+    const gap = el('p');
+    gap.dataset.gap = '';
+    gap.append(el('br'));
+    place[0].insertBefore(gap, place[0].childNodes[place[1]] ?? null);
+    return gap;
+  };
+  function showCaret(f) {
+    if (!f.editor.isContentEditable) return;
+    const sel = getSelection(), r = sel.rangeCount && sel.getRangeAt(0), place = caretBeside(f);
+    if (place && !gapOf(sel.anchorNode)) {
+      sel.collapse(makeGap(place), 0);
+    } else if (r && !r.collapsed && r.startContainer === r.endContainer && r.startContainer.nodeType === 1
+      && besideAt(f.editor, r.startContainer, r.startOffset) && besideAt(f.editor, r.endContainer, r.endOffset)) {
+      const backward = sel.focusNode === r.startContainer && sel.focusOffset === r.startOffset, node = r.startContainer;
+      const [from, to] = [r.startOffset, r.endOffset], end = makeGap([node, to]), start = makeGap([node, from]);
+      start.dataset.gap = end.dataset.gap = 'selection'; // Out of the flow, so nothing moves under the pointer.
+      if (backward) sel.setBaseAndExtent(end, 0, start, 0); else sel.setBaseAndExtent(start, 0, end, 0);
+    } else return;
+    f.range = sel.getRangeAt(0).cloneRange();
+  }
   function setOffsets(f, start, end, direction) {
     const length = lengthOf(f.editor);
     end = Math.min(Math.max(0, end), length);
     start = Math.min(Math.max(0, start), end);
+    if (start === end && !rawOffsets && getSelection().isCollapsed && nativeActive.get.call(document) === f.editor) showMoved(f);
     if (openCaret(f, start, end)) return;
+    dropGaps(f);
     const r = document.createRange();
     r.setStart(...pointAt(f.editor, start));
     r.setEnd(...pointAt(f.editor, end));
@@ -958,6 +1165,7 @@
       const sel = getSelection();
       if (direction === 'backward') sel.setBaseAndExtent(r.endContainer, r.endOffset, r.startContainer, r.startOffset);
       else { sel.removeAllRanges(); sel.addRange(r.cloneRange()); }
+      showCaret(f);
     }
   }
   function setRangeText(f, replacement, start, end, mode = 'preserve') {
@@ -974,7 +1182,16 @@
       r.setEnd(...pointAt(f.editor, end));
       outward(f.editor, r);
     }
+    if (r.collapsed && gapOf(r.startContainer)) { r.setStart(...placeOf(gapOf(r.startContainer))); r.collapse(true); }
+    dropGaps(f);
     [start, end] = [offsetOf(f.editor, r.startContainer, r.startOffset), offsetOf(f.editor, r.endContainer, r.endOffset)];
+    const beside = text && r.collapsed && besideAt(f.editor, r.startContainer, r.startOffset);
+    if (beside) { 
+      const item = r.startContainer.localName === 'li';
+      r.setStart(...roomBeside(r.startContainer, r.startOffset));
+      r.collapse(true);
+      if (item) start = end = offsetOf(f.editor, r.startContainer, r.startOffset); // In an item, text doesn't go at the place itself.
+    }
     const block = (n) => (n.nodeType === 1 ? n : n.parentElement).closest('p, h1, h2, h3, h4, h5, h6, li, th, td, pre');
     const first = block(r.startContainer), last = block(r.endContainer), [node, offset] = [r.startContainer, r.startOffset];
     r.deleteContents();
@@ -990,7 +1207,8 @@
     render(f, clean(f.editor, allowedOf(f.ta)));
     f.dirty = true;
     sync(f);
-    const delta = from + text.length - end;
+    if (beside && lengthOf(f.editor) === length) { setOffsets(f, Math.min(oldStart, length), Math.min(oldEnd, length)); return; } // All of it was removed.
+    const delta = beside ? lengthOf(f.editor) - length : from + text.length - end;
     const moved = (o, after) => o > end ? o + delta : o > start ? after : o === start ? from : o;
     const [s2, e2] = mode === 'select' ? [from, from + text.length] : mode === 'start' ? [from, from]
       : mode === 'end' ? [from + text.length, from + text.length] : [moved(oldStart, from), moved(oldEnd, from + text.length)];
@@ -1038,7 +1256,11 @@
     return true;
   }
   const deleteSelection = (f) => emptyOnlyCell(f) || exec('delete');
-  const snapshot = (f) => ({ html: f.editor.innerHTML, at: inField(() => offsets(f)) });
+  const snapshot = (f) => {
+    const at = inField(() => offsets(f)), copy = f.editor.cloneNode(true);
+    for (const gap of copy.querySelectorAll('p[data-gap]')) if (isOpen(gap)) gap.remove(); else gap.removeAttribute('data-gap');
+    return { html: copy.innerHTML, at };
+  };
   function record(f, type) {
     if (type === 'insertText' && f.lastType === 'insertText') return;
     f.undo.push(snapshot(f));
@@ -1084,7 +1306,20 @@
     record(f, type);
     f.applying = true;
     try {
-      const range = restoreRange(f);
+      let range = restoreRange(f);
+      if (/^(insertFrom|deleteBy)/.test(type)) { if (deleteBetween(f) && type === 'deleteByCut') { openGap(f); fn = () => {}; } }
+      else if (gapOf(range.startContainer) && range.collapsed) openGap(f);
+      else if (gapOf(range.startContainer) && gapOf(range.endContainer)) { // The blocks between, without the gaps.
+        const [a, b] = [gapOf(range.startContainer), gapOf(range.endContainer)], r = document.createRange();
+        r.setStartAfter(a);
+        r.setEndBefore(b);
+        dropGaps(f);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+      }
+      // A field that never had the focus has no gap at the caret, so a format has no block to change.
+      if (/^format|^insert(Un)?[oO]rderedList$/.test(type) && caretBeside(f)) { showCaret(f); openGap(f); }
+      range = getSelection().getRangeAt(0);
       exec('defaultParagraphSeparator', false, 'p');
       exec('styleWithCSS', false, false);
       fn(range);
@@ -1360,7 +1595,29 @@
       if (lost) reportLoss(f, type === 'insertFromDrop' ? 'drop' : 'paste');
       h = m.children.length === 1 && m.firstChild.localName === 'p' ? m.firstChild.innerHTML : m.innerHTML;
     } else h = esc(text).replace(/\r?\n/g, '<br>');
-    if (h) apply(f, type, text || null, () => exec('insertHTML', false, h));
+    if (h) apply(f, type, text || null, () => { if (!pasteBeside(f, h)) exec('insertHTML', false, h); });
+  }
+  // #empty-blocks: beside a block, pasted blocks go at that place, and text goes where typed text would.
+  function pasteBeside(f, h) {
+    const place = leaveGap(f);
+    if (!place) return false;
+    const sel = getSelection(), [node, offset] = place, holder = inert(), next = node.childNodes[offset] ?? null;
+    holder.innerHTML = h;
+    const blocks = [...holder.childNodes].filter((n) => BLOCKS.has(n.localName));
+    const own = node.localName === 'li' ? blocks.filter((n) => !/^(p|h[1-6])$/.test(n.localName)) : blocks;
+    const inline = blocks.length ? blocks.filter((n) => !own.includes(n)).map((n) => n.innerHTML).join('<br>') : h;
+    if (inline) {
+      sel.collapse(...roomBeside(node, offset));
+      exec('insertHTML', false, inline);
+    }
+    for (const n of own) node.insertBefore(n, next);
+    if (own.length) {
+      const last = own.at(-1);
+      if (last.matches(`${APART}, table`)) sel.collapse(node, [...node.childNodes].indexOf(last) + 1);
+      else { sel.selectAllChildren(last); sel.collapseToEnd(); }
+      showCaret(f);
+    }
+    return true;
   }
   // TODO: arronei: maxlength stops typing, but isn't enforced on paste or drop, only reported as a validity error.
 
@@ -1391,7 +1648,7 @@
     Object.defineProperty(ta, 'focus', { configurable: true, writable: true, value: (o) => { // Focus keeps the selection.
       const r = f.range;
       editor.focus(o);
-      if (r && editor.contains(r.startContainer)) { getSelection().removeAllRanges(); getSelection().addRange(r); }
+      if (r && editor.contains(r.startContainer)) { getSelection().removeAllRanges(); getSelection().addRange(r); showCaret(f); }
     } });
     Object.defineProperty(ta, 'select', { configurable: true, writable: true, value: () => { // Select all of the content.
       editor.focus();
@@ -1419,6 +1676,12 @@
     ta.form?.addEventListener('reset', f.onReset);
 
     editor.addEventListener('keydown', (e) => { // The platform's undo and redo shortcuts.
+      if (getSelection().isCollapsed) showMoved(f); // The last key may have moved the caret just now, before selectionchange fires.
+      if (/^Arrow/.test(e.key)) {
+        f.moved = true;
+        const vertical = /Up|Down/.test(e.key), forward = vertical ? e.key === 'ArrowDown' : (e.key === 'ArrowRight') === (getComputedStyle(editor).direction === 'ltr');
+        if (!(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) && stepBeside(f, forward, vertical)) { e.preventDefault(); return; }
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
       const type = key === 'z' ? (e.shiftKey ? 'historyRedo' : 'historyUndo') : key === 'y' && !e.shiftKey ? 'historyRedo' : null;
@@ -1436,7 +1699,8 @@
       if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && ta.maxLength >= 0 && getSelection().isCollapsed) {
         const { anchorNode, anchorOffset } = getSelection(), pre = ancestor(f, anchorNode, 'pre');
         const block = ancestor(f, anchorNode, OPEN); // An open block brings the newline next to it.
-        const typed = pre ? newlinesBefore(pre, anchorNode, anchorOffset) : block && isOpen(block) && e.inputType !== 'insertParagraph' && lengthOf(editor) ? 1 : 0;
+        const place = caretBeside(f), opens = place ? place[0].localName !== 'li' : block && isOpen(block); // So does a paragraph made beside a block.
+        const typed = pre ? newlinesBefore(pre, anchorNode, anchorOffset) : opens && e.inputType !== 'insertParagraph' && lengthOf(editor) ? 1 : 0;
         if (visibleText(model(f)).length + typed + (e.data?.length ?? 1) > ta.maxLength) return e.preventDefault();
       }
       const outside = f.outside;
@@ -1445,7 +1709,27 @@
       const only = onlyCell(f, range);
       f.table = range && !range.collapsed && ancestor(f, range.startContainer, 'table'); // For the input event below.
       if (!ta.dispatchEvent(new InputEvent('beforeinput', { inputType: e.inputType, data: e.data, cancelable: true, bubbles: true, composed: true }))) return e.preventDefault();
+      const inserts = /^insert(Text|Paragraph|LineBreak|CompositionText)$/.test(e.inputType);
+      const between = [range?.startContainer, range?.endContainer].every((n) => n && gapOf(n)) && !range.collapsed && !f.scripted;
+      const place = inserts && (between ? true : caretBeside(f));
+      if (place) f.lastType = null; // Its own undo step, so that undo takes the paragraph away.
       record(f, e.inputType);
+      if (between && (inserts || /^delete/.test(e.inputType))) { deleteBetween(f); if (!inserts) openGap(f); }
+      if ((between && !inserts && /^delete/.test(e.inputType)) || (/^delete.*(Backward|Forward)$/.test(e.inputType) && deleteBeside(f, /Forward$/.test(e.inputType)))
+        || (e.inputType === 'deleteContentBackward' && range?.collapsed && joinItem(f))) {
+        e.preventDefault();
+        editor.dispatchEvent(new InputEvent('input', { inputType: e.inputType, bubbles: false }));
+        return;
+      }
+      const at = leaveGap(f);
+      if (place && at) {
+        getSelection().collapse(...roomBeside(...at));
+        if (e.inputType === 'insertParagraph') { // The open block is what Enter makes.
+          e.preventDefault();
+          editor.dispatchEvent(new InputEvent('input', { inputType: e.inputType, bubbles: false }));
+          return;
+        }
+      }
       if (only && /^delete/.test(e.inputType) && emptyOnlyCell(f, e.inputType)) return e.preventDefault();
       // Typing over a whole link, inline code, or table is deleting it and then typing. A browser would type in it.
       if (range && !range.collapsed && e.inputType === 'insertText' && ((only && !inCell(only, range)) || [...editor.querySelectorAll('a, :not(pre) > code, table')].some((x) => {
@@ -1472,6 +1756,7 @@
     });
     editor.addEventListener('input', (e) => {
       if (f.applying) return;
+      gapFilled(f);
       f.applying = true;
       try { plainAfterTable(f); } finally { f.applying = false; }
       f.dirty = true;
@@ -1492,10 +1777,20 @@
     editor.addEventListener('focusin', (e) => { if (e.target.localName === 'a') editor.focus({ preventScroll: true }); });
     editor.addEventListener('click', (e) => {
       const link = e.target.closest('a');
+      if (editor.isContentEditable && e.target.closest('summary')) e.preventDefault(); // #editing-locked: it doesn't toggle there.
       if (link) e.preventDefault(); // The browser would follow it in this tab where the content isn't editable.
       e.stopPropagation();
       if (ta.matches(':disabled')) return;
       if (!ta.dispatchEvent(new PointerEvent('click', e))) { e.preventDefault(); return; }
+      const piece = editor.isContentEditable && e.target.closest(APART) && (pieceOf(editor, e.target, true) ?? e.target.closest('hr'));
+      if (piece && getSelection().isCollapsed) { // #editing-locked: a rule or a locked block is selected as a block.
+        dropGaps(f);
+        const r = document.createRange();
+        r.selectNode(piece);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+        showCaret(f);
+      }
       if (!link || !e.isTrusted || !e.detail) return; // A script, or a key.
       const key = navigator.platform.startsWith('Mac') ? e.metaKey : e.ctrlKey;
       const dragged = pressed && Math.hypot(e.clientX - pressed.clientX, e.clientY - pressed.clientY) > 3 && !getSelection().isCollapsed;
@@ -1613,7 +1908,14 @@
   // ---- The IDL members (#the-idl-attributes, #format-method) ----------------------------------------------------------------------------
   // Where the selection starts. In a locked piece, that is where the outermost piece sits.
   const formatNode = (f) => {
-    const range = savedRange(f), n = range && startNode(range);
+    const range = savedRange(f), gap = range?.collapsed && gapOf(range.startContainer);
+    const [parent, offset] = gap ? placeOf(gap) : range ? [range.startContainer, range.startOffset] : [];
+    if (range?.collapsed && parent.localName === 'li' && besideAt(f.editor, parent, offset)) { // #empty-blocks: as at the place where text goes.
+      let [e, i] = textPlace(parent, offset);
+      while (e.nodeType === 1 && e.childNodes[i - 1]) { e = e.childNodes[i - 1]; i = e.childNodes.length; }
+      return e;
+    }
+    const n = range && startNode(range);
     return n && (pieceOf(f.editor, n, true)?.parentNode ?? n);
   };
   const formatNames = [['strong, b', 'bold'], ['em, i', 'italic'], ['a', 'link'], ['h1, h2, h3, h4, h5, h6', 'heading'],
@@ -1664,7 +1966,7 @@
         if (!n) return Object.freeze([]);
         const allowed = allowedOf(this), sel = getSelection();
         // With a caret, bold and italic are what the text typed next would have, which format() can have changed.
-        const typed = sel.isCollapsed && nativeActive.get.call(document) === f.editor && !f.outside;
+        const typed = sel.isCollapsed && !gapOf(sel.anchorNode) && nativeActive.get.call(document) === f.editor && !f.outside;
         return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name)
           && (typed && /^(bold|italic)$/.test(name) && !/^h/.test(ancestor(f, n, 'h1, h2, h3, h4, h5, h6, th')?.localName ?? '') ? document.queryCommandState(name) : ancestor(f, n, selector)))
           .map(([, name]) => name));

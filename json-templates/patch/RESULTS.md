@@ -4,27 +4,55 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**: 262/262 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Passed**: 263/263 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 20 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/json-templates`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+19 tests: 19 passed.
+
+<details markdown="1"><summary>19 passed</summary>
+
+- `json-templates/tests/accessibility.html` (3/3 subtests)
+- `json-templates/tests/binding-values.html` (18/18 subtests)
+- `json-templates/tests/binding.html` (12/12 subtests)
+- `json-templates/tests/csp-headers.html` (3/3 subtests)
+- `json-templates/tests/csp-policies.html` (32/32 subtests)
+- `json-templates/tests/csp.html` (6/6 subtests)
+- `json-templates/tests/data-and-reload.html` (13/13 subtests)
+- `json-templates/tests/idl-details.html` (13/13 subtests)
+- `json-templates/tests/idl.html` (8/8 subtests)
+- `json-templates/tests/in-flight.https.html` (9/9 subtests)
+- `json-templates/tests/interactions.html` (9/9 subtests)
+- `json-templates/tests/loading-details.html` (27/27 subtests)
+- `json-templates/tests/loading.html` (15/15 subtests)
+- `json-templates/tests/rendering.html` (11/11 subtests)
+- `json-templates/tests/request.https.html` (12/12 subtests)
+- `json-templates/tests/security.html` (41/41 subtests)
+- `json-templates/tests/shadow-and-documents.html` (12/12 subtests)
+- `json-templates/tests/template-for.html` (3/3 subtests)
+- `json-templates/tests/when-to-render.html` (16/16 subtests)
+
+</details>
 
 ## Memory safety
 
-**Pending**
+**Passed**: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 330 of 330 tests ran as expected. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Regressions
 
-**Pending**
+**Passed**: All 312 tests ran as expected.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Performance
 

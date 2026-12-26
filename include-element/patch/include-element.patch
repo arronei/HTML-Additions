@@ -1,4 +1,4 @@
-From 7c6b7dde515c4e55ce01b0b9888675dbc042cb95 Mon Sep 17 00:00:00 2001
+From bd3e27a11fe149dc93beae14304cdba080eba864 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:46:54 -0800
 Subject: [PATCH] [Project Incubator] The include element
@@ -21,7 +21,7 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag_descriptions.h            |   6 +
  .../renderer/bindings/generated_in_core.gni   |   2 +
  .../blink/renderer/bindings/idl_in_core.gni   |   1 +
- .../renderer/core/css/css_style_sheet.cc      |  47 ++
+ .../renderer/core/css/css_style_sheet.cc      |  47 +
  .../blink/renderer/core/css/css_style_sheet.h |  23 +
  .../css/resolver/scoped_style_resolver.cc     |  10 +-
  .../core/css/resolver/style_adjuster.cc       |   1 +
@@ -31,8 +31,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/frame/local_frame_view.h    |   7 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/html_attribute_names.json5      |   1 +
- .../core/html/html_include_element.cc         | 765 ++++++++++++++++++
- .../renderer/core/html/html_include_element.h | 109 +++
+ .../core/html/html_include_element.cc         | 816 ++++++++++++++++++
+ .../renderer/core/html/html_include_element.h | 124 +++
  .../core/html/html_include_element.idl        |  16 +
  .../renderer/core/html/html_link_element.cc   |   9 +
  .../renderer/core/html/html_link_element.h    |   9 +
@@ -45,7 +45,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/script/script_loader.h      |  10 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/include-element/README.md    |  89 ++
- .../include-element/REQUIREMENTS.md           | 296 +++++++
+ .../include-element/REQUIREMENTS.md           | 297 +++++++
  .../include-element/accessibility.html        |  59 ++
  .../include-element/baseline-passes.json      |  13 +
  .../include-element/csp-allowlist.html        |  26 +
@@ -56,7 +56,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../include-element/fragments.html            |  52 ++
  .../wpt_internal/include-element/idl.html     | 257 ++++++
  .../include-element/in-flight.https.html      | 149 ++++
- .../include-element/inserting.html            | 138 ++++
+ .../include-element/inserting.html            | 138 +++
  .../include-element/interactions.html         | 121 +++
  .../wpt_internal/include-element/lazy.html    | 120 +++
  .../include-element/load-event.https.html     | 124 +++
@@ -66,7 +66,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/include-element/parsing.html |  65 ++
  .../render-blocking.https.html                | 159 ++++
  .../include-element/rendering.html            |  69 ++
- .../include-element/request.https.html        | 177 ++++
+ .../include-element/request.https.html        | 240 ++++++
  .../include-element/resources/csp-clone.html  |   2 +
  .../include-element/resources/csp-control.js  |   1 +
  .../include-element/resources/csp-external.js |   1 +
@@ -95,7 +95,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../include-element/sanitizing.html           | 246 ++++++
  .../include-element/scoped-styles.html        | 130 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 79 files changed, 4881 insertions(+), 5 deletions(-)
+ 79 files changed, 5011 insertions(+), 5 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.idl
@@ -165,10 +165,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -525,10 +525,10 @@ index 8d8520308276f..a43ec81a50b3e 100644
      "value",
 diff --git a/third_party/blink/renderer/core/html/html_include_element.cc b/third_party/blink/renderer/core/html/html_include_element.cc
 new file mode 100644
-index 0000000000000..4f4987deb8b3d
+index 0000000000000..faf05905adf05
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_include_element.cc
-@@ -0,0 +1,765 @@
+@@ -0,0 +1,816 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -606,14 +606,24 @@ index 0000000000000..4f4987deb8b3d
 +
 +  const KURL& Url() const { return url_; }
 +
-+  void Start(LocalDOMWindow& window) {
++  void Start(LocalDOMWindow& window, bool without_credentials) {
 +    // https://arronei.github.io/HTML-Additions/include-element/spec/#update-the-include
 +    // A CORS request with "same-origin" credentials and an empty destination.
 +    ResourceRequest request(url_);
 +    request.SetRequestContext(mojom::blink::RequestContextType::FETCH);
 +    request.SetRequestDestination(network::mojom::RequestDestination::kEmpty);
 +    request.SetMode(network::mojom::RequestMode::kCors);
-+    request.SetCredentialsMode(network::mojom::CredentialsMode::kSameOrigin);
++    if (without_credentials) {
++      // The fragment around this include came from another origin, and its
++      // style sheets can test what is loaded here. So don't load a page as the
++      // signed-in user sees it, from the server or from the HTTP cache.
++      // Chromium's kOmit would still send a TLS client certificate.
++      request.SetCredentialsMode(
++          network::mojom::CredentialsMode::kOmitBug_775438_Workaround);
++      request.SetCacheMode(mojom::blink::FetchCacheMode::kNoStore);
++    } else {
++      request.SetCredentialsMode(network::mojom::CredentialsMode::kSameOrigin);
++    }
 +
 +    ResourceLoaderOptions options(window.GetCurrentWorld());
 +    options.initiator_info.name = fetch_initiator_type_names::kOther;
@@ -1124,7 +1134,7 @@ index 0000000000000..4f4987deb8b3d
 +  fetcher_ = MakeGarbageCollected<HTMLIncludeFetcher>(*this, pending_url_);
 +  // Start() can fail synchronously, which calls DidFinishFetch().
 +  HTMLIncludeFetcher* fetcher = fetcher_.Get();
-+  fetcher->Start(*window);
++  fetcher->Start(*window, LoadsWithoutCredentials());
 +}
 +
 +void HTMLIncludeElement::DidFinishFetch(HTMLIncludeFetcher* fetcher,
@@ -1189,6 +1199,42 @@ index 0000000000000..4f4987deb8b3d
 +    }
 +  }
 +  return false;
++}
++
++bool HTMLIncludeElement::IsInsideCrossOriginContent() const {
++  // Walks through shadow hosts too, as the spec's shadow-including ancestors.
++  for (const Element* ancestor = ParentOrShadowHostElement(); ancestor;
++       ancestor = ancestor->ParentOrShadowHostElement()) {
++    const auto* include = DynamicTo<HTMLIncludeElement>(ancestor);
++    if (include && include->has_cross_origin_content_) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// static
++void HTMLIncludeElement::SetLoadWithoutCredentials(ContainerNode& root) {
++  for (Element& element : ElementTraversal::DescendantsOf(root)) {
++    if (auto* include = DynamicTo<HTMLIncludeElement>(element)) {
++      include->loads_without_credentials_ = true;
++    } else if (auto* template_element =
++                   DynamicTo<HTMLTemplateElement>(element)) {
++      if (DocumentFragment* content = template_element->content()) {
++        SetLoadWithoutCredentials(*content);
++      }
++    }
++  }
++}
++
++void HTMLIncludeElement::CloneNonAttributePropertiesFrom(
++    const Element& source,
++    NodeCloningData& data) {
++  HTMLElement::CloneNonAttributePropertiesFrom(source, data);
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#include-state
++  const auto& include = To<HTMLIncludeElement>(source);
++  has_cross_origin_content_ = include.has_cross_origin_content_;
++  loads_without_credentials_ = include.loads_without_credentials_;
 +}
 +
 +void HTMLIncludeElement::FailInclude() {
@@ -1278,9 +1324,14 @@ index 0000000000000..4f4987deb8b3d
 +    }
 +  }
 +
++  if (cross_origin || LoadsWithoutCredentials()) {
++    SetLoadWithoutCredentials(*fragment);
++  }
++
 +  // Set before the content is inserted, so that includes inside it can tell
-+  // whether they repeat this one.
++  // whether they repeat this one, and whether to load without credentials.
 +  include_url_ = url;
++  has_cross_origin_content_ = cross_origin;
 +
 +  ReplaceChildrenWithFragment(this, fragment, IGNORE_EXCEPTION);
 +  return true;
@@ -1296,10 +1347,10 @@ index 0000000000000..4f4987deb8b3d
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_include_element.h b/third_party/blink/renderer/core/html/html_include_element.h
 new file mode 100644
-index 0000000000000..352a93b11c82f
+index 0000000000000..ec56fa86ed56a
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_include_element.h
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,124 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1361,6 +1412,8 @@ index 0000000000000..352a93b11c82f
 +  void DidNotifySubtreeInsertionsToDocument() override;
 +  void RemovedFrom(ContainerNode&) override;
 +  void FinishParsingChildren() override;
++  void CloneNonAttributePropertiesFrom(const Element&,
++                                       NodeCloningData&) override;
 +
 +  // https://arronei.github.io/HTML-Additions/include-element/spec/#update-the-include
 +  void UpdateInclude();
@@ -1368,6 +1421,12 @@ index 0000000000000..352a93b11c82f
 +  void AbortFetch();
 +  // https://arronei.github.io/HTML-Additions/include-element/spec/#is-a-repeated-include
 +  bool IsRepeatedInclude(const KURL&) const;
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#is-inside-cross-origin-content
++  bool IsInsideCrossOriginContent() const;
++  bool LoadsWithoutCredentials() const {
++    return loads_without_credentials_ || IsInsideCrossOriginContent();
++  }
++  static void SetLoadWithoutCredentials(ContainerNode& root);
 +  // https://arronei.github.io/HTML-Additions/include-element/spec/#fail-the-include
 +  void FailInclude();
 +  void DispatchError(std::unique_ptr<IncrementLoadEventDelayCount>);
@@ -1393,6 +1452,13 @@ index 0000000000000..352a93b11c82f
 +  Member<BlockingAttribute> blocking_attribute_;
 +  // https://arronei.github.io/HTML-Additions/include-element/spec/#include-include-url
 +  KURL include_url_;
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#include-cross-origin-content
++  // Whether the content last inserted came from another origin.
++  bool has_cross_origin_content_ = false;
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#include-loads-without-credentials
++  // Whether this include arrived in a fragment from another origin. It keeps
++  // that when it's cloned or moved.
++  bool loads_without_credentials_ = false;
 +  // The URL being fetched, or waited for by a lazy include.
 +  KURL pending_url_;
 +  Member<HTMLIncludeFetcher> fetcher_;
@@ -1758,7 +1824,7 @@ index 90770fa9e1fa2..c50cd11c83e7e 100644
        origin_trial_feature_name: "IncomingCallNotifications",
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/README.md b/third_party/blink/web_tests/wpt_internal/include-element/README.md
 new file mode 100644
-index 0000000000000..152d7e4fca2c5
+index 0000000000000..8449092bc5467
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/include-element/README.md
 @@ -0,0 +1,89 @@
@@ -1795,7 +1861,7 @@ index 0000000000000..152d7e4fca2c5
 +with the include sanitizer configuration, built from the browser's own safe default.
 +
 +The files named `.https` use a service worker ([resources/sw/](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/resources/sw/)), which needs a secure context. The
-+worker stands in for the server: it logs every request with its mode, credentials mode and destination, answers with
++worker stands in for the server: it logs every request with its mode, credentials mode, cache mode and destination, answers with
 +the status, type and body a test asks for, and holds a response back until the test releases it. The subtests about
 +the window's `load` event and the first rendering load a host page in a frame; the page records its first animation
 +frame, `DOMContentLoaded`, the window's `load`, and each include's event, in order.
@@ -1806,7 +1872,7 @@ index 0000000000000..152d7e4fca2c5
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/idl.html) | `HTMLIncludeElement`: the interface and where it is exposed, every way of creating the element, customized built-in elements and their reactions, `src` as a URL (base URL, `USVString`), `loading` limited to `eager` and `lazy`, `blocking` as a `DOMTokenList` that supports `render`, `unsafe` as a boolean, and the spec's IDL example. |
 +| [loading.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/loading.html) | The fragment replaces the fallback and `load` fires; `error` fires for a 404, a response that isn't HTML, a bad URL, and a cross-origin response without CORS, from a task, and the fallback stays. The events are plain and trusted. Loading when connected, not again when moved, again after a failure, when `src` is set, changed, set to the same value, or removed, and not while disconnected. |
 +| [in-flight.https.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/in-flight.https.html) | With responses held back by a service worker: the fallback shows until the response arrives, a new `src` aborts the fetch in progress, the previous fragment stays meanwhile and after a failure, `unsafe` is read when the content is inserted, and removing `src` or disconnecting cancels the fetch. |
-+| [request.https.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/request.https.html) | What the service worker sees: a CORS GET with same-origin credentials and an empty destination; no request for a moved, repeated, disconnected or waiting lazy include; nothing fetched for what the sanitizer removes. Statuses, `Content-Type` headers, a response that breaks off, a 204 response, the response's URL deciding "another origin", and `src` parsed with the document's encoding. |
++| [request.https.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/request.https.html) | What the service worker sees: a CORS GET with same-origin credentials and an empty destination; no credentials and no HTTP cache for an include inside a fragment from another origin; no request for a moved, repeated, disconnected or waiting lazy include; nothing fetched for what the sanitizer removes. Statuses, `Content-Type` headers, a response that breaks off, a 204 response, the response's URL deciding "another origin", and `src` parsed with the document's encoding. |
 +| [response.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/response.html) | Only `text/html` is included, whatever its case or parameters; fragments are decoded as UTF-8 whatever the `charset` or `<meta>` says, a UTF-8 byte order mark is removed, invalid bytes become U+FFFD; empty and text-only fragments; `blob:` URLs. |
 +| [fragments.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/fragments.html) | `#id` includes that element and its subtree, percent-decoded; a missing ID fails; no fragment includes everything, with leading styles kept; relative URLs resolve against the page. |
 +| [inserting.html](https://github.com/arronei/HTML-Additions/blob/main/include-element/tests/inserting.html) | The fragment is parsed with the include as its context, with no declarative shadow roots; `#id` picks the first element in tree order, before sanitizing, and not from template contents; an unsafe fragment's scripts run when it is inserted; the fragment replaces every child. |
@@ -1853,10 +1919,10 @@ index 0000000000000..152d7e4fca2c5
 +  and a lazy include whose fallback has no box never loads.
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/include-element/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..a657d06e47d19
+index 0000000000000..02e59d288c08e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/include-element/REQUIREMENTS.md
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,297 @@
 +# The include element: requirements and tests
 +
 +Every testable requirement in the [Include Element spec](https://arronei.github.io/HTML-Additions/include-element/spec/), section by section, with the subtests that
@@ -1932,6 +1998,7 @@ index 0000000000000..a657d06e47d19
 +| INC-38 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | Step 6: in the Lazy state, "wait until the fallback is near the viewport": nothing is requested while waiting. | lazy.html: "a lazy include far below the viewport waits, and loads when its fallback is scrolled into view"; request.https.html: "no request is sent for a lazy include until its fallback is near the viewport"; loading.html: "a lazy include loads when its fallback is near the viewport" | automated, automated (service worker) | covered |
 +| INC-39 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | Step 6: "If element's src attribute changes, or element becomes disconnected, while waiting, then stop these steps; the change starts them again." | lazy.html: "changing src while a lazy include waits makes it wait for the new URL instead", "a lazy include removed while it waits doesn't load until it is connected again" | automated | covered |
 +| INC-40 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | Step 8: the request's mode is "cors", its credentials mode is "same-origin", its destination is the empty string, and its URL is `url` (a GET). | request.https.html: "the request is a CORS GET with same-origin credentials and an empty destination", "a fragment from another origin that CORS allows is included, sanitized, with its styles scoped"; loading.html: "error fires for a cross-origin response without CORS headers, and the fallback stays" | automated (service worker), automated | covered |
++| INC-120 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | "If element's loads without credentials is true, or element is inside cross-origin content", the request's credentials mode is "omit" and its cache mode is "no-store": for an include at any depth inside a fragment from another origin, also when its own URL is on the page's origin. | request.https.html: "includes inside a fragment from another origin load without credentials, at any depth", "after a fragment from another origin is replaced by one from the page's origin, nested includes load with credentials again", "an include that came in a fragment from another origin loads without credentials also when it is cloned or moved" | automated (service worker) | covered |
 +| INC-41 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | Step 8: the request's client is the node document's relevant settings object. | request.https.html: every subtest: the host page's service worker sees the include's requests, which it only does for requests whose client it controls. Nothing else about the client is observable. | automated (service worker) | proxy |
 +| INC-42 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | Fail when "response is a network error". | loading.html: "error fires for a cross-origin response without CORS headers, and the fallback stays"; csp-connect-src.tentative.html (tentative) | automated | covered |
 +| INC-43 | [#updating-the-include](https://arronei.github.io/HTML-Additions/include-element/spec/#updating-the-include) | Fail when "response's status is not an ok status"; any 2xx status is included. | loading.html: "error fires for a 404 response, and the fallback stays"; request.https.html: "a response with a 500 status, even with an HTML body fails", "a response with a 404 status with an HTML body fails", "a response with a 201 status is included" | automated, automated (service worker) | covered |
@@ -4558,10 +4625,10 @@ index 0000000000000..eb4cbbde54847
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/request.https.html b/third_party/blink/web_tests/wpt_internal/include-element/request.https.html
 new file mode 100644
-index 0000000000000..c0b4c2bd6165e
+index 0000000000000..b7a7a4051424d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/include-element/request.https.html
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,240 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>include element: the request, and what the response's status, type and URL decide</title>
@@ -4714,6 +4781,69 @@ index 0000000000000..c0b4c2bd6165e
 +    assert_equals(host.$('#cors script'), null, 'and it should be sanitized (#inserting, step 6)');
 +    assert_equals(host.win.includeCorsScriptRan, undefined, 'so its script should not run (#inserting, step 6)');
 +  }, 'a fragment from another origin that CORS allows is included, sanitized, with its styles scoped');
++
++  const ANONYMOUS = '(#updating-the-include: "If element\'s loads without credentials is true, or element is inside cross-origin content, then set request\'s credentials mode to omit and its cache mode to no-store")';
++
++  promise_test(async (t) => {
++    const worker = await serviceWorker(t);
++    const deep = swFragment('<p id="deep-in">Deep</p>', {}, 'deep');
++    const nested = swFragment(`<p id="nested-in">Nested</p><include id="deep" src="${deep}"></include>`, {}, 'nested');
++    const same = swFragment('<p>Same</p>', {}, 'same');
++    const host = await hostPage(t, `
++      <include id="outer" src="${swCrossOriginFragment(`<include id="nested" src="${nested}">fallback</include>`)}"></include>
++      <include id="own" src="${swFragment(`<include id="control" src="${same}"></include>`)}"></include>`);
++    assert_true(await host.logged('load control'), 'precondition: an include inside a fragment from the page\'s origin loads (#updating-the-include)');
++    const [control] = await worker.requestsFor(same);
++    assert_equals(control.credentials, 'same-origin', 'precondition: and its request has same-origin credentials (#updating-the-include)');
++    assert_true(await host.logged('load nested'), 'an include inside a fragment from another origin should still load (#updating-the-include)');
++    assert_true(await host.logged('load deep'), 'and so should one inside what it loaded (#updating-the-include)');
++    for (const [url, what] of [[nested, 'an include inside a fragment from another origin'], [deep, 'an include further inside, in a fragment from the page\'s own origin']]) {
++      const requests = await worker.requestsFor(url);
++      assert_equals(requests.length, 1, `exactly one request should be sent for ${what}`);
++      assert_equals(requests[0].credentials, 'omit', `the request for ${what} should send no credentials, though its URL is on the page's own origin ${ANONYMOUS}`);
++      assert_equals(requests[0].cache, 'no-store', `and it should not use the HTTP cache, which may hold a response to a request with credentials ${ANONYMOUS}`);
++    }
++  }, 'includes inside a fragment from another origin load without credentials, at any depth');
++
++  promise_test(async (t) => {
++    const worker = await serviceWorker(t);
++    const first = swFragment('<p>First</p>', {}, 'first');
++    const second = swFragment('<p>Second</p>', {}, 'second');
++    const host = await hostPage(t, `<include id="outer" src="${swCrossOriginFragment(`<include id="one" src="${first}"></include>`)}"></include>`);
++    assert_true(await host.logged('load one'), 'precondition: an include inside a fragment from another origin loads (#updating-the-include)');
++    assert_equals((await worker.requestsFor(first))[0].credentials, 'omit', `precondition: without credentials ${ANONYMOUS}`);
++    host.$('#outer').setAttribute('src', swFragment(`<include id="two" src="${second}"></include>`));
++    assert_true(await host.logged('load two'), 'an include inside the new fragment, from the page\'s origin, should load (#updating-the-include)');
++    assert_equals((await worker.requestsFor(second))[0].credentials, 'same-origin', 'its request should have same-origin credentials: what counts is where the content last inserted came from (#include-state)');
++  }, 'after a fragment from another origin is replaced by one from the page\'s origin, nested includes load with credentials again');
++
++  promise_test(async (t) => {
++    const worker = await serviceWorker(t);
++    const nested = swFragment('<p>Nested</p>', {}, 'nested');
++    const later = swFragment('<p>Later</p>', {}, 'later');
++    const host = await hostPage(t, `<include id="outer" src="${swCrossOriginFragment(`<include id="nested" src="${nested}"></include>`)}"></include><aside></aside>`);
++    assert_true(await host.logged('load nested'), 'precondition: an include inside a fragment from another origin loads (#updating-the-include)');
++    assert_equals((await worker.requestsFor(nested))[0].credentials, 'omit', `precondition: without credentials ${ANONYMOUS}`);
++
++    const copy = host.$('#nested').cloneNode();
++    copy.id = 'copy';
++    host.$('aside').append(copy);
++    assert_true(await host.logged('load copy'), 'a clone of the nested include, outside the outer one, should load (#when-to-load)');
++    const outer_copy = host.$('#outer').cloneNode(true);
++    outer_copy.removeAttribute('src'); // So that only the copy of the nested include loads.
++    outer_copy.querySelector('include').id = 'deep-copy';
++    host.$('aside').append(outer_copy);
++    assert_true(await host.logged('load deep-copy'), 'the nested include in a clone of the outer one should load (#when-to-load)');
++    const requests = await worker.requestsFor(nested);
++    assert_array_equals(requests.map((request) => request.credentials), ['omit', 'omit', 'omit'], `the clones should load without credentials too: "Cloning an include element copies its ... loads without credentials" (#include-state) ${ANONYMOUS}`);
++
++    const moved = host.$('#nested');
++    host.$('aside').append(moved);
++    moved.id = 'moved';
++    moved.setAttribute('src', later);
++    assert_true(await host.logged('load moved'), 'the nested include, moved out of the outer one, should load its new src (#when-to-load)');
++    assert_equals((await worker.requestsFor(later))[0].credentials, 'omit', `and it should still load without credentials, "wherever it is moved later" (#include-state) ${ANONYMOUS}`);
++  }, 'an include that came in a fragment from another origin loads without credentials also when it is cloned or moved');
 +
 +  promise_test(async (t) => {
 +    const worker = await serviceWorker(t);
@@ -5026,7 +5156,7 @@ index 0000000000000..541822c0b8632
 +.from-link-sheet { color: rgb(0, 128, 128); }
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/sw/control.js b/third_party/blink/web_tests/wpt_internal/include-element/resources/sw/control.js
 new file mode 100644
-index 0000000000000..e2d6a491eb8d9
+index 0000000000000..b9940bf7a1810
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/sw/control.js
 @@ -0,0 +1,100 @@
@@ -5057,7 +5187,7 @@ index 0000000000000..e2d6a491eb8d9
 +}
 +
 +// Registers the worker, waits until it is active, and unregisters it when the subtest ends. Resolves with
-+//   requests(): the requests the worker has seen, as a promise for [{ url, mode, credentials, destination, method }];
++//   requests(): the requests the worker has seen, as a promise for [{ url, mode, credentials, destination, method, cache }];
 +//   requestsFor(url): those for exactly that URL (compared without a #fragment);
 +//   release(name): sends the responses held with hold=name (all held responses when name is omitted).
 +async function serviceWorker(t) {
@@ -5204,13 +5334,13 @@ index 0000000000000..9f23dff882991
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/include-element/resources/sw/worker.js b/third_party/blink/web_tests/wpt_internal/include-element/resources/sw/worker.js
 new file mode 100644
-index 0000000000000..a88d932892e4b
+index 0000000000000..2b4e782c83c42
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/include-element/resources/sw/worker.js
 @@ -0,0 +1,65 @@
 +// A service worker for the include element tests. It stands in for the server, which the tests can't otherwise
 +// control: it records every request that reaches it from the pages it controls (resources/sw/host*.html), with the
-+// request's mode, credentials mode and destination, and it answers requests for resources/sw/fragment with whatever
++// request's mode, credentials mode, cache mode and destination, and it answers requests for resources/sw/fragment with whatever
 +// the URL's parameters ask for.
 +//
 +//   fragment?html=…          the body, as text (UTF-8). Default: empty.
@@ -5225,7 +5355,7 @@ index 0000000000000..a88d932892e4b
 +//   leaves the browser, and the page sees a response from that origin that CORS allows.
 +//
 +// Messages, each with a MessagePort for the answer:
-+//   { type: 'log' }                  answers with the requests so far: { url, mode, credentials, destination, method }.
++//   { type: 'log' }                  answers with the requests so far: { url, mode, credentials, destination, method, cache }.
 +//   { type: 'release', name }        sends the responses held under that name (every held response without a name).
 +//   { type: 'reset' }                forgets the log.
 +'use strict';
@@ -5236,7 +5366,7 @@ index 0000000000000..a88d932892e4b
 +self.addEventListener('fetch', (event) => {
 +  const request = event.request;
 +  const url = new URL(request.url);
-+  log.push({ url: url.href, mode: request.mode, credentials: request.credentials, destination: request.destination, method: request.method });
++  log.push({ url: url.href, mode: request.mode, credentials: request.credentials, destination: request.destination, method: request.method, cache: request.cache });
 +  const own = url.origin === self.location.origin && url.pathname.endsWith('/resources/sw/fragment');
 +  const other = url.origin !== self.location.origin && url.pathname.endsWith('/include-sw-cross-origin');
 +  if (!own && !other) return;
@@ -5780,10 +5910,10 @@ index 0000000000000..2c02279b20e2d
 +  }, 'an unsafe fragment from another origin is not scoped, while a sanitized one is');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5791,7 +5921,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

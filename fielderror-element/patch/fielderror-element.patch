@@ -1,4 +1,4 @@
-From 74409e61465c8e1728538eb45f66b08f92034445 Mon Sep 17 00:00:00 2001
+From 68795f7020488faa74456ddb263a75b0b7731cca Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 21:31:56 -0800
 Subject: [PATCH] [Project Incubator] The fielderror element
@@ -24,12 +24,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/css/selector_checker.cc     |   9 +
  .../blink/renderer/core/dom/document.cc       |   7 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../html/forms/html_field_error_element.cc    | 790 ++++++++++++++++++
+ .../html/forms/html_field_error_element.cc    | 821 ++++++++++++++++++
  .../html/forms/html_field_error_element.h     | 131 +++
  .../html/forms/html_field_error_element.idl   |  15 +
  .../html_form_control_element_with_state.cc   |   6 +
  .../core/html/forms/html_form_element.cc      |  14 +
- .../core/html/forms/listed_element.cc         |  12 +
+ .../core/html/forms/listed_element.cc         |  26 +
  .../core/html/html_attribute_names.json5      |   3 +
  .../renderer/core/html/html_tag_names.json5   |   7 +
  .../renderer/core/html/resources/html.css     |  14 +
@@ -49,13 +49,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../fielderror-element/manual/manual.css      |  12 +
  .../fielderror-element/manual/manual.js       |  73 ++
  .../fielderror-element/parsing.html           |  26 +
- .../fielderror-element/pointer.html           | 291 +++++++
+ .../fielderror-element/pointer.html           | 303 +++++++
  .../browser-message-direction-ref.html        |  12 +
  .../reftests/browser-message-direction.html   |  31 +
  .../reftests/browser-message-ref.html         |  14 +
  .../reftests/browser-message.html             |  32 +
  .../fielderror-element/rendering.html         | 134 +++
- .../fielderror-element/report-validity.html   | 177 ++++
+ .../fielderror-element/report-validity.html   | 187 ++++
  .../fielderror-element/reset.html             |  82 ++
  .../fielderror-element/resources/helpers.js   |  83 ++
  .../fielderror-element/submission.html        | 209 +++++
@@ -64,7 +64,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/fielderror-element/when.html | 302 +++++++
  .../fielderror-element/which.html             | 180 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 52 files changed, 4025 insertions(+)
+ 52 files changed, 4092 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.h
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.idl
@@ -111,10 +111,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -340,10 +340,10 @@ index 4f06276fb30f3..19dc428da757a 100644
    "forms/html_form_control_element.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/html_field_error_element.cc b/third_party/blink/renderer/core/html/forms/html_field_error_element.cc
 new file mode 100644
-index 0000000000000..77a25176dc785
+index 0000000000000..0a5cf5312b91e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_field_error_element.cc
-@@ -0,0 +1,790 @@
+@@ -0,0 +1,821 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -365,8 +365,10 @@ index 0000000000000..77a25176dc785
 +#include "third_party/blink/renderer/core/dom/space_split_string.h"
 +#include "third_party/blink/renderer/core/dom/text.h"
 +#include "third_party/blink/renderer/core/dom/tree_scope.h"
++#include "third_party/blink/renderer/core/editing/editor.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
 +#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/core/frame/local_frame.h"
 +#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h"
 +#include "third_party/blink/renderer/core/html/forms/html_form_element.h"
@@ -525,6 +527,26 @@ index 0000000000000..77a25176dc785
 +    HTMLFieldErrorElement::InvalidateAll(*GetSupplementable());
 +  }
 +
++  // Runs UpdateBeforeStyle() after the editing command that is running now,
++  // also when nothing else needs a style update by then.
++  void ScheduleUpdate() {
++    if (update_scheduled_) {
++      return;
++    }
++    update_scheduled_ = true;
++    GetSupplementable()
++        ->GetTaskRunner(TaskType::kUserInteraction)
++        ->PostTask(FROM_HERE, BindOnce(&FieldErrorRegistry::UpdateSoon,
++                                       WrapWeakPersistent(this)));
++  }
++
++  void UpdateSoon() {
++    update_scheduled_ = false;
++    if (needs_update_) {
++      HTMLFieldErrorElement::InvalidateAll(*GetSupplementable());
++    }
++  }
++
 +  void Trace(Visitor* visitor) const override {
 +    visitor->Trace(elements_);
 +    visitor->Trace(report_requested_);
@@ -543,6 +565,7 @@ index 0000000000000..77a25176dc785
 + private:
 +  Member<FieldErrorWaitListener> wait_listener_;
 +  bool end_of_wait_scheduled_ = false;
++  bool update_scheduled_ = false;
 +};
 +
 +const char FieldErrorRegistry::kSupplementName[] = "FieldErrorRegistry";
@@ -992,6 +1015,14 @@ index 0000000000000..77a25176dc785
 +      !document.Lifecycle().StateAllowsTreeMutations()) {
 +    return;
 +  }
++  // An editing command updates style while it holds DOM positions, which a
++  // change to the DOM would make invalid. Typing changes validity, so this is
++  // common. The message waits until the command is done.
++  const LocalFrame* frame = document.GetFrame();
++  if (frame && frame->GetEditor().IsEditingInProgress()) {
++    registry->ScheduleUpdate();
++    return;
++  }
 +  registry->needs_update_ = false;
 +  HeapVector<Member<HTMLFieldErrorElement>> elements;
 +  for (HTMLFieldErrorElement* error : registry->elements_) {
@@ -1363,7 +1394,7 @@ index 3449111456082..eca2dbfec6591 100644
    if (active_webmcp_tool_) {
      active_webmcp_tool_->CallDoneCallback(base::unexpected(
 diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
-index 3b3977bd454ec..91dc211024225 100644
+index 3b3977bd454ec..39e7030fd17c5 100644
 --- a/third_party/blink/renderer/core/html/forms/listed_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/listed_element.cc
 @@ -38,6 +38,7 @@
@@ -1374,7 +1405,28 @@ index 3b3977bd454ec..91dc211024225 100644
  #include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h"
-@@ -695,6 +696,12 @@ void ListedElement::ShowValidationMessage() {
+@@ -683,6 +684,20 @@ bool ListedElement::checkValidity(List* unhandled_invalid_controls) {
+       unhandled_invalid_controls && element.isConnected() &&
+       original_document == element.GetDocument())
+     unhandled_invalid_controls->push_back(this);
++  // Project Incubator: a control that isn't connected gets no bubble, but the
++  // report validity steps still report it, so its report requested is set for
++  // the fielderror elements in its tree.
++  // https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble
++  // TODO: arronei: for the controls of a form that isn't connected this is
++  // set per control, not in one step after the last invalid event.
++  if (RuntimeEnabledFeatures::FieldErrorElementEnabled() &&
++      dispatch_result == DispatchEventResult::kNotCanceled &&
++      unhandled_invalid_controls && !element.isConnected() &&
++      original_document == element.GetDocument()) {
++    List disconnected_control;
++    disconnected_control.push_back(this);
++    HTMLFieldErrorElement::SetReportRequested(disconnected_control);
++  }
+   return false;
+ }
+ 
+@@ -695,6 +710,12 @@ void ListedElement::ShowValidationMessage() {
      Element& host = GetHostOrFocusDelegate();
      host.Focus();
    }
@@ -1387,7 +1439,7 @@ index 3b3977bd454ec..91dc211024225 100644
    UpdateVisibleValidationMessage();
  }
  
-@@ -705,6 +712,8 @@ bool ListedElement::reportValidity() {
+@@ -705,6 +726,8 @@ bool ListedElement::reportValidity() {
      return is_valid;
    DCHECK_EQ(unhandled_invalid_controls.size(), 1u);
    DCHECK_EQ(unhandled_invalid_controls[0].Get(), this);
@@ -1396,7 +1448,7 @@ index 3b3977bd454ec..91dc211024225 100644
    ShowValidationMessage();
    return false;
  }
-@@ -729,6 +738,9 @@ bool ListedElement::IsNotCandidateOrValid() {
+@@ -729,6 +752,9 @@ bool ListedElement::IsNotCandidateOrValid() {
  
  void ListedElement::SetNeedsValidityCheck() {
    HTMLElement& element = ToHTMLElement();
@@ -1569,7 +1621,7 @@ index 90770fa9e1fa2..a86281dbcc30b 100644
      // iterations. This shipped in M148 and the flag can be removed in M150.
 diff --git a/third_party/blink/web_tests/wpt_internal/fielderror-element/README.md b/third_party/blink/web_tests/wpt_internal/fielderror-element/README.md
 new file mode 100644
-index 0000000000000..d7f27576ae455
+index 0000000000000..f42874fb0f8a2
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/fielderror-element/README.md
 @@ -0,0 +1,71 @@
@@ -1594,7 +1646,7 @@ index 0000000000000..d7f27576ae455
 +## Automated tests
 +
 +These use [testharness.js](https://web-platform-tests.org/writing-tests/testharness.html), so they run from this
-+repository's test runner or a web-platform-tests server, not from this site. [Tests](../../#tests) says how. Select a test
++repository's test runner or a web-platform-tests server, not from this site. [Tests](../../tests/) says how. Select a test
 +to read it. Each assertion message says what the spec expects and which section says so. They share
 +[resources/helpers.js](https://github.com/arronei/HTML-Additions/blob/main/fielderror-element/tests/resources/helpers.js). The tests never compare the browser's own message with fixed words, because those
 +depend on the browser and its language: they compare it with `validationMessage`.
@@ -1631,7 +1683,7 @@ index 0000000000000..d7f27576ae455
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill fielderror-element` runs these tests against the polyfill: 166 of the 213 subtests pass, 45
++`node tools/run-tests.mjs --polyfill fielderror-element` runs these tests against the polyfill: 167 of the 214 subtests pass, 45
 +are in [expected-failures.json](../polyfill/expected-failures.json), and 2, about taps, are in
 +[varying-results.json](../polyfill/varying-results.json), because they fail in most runs and pass in some. None is a limit of script.
 +
@@ -1646,7 +1698,7 @@ index 0000000000000..d7f27576ae455
 +[REQUIREMENTS.md](REQUIREMENTS.md#polyfill-differences-found-by-the-subtests) has the subtests for each.
 diff --git a/third_party/blink/web_tests/wpt_internal/fielderror-element/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/fielderror-element/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..fe2ee745d8e08
+index 0000000000000..c44179ab3c770
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/fielderror-element/REQUIREMENTS.md
 @@ -0,0 +1,217 @@
@@ -1669,10 +1721,10 @@ index 0000000000000..fe2ee745d8e08
 +language, the accessible description, the invalid state, and what is announced: a person checks them, because no script or
 +testdriver command can), **0 gaps**, **8 untestable**.
 +
-+The tests have 213 subtests in 16 files, 2 of them reftests (each case of a loop counts as one). In a browser without the
++The tests have 214 subtests in 16 files, 2 of them reftests (each case of a loop counts as one). In a browser without the
 +element 4 pass: the no-regression guards in [baseline-passes.json](baseline-passes.json), all in parsing.html. With the
-+polyfill 166 pass, 45 are expected failures, and 2 fail in most runs and pass in some. Of those 47, 0 are limits of script, 40 are polyfill
-+gaps, and 7 are polyfill bugs ([below](#polyfill-differences-found-by-the-subtests)). A scratch script that fills those gaps passes all 213, so every
++polyfill 167 pass, 45 are expected failures, and 2 fail in most runs and pass in some. Of those 47, 0 are limits of script, 40 are polyfill
++gaps, and 7 are polyfill bugs ([below](#polyfill-differences-found-by-the-subtests)). A scratch script that fills those gaps passed the first 213, so every
 +subtest can pass.
 +
 +Before the requirement-by-requirement pass of 2026-12-23 the tests had 31 subtests in 6 files. None passed in a browser without
@@ -1729,7 +1781,7 @@ index 0000000000000..fe2ee745d8e08
 +| FE-41 | [#what](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#what) | The fallback content is a `span` element with "`dir=auto`". It is inline, so the message starts from the side that the element's own direction gives, and an element's own contents don't get `dir=auto`. | reftests/browser-message-direction.html | automated | covered |
 +| FE-42 | [#what](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#what) | The `span` element's language "is that of the browser message if the user agent wrote it". | [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) step 9 | manual | partly: script can't see into the user agent shadow tree or tell the message's language |
 +| FE-81 | [#what](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#what) | … "and the reported control's if the page did, as with `setCustomValidity()`". | [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) step 10 | manual | partly: as above |
-+| FE-43 | [#bubble](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble) | Step 1: report requested is set "for each control that is about to be reported", not only the one that gets the focus or a bubble, and also when it can't be focused. | report-validity.html: "form.reportValidity() shows every message, not only that of the control that gets the focus", "reportValidity() on a control that is not rendered shows its message", "a fielderror element that is inserted after the report shows", "form.reportValidity() shows the messages in a form with novalidate"; submission.html: "the message of a control that is not rendered shows after a submission" | automated + testdriver | covered |
++| FE-43 | [#bubble](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble) | Step 1: report requested is set "for each control that is about to be reported", not only the one that gets the focus or a bubble, and also when it can't be focused. | report-validity.html: "form.reportValidity() shows every message, not only that of the control that gets the focus", "reportValidity() on a control that is not rendered shows its message", "a fielderror element that is inserted after the report shows", "form.reportValidity() shows the messages in a form with novalidate", "reportValidity() on a control that is not connected counts when the control is put in the document"; submission.html: "the message of a control that is not rendered shows after a submission" | automated + testdriver | covered |
 +| FE-44 | [#bubble](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble) | Step 1: only controls "whose `invalid` event was not canceled". Nothing in it sets report requested to false. | when.html: "canceling the invalid event stops the report of reportValidity(), not of a submission"; report-validity.html: "with form.reportValidity(), canceling the invalid event of one control stops the message of that control only", "with reportValidity(), a control's message is not showing yet in its own invalid event", "a later report that is canceled doesn't hide the message", "reportValidity() on a control that is valid doesn't undo an earlier report"; submission.html: "canceling every invalid event of a submission leaves the messages and stops the focus change" | automated | covered |
 +| FE-76 | [#bubble](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble) | Step 1 "is one step for all of them, after the last `invalid` event has been fired". | report-validity.html: "with form.reportValidity(), no message shows before the last invalid event, also not that of an earlier control" | automated | covered |
 +| FE-45 | [#bubble](https://arronei.github.io/HTML-Additions/fielderror-element/spec/#bubble) | Step 3: no message of the browser's own for a control whose `fielderror` element is "reporting and visibly rendered". | [manual/bubble-manual.html](manual/bubble-manual.html) steps 1, 5, and 6; native demo, by eye | manual | partly: neither script nor testdriver can see the bubble |
@@ -2792,10 +2844,10 @@ index 0000000000000..9dd79612b2c8f
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/fielderror-element/pointer.html b/third_party/blink/web_tests/wpt_internal/fielderror-element/pointer.html
 new file mode 100644
-index 0000000000000..ba089896d7f14
+index 0000000000000..45c969a9a5ae2
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/fielderror-element/pointer.html
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,303 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>fielderror element: messages wait for a click</title>
@@ -2955,8 +3007,19 @@ index 0000000000000..ba089896d7f14
 +      during = [released, $('i').matches(':user-invalid'), reported_now($('e'))];
 +    })));
 +    assert_not_reported($('e'), 'while typing');
-+    await new test_driver.Actions().pointerMove(...at($('b'))).pointerDown()
-+      .addTick().keyDown(TAB).addTick().keyUp(TAB).addTick(500).addTick().pointerUp().send();
++    if (window.eventSender) {
++      // Chromium's own test runner can't mix keys and the pointer in one sequence of actions. Its eventSender sends the same input.
++      eventSender.dragMode = false; // Otherwise it holds events back until the button is up.
++      eventSender.mouseMoveTo(...at($('b')));
++      eventSender.mouseDown();
++      eventSender.keyDown('Tab');
++      await new Promise((resolve) => t.step_timeout(resolve, 500));
++      eventSender.mouseUp();
++      eventSender.dragMode = true;
++    } else {
++      await new test_driver.Actions().pointerMove(...at($('b'))).pointerDown()
++        .addTick().keyDown(TAB).addTick().keyUp(TAB).addTick(500).addTick().pointerUp().send();
++    }
 +    assert_array_equals(during, [false, true, true],
 +      'pointer released, :user-invalid, :reported: the wait is only for a press that itself moved the focus out of the control (#when)');
 +  }, 'leaving the field with the Tab key shows the message even if a pointer happens to be pressed');
@@ -3050,6 +3113,7 @@ index 0000000000000..ba089896d7f14
 +    await frames();
 +    const during = [got, 'pointerup' in seen || 'dragend' in seen, reported_now($('e'))];
 +    await sent; // So the button is up again before the next subtest.
++    if (window.eventSender) eventSender.mouseUp(); // Chromium's own test runner ends a drag only this way.
 +    await frames();
 +    assert_array_equals(during, [true, false, true],
 +      'pointercancel fired, the drag ended, :reported: no click event follows, so the wait ends when the pointer is canceled, not when the drag ends (#when)');
@@ -3342,10 +3406,10 @@ index 0000000000000..1598cf9b9f0df
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/fielderror-element/report-validity.html b/third_party/blink/web_tests/wpt_internal/fielderror-element/report-validity.html
 new file mode 100644
-index 0000000000000..f1b3547863a0d
+index 0000000000000..15434d182ff55
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/fielderror-element/report-validity.html
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,187 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>fielderror element: reportValidity() and report requested</title>
@@ -3386,6 +3450,16 @@ index 0000000000000..f1b3547863a0d
 +      assert_not_reported($('e'), 'a control that is valid (#when)');
 +    }, `reportValidity() shows the message of a ${name} and leaves :user-invalid as it is; checkValidity() shows nothing`);
 +  }
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, '<div id="place"></div>');
++    const part = document.createElement('div');
++    part.innerHTML = '<input id="c" required><fielderror id="e" for="c">m</fielderror><input id="d" required><fielderror id="ed" for="d">m</fielderror>';
++    assert_false(part.querySelector('#c').reportValidity(), 'precondition: the control, which isn\'t connected, is not valid');
++    $('place').append(part);
++    assert_reported($('e'), 'reportValidity() on a control that isn\'t connected counts, so its message shows once it is in the document (#bubble)');
++    assert_not_reported($('ed'), 'the control beside it, which wasn\'t reported, shows no message (#when)');
++  }, 'reportValidity() on a control that is not connected counts when the control is put in the document');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, TWO);
@@ -4664,10 +4738,10 @@ index 0000000000000..e350f0c305c1c
 +  }, 'inserting or moving an element changes which one shows');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -4675,7 +4749,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

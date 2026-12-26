@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=include-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory, review; see the results page. |
+| Status | **Built; passed 197 of 198 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `IncludeElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 194/195 proposal tests; web_tests: 21 tests ran as expected, 1 didn't: New failures: wpt_internal/include-element/fragment-navigation.tentative.https.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 402 tests ran as expected, 3 didn't: 1 of them also fail without the feature. New failures: wpt_internal/include-element/fragment-navigation.tentative.https.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 381 tests ran as expected, 2 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 197/198 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/include-element/fragment-navigation.tentative.https.html. 21 of the patch's 22 own web test files pass. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -85,7 +85,6 @@ Adds the `include` element, which fetches an HTML fragment and puts it in the pa
 - Fragment navigation to an element inside an include that loads later (fragment-navigation.tentative.https.html) isn't implemented; the spec has no step for it.
 - A fragment that arrives while the parser is still adding the include's fallback children is inserted, and the parser may then add the rest of the fallback after it.
 - Which CSP directive governs the request is an open issue in the spec; the request uses the fetch request context (connect-src).
-- Not verified by building: the patch was written without a compiler.
 
 ## Before you start
 
@@ -276,6 +275,11 @@ Brought up to the spec and the 194-subtest tests of 37b8e86.
 **Tests**
 
 - `wpt_internal` resynced from tests/, and `edge-cases.html` extended.
+
+**Since then**
+
+- Includes that came in a fragment from another origin load without credentials and without the HTTP cache, also when they are cloned or moved, or are nested deeper.
+- Not compiled yet.
 
 ## Feedback
 

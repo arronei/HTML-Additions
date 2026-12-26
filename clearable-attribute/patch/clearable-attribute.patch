@@ -34,17 +34,21 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/clear_button_element.h    |  63 +++
  .../core/html/forms/file_input_type.cc        | 239 +++++++++-
  .../core/html/forms/file_input_type.h         |  16 +
- .../core/html/forms/html_input_element.cc     |  11 +
+ .../core/html/forms/html_input_element.cc     |  14 +
  .../core/html/forms/html_input_element.idl    |   3 +
  .../core/html/forms/html_select_element.cc    |  35 ++
  .../core/html/forms/html_select_element.h     |   6 +
  .../core/html/forms/html_select_element.idl   |   2 +
- .../core/html/forms/html_text_area_element.cc |  20 +
+ .../core/html/forms/html_text_area_element.cc |  25 ++
  .../html/forms/html_text_area_element.idl     |   2 +
+ .../core/html/forms/input_type_view.cc        |   2 +
+ .../core/html/forms/input_type_view.h         |   3 +
  .../core/html/forms/listed_element.cc         |   5 +
- ...ultiple_fields_temporal_input_type_view.cc |   6 +
+ ...ultiple_fields_temporal_input_type_view.cc |  25 ++
+ ...multiple_fields_temporal_input_type_view.h |   1 +
  .../html/forms/text_control_inner_elements.cc |  28 ++
- .../core/html/forms/text_field_input_type.cc  |  21 +-
+ .../core/html/forms/text_field_input_type.cc  |  60 ++-
+ .../core/html/forms/text_field_input_type.h   |   1 +
  .../core/html/html_attribute_names.json5      |   1 +
  .../renderer/core/html/resources/html.css     | 133 ++++++
  .../html/shadow/shadow_element_names.json5    |  30 ++
@@ -81,7 +85,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../reftests/clear-icon.html                  |  21 +
  .../reftests/slot-ref.html                    |  14 +
  .../clearable-attribute/reftests/slot.html    |  14 +
- .../clearable-attribute/resources/clear.js    | 152 +++++++
+ .../clearable-attribute/resources/clear.js    | 162 +++++++
  .../clearable-attribute/resources/manual.js   |  58 +++
  .../clearable-attribute/select.html           | 254 +++++++++++
  .../clearable-attribute/slot.html             |  74 ++++
@@ -89,7 +93,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../clearable-attribute/textarea.html         | 118 +++++
  .../clearable-attribute/types.html            | 130 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 76 files changed, 4549 insertions(+), 14 deletions(-)
+ 80 files changed, 4632 insertions(+), 14 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/clear_button_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/clear_button_element.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md
@@ -142,10 +146,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -1472,7 +1476,7 @@ index 6c3e1f4859a89..ef6102e4c9eca 100644
    // True if we should force a 'change' event to be dispatched even if the
    // file list has not changed. This is set when the user explicitly chooses
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..c6512df9ad94a 100644
+index 33f5d0b637b86..e34875469bcdb 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -69,6 +69,7 @@
@@ -1483,7 +1487,7 @@ index 33f5d0b637b86..c6512df9ad94a 100644
  #include "third_party/blink/renderer/core/html/forms/color_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/email_input_type.h"
-@@ -1068,6 +1069,16 @@ void HTMLInputElement::ParseAttribute(
+@@ -1068,6 +1069,19 @@ void HTMLInputElement::ParseAttribute(
    } else if (name == html_names::kWebkitdirectoryAttr) {
      TextControlElement::ParseAttribute(params);
      UseCounter::Count(GetDocument(), WebFeature::kPrefixedDirectoryAttribute);
@@ -1491,6 +1495,9 @@ index 33f5d0b637b86..c6512df9ad94a 100644
 +    // Project Incubator: the clear button, and a file control's file list,
 +    // come and go with the attribute.
 +    // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-attribute
++    if (RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
++      input_type_view_->ClearableAttributeChanged();
++    }
 +    ClearButtonElement::InvalidateFor(*this);
 +    if (FormControlType() == FormControlType::kInputFile &&
 +        input_type_view_->HasCreatedShadowSubtree()) {
@@ -1619,10 +1626,18 @@ index c140c45f58e54..8d5338920637e 100644
      // Until ReferenceTarget is enabled, this will only ever return HTMLFormElement.
      // https://github.com/whatwg/html/pull/10995
 diff --git a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
-index 269278ed387f6..e95709d67b96b 100644
+index 269278ed387f6..1531e48e78de9 100644
 --- a/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_text_area_element.cc
-@@ -47,6 +47,7 @@
+@@ -35,6 +35,7 @@
+ #include "third_party/blink/renderer/core/css_value_keywords.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
+ #include "third_party/blink/renderer/core/dom/events/simulated_click_options.h"
+ #include "third_party/blink/renderer/core/dom/focus_params.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
+@@ -47,6 +48,7 @@
  #include "third_party/blink/renderer/core/events/mouse_event.h"
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/frame/settings.h"
@@ -1630,29 +1645,26 @@ index 269278ed387f6..e95709d67b96b 100644
  #include "third_party/blink/renderer/core/html/forms/form_controller.h"
  #include "third_party/blink/renderer/core/html/forms/form_data.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
-@@ -161,6 +162,12 @@ HTMLTextAreaElement::HTMLTextAreaElement(Document& document)
- }
- 
- void HTMLTextAreaElement::DidAddUserAgentShadowRoot(ShadowRoot& root) {
-+  // Project Incubator: the clear button of the clearable attribute, before the
-+  // inner editor so that it floats at the inline-end edge of the first line.
-+  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
-+  if (RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
-+    root.AppendChild(MakeGarbageCollected<ClearButtonElement>(GetDocument()));
-+  }
-   auto* inner_editor = CreateInnerEditorElement();
-   // We need a placeholder break for an empty value in order to provide one
-   // line-height and a baseline even if this element is not editable.
-@@ -346,6 +353,19 @@ void HTMLTextAreaElement::ParseAttribute(
+@@ -346,6 +348,29 @@ void HTMLTextAreaElement::ParseAttribute(
    } else if (name == html_names::kMinlengthAttr) {
      UseCounter::Count(GetDocument(), WebFeature::kTextAreaMinLength);
      SetNeedsValidityCheck();
 +  } else if (name == html_names::kClearableAttr) {
 +    // Project Incubator: the clear button and its slot come and go with the
-+    // attribute.
++    // attribute. The button is before the inner editor so that it floats at the
++    // inline-end edge of the first line. It stays, with no box, when the
++    // attribute goes.
 +    // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-attribute
 +    ClearButtonElement::InvalidateFor(*this);
 +    if (RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
++      ShadowRoot* root = UserAgentShadowRoot();
++      if (!value.IsNull() && root &&
++          !root->getElementById(shadow_element_names::kIdClearButton)) {
++        EventDispatchForbiddenScope::AllowUserAgentEvents allow_events;
++        root->InsertBefore(
++            MakeGarbageCollected<ClearButtonElement>(GetDocument()),
++            root->firstChild());
++      }
 +      if (HTMLElement* inner_editor = InnerEditorElement()) {
 +        inner_editor->SetNeedsStyleRecalc(
 +            kLocalStyleChange, StyleChangeReasonForTracing::FromAttribute(
@@ -1676,6 +1688,33 @@ index 31e1d6dc72b3f..b2e389957f722 100644
      [CEReactions] attribute unsigned long cols;
      [CEReactions, Reflect] attribute DOMString dirName;
      [CEReactions, Reflect] attribute boolean disabled;
+diff --git a/third_party/blink/renderer/core/html/forms/input_type_view.cc b/third_party/blink/renderer/core/html/forms/input_type_view.cc
+index 6f9d478d7bac7..f668684e8a8a4 100644
+--- a/third_party/blink/renderer/core/html/forms/input_type_view.cc
++++ b/third_party/blink/renderer/core/html/forms/input_type_view.cc
+@@ -222,6 +222,8 @@ void InputTypeView::ValueAttributeChanged() {}
+ 
+ void InputTypeView::DidSetValue(const String&, bool) {}
+ 
++void InputTypeView::ClearableAttributeChanged() {}
++
+ void InputTypeView::SubtreeHasChanged() {
+   NOTREACHED();
+ }
+diff --git a/third_party/blink/renderer/core/html/forms/input_type_view.h b/third_party/blink/renderer/core/html/forms/input_type_view.h
+index b0557597e82b0..83ca71075150e 100644
+--- a/third_party/blink/renderer/core/html/forms/input_type_view.h
++++ b/third_party/blink/renderer/core/html/forms/input_type_view.h
+@@ -145,6 +145,9 @@ class CORE_EXPORT InputTypeView : public GarbageCollectedMixin {
+   virtual void StepAttributeChanged();
+   virtual void AltAttributeChanged();
+   virtual void SrcAttributeChanged();
++  // Project Incubator: the clearable attribute was added, changed or removed.
++  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-attribute
++  virtual void ClearableAttributeChanged();
+   virtual void UpdateView();
+   virtual void MultipleAttributeChanged();
+   virtual void DisabledAttributeChanged(DisabledChangedReason);
 diff --git a/third_party/blink/renderer/core/html/forms/listed_element.cc b/third_party/blink/renderer/core/html/forms/listed_element.cc
 index 3b3977bd454ec..6674efc2b8460 100644
 --- a/third_party/blink/renderer/core/html/forms/listed_element.cc
@@ -1700,10 +1739,17 @@ index 3b3977bd454ec..6674efc2b8460 100644
    if (IsValidationMessageVisible()) {
      // Calls UpdateVisibleValidationMessage() even if is_valid_ is not
 diff --git a/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc b/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
-index e41ed8f03d4e5..b1826a85067a7 100644
+index e41ed8f03d4e5..290e0693951f7 100644
 --- a/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
 +++ b/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc
-@@ -41,6 +41,7 @@
+@@ -35,12 +35,14 @@
+ #include "third_party/blink/renderer/core/css/style_change_reason.h"
+ #include "third_party/blink/renderer/core/css_value_keywords.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
+ #include "third_party/blink/renderer/core/dom/events/scoped_event_queue.h"
+ #include "third_party/blink/renderer/core/dom/focus_params.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
  #include "third_party/blink/renderer/core/events/keyboard_event.h"
  #include "third_party/blink/renderer/core/events/mouse_event.h"
  #include "third_party/blink/renderer/core/html/forms/base_temporal_input_type.h"
@@ -1711,18 +1757,62 @@ index e41ed8f03d4e5..b1826a85067a7 100644
  #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
  #include "third_party/blink/renderer/core/html/forms/date_time_field_element.h"
  #include "third_party/blink/renderer/core/html/forms/date_time_fields_state.h"
-@@ -396,6 +397,11 @@ void MultipleFieldsTemporalInputTypeView::CreateShadowSubtree() {
+@@ -49,6 +51,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_option_element.h"
+ #include "third_party/blink/renderer/core/html/shadow/shadow_element_names.h"
++#include "third_party/blink/renderer/core/html_names.h"
+ #include "third_party/blink/renderer/core/input_type_names.h"
+ #include "third_party/blink/renderer/core/layout/layout_theme.h"
+ #include "third_party/blink/renderer/core/page/focus_controller.h"
+@@ -396,6 +399,13 @@ void MultipleFieldsTemporalInputTypeView::CreateShadowSubtree() {
            document, *this));
    picker_indicator_is_visible_ = true;
    UpdatePickerIndicatorVisibility();
-+  // Project Incubator: the clear button's slot, after the calendar button.
++  // Project Incubator: the clear button's slot, after the calendar button. See
++  // ClearableAttributeChanged() too.
 +  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
-+  if (RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
++  if (RuntimeEnabledFeatures::ClearableAttributeEnabled() &&
++      GetElement().FastHasAttribute(html_names::kClearableAttr)) {
 +    container->AppendChild(MakeGarbageCollected<ClearButtonElement>(document));
 +  }
  }
  
  void MultipleFieldsTemporalInputTypeView::DestroyShadowSubtree() {
+@@ -638,6 +648,21 @@ void MultipleFieldsTemporalInputTypeView::ListAttributeTargetChanged() {
+   UpdatePickerIndicatorVisibility();
+ }
+ 
++void MultipleFieldsTemporalInputTypeView::ClearableAttributeChanged() {
++  if (!HasCreatedShadowSubtree() ||
++      !GetElement().FastHasAttribute(html_names::kClearableAttr)) {
++    return;
++  }
++  ShadowRoot* root = GetElement().UserAgentShadowRoot();
++  if (root->getElementById(shadow_element_names::kIdClearButton)) {
++    return;
++  }
++  EventDispatchForbiddenScope::AllowUserAgentEvents allow_events;
++  To<ContainerNode>(root->firstChild())
++      ->AppendChild(MakeGarbageCollected<ClearButtonElement>(
++          GetElement().GetDocument()));
++}
++
+ void MultipleFieldsTemporalInputTypeView::UpdatePickerIndicatorVisibility() {
+   if (picker_indicator_is_always_visible_) {
+     ShowPickerIndicator();
+diff --git a/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h b/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h
+index 5bf7bee8d77b3..990280c464dae 100644
+--- a/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h
++++ b/third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h
+@@ -105,6 +105,7 @@ class MultipleFieldsTemporalInputTypeView final
+   void UpdateView() final;
+   void ValueAttributeChanged() override;
+   void ListAttributeTargetChanged() final;
++  void ClearableAttributeChanged() final;
+   TextDirection ComputedTextDirection() final;
+   AXObject* PopupRootAXObject() final;
+ 
 diff --git a/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc b/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
 index 0bff52fbe06ce..e7209982cbce3 100644
 --- a/third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc
@@ -1777,7 +1867,7 @@ index 0bff52fbe06ce..e7209982cbce3 100644
      style_builder.SetHasLineIfEmpty(true);
      style_builder.SetScrollbarColor(nullptr);
 diff --git a/third_party/blink/renderer/core/html/forms/text_field_input_type.cc b/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
-index fb395d7d96797..fb869dc912afc 100644
+index fb395d7d96797..81f26f412208b 100644
 --- a/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 @@ -46,6 +46,7 @@
@@ -1788,15 +1878,16 @@ index fb395d7d96797..fb869dc912afc 100644
  #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
-@@ -492,8 +493,14 @@ void TextFieldInputType::CreateShadowSubtree() {
+@@ -492,8 +493,15 @@ void TextFieldInputType::CreateShadowSubtree() {
  
    bool should_have_spin_button = GetElement().IsSteppable();
    bool should_have_data_list_indicator = GetElement().HasValidDataListOptions();
-+  // Project Incubator: every text field has a clear button, which the
-+  // clearable attribute shows.
++  // Project Incubator: the clear button of the clearable attribute. See
++  // ClearableAttributeChanged() too.
 +  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
 +  const bool should_have_clear_button =
-+      RuntimeEnabledFeatures::ClearableAttributeEnabled();
++      RuntimeEnabledFeatures::ClearableAttributeEnabled() &&
++      GetElement().FastHasAttribute(html_names::kClearableAttr);
    bool creates_container = should_have_spin_button ||
 -                           should_have_data_list_indicator || NeedsContainer();
 +                           should_have_data_list_indicator ||
@@ -1804,7 +1895,7 @@ index fb395d7d96797..fb869dc912afc 100644
  
    HTMLElement* inner_editor = GetElement().CreateInnerEditorElement();
    if (!creates_container) {
-@@ -529,6 +536,10 @@ void TextFieldInputType::CreateShadowSubtree() {
+@@ -529,6 +537,10 @@ void TextFieldInputType::CreateShadowSubtree() {
                               SpinButtonElement::SpinButtonOwner&>(document,
                                                                    *this));
    }
@@ -1815,7 +1906,7 @@ index fb395d7d96797..fb869dc912afc 100644
  
    // See listAttributeTargetChanged too.
  }
-@@ -563,7 +574,13 @@ void TextFieldInputType::ListAttributeTargetChanged() {
+@@ -563,7 +575,13 @@ void TextFieldInputType::ListAttributeTargetChanged() {
      if (Element* container = ContainerElement()) {
        auto* data_list =
            MakeGarbageCollected<DataListIndicatorElement>(document);
@@ -1830,6 +1921,63 @@ index fb395d7d96797..fb869dc912afc 100644
        data_list->InitializeInShadowTree();
      } else {
        // FIXME: The following code is similar to createShadowSubtree(),
+@@ -600,6 +618,44 @@ void TextFieldInputType::ListAttributeTargetChanged() {
+   }
+ }
+ 
++void TextFieldInputType::ClearableAttributeChanged() {
++  // The button stays when the attribute goes, with no box.
++  if (!HasCreatedShadowSubtree() ||
++      !GetElement().FastHasAttribute(html_names::kClearableAttr)) {
++    return;
++  }
++  ShadowRoot* root = GetElement().UserAgentShadowRoot();
++  if (root->getElementById(shadow_element_names::kIdClearButton)) {
++    return;
++  }
++  EventDispatchForbiddenScope::AllowUserAgentEvents allow_events;
++  Document& document = GetElement().GetDocument();
++  Element* container = ContainerElement();
++  if (!container) {
++    // As in ListAttributeTargetChanged().
++    auto* new_container = MakeGarbageCollected<HTMLDivElement>(document);
++    new_container->SetIdAttribute(shadow_element_names::kIdTextFieldContainer);
++    new_container->SetShadowPseudoId(
++        shadow_element_names::kPseudoTextFieldDecorationContainer);
++    Element* inner_editor = GetElement().InnerEditorElement();
++    inner_editor->parentNode()->ReplaceChild(new_container, inner_editor);
++    auto* editing_view_port =
++        MakeGarbageCollected<EditingViewPortElement>(document);
++    editing_view_port->AppendChild(inner_editor);
++    new_container->AppendChild(editing_view_port);
++    container = new_container;
++    if (document.FocusedElement() == GetElement()) {
++      // Moving the inner editor lost the selection. Don't scroll: a script may
++      // set the attribute at any time.
++      FocusOptions* focus_options = FocusOptions::Create();
++      focus_options->setPreventScroll(true);
++      GetElement().UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore,
++                                          focus_options);
++    }
++  }
++  container->AppendChild(MakeGarbageCollected<ClearButtonElement>(document));
++}
++
+ void TextFieldInputType::ValueAttributeChanged() {
+   UpdateView();
+ }
+diff --git a/third_party/blink/renderer/core/html/forms/text_field_input_type.h b/third_party/blink/renderer/core/html/forms/text_field_input_type.h
+index 2b28e52152955..5a4e0987108e0 100644
+--- a/third_party/blink/renderer/core/html/forms/text_field_input_type.h
++++ b/third_party/blink/renderer/core/html/forms/text_field_input_type.h
+@@ -96,6 +96,7 @@ class TextFieldInputType : public InputType,
+   bool ShouldSubmitImplicitly(const Event&) final;
+   bool ShouldRespectListAttribute() override;
+   void ListAttributeTargetChanged() override;
++  void ClearableAttributeChanged() final;
+   HTMLElement* UpdatePlaceholderText(bool is_suggested_value) final;
+   void SubtreeHasChanged() final;
+   void OpenPopupView() override;
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
 index 8d8520308276f..26feedd7bdff8 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
@@ -2087,6 +2235,68 @@ index 8bba3d7689e44..824e2ca726597 100644
    if (type == protocol::DOM::PseudoTypeEnum::DetailsContent) {
      return kPseudoIdDetailsContent;
    }
+diff --git a/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc b/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
+index 02bc921b0095c..9ced2cd73f613 100644
+--- a/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
++++ b/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
+@@ -10,6 +10,27 @@
+ 
+ namespace blink {
+ 
++namespace {
++
++// The style that a new anonymous block, a line of a <textarea>, starts with.
++// Project Incubator: `style` has the slot of the clear button as padding, which
++// must not be taken off each line again.
++// https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
++const ComputedStyle& LineStyle(const ComputedStyle& style) {
++  if (!RuntimeEnabledFeatures::ClearableAttributeEnabled() ||
++      !style.MayHavePadding()) {
++    return style;
++  }
++  ComputedStyleBuilder builder(style);
++  builder.SetPaddingTop(Length::Fixed(0));
++  builder.SetPaddingRight(Length::Fixed(0));
++  builder.SetPaddingBottom(Length::Fixed(0));
++  builder.SetPaddingLeft(Length::Fixed(0));
++  return *builder.TakeStyle();
++}
++
++}  // namespace
++
+ LayoutTextControlInnerEditor::LayoutTextControlInnerEditor(Element* element)
+     : LayoutBlockFlow(element),
+       is_multiline_(IsA<HTMLTextAreaElement>(element->OwnerShadowHost())) {}
+@@ -55,7 +76,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
+       last_anonymous->AddChild(new_child);
+       return;
+     }
+-    auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
++    auto* anonymous =
++        LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
+     LayoutBlockFlow::AddChild(anonymous);
+     anonymous->AddChild(new_child);
+     return;
+@@ -75,7 +97,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
+         return;
+       }
+     }
+-    auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
++    auto* anonymous =
++        LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
+     LayoutBlockFlow::AddChild(anonymous, before_child);
+     anonymous->AddChild(new_child);
+     return;
+@@ -85,7 +108,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
+     before_parent->AddChild(new_child, before_child);
+     return;
+   }
+-  auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
++  auto* anonymous =
++      LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
+   LayoutBlockFlow::AddChild(anonymous, before_parent);
+   before_parent->MoveChildrenTo(anonymous, before_parent->FirstChild(),
+                                 before_child);
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
 index e77f6ecf61a4e..f94778a5b9b35 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
@@ -4793,10 +5003,10 @@ index 0000000000000..5ed6010bafddd
 +<input value="WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" readonly style="padding-inline-end: 20px" clearable>
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/resources/clear.js b/third_party/blink/web_tests/wpt_internal/clearable-attribute/resources/clear.js
 new file mode 100644
-index 0000000000000..35cc6758fa48f
+index 0000000000000..7cb429c92e5b9
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/resources/clear.js
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,162 @@
 +// Shared by the clearable attribute tests.
 +'use strict';
 +
@@ -4818,6 +5028,16 @@ index 0000000000000..35cc6758fa48f
 +  return events;
 +}
 +
++// Moves the pointer to a point of a control, counted from its center. Chromium's own test runner can't find an element in
++// a shadow tree, so there the point is given in the viewport.
++function pointerTo(control, x, y) {
++  const actions = new test_driver.Actions();
++  if (control.getRootNode() === document) return actions.pointerMove(x, y, { origin: control });
++  control.scrollIntoView({ block: 'nearest', behavior: 'instant' });
++  const { left, top, width, height } = control.getBoundingClientRect();
++  return actions.pointerMove(Math.round(left + width / 2) + x, Math.round(top + height / 2) + y);
++}
++
 +// Clicks a control `fromEnd` pixels inside one edge of its box, in the middle of its height. The clear button's slot
 +// is against the inline-end edge of the content box and 1em wide, so with the tests' 16px font and no border, 8px
 +// from the end is inside the slot.
@@ -4827,7 +5047,7 @@ index 0000000000000..35cc6758fa48f
 +  const { width, height } = input.getBoundingClientRect();
 +  const x = Math.round(width / 2 - fromEnd) * (edge === 'right' ? 1 : -1);
 +  const y = fromTop === null ? 0 : -Math.round(height / 2 - fromTop);
-+  await new test_driver.Actions().pointerMove(x, y, { origin: input }).pointerDown().pointerUp().send();
++  await pointerTo(input, x, y).pointerDown().pointerUp().send();
 +}
 +const clickClearButton = (input) => clickNearEdge(input, getComputedStyle(input).direction === 'rtl' ? 'left' : 'right',
 +  8, input.localName === 'textarea' ? 10 : null);
@@ -4899,7 +5119,7 @@ index 0000000000000..35cc6758fa48f
 +// Clicks the clear button, or, with `along`, a point beside it.
 +async function clickButton(control, options) {
 +  const { x, y } = buttonOffset(control, options);
-+  await new test_driver.Actions().pointerMove(x, y, { origin: control }).pointerDown().pointerUp().send();
++  await pointerTo(control, x, y).pointerDown().pointerUp().send();
 +}
 +
 +// What a control holds, as text.
@@ -5687,10 +5907,10 @@ index 0000000000000..f593fb9b2e018
 +  }
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5698,7 +5918,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
@@ -5706,68 +5926,6 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
-diff --git a/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc b/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
-index 02bc921b0095c..9ced2cd73f613 100644
---- a/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
-+++ b/third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc
-@@ -10,6 +10,27 @@
- 
- namespace blink {
- 
-+namespace {
-+
-+// The style that a new anonymous block, a line of a <textarea>, starts with.
-+// Project Incubator: `style` has the slot of the clear button as padding, which
-+// must not be taken off each line again.
-+// https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
-+const ComputedStyle& LineStyle(const ComputedStyle& style) {
-+  if (!RuntimeEnabledFeatures::ClearableAttributeEnabled() ||
-+      !style.MayHavePadding()) {
-+    return style;
-+  }
-+  ComputedStyleBuilder builder(style);
-+  builder.SetPaddingTop(Length::Fixed(0));
-+  builder.SetPaddingRight(Length::Fixed(0));
-+  builder.SetPaddingBottom(Length::Fixed(0));
-+  builder.SetPaddingLeft(Length::Fixed(0));
-+  return *builder.TakeStyle();
-+}
-+
-+}  // namespace
-+
- LayoutTextControlInnerEditor::LayoutTextControlInnerEditor(Element* element)
-     : LayoutBlockFlow(element),
-       is_multiline_(IsA<HTMLTextAreaElement>(element->OwnerShadowHost())) {}
-@@ -55,7 +76,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
-       last_anonymous->AddChild(new_child);
-       return;
-     }
--    auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
-+    auto* anonymous =
-+        LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
-     LayoutBlockFlow::AddChild(anonymous);
-     anonymous->AddChild(new_child);
-     return;
-@@ -75,7 +97,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
-         return;
-       }
-     }
--    auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
-+    auto* anonymous =
-+        LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
-     LayoutBlockFlow::AddChild(anonymous, before_child);
-     anonymous->AddChild(new_child);
-     return;
-@@ -85,7 +108,8 @@ void LayoutTextControlInnerEditor::AddChild(LayoutObject* new_child,
-     before_parent->AddChild(new_child, before_child);
-     return;
-   }
--  auto* anonymous = LayoutBlockFlow::CreateAnonymous(GetDocument(), Style());
-+  auto* anonymous =
-+      LayoutBlockFlow::CreateAnonymous(GetDocument(), LineStyle(Style()));
-   LayoutBlockFlow::AddChild(anonymous, before_parent);
-   before_parent->MoveChildrenTo(anonymous, before_parent->FirstChild(),
-                                 before_child);
 -- 
 2.54.0.windows.1
 

@@ -19,6 +19,16 @@ function recordEvents(element) {
   return events;
 }
 
+// Moves the pointer to a point of a control, counted from its center. Chromium's own test runner can't find an element in
+// a shadow tree, so there the point is given in the viewport.
+function pointerTo(control, x, y) {
+  const actions = new test_driver.Actions();
+  if (control.getRootNode() === document) return actions.pointerMove(x, y, { origin: control });
+  control.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  const { left, top, width, height } = control.getBoundingClientRect();
+  return actions.pointerMove(Math.round(left + width / 2) + x, Math.round(top + height / 2) + y);
+}
+
 // Clicks a control `fromEnd` pixels inside one edge of its box, in the middle of its height. The clear button's slot
 // is against the inline-end edge of the content box and 1em wide, so with the tests' 16px font and no border, 8px
 // from the end is inside the slot.
@@ -28,7 +38,7 @@ async function clickNearEdge(input, edge = 'right', fromEnd = 8, fromTop = null)
   const { width, height } = input.getBoundingClientRect();
   const x = Math.round(width / 2 - fromEnd) * (edge === 'right' ? 1 : -1);
   const y = fromTop === null ? 0 : -Math.round(height / 2 - fromTop);
-  await new test_driver.Actions().pointerMove(x, y, { origin: input }).pointerDown().pointerUp().send();
+  await pointerTo(input, x, y).pointerDown().pointerUp().send();
 }
 const clickClearButton = (input) => clickNearEdge(input, getComputedStyle(input).direction === 'rtl' ? 'left' : 'right',
   8, input.localName === 'textarea' ? 10 : null);
@@ -100,7 +110,7 @@ function buttonOffset(control, { slot = SLOT, after = 0, along = 0 } = {}) {
 // Clicks the clear button, or, with `along`, a point beside it.
 async function clickButton(control, options) {
   const { x, y } = buttonOffset(control, options);
-  await new test_driver.Actions().pointerMove(x, y, { origin: control }).pointerDown().pointerUp().send();
+  await pointerTo(control, x, y).pointerDown().pointerUp().send();
 }
 
 // What a control holds, as text.

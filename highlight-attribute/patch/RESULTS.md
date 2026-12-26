@@ -87,11 +87,64 @@ Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 1204 of 1252 tests ran as expected; 48 didn't: 47 also fail with every proposal feature off and 1 is caused by other patches in the build. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes. 1 test was flaky.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+48 tests: 48 known failures.
+
+### Didn't pass or didn't run
+
+- `external/wpt/css/css-pseudo/file-selector-button-inherit.html`: **known failure** (FAIL). Caused by the clearable-attribute patch, which was in the same build, not by this one.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html?cached`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html?uncached`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-top-of-document.html?empty`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-top-of-document.html?top`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/link-rel-expect-document-link-shadow-target-parser.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/link-rel-expect-document-link-shadow-target-script.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/link-rel-expect-link-moved-into-shadow.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/link-rel-expect-link-moved-out-of-shadow.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/parser-inserted-async-inline-module-with-import.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-form-stack-removal.html?nested`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/parser-inserted-async-script.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/script-inserted-inline-module-with-import.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/script-inserted-module-script.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/script-inserted-script.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/stylesheet-link-href-change-keeps-blocking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-classic-to-module-keeps-blocking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-disable-enable-keeps-blocking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-media-toggle-keeps-blocking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-module-to-classic-keeps-blocking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-shared-keeps-blocking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/parser-inserted-inline-module-with-import.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-form-stack-removal.html?misnested`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-043.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-041.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-defer-script.tentative.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html`: **known failure** (TIMEOUT). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/idlharness.https.html?exclude=(Document|Window|HTML.+)`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-001.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-002.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-003.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-006.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-008.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-011.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-012.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-024.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-027.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-028.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-030.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-032.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-033.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-034.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-035.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-037.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-038.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-040.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/parser-inserted-module-stylesheet-link.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/script-inserted-module-stylesheet-link.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
 
 ## Regressions
 

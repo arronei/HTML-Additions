@@ -23,7 +23,7 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 300/300 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 15 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 421 tests ran as expected, 7 didn't: 4 of them also fail without the feature. New failures: wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/keyboard.html | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 424 of 428 tests ran as expected; 4 didn't, and all of those also fail with every proposal feature off. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 409 tests ran as expected, 4 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |

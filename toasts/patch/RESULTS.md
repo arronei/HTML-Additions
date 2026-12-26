@@ -31,11 +31,21 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 293 of 298 tests ran as expected; 5 didn't, and all of those also fail with every proposal feature off. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+5 tests: 5 known failures.
+
+### Didn't pass or didn't run
+
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-closedby-corner-cases.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-light-dismiss-drag.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-toggle-source.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/semantics/popovers/popover-focus-source-contenteditable.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html/semantics/popovers/popover-hide-inactive-document.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
 
 ## Regressions
 

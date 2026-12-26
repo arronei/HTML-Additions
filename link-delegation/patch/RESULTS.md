@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/link-delegation`.
 
-Ran 2026-12-26 10:30 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 10 tests: 5 passed, 5 failed.
 
@@ -32,11 +32,13 @@ Ran 2026-12-26 10:30 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
-  Found 5 FAIL, 0 TIMEOUT, 0 NOTRUN.
+  Found 6 FAIL, 0 TIMEOUT, 0 NOTRUN.
   [FAIL] shadow trees in the area
     promise_test: Unhandled rejection with value: object &quot;Error: element in different document or iframe&quot;
   [FAIL] a list box in the area keeps its click, too
     assert_equals: precondition: it was clicked expected 1 but got 0
+  [FAIL] the shapes of an image map keep their clicks
+    assert_array_equals: the rest of the area delegates (#finding-the-area) expected property 0 to be 1 but got 0 (expected array [1, 1] got [0, 1])
   [FAIL] slots and shadow trees are followed in the flat tree
     promise_test: Unhandled rejection with value: object &quot;Error: element in different document or iframe&quot;
   [FAIL] a button in a closed shadow tree keeps its click
@@ -49,9 +51,8 @@ Ran 2026-12-26 10:30 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
-  Harness Error. harness_status.status = 1 , harness_status.message = Test named &#39;a click in an area in an open popover, for a button outside it&#39; specified 2 &#39;cleanup&#39; functions, and 1 failed.
-  [NOTRUN] Shift+click in an area
-  [NOTRUN] a double-click in an area
+  [FAIL] Shift+click in an area
+    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   [PRECONDITION_FAILED] an element with activation behavior in an area
     MathML links</pre>
 
@@ -60,10 +61,6 @@ Ran 2026-12-26 10:30 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
-  [FAIL] a click with the key for a new tab is delegated with it
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
-  [FAIL] a click with the key for a new tab in the area opens the link in a new tab
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;
   [FAIL] the target attribute of the link applies
     assert_true: the link loads in the frame (#activation) expected true got false</pre>
 

@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`select-multiple.patch`](select-multiple.patch) · <a href="select-multiple.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=select-multiple), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [``](https://chromium.googlesource.com/chromium/src/+/) |
-| Status | **Not built or tested yet.** Written 2026-12-24 for the revision above. Build and test results show here as they come in. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 94 of 94 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `SelectMultiple` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 94/94 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 18 tests ran as expected, 1 didn't: New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 2302 tests ran as expected, 30 didn't: 28 of them also fail without the feature. New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 2284 tests ran as expected, 29 didn't: 28 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -87,8 +87,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 
-git checkout -b incubator/select-multiple 
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/select-multiple dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/select-multiple.patch
 ```
@@ -245,3 +245,13 @@ Fixes from the independent review of the first patch.
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's
 [issues](https://github.com/arronei/HTML-Additions/issues) with "select-multiple patch" in the title. Say which patch and revision you used. Feedback on
 the design goes in the proposal's issues too, without "patch" in the title.
+
+## License and credit
+
+You can use, change and share the patch under the [BSD 3-Clause License](https://github.com/arronei/HTML-Additions/blob/main/LICENSE), as long as you keep its
+copyright notice. If keeping the notice isn't practical, a credit to Arron Eicholz with a link is enough.
+To give credit, you can copy this line:
+
+> Based on [Select multiple](https://github.com/arronei/HTML-Additions/tree/main/select-multiple) by Arron Eicholz
+
+Chromium's own code in it stays under [Chromium's license](https://chromium.googlesource.com/chromium/src/+/main/LICENSE).

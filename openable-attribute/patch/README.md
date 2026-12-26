@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`openable-attribute.patch`](openable-attribute.patch) · <a href="openable-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=openable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [``](https://chromium.googlesource.com/chromium/src/+/) |
-| Status | **Not built or tested yet.** Written 2026-12-25 for the revision above. Build and test results show here as they come in. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 126 of 126 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `OpenableAttribute` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -57,7 +57,6 @@ Prototypes the `openable` attribute: any HTML element but `details`, `dialog`, `
 
 ### Not implemented yet
 
-- Not built or run yet: compile errors are possible.
 - No tests of the patch's own beyond the proposal's (moveBefore between trees, accessibility, invalidation of `:open` in `:has()`).
 - The per-element state (pending source, opener, toggle tracker) lives in a side table, not `ElementRareData`.
 - Group lookups walk the whole tree.
@@ -87,8 +86,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 
-git checkout -b incubator/openable-attribute 
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/openable-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/openable-attribute.patch
 ```

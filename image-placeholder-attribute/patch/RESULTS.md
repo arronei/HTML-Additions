@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 165/166 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 165/166 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 22 tests ran as expected, 1 didn't: New failures: wpt_internal/image-placeholder-attribute/showing-held.https.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/image-placeholder-attribute`.
 
-Ran 2026-12-25 23:55 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-22 tests: 21 passed, 1 failed.
+23 tests: 21 passed, 2 failed.
 
 ### Didn't pass or didn't run
 
@@ -19,6 +19,14 @@ Ran 2026-12-25 23:55 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
   <pre>FAIL  the placeholder leaves at the first pass of a progressive image, while the img still matches :loading
   assert_equals: after the first pass of a progressive JPEG the user agent can paint a version of the whole image, so the img is not showing its placeholder: &quot;the placeholder leaves and the image sharpens in view&quot; (#showing, #ua-styles) expected &quot;0&quot; but got &quot;1&quot;</pre>
+
+  </details>
+- `wpt_internal/image-placeholder-attribute/showing-held.https.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  [FAIL] the placeholder leaves at the first pass of a progressive image, while the img still matches :loading
+    assert_equals: after the first pass of a progressive JPEG the user agent can paint a version of the whole image, so the img is not showing its placeholder: &quot;the placeholder leaves and the image sharpens in view&quot; (#showing, #ua-styles) expected &quot;0&quot; but got &quot;1&quot;</pre>
 
   </details>
 

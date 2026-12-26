@@ -4,11 +4,44 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**
+**Not passed**: 116/117 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected, 1 didn't: New failures: wpt_internal/filterable-select/accessibility.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/filterable-select`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+10 tests: 8 passed, 2 failed.
+
+### Didn't pass or didn't run
+
+- `filterable-select/tests/accessibility.html`: **failed** (2/3 subtests). Subtests failed in Chrome.
+  <details><summary>Log excerpt</summary>
+
+  <pre>FAIL  the filter is a search field
+  assert_equals: (#accessibility) expected &quot;searchbox&quot; but got &quot;generic&quot;</pre>
+
+  </details>
+- `wpt_internal/filterable-select/accessibility.html`: **failed** (FAIL). Failed.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  [FAIL] the filter is a search field
+    assert_equals: (#accessibility) expected &quot;searchbox&quot; but got &quot;generic&quot;</pre>
+
+  </details>
+
+<details markdown="1"><summary>8 passed</summary>
+
+- `filterable-select/tests/classic.html` (3/3 subtests)
+- `filterable-select/tests/element.html` (16/16 subtests)
+- `filterable-select/tests/events.html` (13/13 subtests)
+- `filterable-select/tests/filtering.html` (27/27 subtests)
+- `filterable-select/tests/keyboard.html` (41/41 subtests)
+- `filterable-select/tests/message-and-clear.html` (7/7 subtests)
+- `filterable-select/tests/multiple.html` (3/3 subtests)
+- `filterable-select/tests/rendering.html` (4/4 subtests)
+
+</details>
 
 ## Memory safety
 

@@ -4,11 +4,25 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**
+**Passed**: 126/126 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 7 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/openable-attribute`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+7 tests: 7 passed.
+
+<details markdown="1"><summary>7 passed</summary>
+
+- `openable-attribute/tests/commands.html` (15/15 subtests)
+- `openable-attribute/tests/events.html` (21/21 subtests)
+- `openable-attribute/tests/focus.html` (16/16 subtests)
+- `openable-attribute/tests/groups.html` (16/16 subtests)
+- `openable-attribute/tests/idl.html` (10/10 subtests)
+- `openable-attribute/tests/rendering.html` (32/32 subtests)
+- `openable-attribute/tests/revealing.html` (16/16 subtests)
+
+</details>
 
 ## Memory safety
 

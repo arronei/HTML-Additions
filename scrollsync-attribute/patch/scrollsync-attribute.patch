@@ -21,7 +21,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/html_attribute_names.json5      |   3 +
  .../blink/renderer/core/html/html_element.cc  |   9 +
  .../blink/renderer/core/html/html_element.idl |   6 +
- .../core/html/html_scroll_sync_group.cc       | 548 ++++++++++++++++++
+ .../core/html/html_scroll_sync_group.cc       | 603 ++++++++++++++++++
  .../core/html/html_scroll_sync_group.h        |  49 ++
  .../blink/renderer/core/html/keywords.json5   |   9 +
  .../blink/renderer/core/page/page_animator.cc |  16 +
@@ -32,23 +32,23 @@ Not upstreamed: an experiment published by Project Incubator.
  .../scrollsync-attribute/axis.html            | 161 +++++
  .../scrollsync-attribute/edge-cases.html      |  88 +++
  .../scrollsync-attribute/example-minimap.html |  40 ++
- .../scrollsync-attribute/examples.html        | 104 ++++
+ .../scrollsync-attribute/examples.html        | 104 +++
  .../scrollsync-attribute/groups.html          | 289 +++++++++
  .../scrollsync-attribute/idl.html             | 159 +++++
  .../scrollsync-attribute/iframe.html          | 191 ++++++
- .../scrollsync-attribute/joining.html         | 264 +++++++++
- .../manual/user-scrolling-manual.html         | 130 +++++
- .../scrollsync-attribute/mode.html            | 103 ++++
+ .../scrollsync-attribute/joining.html         | 264 ++++++++
+ .../manual/user-scrolling-manual.html         | 130 ++++
+ .../scrollsync-attribute/mode.html            | 103 +++
  .../scrollsync-attribute/resources/fixture.js |  58 ++
  .../scrollsync-attribute/resources/tall.html  |   4 +
- .../scrollsync-attribute/sync.html            | 240 ++++++++
- .../scrollsync-attribute/triggers.html        |  97 ++++
- .../scrollsync-attribute/viewport-body.html   |  35 ++
- .../viewport-joining.html                     |  35 ++
- .../viewport-writing-mode.html                |  35 ++
- .../scrollsync-attribute/viewport.html        |  98 ++++
+ .../scrollsync-attribute/sync.html            | 240 +++++++
+ .../scrollsync-attribute/triggers.html        |  97 +++
+ .../scrollsync-attribute/viewport-body.html   |  35 +
+ .../viewport-joining.html                     |  35 +
+ .../viewport-writing-mode.html                |  35 +
+ .../scrollsync-attribute/viewport.html        |  98 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 34 files changed, 2929 insertions(+)
+ 34 files changed, 2984 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/html_scroll_sync_group.cc
  create mode 100644 third_party/blink/renderer/core/html/html_scroll_sync_group.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/scrollsync-attribute/README.md
@@ -87,10 +87,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -194,10 +194,10 @@ index 2574682d6beab..9942d9b250c0a 100644
      [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementOuterText] attribute [LegacyNullToEmptyString] DOMString outerText;
 diff --git a/third_party/blink/renderer/core/html/html_scroll_sync_group.cc b/third_party/blink/renderer/core/html/html_scroll_sync_group.cc
 new file mode 100644
-index 0000000000000..d85c969f59943
+index 0000000000000..f9eafc6a00aee
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_scroll_sync_group.cc
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,603 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -490,7 +490,9 @@ index 0000000000000..d85c969f59943
 +  }
 +  const HTMLScrollSyncAxes axes = GetSyncedAxes(wrapper);
 +  const bool proportional = IsProportional(wrapper);
-+  const ScrollOffset source_offset = source_box->GetScrollOffset();
++  // The source's rounded offset, the one that script reads.
++  // https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#scroll-offset
++  const ScrollOffset source_offset = source_box->GetWebExposedScrollOffset();
 +  const ScrollOffset current = box->GetScrollOffset();
 +  ScrollOffset offsets = current;
 +  if (block_moved && axes.block) {
@@ -3340,10 +3342,10 @@ index 0000000000000..8d9bead8268e6
 +  }, 'the viewport follows at once, even with scroll-behavior: smooth on the root');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -3351,7 +3353,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

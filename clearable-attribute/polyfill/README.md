@@ -30,7 +30,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom clearable-attribute/
 ```
 
 All 15 tests pass in Chrome. Without the script tag, 14 fail. The conformance tests in [tests/](../tests/) also
-run with the polyfill: 181 of 233 pass, and the 52 listed in [expected-failures.json](expected-failures.json) fail. 18 are
+run with the polyfill: 186 of 238 pass, and the 52 listed in [expected-failures.json](expected-failures.json) fail. 18 are
 limits of script, 27 are gaps that a script could close, and 7 are bugs; [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results)
 labels each one. Run `node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
 

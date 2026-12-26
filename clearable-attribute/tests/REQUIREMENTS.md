@@ -12,9 +12,9 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 
 Summary: 94 requirements. **78 covered**, **14 partly** (by eye, or in part), **0 gaps**, **1 untestable**, **1 n/a**.
 
-Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 233 in 19 files
+Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 238 in 20 files
 (4 of them reftests), and none passes without the feature, so [baseline-passes.json](baseline-passes.json) is empty. There are 4
-manual pages. With the polyfill 181 pass and 52 are expected failures.
+manual pages. With the polyfill 186 pass and 52 are expected failures.
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
 
@@ -55,7 +55,7 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-31 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | A click or tap on the shown button clears; a press or release elsewhere, `click()`, and a click on the label don’t. | pointer.html: "a press on the clear button that is released on the text does not clear", "a press on the text that is released on the clear button does not clear", "a click on the label of a control does not clear it"; clear.html: "a click on the text does not clear", "click() on the control does not clear it" | testdriver | covered |
 | CL-32 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not move the text cursor. | pointer.html: "a click on the clear button does not move the text cursor" | testdriver | covered |
 | CL-33 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not open a date picker. | pointer.html: "type=date: a click on the clear button does not open the picker", "type=time: a click on the clear button does not open the picker", "type=datetime-local: a click on the clear button does not open the picker"; manual/interaction-manual.html step 2 | testdriver + manual | covered (through `:open`, which HTML defines for an open picker) |
-| CL-34 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not open a file picker. | manual/interaction-manual.html step 1; native demo | manual | partly: nothing web-exposed says that a file picker is open |
+| CL-34 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not open a file picker. | click-hides-button.html: the 3 "a click listener that … leaves the file picker closed", "the same for a control with a file list"; manual/interaction-manual.html step 1; native demo | testdriver + manual | partly: automated only where a click listener hides the button, through the user activation that opening a picker consumes |
 | CL-35 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | Undo: clearing should be one step. | keyboard.html: "a text control: clearing is one step in the undo history (should)", "a textarea: clearing is one step in the undo history (should)"; manual/interaction-manual.html step 5 | testdriver + manual | covered (a "should": PRECONDITION_FAILED, not FAIL, otherwise) |
 | CL-36 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The button is not part of the tab order. | keyboard.html: the 6 "…: the clear button is not a tab stop" | testdriver | covered |
 | CL-37 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The arrow keys do not reach it, and the editing keys of a text control are unchanged. | keyboard.html: "the arrow keys, Delete, and Backspace edit a text control as before" | testdriver | covered |
@@ -70,7 +70,7 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-46 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | The remove buttons are shown while the clear button is. | file-list.html: "a disabled control shows no remove buttons" | testdriver | covered |
 | CL-47 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | The clear button stays, and clears every file. | file-list.html: "the control's own clear button stays beside the file list, and clears every file"; files.html: "with no active file, Delete clears every file" | testdriver | covered |
 | CL-48 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove step 2: `beforeinput`, with a `dataTransfer` that holds the file alone. | files.html: "removing one file fires the same events as a clear, with their attributes", "beforeinput carries the files about to be removed" | testdriver | covered |
-| CL-49 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove step 3: a cancel, or the file having left the list, stops it. | files.html: "canceling beforeinput keeps the file", "a beforeinput listener that replaces the files stops the removal"; file-list.html: "canceling beforeinput keeps the file whose remove button was clicked" | testdriver | covered |
+| CL-49 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove step 3: a cancel, or the file having left the list, stops it. | files.html: "canceling beforeinput keeps the file", "a beforeinput listener that replaces the files stops the removal"; click-hides-button.html: "a beforeinput listener that changes the type stops the removal"; file-list.html: "canceling beforeinput keeps the file whose remove button was clicked" | testdriver | covered |
 | CL-50 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove steps 4–7: only that file goes, the others keep their order, the control is focused, `input` and `change` fire. | file-list.html: "a click on a file's remove button removes that file"; files.html: "the down arrow reaches a file, and Delete removes that file alone", "removing one file fires the same events as a clear, with their attributes" | testdriver | covered |
 | CL-51 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | A click on a remove button removes its file; removing the last leaves the control empty. | file-list.html: "a click on a file's remove button removes that file", "removing the last file with its remove button leaves the control empty" | testdriver | covered |
 | CL-52 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | The remove buttons are not tab stops. | keyboard.html: "a file control with a file list: the clear button is not a tab stop" | testdriver | covered |
@@ -204,7 +204,7 @@ subtest that its original passes. Those marked † change the reference model de
 
 ## What was run against what
 
-- **The polyfill** passes 181 of the 233.
+- **The polyfill** passes 186 of the 238.
 - **A reference model**, a scratch copy of the polyfill with its gaps and bugs closed where the tests need it, passes 26 more: the
   partial entries, shadow trees, vertical text, the file list's remove buttons, the list box, and all 3 base-select clicks.
 - **Three reftests** (slot, clear-icon, clear-icon-color) match their references, for their `input` rows, when Chromium's own search

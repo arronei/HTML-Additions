@@ -239,7 +239,7 @@
   const removeAFile = (el, index) => {
     const file = el.files[index];
     if (!shown(el) || !file) return false;
-    if (!el.dispatchEvent(inputEvent('beforeinput', true, [file])) || ![...el.files].includes(file)) return false;
+    if (!el.dispatchEvent(inputEvent('beforeinput', true, [file])) || ![...el.files ?? []].includes(file)) return false;
     nativeFiles.set.call(el, transfer([...el.files].filter((other) => other !== file)).files);
     refresh(el);
     el.focus();

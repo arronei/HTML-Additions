@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: a click whose listener hides the button opens no picker</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  input { font: 16px sans-serif; border: 0; margin: 0; width: 300px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  // Opening a file picker consumes the user activation that the click gave, so an activation that is still there shows that
+  // no picker opened.
+  const LISTENERS = {
+    'empties the control': [(a) => { a.value = ''; }, 0],
+    'disables the control': [(a) => { a.disabled = true; }, 1],
+    'removes the attribute': [(a) => { a.clearable = false; }, 1],
+  };
+  for (const [name, [change, left]] of Object.entries(LISTENERS)) {
+    promise_test(async (t) => {
+      const $ = await fixture(t, '<input id="a" type="file" clearable>');
+      const a = $('#a');
+      a.files = oneFile();
+      const events = recordAll(a);
+      const targets = [];
+      a.addEventListener('click', (event) => { targets.push(event.target); change(a); }, { once: true });
+      await clickButton(a);
+      assert_array_equals(targets, [a], 'the click on the clear button should fire click at the control (#clearing)');
+      assert_true(navigator.userActivation.isActive, 'the click must not open a file picker, though the button is no longer shown (#clearing)');
+      assert_equals(a.files.length, left, 'and only the listener changes the files (#clearing)');
+      assert_array_equals(types(events), [], 'and nothing fires (#clearing)');
+      a.disabled = false;
+      a.clearable = true;
+      a.files = oneFile();
+      await clickButton(a);
+      assert_equals(a.files.length, 0, 'the next click, on a button that stays, should clear (#clearing)');
+    }, `a click listener that ${name} leaves the file picker closed`);
+  }
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="file" multiple clearable>');
+    const a = $('#a');
+    a.files = someFiles('beach.jpg', 'cat.png');
+    a.addEventListener('click', () => { a.value = ''; }, { once: true });
+    await clickButton(a);
+    assert_true(navigator.userActivation.isActive, 'the click must not open a file picker (#clearing)');
+    assert_equals(a.files.length, 0, 'and the listener emptied the control');
+  }, 'the same for a control with a file list');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, '<input id="a" type="file" multiple clearable>');
+    const a = $('#a');
+    a.files = someFiles('beach.jpg', 'cat.png');
+    const events = [];
+    for (const type of ['beforeinput', 'input', 'change']) a.addEventListener(type, () => events.push(type));
+    a.addEventListener('beforeinput', () => { a.type = 'text'; }, { once: true });
+    a.focus();
+    await press(ARROW_DOWN);
+    await press(DELETE);
+    assert_equals(a.type, 'text', 'the listener ran');
+    assert_equals(a.files, null, 'and there is no file to remove any more (#files)');
+    assert_array_equals(events, ['beforeinput'], 'so the steps stop, and neither input nor change fires (#files, "remove a file", step 3)');
+  }, 'a beforeinput listener that changes the type stops the removal');
+</script>

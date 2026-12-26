@@ -66,7 +66,7 @@ Adds the `switch` element and its `on`, `off` and `thumb` parts, behind `SwitchE
 - Measuring the travel lays out the switch at 0 and at 1 when a drag starts; a transition that was running at the press is restarted from the press position if the thumb turns out not to travel.
 - The click after a touch drag is a dispatched one (pointerType ""), not a native tap.
 - Click suppression after a drag goes through the frame's own EventHandler; a drag that starts in an iframe and is released in another frame is untested.
-- switch-position() is rejected where Blink needs the number at parse time: cubic-bezier(), steps() and linear() easing (as for sibling-index(), crbug.com/407420298), so transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) is invalid.
+- switch-position() is still rejected in linear() easing, where Blink needs the numbers at parse time (as for sibling-index(), crbug.com/407420298). In the timing function of a keyframe or of a script animation, which aren't resolved for an element, switch-position() in cubic-bezier() is 0.
 - switch-position() inside properties applied before it in the cascade (font-size and other high-priority properties, line-height) reads the inherited switch-position, not the element's own.
 - There is no FormControlType for a switch: it reports kOutput to autofill and the form serializer.
 - No CSSSampleId entry in tools/metrics enums.xml MappedCSSProperties for kSwitchPosition = 1150 (the shared list's end would conflict with other patches), and webexposed/ interface listings aren't updated.
@@ -124,10 +124,14 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_math_expression_node.h`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_property_equality.cc`
+- `third_party/blink/renderer/core/css/css_timing_function_value.cc`
+- `third_party/blink/renderer/core/css/css_timing_function_value.h`
 - `third_party/blink/renderer/core/css/css_to_length_conversion_data.h`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/properties/css_parsing_utils.cc`
 - `third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc`
+- `third_party/blink/renderer/core/css/resolver/css_to_style_map.cc`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
 - `third_party/blink/renderer/core/css/resolver/style_cascade.cc`
 - `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
@@ -259,6 +263,8 @@ Updated to the merged spec and tests (8a1d68b).
 
 - A state change by script between the press and the first move no longer stops the press from becoming a drag.
 - The patch's own `edge-cases.html`: the state changes once the drag has started, and there's a new subtest for a change before it.
+
+- `switch-position()` is now valid in `cubic-bezier()`: the arguments are kept until the timing function is made for the element, and the horizontal coordinates are clamped to the range from 0 to 1. `edge-cases.html` has a new subtest for it.
 
 ## Feedback
 

@@ -69,7 +69,7 @@ Adds the `placeholder` attribute to `img` and `video`, which shows something whi
 
 ### Not implemented yet
 
-- First pass: an img doesn't stop showing its placeholder at the first pass of a progressive JPEG or interlaced PNG; the placeholder shows until the whole image has loaded (the decoders don't report a first pass). showing-held.https.html's first-pass test fails.
+- First pass: an img doesn't stop showing its placeholder at the first pass of an interlaced PNG; the placeholder shows until the whole image has loaded. The first pass of a progressive JPEG is recognized: it has arrived when every color component has had its first scan.
 - The spinner and shimmer move by repainting the element about every 16 ms from a timer while they show, not from the animation clock or the compositor.
 - url() filters on ::image-placeholder are skipped (the SVG filter isn't observed); the other filter functions apply.
 - Background placeholders are painted for block-level boxes only: not for inline boxes, nor for a scroller whose background is painted in its scrolling contents. In a box split across fragments (columns, pages) each fragment uses the whole box's padding box.
@@ -162,6 +162,10 @@ The patch changes these files:
 - `third_party/blink/renderer/core/layout/layout_replaced.h`
 - `third_party/blink/renderer/core/loader/image_loader.cc`
 - `third_party/blink/renderer/core/loader/image_loader.h`
+- `third_party/blink/renderer/core/loader/resource/image_resource.cc`
+- `third_party/blink/renderer/core/loader/resource/image_resource_content.cc`
+- `third_party/blink/renderer/core/loader/resource/image_resource_content.h`
+- `third_party/blink/renderer/core/loader/resource/image_resource_info.h`
 - `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
 - `third_party/blink/renderer/core/paint/build.gni`
 - `third_party/blink/renderer/core/paint/image_placeholder_painter.cc`
@@ -226,10 +230,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/security.html`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/showing-held.https.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/loader/resource/image_resource.cc`
-- `third_party/blink/renderer/core/loader/resource/image_resource_content.cc`
-- `third_party/blink/renderer/core/loader/resource/image_resource_content.h`
-- `third_party/blink/renderer/core/loader/resource/image_resource_info.h`
 
 ## Build
 
@@ -291,6 +291,8 @@ Brings the patch up to the reviewed spec and tests (45 to 166 subtests).
 **Tests**
 
 - The `wpt_internal` copy is resynced from the proposal's tests (reftests, manual tests, `held-worker.js` and resources added), and `edge-cases.html` now expects opacity 0 on a div's placeholder (the spec's second UA rule) and covers the internal pseudo-class, the cascade filter, removing and re-adding image-placeholder, a failed new src on a loaded img, and backgrounds.
+
+- An `img` now stops showing its placeholder when the first pass of a progressive JPEG has arrived: the first scan, or the first scan of each color component. The image loader finds the end of the scans in the data itself, and hands the data to the image at once, instead of up to a second later as for other partial data.
 
 ## Feedback
 

@@ -1,4 +1,4 @@
-From a405286c468d8e0cdcc59cff5fc3cc414039cb27 Mon Sep 17 00:00:00 2001
+From 6f0487060f8cda3a3b498d6798c2f607487eadc1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 07:14:16 -0800
 Subject: [PATCH] [Project Incubator] The switch element
@@ -22,14 +22,18 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/animation/interpolation_types_map.cc |   5 +
  .../animation/number_property_functions.cc    |  11 +
  .../renderer/core/css/css_length_resolver.h   |   5 +
- .../core/css/css_math_expression_node.cc      |  20 +
- .../core/css/css_math_expression_node.h       |  72 +++
+ .../core/css/css_math_expression_node.cc      |  39 ++
+ .../core/css/css_math_expression_node.h       |  82 ++-
  .../renderer/core/css/css_properties.json5    |  15 +
  .../core/css/css_property_equality.cc         |   3 +
+ .../core/css/css_timing_function_value.cc     |  12 +-
+ .../core/css/css_timing_function_value.h      |  35 +
  .../core/css/css_to_length_conversion_data.h  |  14 +
  .../core/css/css_value_keywords.json5         |   2 +
  .../core/css/parser/css_selector_parser.cc    |  13 +
+ .../core/css/properties/css_parsing_utils.cc  |  18 +
  .../properties/longhands/longhands_custom.cc  |  35 +
+ .../core/css/resolver/css_to_style_map.cc     |  11 +
  .../core/css/resolver/style_adjuster.cc       |  38 ++
  .../core/css/resolver/style_cascade.cc        |   8 +
  .../core/css/resolver/style_resolver.cc       |  22 +
@@ -60,7 +64,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../switch-element/baseline-passes.json       |   1 +
  .../switch-element/drag-position.html         | 209 ++++++
  .../wpt_internal/switch-element/dragging.html | 380 +++++++++++
- .../switch-element/edge-cases.html            | 187 ++++++
+ .../switch-element/edge-cases.html            | 200 ++++++
  .../wpt_internal/switch-element/forms.html    | 174 +++++
  .../wpt_internal/switch-element/idl.html      | 197 ++++++
  .../manual/appearance-manual.html             |  70 ++
@@ -92,7 +96,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/switch-element/state.html    | 217 +++++++
  .../switch-element/switch-position.html       | 186 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 81 files changed, 4782 insertions(+), 1 deletion(-)
+ 85 files changed, 4898 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/html_switch_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/html_switch_element.h
  create mode 100644 third_party/blink/renderer/core/html/forms/html_switch_element.idl
@@ -358,10 +362,50 @@ index b31d0db2dd195..e8a5e845ccfef 100644
    bool IsHorizontalWritingMode() const {
      return blink::IsHorizontalWritingMode(GetWritingMode());
 diff --git a/third_party/blink/renderer/core/css/css_math_expression_node.cc b/third_party/blink/renderer/core/css/css_math_expression_node.cc
-index 3e973ba5978bb..9f0fcc0c12026 100644
+index 3e973ba5978bb..e72db0f7e1e07 100644
 --- a/third_party/blink/renderer/core/css/css_math_expression_node.cc
 +++ b/third_party/blink/renderer/core/css/css_math_expression_node.cc
-@@ -4376,6 +4376,9 @@ class CSSMathExpressionNodeParser {
+@@ -2737,6 +2737,10 @@ CSSMathExpressionOperation::CSSMathExpressionOperation(
+       right_side->HasUnresolvablePercentages()) {
+     value_feature_flags_ |= kHasUnresolvablePercentages;
+   }
++  // Project Incubator: the switch element.
++  if (left_side->HasSwitchPosition() || right_side->HasSwitchPosition()) {
++    value_feature_flags_ |= kHasSwitchPosition;
++  }
+   has_nested_intermediate_result_ = type_.IsIntermediateResult();
+   has_nested_intermediate_result_ |= NodeHasNestedIntermediateResult(left_side);
+   has_nested_intermediate_result_ |=
+@@ -2819,6 +2823,17 @@ static bool AnyOperandHasUnresolvablePercentages(
+   return false;
+ }
+ 
++// Project Incubator: the switch element.
++static bool AnyOperandHasSwitchPosition(
++    const CSSMathExpressionOperation::Operands& operands) {
++  for (const CSSMathExpressionNode* operand : operands) {
++    if (operand->HasSwitchPosition()) {
++      return true;
++    }
++  }
++  return false;
++}
++
+ static bool AnyOperandNeedsTreeScopePopulation(
+     const CSSMathExpressionOperation::Operands& operands) {
+   for (const CSSMathExpressionNode* operand : operands) {
+@@ -2856,6 +2871,10 @@ CSSMathExpressionOperation::CSSMathExpressionOperation(
+   if (AnyOperandHasUnresolvablePercentages(operands_)) {
+     value_feature_flags_ |= kHasUnresolvablePercentages;
+   }
++  // Project Incubator: the switch element.
++  if (AnyOperandHasSwitchPosition(operands_)) {
++    value_feature_flags_ |= kHasSwitchPosition;
++  }
+   has_nested_intermediate_result_ = type_.IsIntermediateResult();
+   if (IsArithmeticOperation()) {
+     has_nested_intermediate_result_ |=
+@@ -4376,6 +4395,9 @@ class CSSMathExpressionNodeParser {
        case CSSValueID::kAbs:
        case CSSValueID::kSign:
          return true;
@@ -371,7 +415,7 @@ index 3e973ba5978bb..9f0fcc0c12026 100644
        case CSSValueID::kRangeIndex:
          return RuntimeEnabledFeatures::CSSCustomHighlightExtensionsEnabled();
        case CSSValueID::kProgress:
-@@ -4699,6 +4702,15 @@ class CSSMathExpressionNodeParser {
+@@ -4699,6 +4721,15 @@ class CSSMathExpressionNodeParser {
              ParseIndexOrCountFunction(function_id, stream)) {
        return index_or_count;
      }
@@ -387,7 +431,7 @@ index 3e973ba5978bb..9f0fcc0c12026 100644
  
      // "arguments" refers to comma separated ones.
      wtf_size_t min_argument_count = 1;
-@@ -5553,6 +5565,14 @@ CSSMathExpressionRangeIndexFunction::ToCalculationExpression(
+@@ -5553,6 +5584,14 @@ CSSMathExpressionRangeIndexFunction::ToCalculationExpression(
    return MakeGarbageCollected<CalculationExpressionNumberNode>(0);
  }
  
@@ -403,7 +447,7 @@ index 3e973ba5978bb..9f0fcc0c12026 100644
    return function_->GetValueID() == CSSValueID::kSiblingIndex
               ? "sibling-index()"
 diff --git a/third_party/blink/renderer/core/css/css_math_expression_node.h b/third_party/blink/renderer/core/css/css_math_expression_node.h
-index 3acd6109f63c2..1f6a601c05fe5 100644
+index 3acd6109f63c2..b41e49f77e8f6 100644
 --- a/third_party/blink/renderer/core/css/css_math_expression_node.h
 +++ b/third_party/blink/renderer/core/css/css_math_expression_node.h
 @@ -232,6 +232,8 @@ class CORE_EXPORT CSSMathExpressionNode
@@ -415,7 +459,36 @@ index 3acd6109f63c2..1f6a601c05fe5 100644
    virtual bool IsCalcSize() const { return false; }
    virtual bool IsRandomFunction() const { return false; }
  
-@@ -1209,6 +1211,76 @@ class CORE_EXPORT CSSMathExpressionRangeIndexFunction final
+@@ -333,6 +335,10 @@ class CORE_EXPORT CSSMathExpressionNode
+   bool HasRandomFunctions() const {
+     return value_feature_flags_ & ValueFeatureFlag::kHasRandomFunctions;
+   }
++  // Project Incubator: the switch element.
++  bool HasSwitchPosition() const {
++    return value_feature_flags_ & ValueFeatureFlag::kHasSwitchPosition;
++  }
+   bool IsScopedValue() const {
+     return !(value_feature_flags_ &
+              ValueFeatureFlag::kNeedsTreeScopePopulation);
+@@ -374,6 +380,8 @@ class CORE_EXPORT CSSMathExpressionNode
+     kHasRandomFunctions = 1 << 3,
+     kNeedsTreeScopePopulation = 1 << 4,
+     kHasUnresolvablePercentages = 1 << 5,
++    // Project Incubator: the switch element.
++    kHasSwitchPosition = 1 << 6,
+   };
+   using ValueFeatureFlags = uint8_t;
+ 
+@@ -390,7 +398,7 @@ class CORE_EXPORT CSSMathExpressionNode
+   }
+ 
+   CalculationResultCategory category_;
+-  ValueFeatureFlags value_feature_flags_ : 6 = kNoValueFeatures;
++  ValueFeatureFlags value_feature_flags_ : 7 = kNoValueFeatures;
+ };
+ 
+ class CORE_EXPORT CSSMathExpressionNumericLiteral final
+@@ -1209,6 +1217,78 @@ class CORE_EXPORT CSSMathExpressionRangeIndexFunction final
    }
  };
  
@@ -425,7 +498,9 @@ index 3acd6109f63c2..1f6a601c05fe5 100644
 +    : public CSSMathExpressionNode {
 + public:
 +  CSSMathExpressionSwitchPositionFunction()
-+      : CSSMathExpressionNode(kCalcNumber) {}
++      : CSSMathExpressionNode(kCalcNumber) {
++    value_feature_flags_ = kHasSwitchPosition;
++  }
 +
 +  CSSMathExpressionNode* Copy() const final {
 +    return MakeGarbageCollected<CSSMathExpressionSwitchPositionFunction>();
@@ -532,6 +607,106 @@ index 45a01d0df2538..5c0f861709fc9 100644
      case CSSPropertyID::kTableLayout:
        return ValueEquals(a.TableLayout(), b.TableLayout());
      case CSSPropertyID::kTextAlign:
+diff --git a/third_party/blink/renderer/core/css/css_timing_function_value.cc b/third_party/blink/renderer/core/css/css_timing_function_value.cc
+index ef2dda8b2676c..e5e2067ba2866 100644
+--- a/third_party/blink/renderer/core/css/css_timing_function_value.cc
++++ b/third_party/blink/renderer/core/css/css_timing_function_value.cc
+@@ -27,6 +27,7 @@
+ 
+ #include <algorithm>
+ 
++#include "base/memory/values_equivalent.h"
+ #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+@@ -55,6 +56,11 @@ bool CSSLinearTimingFunctionValue::Equals(
+ }
+ 
+ String CSSCubicBezierTimingFunctionValue::CustomCSSText() const {
++  if (IsElementDependent()) {
++    return StrCat({"cubic-bezier(", x1_value_->CssText(), ", ",
++                   y1_value_->CssText(), ", ", x2_value_->CssText(), ", ",
++                   y2_value_->CssText(), ")"});
++  }
+   return StrCat({"cubic-bezier(", String::Number(x1_), ", ",
+                  String::Number(y1_), ", ", String::Number(x2_), ", ",
+                  String::Number(y2_), ")"});
+@@ -63,7 +69,11 @@ String CSSCubicBezierTimingFunctionValue::CustomCSSText() const {
+ bool CSSCubicBezierTimingFunctionValue::Equals(
+     const CSSCubicBezierTimingFunctionValue& other) const {
+   return x1_ == other.x1_ && x2_ == other.x2_ && y1_ == other.y1_ &&
+-         y2_ == other.y2_;
++         y2_ == other.y2_ &&
++         base::ValuesEquivalent(x1_value_, other.x1_value_) &&
++         base::ValuesEquivalent(y1_value_, other.y1_value_) &&
++         base::ValuesEquivalent(x2_value_, other.x2_value_) &&
++         base::ValuesEquivalent(y2_value_, other.y2_value_);
+ }
+ 
+ String CSSStepsTimingFunctionValue::CustomCSSText() const {
+diff --git a/third_party/blink/renderer/core/css/css_timing_function_value.h b/third_party/blink/renderer/core/css/css_timing_function_value.h
+index bf6117ac4424a..175fe567c293c 100644
+--- a/third_party/blink/renderer/core/css/css_timing_function_value.h
++++ b/third_party/blink/renderer/core/css/css_timing_function_value.h
+@@ -66,6 +66,25 @@ class CSSLinearTimingFunctionValue : public CSSValue {
+ 
+ class CSSCubicBezierTimingFunctionValue : public CSSValue {
+  public:
++  // Project Incubator: the arguments x1, y1, x2 and y2, of which at least one
++  // has a switch-position(), so it is only known for an element.
++  // https://arronei.github.io/HTML-Additions/switch-element/spec/#the-thumb-position
++  CSSCubicBezierTimingFunctionValue(const CSSPrimitiveValue* x1,
++                                    const CSSPrimitiveValue* y1,
++                                    const CSSPrimitiveValue* x2,
++                                    const CSSPrimitiveValue* y2)
++      : CSSValue(kCubicBezierTimingFunctionClass),
++        x1_(0),
++        y1_(0),
++        x2_(0),
++        y2_(0),
++        x1_value_(x1),
++        y1_value_(y1),
++        x2_value_(x2),
++        y2_value_(y2) {
++    DCHECK(x1 && y1 && x2 && y2);
++  }
++
+   CSSCubicBezierTimingFunctionValue(double x1, double y1, double x2, double y2)
+       : CSSValue(kCubicBezierTimingFunctionClass),
+         x1_(x1),
+@@ -80,9 +99,21 @@ class CSSCubicBezierTimingFunctionValue : public CSSValue {
+   double X2() const { return x2_; }
+   double Y2() const { return y2_; }
+ 
++  // True if an argument is only known for an element. X1Value() to Y2Value()
++  // have the arguments then, and X1() to Y2() don't.
++  bool IsElementDependent() const { return x1_value_; }
++  const CSSPrimitiveValue* X1Value() const { return x1_value_.Get(); }
++  const CSSPrimitiveValue* Y1Value() const { return y1_value_.Get(); }
++  const CSSPrimitiveValue* X2Value() const { return x2_value_.Get(); }
++  const CSSPrimitiveValue* Y2Value() const { return y2_value_.Get(); }
++
+   bool Equals(const CSSCubicBezierTimingFunctionValue&) const;
+ 
+   void TraceAfterDispatch(blink::Visitor* visitor) const {
++    visitor->Trace(x1_value_);
++    visitor->Trace(y1_value_);
++    visitor->Trace(x2_value_);
++    visitor->Trace(y2_value_);
+     CSSValue::TraceAfterDispatch(visitor);
+   }
+ 
+@@ -91,6 +122,10 @@ class CSSCubicBezierTimingFunctionValue : public CSSValue {
+   double y1_;
+   double x2_;
+   double y2_;
++  Member<const CSSPrimitiveValue> x1_value_;
++  Member<const CSSPrimitiveValue> y1_value_;
++  Member<const CSSPrimitiveValue> x2_value_;
++  Member<const CSSPrimitiveValue> y2_value_;
+ };
+ 
+ class CSSStepsTimingFunctionValue : public CSSValue {
 diff --git a/third_party/blink/renderer/core/css/css_to_length_conversion_data.h b/third_party/blink/renderer/core/css/css_to_length_conversion_data.h
 index 5842a39db8ea6..4df5899493f10 100644
 --- a/third_party/blink/renderer/core/css/css_to_length_conversion_data.h
@@ -608,6 +783,49 @@ index 360de6c415ae8..574808f859750 100644
      if (current.GetPseudoType() != CSSSelector::kPseudoWebKitCustomElement) {
        continue;
      }
+diff --git a/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc b/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
+index 204ff18b76327..4dd6575e8bf17 100644
+--- a/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
++++ b/third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
+@@ -446,6 +446,9 @@ CSSValue* ConsumeCubicBezier(CSSParserTokenStream& stream,
+                              CSSParserLocalContext& local_context) {
+   DCHECK_EQ(stream.Peek().FunctionId(), CSSValueID::kCubicBezier);
+   std::array<double, 4> args;
++  // Project Incubator: the switch element.
++  std::array<const CSSPrimitiveValue*, 4> values = {};
++  bool has_switch_position = false;
+   CSSParserTokenStream::RestoringBlockGuard guard(stream);
+   stream.ConsumeWhitespace();
+ 
+@@ -460,6 +463,17 @@ CSSValue* ConsumeCubicBezier(CSSParserTokenStream& stream,
+     // TODO(crbug.com/407420298): Support element-dependent calc() expressions
+     // as numeric arguments.
+     std::optional<double> number = number_value->GetValueIfKnown();
++    values[i] = number_value;
++    // Project Incubator: switch-position() is known when the timing function is
++    // made for an element (see CSSToStyleMap), which clamps x1 and x2.
++    // https://arronei.github.io/HTML-Additions/switch-element/spec/#the-thumb-position
++    if (const auto* math = DynamicTo<CSSMathFunctionValue>(number_value);
++        math && math->ExpressionNode()->HasSwitchPosition() &&
++        !math->ExpressionNode()->HasRandomFunctions()) {
++      has_switch_position = true;
++      args[i] = 0;
++      continue;
++    }
+     if (!number.has_value()) {
+       return nullptr;
+     }
+@@ -470,6 +484,10 @@ CSSValue* ConsumeCubicBezier(CSSParserTokenStream& stream,
+   }
+   guard.Release();
+   stream.ConsumeWhitespace();
++  if (has_switch_position) {
++    return MakeGarbageCollected<cssvalue::CSSCubicBezierTimingFunctionValue>(
++        values[0], values[1], values[2], values[3]);
++  }
+   return MakeGarbageCollected<cssvalue::CSSCubicBezierTimingFunctionValue>(
+       args[0], args[1], args[2], args[3]);
+ }
 diff --git a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 index 8d40bbe794c0f..f1ed0e7fb96af 100644
 --- a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
@@ -654,6 +872,28 @@ index 8d40bbe794c0f..f1ed0e7fb96af 100644
  const CSSValue* ContentVisibility::CSSValueFromComputedStyleInternal(
      const ComputedStyle& style,
      const LayoutObject*,
+diff --git a/third_party/blink/renderer/core/css/resolver/css_to_style_map.cc b/third_party/blink/renderer/core/css/resolver/css_to_style_map.cc
+index b730da1c470d6..3e688194aad46 100644
+--- a/third_party/blink/renderer/core/css/resolver/css_to_style_map.cc
++++ b/third_party/blink/renderer/core/css/resolver/css_to_style_map.cc
+@@ -521,6 +521,17 @@ scoped_refptr<TimingFunction> CSSToStyleMap::MapAnimationTimingFunction(
+ 
+   if (const auto* cubic_timing_function =
+           DynamicTo<cssvalue::CSSCubicBezierTimingFunctionValue>(value)) {
++    // Project Incubator: the switch element. switch-position() in an argument.
++    if (cubic_timing_function->IsElementDependent()) {
++      const auto compute = [&](const CSSPrimitiveValue* number) {
++        return ClampToWithNaNTo0<float>(number->ComputeNumber(length_resolver));
++      };
++      return CubicBezierTimingFunction::Create(
++          ClampTo(compute(cubic_timing_function->X1Value()), 0.0f, 1.0f),
++          compute(cubic_timing_function->Y1Value()),
++          ClampTo(compute(cubic_timing_function->X2Value()), 0.0f, 1.0f),
++          compute(cubic_timing_function->Y2Value()));
++    }
+     return CubicBezierTimingFunction::Create(
+         cubic_timing_function->X1(), cubic_timing_function->Y1(),
+         cubic_timing_function->X2(), cubic_timing_function->Y2());
 diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 index 1ec7400d46712..7a0616842edad 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
@@ -3625,10 +3865,10 @@ index 0000000000000..05d1c4b578a1e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/switch-element/edge-cases.html b/third_party/blink/web_tests/wpt_internal/switch-element/edge-cases.html
 new file mode 100644
-index 0000000000000..dc54a981e5db1
+index 0000000000000..f7e15c67898b5
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/switch-element/edge-cases.html
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,200 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Switch element: edge cases</title>
@@ -3672,6 +3912,19 @@ index 0000000000000..dc54a981e5db1
 +      <div id="c" style="switch-position: calc(switch-position() / 3)"></div></div>`);
 +    assert_equals(position($('#c')), '0.75', 'invalid at computed-value time, so it inherits');
 +  }, 'switch-position() in switch-position itself inherits');
++
++  promise_test(async (t) => {
++    const value = 'cubic-bezier(switch-position(), calc(switch-position() * 2), calc(switch-position() * 8), 1)';
++    const $ = await fixture(t, `<style>#o { switch-position: 0.25; transition-timing-function: ease, ${value}; }</style><p id="o"></p>`);
++    assert_equals(getComputedStyle($('#o')).transitionTimingFunction, 'ease, cubic-bezier(0.25, 0.5, 1, 1)', 'the horizontal coordinates are clamped to 0..1');
++    $('#o').style.setProperty('switch-position', '0');
++    assert_equals(getComputedStyle($('#o')).transitionTimingFunction, 'ease, cubic-bezier(0, 0, 0, 1)', 'and it follows switch-position');
++    const el = document.createElement('p');
++    el.style.transitionTimingFunction = value;
++    assert_true(el.style.transitionTimingFunction.includes('switch-position()'), 'the specified value keeps the function');
++    assert_false(CSS.supports('transition-timing-function', 'cubic-bezier(switch-position(), 0, 1.5, 1)'), 'a number out of range stays invalid');
++    assert_false(CSS.supports('transition-timing-function', 'cubic-bezier(switch-position(), 0, 1)'), 'and so do three arguments');
++  }, 'switch-position() in cubic-bezier()');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, '<switch id="s"></switch>');

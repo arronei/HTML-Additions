@@ -1,6 +1,6 @@
-From 4be6de67dfc610888828a58dae819841245090ad Mon Sep 17 00:00:00 2001
+From fc214d699797b40c9ab4f2fe20559f018b0dfe09 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
-Date: Sat, 26 Dec 2026 17:03:32 +0000
+Date: Sat, 26 Dec 2026 20:20:55 +0000
 Subject: [PATCH] [Project Incubator] The toolbar element
 
 Adds the toolbar element from the HTML Additions proposal: a group of controls with one tab stop, arrow-key movement, a disabled attribute that disables the controls in it, a for attribute naming the content it acts on, and a More menu (overflow=menu) with the controls that don't fit, styled with ::overflow-button and ::overflow-menu. ToolbarElement runtime feature, implied by HTMLAdditions. Tests in wpt_internal/toolbar-element.
@@ -39,7 +39,7 @@ https://arronei.github.io/HTML-Additions/toolbar-element/
  .../renderer/core/html/resources/html.css     |   98 ++
  .../html/shadow/shadow_element_names.json5    |   10 +
  .../core/html/shadow/shadow_element_utils.cc  |   10 +
- .../renderer/core/html/toolbar_more_menu.cc   | 1000 ++++++++++++
+ .../renderer/core/html/toolbar_more_menu.cc   | 1001 ++++++++++++
  .../renderer/core/html/toolbar_more_menu.h    |  265 ++++
  .../core/input/keyboard_event_manager.cc      |   26 +
  .../core/input/mouse_event_manager.cc         |   10 +
@@ -70,7 +70,7 @@ https://arronei.github.io/HTML-Additions/toolbar-element/
  .../toolbar-element/resources/toolbar.js      |   67 +
  .../wpt_internal/toolbar-element/target.html  |  262 ++++
  tools/metrics/histograms/enums.xml            |    2 +
- 64 files changed, 5698 insertions(+), 14 deletions(-)
+ 64 files changed, 5699 insertions(+), 14 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.idl
@@ -2651,10 +2651,10 @@ index 9947cee4..9283de2a 100644
    }
 diff --git a/third_party/blink/renderer/core/html/toolbar_more_menu.cc b/third_party/blink/renderer/core/html/toolbar_more_menu.cc
 new file mode 100644
-index 00000000..92c9f326
+index 00000000..14390f0e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/toolbar_more_menu.cc
-@@ -0,0 +1,1000 @@
+@@ -0,0 +1,1001 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -2663,6 +2663,7 @@ index 00000000..92c9f326
 +
 +#include <algorithm>
 +
++#include "base/no_destructor.h"
 +#include "base/time/time.h"
 +#include "third_party/blink/public/strings/grit/blink_strings.h"
 +#include "third_party/blink/renderer/bindings/core/v8/v8_focus_options.h"
@@ -2732,7 +2733,7 @@ index 00000000..92c9f326
 +    // next other change.
 +    for (const auto& record : records) {
 +      if (record->type() != "attributes" ||
-+          !record->attributeName().StartsWith("aria-")) {
++          !record->attributeName().starts_with("aria-")) {
 +        menu_->ContentsMayHaveChanged();
 +        return;
 +      }
@@ -2757,14 +2758,14 @@ index 00000000..92c9f326
 +  // Weak on both sides: the toolbars of the document hold its updater.
 +  using UpdaterMap =
 +      GCedHeapHashMap<WeakMember<Document>, WeakMember<ToolbarMoreMenuUpdater>>;
-+  DEFINE_STATIC_LOCAL(Persistent<UpdaterMap>, updaters,
-+                      (MakeGarbageCollected<UpdaterMap>()));
-+  auto it = updaters->find(&document);
-+  if (it != updaters->end() && it->value) {
++  static base::NoDestructor<Persistent<UpdaterMap>> updaters(
++      MakeGarbageCollected<UpdaterMap>());
++  auto it = (*updaters)->find(&document);
++  if (it != (*updaters)->end() && it->value) {
 +    return *it->value;
 +  }
 +  auto* updater = MakeGarbageCollected<ToolbarMoreMenuUpdater>();
-+  updaters->Set(&document, updater);
++  (*updaters)->Set(&document, updater);
 +  return *updater;
 +}
 +
@@ -3132,7 +3133,7 @@ index 00000000..92c9f326
 +          unit = MakeGarbageCollected<Unit>();
 +          unit->nodes = nodes;
 +          unit->size = size;
-+          unit->order = box->StyleRef().Order();
++          unit->order = box->Style().Order();
 +          row_.push_back(unit);
 +        }
 +        break;
@@ -4512,7 +4513,7 @@ index 00000000..bb410ff7
 +the other 16 fail. No one has run the manual test yet.
 diff --git a/third_party/blink/web_tests/wpt_internal/toolbar-element/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/toolbar-element/REQUIREMENTS.md
 new file mode 100644
-index 00000000..1d3aa4ee
+index 00000000..85a5085f
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toolbar-element/REQUIREMENTS.md
 @@ -0,0 +1,136 @@
@@ -4604,9 +4605,9 @@ index 00000000..1d3aa4ee
 +| TB-69 | [#target-focus](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#target-focus) | It remembers what lost the focus while it was in the target of that time. | target.html: "the target changes" | testdriver | covered |
 +| TB-70 | [#target-focus](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#target-focus) | Only when no close watcher and no other default action took the key, and with no modifier key. It is the last default action. | target.html: "Esc while the page has a CloseWatcher", "Esc does what else it does first", "Esc in a dialog", "Esc while a manual popover is open", "Esc with Shift", "Esc with Control", "Esc with Alt", "a page can cancel Esc" | testdriver | covered |
 +| TB-71 | [#target-focus](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#target-focus) | What is in a toolbar that is in its own target doesn't count. | target.html: "a toolbar in its own target" | testdriver | covered |
-+| TB-72 | [#more-menu](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu) | Only a single-line flex container in the Menu state has the button and the menu, and only while something doesn't fit. | more-menu.html: "with enough room", "other layouts have no menu" | testdriver | covered |
++| TB-72 | [#more-menu](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu) | Only a single-line flex container in the Menu state has the button and the menu, and only while something doesn't fit. | more-menu.html: "with enough room", "other layouts have no menu"; more-menu-several.html: "several toolbars on one page", "a toolbar in a part of the page with content-visibility: hidden" | testdriver | covered |
 +| TB-73 | [#more-menu](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu) | No element is added or moved. | more-menu.html: "the document does not change" | automated | covered |
-+| TB-74 | [#more-menu](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu) | There is no menu if the button's `display` or `content` is `none`. | more-menu.html: "the pseudo-elements" | automated | covered |
++| TB-74 | [#more-menu](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu) | There is no menu if the button's `display` or `content` is `none`. `content: normal` is the default. | more-menu.html: "the pseudo-elements"; more-menu-several.html: "content: normal on the More button" | automated | covered |
 +| TB-75 | [#what-fits](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#what-fits) | As many units as fit beside the button are in the row, from the first on. | more-menu.html: "the ones that do not fit are left out of the row, as the size changes", "the exact width", "how many fit beside the button", "a toolbar in a column" | automated | covered |
 +| TB-76 | [#what-fits](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#what-fits) | A group is one unit. | more-menu.html: "a group goes as a whole" | automated | covered |
 +| TB-77 | [#what-fits](https://arronei.github.io/HTML-Additions/toolbar-element/spec/#what-fits) | The legend stays in the row, and its size counts. | more-menu.html: "the legend", "no room for anything but the legend" | automated | covered |

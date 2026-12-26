@@ -1314,7 +1314,7 @@ index 4f06276fb30f3..4c403803948df 100644
    "install_result_event.h",
    "json_document.h",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad532..2f8d4df0c4f18 100644
+index 1cdd4e64ad532..ed462cad163ce 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -57,6 +57,8 @@
@@ -1326,7 +1326,7 @@ index 1cdd4e64ad532..2f8d4df0c4f18 100644
  #include "third_party/blink/renderer/core/css/style_change_reason.h"
  #include "third_party/blink/renderer/core/css/style_engine.h"
  #include "third_party/blink/renderer/core/css_value_keywords.h"
-@@ -4552,6 +4554,58 @@ void HTMLElement::AddHTMLBackgroundImageToStyle(
+@@ -4552,6 +4554,60 @@ void HTMLElement::AddHTMLBackgroundImageToStyle(
        CSSPropertyName(CSSPropertyID::kBackgroundImage), *image_value));
  }
  
@@ -1372,9 +1372,11 @@ index 1cdd4e64ad532..2f8d4df0c4f18 100644
 +  if (!url.IsValid()) {
 +    return;
 +  }
++  // The hint is url() of the serialized URL. With the attribute's text, "#a"
++  // would be a fragment-only url(), which stays relative when computed.
 +  auto* image_value =
 +      MakeGarbageCollected<CSSImageValue>(*MakeGarbageCollected<CSSUrlData>(
-+          AtomicString(value), url,
++          AtomicString(url.GetString()), url,
 +          Referrer(context->OutgoingReferrer(), context->GetReferrerPolicy()),
 +          /*origin_clean=*/true, /*is_ad_related=*/false,
 +          /*modifiers=*/CSSUrlRequestModifiers()));
@@ -1462,10 +1464,10 @@ index c969e7407429e..34e82f0830e62 100644
      // https://html.spec.whatwg.org/C/#HTMLImageElement-partial
 diff --git a/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc b/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
 new file mode 100644
-index 0000000000000..9b99f6755d7f8
+index 0000000000000..52c227b0c3428
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,252 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1480,6 +1482,7 @@ index 0000000000000..9b99f6755d7f8
 +#include "third_party/blink/renderer/core/frame/local_frame.h"
 +#include "third_party/blink/renderer/core/html/html_image_element.h"
 +#include "third_party/blink/renderer/core/html/media/html_video_element.h"
++#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/layout/layout_object.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/core/style/fill_layer.h"
@@ -1511,6 +1514,19 @@ index 0000000000000..9b99f6755d7f8
 +  return false;
 +}
 +
++// HTML selects a video's resource before the next rendering, so
++// NETWORK_NO_SOURCE isn't rendered on the way to NETWORK_LOADING or
++// NETWORK_IDLE. Here a task does it, and a frame can come first. The placeholder
++// shows in that frame, or it would then fade in. (With an error, or with source
++// elements, whose failure sets none, NETWORK_NO_SOURCE can be the outcome.)
++bool IsAboutToSelectResource(const Element& element) {
++  auto* video = DynamicTo<HTMLVideoElement>(element);
++  return video && element.ImageSourceURL().empty() && !video->error() &&
++         video->getNetworkState() == HTMLMediaElement::kNetworkNoSource &&
++         (video->HasSrcObject() ||
++          video->FastHasAttribute(html_names::kSrcAttr));
++}
++
 +}  // namespace
 +
 +ImagePlaceholderPseudoElement::ImagePlaceholderPseudoElement(
@@ -1536,7 +1552,7 @@ index 0000000000000..9b99f6755d7f8
 +bool ImagePlaceholderPseudoElement::IsShowingPlaceholder(
 +    const Element& element) {
 +  if (!RuntimeEnabledFeatures::ImagePlaceholderAttributeEnabled() ||
-+      !IsWaitingForImage(element)) {
++      !(IsWaitingForImage(element) || IsAboutToSelectResource(element))) {
 +    return false;
 +  }
 +  // TODO: arronei: "The image has a first pass to show": an img whose current
@@ -2037,7 +2053,7 @@ index bfb8ad386d715..89681d8d2c626 100644
    // This is used by a few special elements, e.g. <video>, <iframe> to ensure
    // a persistent sizing under different subpixel offset, because these
 diff --git a/third_party/blink/renderer/core/loader/image_loader.cc b/third_party/blink/renderer/core/loader/image_loader.cc
-index c0f0f5a73236c..32a5b8e1cf0a6 100644
+index c0f0f5a73236c..0a84c2c4788d8 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.cc
 +++ b/third_party/blink/renderer/core/loader/image_loader.cc
 @@ -54,6 +54,7 @@
@@ -2048,19 +2064,20 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
  #include "third_party/blink/renderer/core/html/loading_attribute.h"
  #include "third_party/blink/renderer/core/html/media/html_video_element.h"
  #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
-@@ -448,7 +449,11 @@ inline void ImageLoader::EnqueueImageLoadingMicroTask(
+@@ -448,7 +449,12 @@ inline void ImageLoader::EnqueueImageLoadingMicroTask(
  
  void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
    image_content_ = new_image_content;
 +  // Project Incubator: a new fetch is watched for a stall from its start.
 +  stall_check_.Cancel();
++  stall_progress_time_ = base::TimeTicks();
 +  SetImageStalled(false);
    if (!new_image_content) {
 +    previous_image_available_ = false;
      image_content_for_image_document_ = nullptr;
      image_complete_ = true;
      if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
-@@ -469,6 +474,114 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
+@@ -469,6 +475,121 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
      }
    }
    delay_until_image_notify_finished_ = nullptr;
@@ -2094,9 +2111,13 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
 +  }
 +  // Nothing was fetched: the request is broken if there was a source, but no
 +  // URL to fetch, such as for an empty src.
++  // A srcset that selects no source is a failure too, unlike no src at all.
 +  const AtomicString image_source_url = element_->ImageSourceURL();
-+  return image_complete_ && !image_source_url.IsNull() &&
-+         ImageSourceToKURL(image_source_url).IsEmpty();
++  if (image_source_url.IsNull()) {
++    return image_complete_ && IsA<HTMLImageElement>(*element_) &&
++           element_->FastHasAttribute(html_names::kSrcsetAttr);
++  }
++  return image_complete_ && ImageSourceToKURL(image_source_url).IsEmpty();
 +}
 +
 +void ImageLoader::WaitingForImageMayHaveChanged() {
@@ -2132,14 +2153,17 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
 +      IsWaitingForImage();
 +  if (!fetching) {
 +    stall_check_.Cancel();
++    stall_progress_time_ = base::TimeTicks();
 +    SetImageStalled(false);
 +    return;
 +  }
 +  if (stall_check_.IsActive()) {
 +    return;
 +  }
-+  if (!image_stalled_) {
-+    stall_data_size_ = image_content_->ImageDataSize().value_or(0);
++  // Only when the watch starts: this also runs after each check, which must
++  // not start the timeout over.
++  if (stall_progress_time_.is_null()) {
++    stall_data_size_ = image_content_->ReceivedDataSize();
 +    stall_progress_time_ = base::TimeTicks::Now();
 +  }
 +  stall_check_ = PostDelayedCancellableTask(
@@ -2154,7 +2178,7 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
 +    SetImageStalled(false);
 +    return;
 +  }
-+  const size_t data_size = image_content_->ImageDataSize().value_or(0);
++  const size_t data_size = image_content_->ReceivedDataSize();
 +  if (data_size != stall_data_size_) {
 +    stall_data_size_ = data_size;
 +    stall_progress_time_ = base::TimeTicks::Now();
@@ -2175,7 +2199,7 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
  }
  
  void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
-@@ -615,6 +728,17 @@ void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
+@@ -615,6 +736,17 @@ void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
    if (old_image_content != new_image_content)
      RejectPendingDecodes(update_type);
  
@@ -2193,7 +2217,7 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
    if (update_behavior == kUpdateSizeChanged && element_->GetLayoutObject() &&
        element_->GetLayoutObject()->IsImage() &&
        new_image_content == old_image_content) {
-@@ -725,12 +849,14 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
+@@ -725,12 +857,14 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
      }
      image_content_ = nullptr;
      image_complete_ = true;
@@ -2208,7 +2232,7 @@ index c0f0f5a73236c..32a5b8e1cf0a6 100644
    } else {
      image_complete_ = false;
    }
-@@ -828,6 +954,10 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
+@@ -828,6 +962,10 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
  
    CHECK(!image_complete_);
  
@@ -7427,6 +7451,61 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource.cc b/third_party/blink/renderer/core/loader/resource/image_resource.cc
+index 3cb2eecc8b019..307265cc9c6db 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource.cc
++++ b/third_party/blink/renderer/core/loader/resource/image_resource.cc
+@@ -215,6 +215,7 @@ class ImageResource::ImageResourceInfoImpl final
+   bool IsCacheValidator() const override {
+     return resource_->IsCacheValidator();
+   }
++  size_t ReceivedDataSize() const override { return resource_->EncodedSize(); }
+   bool IsCorsSameOrigin(
+       DoesCurrentFrameHaveSingleSecurityOrigin
+           does_current_frame_have_single_security_origin) const override {
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_content.cc b/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
+index 476cef31db4e9..83170a6a778f0 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
++++ b/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
+@@ -614,6 +614,10 @@ std::optional<size_t> ImageResourceContent::ImageDataSize() const {
+   return std::nullopt;
+ }
+ 
++size_t ImageResourceContent::ReceivedDataSize() const {
++  return info_->ReceivedDataSize();
++}
++
+ uint64_t ImageResourceContent::ContentSizeForEntropy() const {
+   int64_t resource_length = GetResponse().ExpectedContentLength();
+   if (resource_length <= 0) {
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_content.h b/third_party/blink/renderer/core/loader/resource/image_resource_content.h
+index 117fc173f88b6..157c3188cb14e 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource_content.h
++++ b/third_party/blink/renderer/core/loader/resource/image_resource_content.h
+@@ -225,6 +225,10 @@ class CORE_EXPORT ImageResourceContent final
+   // Image. Returns std::nullopt if there's no image, or the image has no data.
+   std::optional<size_t> ImageDataSize() const;
+ 
++  // Project Incubator: the bytes received so far, also before the image's size
++  // is known, when ImageDataSize() has nothing to report.
++  size_t ReceivedDataSize() const;
++
+   // Returns the number of bytes of image data which should be used for entropy
+   // calculations. Ideally this should exclude metadata from within the image
+   // file, but currently just returns the complete file size.
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_info.h b/third_party/blink/renderer/core/loader/resource/image_resource_info.h
+index 15305cd2fbc70..51eb7535288e6 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource_info.h
++++ b/third_party/blink/renderer/core/loader/resource/image_resource_info.h
+@@ -41,6 +41,8 @@ class CORE_EXPORT ImageResourceInfo : public GarbageCollectedMixin {
+   virtual uint64_t InspectorId() const = 0;
+   virtual const ResourceResponse& GetResponse() const = 0;
+   virtual bool IsCacheValidator() const = 0;
++  // Project Incubator: the bytes received so far, decodable or not.
++  virtual size_t ReceivedDataSize() const { return 0; }
+   enum DoesCurrentFrameHaveSingleSecurityOrigin {
+     kHasMultipleSecurityOrigin,
+     kHasSingleSecurityOrigin
 -- 
 2.54.0.windows.1
 

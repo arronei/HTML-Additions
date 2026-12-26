@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`json-templates.patch`](json-templates.patch) · <a href="json-templates.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=json-templates), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass memory, review; see the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass memory, review; see the results page. |
 | Runtime flag | `JsonTemplates` |
 
 ## Checks
@@ -23,7 +23,7 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Pending: Couldn't run: no test results | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 308 tests ran as expected, 20 didn't: New failures: wpt_internal/json-templates/interactions.html, wpt_internal/json-templates/data-and-reload.html, wpt_internal/json-templates/idl-details.html, wpt_internal/json-templates/binding-values.html, wpt_internal/json-templates/edge-cases.html, wpt_internal/json-templates/idl.html, wpt_internal/json-templates/loading-details.html, wpt_internal/json-templates/accessibility.html, wpt_internal/json-templates/template-for.html, wpt_internal/json-templates/request.https.html, wpt_internal/json-templates/binding.html, wpt_internal/json-templates/shadow-and-documents.html, wpt_internal/json-templates/csp.html, wpt_internal/json-templates/when-to-render.html, wpt_internal/json-templates/loading.html, wpt_internal/json-templates/csp-policies.html, wpt_internal/json-templates/csp-headers.html, wpt_internal/json-templates/rendering.html, wpt_internal/json-templates/security.html, wpt_internal/json-templates/in-flight.https.html | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 308 tests ran as expected, 20 didn't: New failures: wpt_internal/json-templates/shadow-and-documents.html, wpt_internal/json-templates/idl-details.html, wpt_internal/json-templates/security.html, wpt_internal/json-templates/request.https.html, wpt_internal/json-templates/template-for.html, wpt_internal/json-templates/binding.html, wpt_internal/json-templates/data-and-reload.html, wpt_internal/json-templates/idl.html, wpt_internal/json-templates/loading.html, wpt_internal/json-templates/edge-cases.html, wpt_internal/json-templates/csp-policies.html, wpt_internal/json-templates/csp.html, wpt_internal/json-templates/binding-values.html, wpt_internal/json-templates/loading-details.html, wpt_internal/json-templates/when-to-render.html, wpt_internal/json-templates/accessibility.html, wpt_internal/json-templates/csp-headers.html, wpt_internal/json-templates/rendering.html, wpt_internal/json-templates/interactions.html, wpt_internal/json-templates/in-flight.https.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 308 tests ran as expected. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -116,8 +116,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/json-templates 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/json-templates dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/json-templates.patch
 ```

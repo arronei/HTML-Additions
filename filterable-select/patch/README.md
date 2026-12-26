@@ -80,7 +80,9 @@ Adds the `<selectfilter>` element (`HTMLSelectFilterElement`), a text field in a
 - When the picker closes during node insertion or removal (popover teardown), emptying the filter and updating it run in a posted task.
 - Authors can't style the filter's clear button with `selectfilter[clearable]::clear-icon`: the button is in the inner input's shadow tree, one level further in, and gets the input's default cross.
 - `::no-matches` defaults to `content: "No matches"` in English (not localized, and it computes to the string rather than `normal`); the AX default name "Filter" is English too.
-- Accessibility is minimal: the inner `<input>`, which has the focus, is the `searchbox` and takes the host's name (labels, ARIA, placeholder or "Filter"); the host is a generic container. There is no `aria-activedescendant`/controls relation, no announcement of how many options are left or of `::no-matches`.
+- Accessibility is minimal: the `selectfilter` element is a `searchbox`, and so is its inner `<input>`, which has the focus and takes the same name (labels, ARIA, placeholder or "Filter"), so a screen reader that walks the page can meet one search field inside another.
+  - Assistive technology can set the text of the inner field, not of the element.
+  - There is no `aria-activedescendant`/controls relation, no announcement of how many options are left or of `::no-matches`.
 - The select's filter is recomputed only when a `selectfilter` is inserted or removed: wrapping an existing one in an `option`, `optgroup`, `button` or `selectedcontent` (or unwrapping it) doesn't rebuild the shadow tree.
 - The `::select-listbox` box exists whenever the select has a filter, also without base appearance (the spec has none then); a classic list box gets the same restructured shadow tree, as Chromium's prototype does.
 - Text changes deep inside an option (not direct children, not `label`) may not re-run matching until the next update of the filter.
@@ -162,6 +164,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/page/page_animator.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/filterable-select/README.md`
 - `third_party/blink/web_tests/wpt_internal/filterable-select/REQUIREMENTS.md`
@@ -226,6 +229,8 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+The `selectfilter` element itself is now exposed as a search field, as the spec asks. Before, only its inner text field was, and the element was a generic container. It's marked as a text field with content, so its inner field, which has the focus, stays in the accessibility tree.
 
 First patch.
 

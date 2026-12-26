@@ -82,7 +82,7 @@ Adds the `include` element, which fetches an HTML fragment and puts it in the pa
 - Unsafe content is parsed in the page's document, not an inert one (so custom elements upgrade as before), so with #id, elements outside the target such as images can start loading.
 - Scoping covers style rules and @imports. At-rules with global names, such as @font-face and @keyframes, still apply to the whole page (an open issue in the spec). An author's own prelude-less @scope inside a scoped sheet is rooted at the style element's parent.
 - Inserting as the fragment arrives (optional in the spec) isn't done: the whole response is inserted at once.
-- Fragment navigation to an element inside an include that loads later (fragment-navigation.tentative.https.html) isn't implemented; the spec has no step for it.
+- Fragment navigation to an element inside an include that loads later happens when the include loads, unless the user has scrolled, the scroll position was restored from history, or the URL has changed. As with any fragment navigation, focus moves away from a field the user was typing in. It isn't done for a link clicked after the page has loaded, or for a text fragment (`:~:text=`).
 - A fragment that arrives while the parser is still adding the include's fallback children is inserted, and the parser may then add the rest of the fallback after it.
 - Which CSP directive governs the request is an open issue in the spec; the request uses the fetch request context (connect-src).
 - Not verified by building: the patch was written without a compiler.
@@ -136,6 +136,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/rule_set.h`
 - `third_party/blink/renderer/core/css/style_engine.cc`
+- `third_party/blink/renderer/core/frame/local_frame_view.cc`
 - `third_party/blink/renderer/core/frame/local_frame_view.h`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
@@ -250,6 +251,8 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+If the page's URL names an element inside an include that loads later, the page now scrolls to it, and it matches `:target`, when the include loads.
 
 Brought up to the spec and the 194-subtest tests of 37b8e86.
 

@@ -1,4 +1,4 @@
-From bd3e27a11fe149dc93beae14304cdba080eba864 Mon Sep 17 00:00:00 2001
+From 4975d84c57129c9a3b30c2989af8ef5a36a60ba1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:46:54 -0800
 Subject: [PATCH] [Project Incubator] The include element
@@ -28,10 +28,11 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/css/rule_set.cc       |  10 +-
  .../blink/renderer/core/css/rule_set.h        |   5 +-
  .../blink/renderer/core/css/style_engine.cc   |  14 +-
- .../renderer/core/frame/local_frame_view.h    |   7 +
+ .../renderer/core/frame/local_frame_view.cc   |  48 +
+ .../renderer/core/frame/local_frame_view.h    |  19 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/html_attribute_names.json5      |   1 +
- .../core/html/html_include_element.cc         | 816 ++++++++++++++++++
+ .../core/html/html_include_element.cc         | 822 ++++++++++++++++++
  .../renderer/core/html/html_include_element.h | 124 +++
  .../core/html/html_include_element.idl        |  16 +
  .../renderer/core/html/html_link_element.cc   |   9 +
@@ -66,7 +67,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/include-element/parsing.html |  65 ++
  .../render-blocking.https.html                | 159 ++++
  .../include-element/rendering.html            |  69 ++
- .../include-element/request.https.html        | 240 ++++++
+ .../include-element/request.https.html        | 240 +++++
  .../include-element/resources/csp-clone.html  |   2 +
  .../include-element/resources/csp-control.js  |   1 +
  .../include-element/resources/csp-external.js |   1 +
@@ -95,7 +96,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../include-element/sanitizing.html           | 246 ++++++
  .../include-element/scoped-styles.html        | 130 +++
  tools/metrics/histograms/enums.xml            |   2 +
- 79 files changed, 5011 insertions(+), 5 deletions(-)
+ 80 files changed, 5077 insertions(+), 5 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_include_element.idl
@@ -480,11 +481,105 @@ index 6ddb9b383ea31..34f45d6c8e29e 100644
    return sheet.Contents()->CreateUnconnectedRuleSet(*media_query_evaluator_,
                                                      mixins);
  }
+diff --git a/third_party/blink/renderer/core/frame/local_frame_view.cc b/third_party/blink/renderer/core/frame/local_frame_view.cc
+index d42231f27fef7..4afe957c9eec6 100644
+--- a/third_party/blink/renderer/core/frame/local_frame_view.cc
++++ b/third_party/blink/renderer/core/frame/local_frame_view.cc
+@@ -87,6 +87,7 @@
+ #include "third_party/blink/renderer/core/event_type_names.h"
+ #include "third_party/blink/renderer/core/events/error_event.h"
+ #include "third_party/blink/renderer/core/exported/web_plugin_container_impl.h"
++#include "third_party/blink/renderer/core/fragment_directive/fragment_directive.h"
+ #include "third_party/blink/renderer/core/fragment_directive/fragment_directive_utils.h"
+ #include "third_party/blink/renderer/core/fragment_directive/text_fragment_handler.h"
+ #include "third_party/blink/renderer/core/frame/browser_controls.h"
+@@ -1875,6 +1876,17 @@ void LocalFrameView::ProcessUrlFragment(const KURL& url,
+   FragmentAnchor* anchor =
+       FragmentAnchor::TryCreate(url, *frame_, should_scroll);
+ 
++  // Project Incubator: the include element. See ProcessPendingUrlFragment().
++  // TryCreate() can run script that detaches the frame.
++  if (RuntimeEnabledFeatures::IncludeElementEnabled()) {
++    const Document* document = frame_ ? frame_->GetDocument() : nullptr;
++    const bool is_pending = !same_document_navigation && !anchor && document &&
++                            url.HasFragmentIdentifier() &&
++                            !document->CssTarget();
++    pending_fragment_url_ = is_pending ? url : KURL();
++    pending_fragment_should_scroll_ = is_pending && should_scroll;
++  }
++
+   if (anchor) {
+     SetFragmentAnchor(anchor);
+     // Post-load, same-document navigations need to schedule a frame in which
+@@ -1885,6 +1897,42 @@ void LocalFrameView::ProcessUrlFragment(const KURL& url,
+   }
+ }
+ 
++void LocalFrameView::ProcessPendingUrlFragment(const Node& include) {
++  if (pending_fragment_url_.IsEmpty() || !frame_) {
++    return;
++  }
++  Document* document = frame_->GetDocument();
++  DocumentLoader* loader = frame_->Loader().GetDocumentLoader();
++  if (!document || !loader || document != include.GetDocument()) {
++    return;
++  }
++  // The page has another URL now, by history.pushState() for example.
++  if (document->Url() != pending_fragment_url_) {
++    pending_fragment_url_ = KURL();
++    return;
++  }
++  const Node* target = document->FindAnchor(
++      FragmentDirective::StripFragmentDirective(
++          pending_fragment_url_.FragmentIdentifier())
++          .ToString());
++  if (!target || !target->IsDescendantOf(&include)) {
++    return;
++  }
++  // "The user agent scrolls when it appears, as it does for elements the parser
++  // hasn't reached yet": so not if the user has scrolled, or if the scroll
++  // position was restored after the page was parsed.
++  const DocumentLoader::InitialScrollState& scroll_state =
++      loader->GetInitialScrollState();
++  const bool should_scroll = pending_fragment_should_scroll_ &&
++                             !scroll_state.was_scrolled_by_user &&
++                             !scroll_state.did_restore_from_history;
++  const KURL url = pending_fragment_url_;
++  ProcessUrlFragment(url, /*same_document_navigation=*/false, should_scroll);
++  if (frame_) {
++    ScheduleAnimation();
++  }
++}
++
+ void LocalFrameView::SetLayoutSize(const gfx::Size& size) {
+   DCHECK(!LayoutSizeFixedToFrameSize());
+   if (frame_->GetDocument() &&
 diff --git a/third_party/blink/renderer/core/frame/local_frame_view.h b/third_party/blink/renderer/core/frame/local_frame_view.h
-index 07e226b47c1fe..f256c1010f4bd 100644
+index 07e226b47c1fe..ba5829648557b 100644
 --- a/third_party/blink/renderer/core/frame/local_frame_view.h
 +++ b/third_party/blink/renderer/core/frame/local_frame_view.h
-@@ -719,6 +719,13 @@ class CORE_EXPORT LocalFrameView final
+@@ -63,6 +63,7 @@
+ #include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/post_cancellable_task.h"
+ #include "third_party/blink/renderer/platform/timer.h"
++#include "third_party/blink/renderer/platform/weborigin/kurl.h"
+ #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
+ #include "third_party/blink/renderer/platform/wtf/casting.h"
+ #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
+@@ -508,6 +509,12 @@ class CORE_EXPORT LocalFrameView final
+   void ProcessUrlFragment(const KURL&,
+                           bool same_document_navigation,
+                           bool should_scroll = true);
++  // Project Incubator: the include element. If the page's URL had a fragment
++  // identifier that named nothing when the page was parsed, and it names
++  // `include` or something inside it now, scrolls there as when the page loads.
++  // This can run script.
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#other-features
++  void ProcessPendingUrlFragment(const Node& include);
+   FragmentAnchor* GetFragmentAnchor() { return fragment_anchor_.Get(); }
+   void SetFragmentAnchor(FragmentAnchor*);
+   void InvokeFragmentAnchor();
+@@ -719,6 +726,13 @@ class CORE_EXPORT LocalFrameView final
    void SetThrottledForViewTransition(bool throttled);
  
    void BeginLifecycleUpdates();
@@ -498,6 +593,18 @@ index 07e226b47c1fe..f256c1010f4bd 100644
  
    // Records a timestamp in PaintTiming when the frame is first not
    // render-throttled (since it last was throttled if applicable).
+@@ -1270,6 +1284,11 @@ class CORE_EXPORT LocalFrameView final
+   LayoutObjectCounter layout_object_counter_;
+ 
+   Member<FragmentAnchor> fragment_anchor_;
++  // Project Incubator: the include element. The page's URL, if its fragment
++  // identifier named nothing when the page was parsed, and whether to scroll
++  // when it names something. See ProcessPendingUrlFragment().
++  KURL pending_fragment_url_;
++  bool pending_fragment_should_scroll_ = false;
+ 
+   // Scrollable areas which overflow in the block flow direction.
+   // Needed for calculating scroll anchoring.
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index 4f06276fb30f3..70233d08cef49 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -525,10 +632,10 @@ index 8d8520308276f..a43ec81a50b3e 100644
      "value",
 diff --git a/third_party/blink/renderer/core/html/html_include_element.cc b/third_party/blink/renderer/core/html/html_include_element.cc
 new file mode 100644
-index 0000000000000..faf05905adf05
+index 0000000000000..ea59405f58d62
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_include_element.cc
-@@ -0,0 +1,816 @@
+@@ -0,0 +1,822 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1177,6 +1284,12 @@ index 0000000000000..faf05905adf05
 +  }
 +
 +  FinishInclude();
++  // "If the element is in an include that hasn't loaded yet, the user agent
++  // scrolls when it appears."
++  // https://arronei.github.io/HTML-Additions/include-element/spec/#other-features
++  if (LocalFrameView* view = GetDocument().View(); view && isConnected()) {
++    view->ProcessPendingUrlFragment(*this);
++  }
 +  DispatchEvent(*Event::Create(event_type_names::kLoad));
 +}
 +

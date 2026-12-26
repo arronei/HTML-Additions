@@ -247,6 +247,11 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 First patch.
 
+**Since the last test run**
+
+- The patch's own `edge-cases.html` expects the leaf and tree constructors to throw, as they do for every HTML element. No engine code changed.
+- Not compiled or run yet.
+
 ## Feedback
 
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's

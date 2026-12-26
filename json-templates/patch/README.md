@@ -289,6 +289,12 @@ Third patch (2026-12-23), brought up to the reviewed spec and tests (HTML-Additi
 
 - Data can't change a meta that has any name attribute (even empty), replacing the referrer-only rule; `security.html` re-synced.
 
+**Since the last test run**
+
+- The template keeps its one data object when it moves to another document. Before, `data` returned a new object each time after the move.
+- The patch's own `edge-cases.html`: a script in a copy is made in a way that lets it run, the check for separate data objects per realm now follows the spec's one object, and there's a new subtest for the move.
+- Not compiled or run yet.
+
 ## Feedback
 
 Report problems with the patch, such as a crash or a difference from the spec, in this repository's

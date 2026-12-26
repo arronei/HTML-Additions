@@ -102,6 +102,7 @@ The patch changes these files:
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
 - `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
+- `third_party/blink/renderer/core/css/style_recalc_change.cc`
 - `third_party/blink/renderer/core/dom/build.gni`
 - `third_party/blink/renderer/core/dom/document.cc`
 - `third_party/blink/renderer/core/dom/document.h`
@@ -140,7 +141,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/toasts/stack.html`
 - `third_party/blink/web_tests/wpt_internal/toasts/time.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/css/style_recalc_change.cc`
 
 ## Build
 
@@ -190,6 +190,11 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ## Changes since the last patch
 
 First patch.
+
+**Since the last test run**
+
+- The patch's own `edge-cases.html` keeps hold of a toast that leaves the page. No engine code changed.
+- Not compiled or run yet.
 
 ## Feedback
 

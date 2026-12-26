@@ -160,6 +160,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
+- `third_party/blink/renderer/core/input/mouse_event_manager.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
@@ -225,7 +226,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/rating-input/value.html`
 - `tools/metrics/histograms/enums.xml`
 - `tools/metrics/histograms/metadata/blink/enums.xml`
-- `third_party/blink/renderer/core/input/mouse_event_manager.cc`
 
 ## Build
 
@@ -295,6 +295,11 @@ Brought up to the proposal's new tests, with fixes for stacking with other patch
 
 - The clearable IDL attribute, the `::clear-icon` plumbing (`kPseudoClearIcon`, `kPseudoIdClearIcon`, -internal-clear-icon, `DOM.pdl`, the selector parser and its gate), `deleteContent` and its AX intent are now byte-identical hunks shared with the clearable-attribute patch, gated on the shared `ClearableAttribute` feature, which the flag lists too; rating-only behavior stays on `RatingInput`.
 - Blink ignored `content: inherit`, so the symbols and `::clear-icon` drew nothing; a hunk shared byte for byte with clearable-attribute (gated on `ClearableAttribute`) now lets content inherit.
+
+**Since the last test run**
+
+- The symbols are made when the element is in a document, so a rating made by script with a huge maximum no longer hangs the page before it's inserted.
+- Not compiled or run yet.
 
 ## Feedback
 

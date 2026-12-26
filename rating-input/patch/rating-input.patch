@@ -1,4 +1,4 @@
-From 186a3d48807717df7e2319c5e45ca7d4e76ace80 Mon Sep 17 00:00:00 2001
+From 7012d652d3941b79280cd824df8587bed041ec7d Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:14:32 -0800
 Subject: [PATCH] [Project Incubator] The rating input type, <input
@@ -43,24 +43,25 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/forms/input_type.cc    |  32 +-
  .../renderer/core/html/forms/input_type.h     |   4 +
  .../core/html/forms/input_type_names.json5    |   1 +
- .../core/html/forms/rating_input_type.cc      | 881 ++++++++++++++++++
- .../core/html/forms/rating_input_type.h       | 132 +++
+ .../core/html/forms/rating_input_type.cc      | 945 ++++++++++++++++++
+ .../core/html/forms/rating_input_type.h       | 133 +++
  .../core/html/html_attribute_names.json5      |   1 +
  .../renderer/core/html/resources/html.css     | 103 ++
  .../html/shadow/shadow_element_names.json5    |  12 +
  .../core/html/shadow/shadow_element_utils.cc  |  10 +
+ .../core/input/mouse_event_manager.cc         |  12 +
  .../core/inspector/inspector_dom_agent.cc     |  10 +
  .../core/style/computed_style_constants.h     |   6 +
- .../modules/accessibility/ax_node_object.cc   |   4 +
+ .../modules/accessibility/ax_node_object.cc   |   6 +
  .../platform/runtime_enabled_features.json5   |  21 +
  .../wpt_internal/rating-input/README.md       |  85 ++
- .../wpt_internal/rating-input/REQUIREMENTS.md | 273 ++++++
+ .../wpt_internal/rating-input/REQUIREMENTS.md | 273 +++++
  .../rating-input/accessibility.html           |  63 ++
- .../wpt_internal/rating-input/autofill.html   |  55 ++
+ .../wpt_internal/rating-input/autofill.html   |  55 +
  .../rating-input/baseline-passes.json         |   1 +
- .../wpt_internal/rating-input/clearable.html  | 221 +++++
+ .../wpt_internal/rating-input/clearable.html  | 221 ++++
  .../wpt_internal/rating-input/dragging.html   | 132 +++
- .../wpt_internal/rating-input/edge-cases.html | 263 ++++++
+ .../wpt_internal/rating-input/edge-cases.html | 263 +++++
  .../wpt_internal/rating-input/examples.html   | 141 +++
  .../wpt_internal/rating-input/idl.html        | 120 +++
  .../wpt_internal/rating-input/keyboard.html   | 226 +++++
@@ -111,10 +112,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../rating-input/resources/pointer.js         |  77 ++
  .../wpt_internal/rating-input/styling.html    | 184 ++++
  .../wpt_internal/rating-input/submission.html | 137 +++
- .../wpt_internal/rating-input/value.html      | 260 ++++++
+ .../wpt_internal/rating-input/value.html      | 260 +++++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 101 files changed, 5208 insertions(+), 2 deletions(-)
+ 102 files changed, 5287 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/rating_input_type.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/rating_input_type.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/rating-input/README.md
@@ -192,10 +193,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -954,10 +955,10 @@ index 848598827c024..7c1582b53c9ef 100644
      "submit",
 diff --git a/third_party/blink/renderer/core/html/forms/rating_input_type.cc b/third_party/blink/renderer/core/html/forms/rating_input_type.cc
 new file mode 100644
-index 0000000000000..2c3c35ca0a208
+index 0000000000000..a3c4e8690517a
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/rating_input_type.cc
-@@ -0,0 +1,938 @@
+@@ -0,0 +1,945 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1674,6 +1675,13 @@ index 0000000000000..2c3c35ca0a208
 +  }
 +}
 +
++bool RatingInputType::NeedsShadowSubtree() const {
++  // Changing the type creates the subtree at once, also in an element that is
++  // in no document. The number of symbols has no limit, so they are only made
++  // for a document: HTMLInputElement::InsertedInto() asks for them.
++  return GetElement().isConnected();
++}
++
 +void RatingInputType::CreateShadowSubtree() {
 +  DCHECK(IsShadowHost(GetElement()));
 +  // https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering
@@ -1898,10 +1906,10 @@ index 0000000000000..2c3c35ca0a208
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/rating_input_type.h b/third_party/blink/renderer/core/html/forms/rating_input_type.h
 new file mode 100644
-index 0000000000000..5f180f3919ced
+index 0000000000000..75a1201b1647c
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/rating_input_type.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,133 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1968,6 +1976,7 @@ index 0000000000000..5f180f3919ced
 +  void HandleClickEvent(MouseEvent&) override;
 +  void HandleKeydownEvent(KeyboardEvent&) override;
 +  void ForwardEvent(Event&) override;
++  bool NeedsShadowSubtree() const override;
 +  void CreateShadowSubtree() override;
 +  void DestroyShadowSubtree() override;
 +  void StepAttributeChanged() override;
@@ -2223,6 +2232,43 @@ index 9947cee43b56f..0c55e81f48b1d 100644
    if (shadow_element_name == shadow_element_names::kPickerSelect) {
      return kPseudoIdPickerSelect;
    }
+diff --git a/third_party/blink/renderer/core/input/mouse_event_manager.cc b/third_party/blink/renderer/core/input/mouse_event_manager.cc
+index 60c8d36684d4d..75fd5ae6ca632 100644
+--- a/third_party/blink/renderer/core/input/mouse_event_manager.cc
++++ b/third_party/blink/renderer/core/input/mouse_event_manager.cc
+@@ -9,6 +9,7 @@
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "build/build_config.h"
++#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
+ #include "third_party/blink/public/platform/web_input_event_result.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_drag_event_init.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_pointer_event_init.h"
+@@ -32,6 +33,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/html/forms/html_label_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
+ #include "third_party/blink/renderer/core/html/html_image_element.h"
+@@ -268,6 +270,16 @@ MouseEventManager::DispatchMouseEvent(
+     }
+     bool should_dispatch =
+         !check_for_listener || target->HasEventListeners(mouse_event_type);
++    // Project Incubator: a rating ends its preview in its default event handler
++    // for mouseleave, so it needs the event without a listener too.
++    // https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer
++    if (!should_dispatch && mouse_event_type == event_type_names::kMouseleave &&
++        RuntimeEnabledFeatures::RatingInputEnabled()) {
++      const auto* input = DynamicTo<HTMLInputElement>(target_node);
++      should_dispatch =
++          input && input->FormControlType() ==
++                       mojom::blink::FormControlType::kInputRating;
++    }
+     if (mouse_event_type == event_type_names::kContextmenu ||
+         mouse_event_type == event_type_names::kClick ||
+         mouse_event_type == event_type_names::kAuxclick) {
 diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
 index 8bba3d7689e44..beb737ce19cf6 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
@@ -6531,10 +6577,10 @@ index 0000000000000..a845c51682090
 +  }, 'the sanitization example');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -6542,7 +6588,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
@@ -6562,43 +6608,6 @@ index 7afe668b0ce75..1108bc74ac33b 100644
  </enum>
  
  <!-- LINT.ThenChange(//third_party/blink/public/mojom/use_counter/metrics/css_property_id.mojom:CSSSampleId) -->
-diff --git a/third_party/blink/renderer/core/input/mouse_event_manager.cc b/third_party/blink/renderer/core/input/mouse_event_manager.cc
-index 60c8d36684d4d..75fd5ae6ca632 100644
---- a/third_party/blink/renderer/core/input/mouse_event_manager.cc
-+++ b/third_party/blink/renderer/core/input/mouse_event_manager.cc
-@@ -9,6 +9,7 @@
- #include "base/feature_list.h"
- #include "base/metrics/histogram_functions.h"
- #include "build/build_config.h"
-+#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
- #include "third_party/blink/public/platform/web_input_event_result.h"
- #include "third_party/blink/renderer/bindings/core/v8/v8_drag_event_init.h"
- #include "third_party/blink/renderer/bindings/core/v8/v8_pointer_event_init.h"
-@@ -32,6 +33,7 @@
- #include "third_party/blink/renderer/core/frame/local_frame_view.h"
- #include "third_party/blink/renderer/core/frame/settings.h"
- #include "third_party/blink/renderer/core/html/forms/html_label_element.h"
-+#include "third_party/blink/renderer/core/html/forms/html_input_element.h"
- #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
- #include "third_party/blink/renderer/core/html/html_dialog_element.h"
- #include "third_party/blink/renderer/core/html/html_image_element.h"
-@@ -268,6 +270,16 @@ MouseEventManager::DispatchMouseEvent(
-     }
-     bool should_dispatch =
-         !check_for_listener || target->HasEventListeners(mouse_event_type);
-+    // Project Incubator: a rating ends its preview in its default event handler
-+    // for mouseleave, so it needs the event without a listener too.
-+    // https://arronei.github.io/HTML-Additions/rating-input/spec/#pointer
-+    if (!should_dispatch && mouse_event_type == event_type_names::kMouseleave &&
-+        RuntimeEnabledFeatures::RatingInputEnabled()) {
-+      const auto* input = DynamicTo<HTMLInputElement>(target_node);
-+      should_dispatch =
-+          input && input->FormControlType() ==
-+                       mojom::blink::FormControlType::kInputRating;
-+    }
-     if (mouse_event_type == event_type_names::kContextmenu ||
-         mouse_event_type == event_type_names::kClick ||
-         mouse_event_type == event_type_names::kAuxclick) {
 -- 
 2.54.0.windows.1
 

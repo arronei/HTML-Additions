@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toggle-button), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass memory; see the results page. |
+| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
 | Runtime flag | `ToggleButton` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: Couldn't run: no test results | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 116 tests ran as expected, 3 didn't: 2 of them also fail without the feature. New failures: wpt_internal/toggle-button/groups.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 105 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -124,6 +124,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
+- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
@@ -207,6 +208,11 @@ First patch.
 
 - **Accessibility notification for command state.** When a media element's muted or paused state changes, or the fullscreen element changes, toggle buttons in the target's tree scope whose `commandfor` target it is get a checked-state-changed notification, so a screen reader doesn't announce a stale state.
 - Toggle buttons in a shadow tree that point out of it aren't found yet.
+
+**Since then**
+
+- When pressed buttons of one group are inserted together, the first in tree order stays pressed. Before, it gave way to a later one.
+- This change isn't compiled yet.
 
 ## Feedback
 

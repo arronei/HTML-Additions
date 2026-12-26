@@ -1,4 +1,4 @@
-From e96710f5f58b610dcccd7ff8fea04a0600d829a3 Mon Sep 17 00:00:00 2001
+From 82d585c989f30d540dcc3c8d19611a43ad31a2ac Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:01:21 -0800
 Subject: [PATCH] [Project Incubator] The displayformat attribute on <data> and
@@ -22,7 +22,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/editing/element_inner_text.cc        |    9 +
  .../core/editing/iterators/text_iterator.cc   |    9 +-
  .../blink/renderer/core/html/build.gni        |    2 +
- .../renderer/core/html/format_attribute.cc    | 1869 +++++++++++++++++
+ .../renderer/core/html/format_attribute.cc    | 1877 +++++++++++++++++
  .../renderer/core/html/format_attribute.h     |   86 +
  .../core/html/html_attribute_names.json5      |    1 +
  .../renderer/core/html/html_data_element.cc   |   73 +
@@ -46,7 +46,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../format-attribute/edge-cases.html          |  297 +++
  .../wpt_internal/format-attribute/events.html |   57 +
  .../find-in-page.tentative.html               |   70 +
- .../wpt_internal/format-attribute/idl.html    |  208 ++
+ .../wpt_internal/format-attribute/idl.html    |  209 ++
  .../format-attribute/locale-pragma.html       |   34 +
  .../wpt_internal/format-attribute/locale.html |  251 +++
  .../manual/reader-settings-manual.html        |  261 +++
@@ -57,10 +57,10 @@ Not upstreamed: an experiment published by Project Incubator.
  .../reftests/formatted-text.html              |   21 +
  .../format-attribute/relative-update.html     |   84 +
  .../format-attribute/relative.html            |  209 ++
- .../format-attribute/rendering.html           |  517 +++++
+ .../format-attribute/rendering.html           |  520 +++++
  .../format-attribute/resources/format.js      |  192 ++
  tools/metrics/histograms/enums.xml            |    2 +
- 44 files changed, 6255 insertions(+), 2 deletions(-)
+ 44 files changed, 6267 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/format_attribute.cc
  create mode 100644 third_party/blink/renderer/core/html/format_attribute.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/format-attribute/README.md
@@ -208,10 +208,10 @@ index 4f06276fb30f3..a494fe2f4987e 100644
    "forms/base_button_input_type.cc",
 diff --git a/third_party/blink/renderer/core/html/format_attribute.cc b/third_party/blink/renderer/core/html/format_attribute.cc
 new file mode 100644
-index 0000000000000..e52aa2a92a9e6
+index 0000000000000..c06ff1acc3888
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/format_attribute.cc
-@@ -0,0 +1,1869 @@
+@@ -0,0 +1,1877 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -437,6 +437,13 @@ index 0000000000000..e52aa2a92a9e6
 +  UErrorCode status = U_ZERO_ERROR;
 +  icu::TimeZone::getCanonicalID(id, canonical, is_system_id, status);
 +  if (U_SUCCESS(status) && is_system_id) {
++    // ECMA-402 CanonicalizeTimeZoneName turns every alias of UTC ("GMT",
++    // "Etc/GMT", "Zulu", ...) into "UTC", as V8 does, so Intl.DateTimeFormat
++    // names the zone "UTC", never "GMT".
++    if (canonical == icu::UnicodeString(u"Etc/UTC") ||
++        canonical == icu::UnicodeString(u"Etc/GMT")) {
++      return "UTC";
++    }
 +    return token;
 +  }
 +  // Intl compares time zone names ASCII case-insensitively, and ICU doesn't.
@@ -451,7 +458,8 @@ index 0000000000000..e52aa2a92a9e6
 +    if (candidate->caseCompare(id, U_FOLD_CASE_DEFAULT) == 0) {
 +      std::string result;
 +      candidate->toUTF8String(result);
-+      return result;
++      // Canonicalizes the UTC aliases ("gmt", "zulu") as above.
++      return TimeZoneId(result).value_or(result);
 +    }
 +  }
 +  return std::nullopt;
@@ -4108,10 +4116,10 @@ index 0000000000000..8c59b5028664e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/format-attribute/idl.html b/third_party/blink/web_tests/wpt_internal/format-attribute/idl.html
 new file mode 100644
-index 0000000000000..1c3e33d99bbae
+index 0000000000000..8ac185356d2eb
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/format-attribute/idl.html
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,209 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>format attribute: the format and formattedValue IDL attributes</title>
@@ -4185,7 +4193,8 @@ index 0000000000000..1c3e33d99bbae
 +    for (const Interface of [HTMLElement, Element, Node, HTMLSpanElement, HTMLOutputElement, HTMLMeterElement, HTMLUListElement, HTMLInputElement,
 +      HTMLUnknownElement]) {
 +      assert_false('displayFormat' in Interface.prototype, `${Interface.name} should not have displayFormat: only HTMLDataElement and HTMLTimeElement include FormatAttribute (#the-idl-attributes)`);
-+      assert_false('formattedValue' in Interface.prototype, `${Interface.name} should not have formattedValue: only HTMLDataElement and HTMLTimeElement include FormatAttribute (#the-idl-attributes)`);
++      // The formatter-attribute proposal gives input elements a formattedValue of their own.
++      if (!('formatter' in Interface.prototype)) assert_false('formattedValue' in Interface.prototype, `${Interface.name} should not have formattedValue: only HTMLDataElement and HTMLTimeElement include FormatAttribute (#the-idl-attributes)`);
 +    }
 +    assert_true(Object.hasOwn(HTMLDataElement.prototype, 'formattedValue') && Object.hasOwn(HTMLTimeElement.prototype, 'formattedValue'),
 +      'formattedValue is an own property of each interface\'s prototype, as mixin members are (#the-idl-attributes; Web IDL, interface mixins)');
@@ -6034,10 +6043,10 @@ index 0000000000000..f5c4342f669d7
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/format-attribute/rendering.html b/third_party/blink/web_tests/wpt_internal/format-attribute/rendering.html
 new file mode 100644
-index 0000000000000..f71f2899702ba
+index 0000000000000..50bd69086b952
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/format-attribute/rendering.html
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,520 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>format attribute: rendering</title>
@@ -6322,8 +6331,11 @@ index 0000000000000..f71f2899702ba
 +    // Precondition: the formatted text is real text in the rendering. It has the width of that text, and selecting
 +    // the paragraph, as a reader would by dragging across it, gives the formatted text.
 +    const expected = `Total: ${usd('1234.5')} by ${longDate('en-US', 2026, 11, 14)}.`;
++    records.push(...observer.takeRecords());
 +    assert_rendered_as(data, usd('1234.5'), 'precondition: the data element');
 +    assert_rendered_as(time, longDate('en-US', 2026, 11, 14), 'precondition: the time element without a datetime attribute');
++    // assert_rendered_as() adds a span to the paragraph for a moment, which isn't counted.
++    records.push(...observer.takeRecords().filter((r) => ![...r.addedNodes, ...r.removedNodes].some((node) => node.localName === 'span')));
 +    getSelection().selectAllChildren($('p'));
 +    assert_equals(getSelection().toString().replace(/\s+/g, ' ').trim(), expected,
 +      'precondition: selecting the paragraph selects the formatted text: "users can select it" (#rendering)');

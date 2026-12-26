@@ -1,4 +1,4 @@
-From 2c1774fa96a530caf0b285b97b46f4dea5432090 Mon Sep 17 00:00:00 2001
+From 7a48addccf8b06d9c91e096f0cc5fb9f7d4198f8 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 23 Dec 2026 12:30:48 -0800
 Subject: [PATCH] [Project Incubator] Add the tree, branch, and leaf elements
@@ -38,8 +38,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/html/html_tree_element.cc   | 178 ++++++
  .../renderer/core/html/html_tree_element.h    |  62 ++
  .../renderer/core/html/html_tree_element.idl  |  17 +
- .../core/html/html_tree_item_element.cc       | 532 ++++++++++++++++++
- .../core/html/html_tree_item_element.h        | 115 ++++
+ .../core/html/html_tree_item_element.cc       | 558 ++++++++++++++++++
+ .../core/html/html_tree_item_element.h        | 116 ++++
  .../core/html/html_tree_item_element.idl      |  14 +
  .../renderer/core/html/resources/html.css     |  56 ++
  .../html/shadow/shadow_element_names.json5    |  10 +
@@ -56,8 +56,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../tree-element/accessibility.html           |  74 +++
  .../tree-element/baseline-passes.json         |   1 +
  .../wpt_internal/tree-element/edge-cases.html | 176 ++++++
- .../wpt_internal/tree-element/events.html     | 425 ++++++++++++++
- .../wpt_internal/tree-element/examples.html   | 258 +++++++++
+ .../wpt_internal/tree-element/events.html     | 425 +++++++++++++
+ .../wpt_internal/tree-element/examples.html   | 258 ++++++++
  .../wpt_internal/tree-element/focus.html      | 214 +++++++
  .../wpt_internal/tree-element/idl.html        | 279 +++++++++
  .../wpt_internal/tree-element/keyboard.html   | 339 +++++++++++
@@ -65,7 +65,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../manual/find-in-page-manual.html           |  61 ++
  .../tree-element/manual/rendering-manual.html | 102 ++++
  .../wpt_internal/tree-element/pointer.html    | 151 +++++
- .../tree-element/pseudo-elements.html         |  97 ++++
+ .../tree-element/pseudo-elements.html         |  97 +++
  .../reftests/default-tree-ref.html            |  18 +
  .../tree-element/reftests/default-tree.html   |  27 +
  .../reftests/stray-items-ref.html             |  15 +
@@ -82,7 +82,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/tree-element/stray.html      | 154 +++++
  .../wpt_internal/tree-element/type-ahead.html | 174 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 71 files changed, 5288 insertions(+), 1 deletion(-)
+ 71 files changed, 5315 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_branch_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_branch_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_branch_element.idl
@@ -1302,10 +1302,10 @@ index 0000000000000..19879ba5f0288
 +};
 diff --git a/third_party/blink/renderer/core/html/html_tree_item_element.cc b/third_party/blink/renderer/core/html/html_tree_item_element.cc
 new file mode 100644
-index 0000000000000..902dc336e8aff
+index 0000000000000..f46b673b86b77
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tree_item_element.cc
-@@ -0,0 +1,532 @@
+@@ -0,0 +1,558 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1314,6 +1314,7 @@ index 0000000000000..902dc336e8aff
 +
 +#include <unicode/utf16.h>
 +
++#include "base/containers/span.h"
 +#include "third_party/blink/renderer/core/css/css_property_names.h"
 +#include "third_party/blink/renderer/core/css/style_change_reason.h"
 +#include "third_party/blink/renderer/core/css_value_keywords.h"
@@ -1672,6 +1673,13 @@ index 0000000000000..902dc336e8aff
 +        event.SetDefaultHandled();
 +        return;
 +      }
++    } else if (event.type() == event_type_names::kKeypress &&
++               event.isTrusted() && target == this) {
++      if (auto* keyboard_event = DynamicTo<KeyboardEvent>(event);
++          keyboard_event && HandleKeypress(*keyboard_event)) {
++        event.SetDefaultHandled();
++        return;
++      }
 +    } else if (event.type() == event_type_names::kClick) {
 +      if (auto* mouse_event = DynamicTo<MouseEvent>(event);
 +          mouse_event && HandleRowClick(*mouse_event)) {
@@ -1743,7 +1751,32 @@ index 0000000000000..902dc336e8aff
 +    Activate(&event);
 +    return true;
 +  }
-+  if (key == "*") {
++  return false;
++}
++
++// The keys that type a character: * and type-ahead. As for a select, the
++// character is the one that the key press produced, whatever the layout, the
++// modifiers and the keys it took.
++// https://arronei.github.io/HTML-Additions/tree-element/spec/#type-ahead
++bool HTMLTreeItemElement::HandleKeypress(KeyboardEvent& event) {
++  if (event.ctrlKey() || event.altKey() || event.metaKey()) {
++    return false;
++  }
++  HTMLTreeElement* tree = Tree();
++  DCHECK(tree);
++  // charCode() has only the first half of a character outside the BMP.
++  const String& key = event.key();
++  String character;
++  if (key.length() == 2 && U16_IS_LEAD(key[0]) && U16_IS_TRAIL(key[1])) {
++    character = key;
++  } else if (event.charCode() > 0x20 && event.charCode() <= 0xFFFF &&
++             event.charCode() != 0x7F) {
++    const UChar code_unit = static_cast<UChar>(event.charCode());
++    character = String(base::span_from_ref(code_unit));
++  } else {
++    return false;
++  }
++  if (character == "*") {
 +    // Open this item and each of its siblings that is a branch.
 +    ContainerNode* owner = parentNode();
 +    if (!owner) {
@@ -1756,15 +1789,8 @@ index 0000000000000..902dc336e8aff
 +    }
 +    return true;
 +  }
-+  // A printable character: one code point, not a control character.
-+  const bool one_code_point =
-+      key.length() == 1 ||
-+      (key.length() == 2 && U16_IS_LEAD(key[0]) && U16_IS_TRAIL(key[1]));
-+  if (one_code_point && key[0] >= 0x20 && key[0] != 0x7F) {
-+    tree->TypeAhead(*this, key);
-+    return true;
-+  }
-+  return false;
++  tree->TypeAhead(*this, character);
++  return true;
 +}
 +
 +// Whether a click is on the row's toggle, anywhere across its inline extent and
@@ -1840,10 +1866,10 @@ index 0000000000000..902dc336e8aff
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_tree_item_element.h b/third_party/blink/renderer/core/html/html_tree_item_element.h
 new file mode 100644
-index 0000000000000..358786d7e5fa8
+index 0000000000000..9b644fdd7c265
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_tree_item_element.h
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,116 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1937,6 +1963,7 @@ index 0000000000000..358786d7e5fa8
 +  void DefaultEventHandler(Event&) override;
 +
 +  bool HandleKeydown(KeyboardEvent&);
++  bool HandleKeypress(KeyboardEvent&);
 +  static bool IsOnToggle(const MouseEvent&, Element& row);
 +  bool HandleRowClick(MouseEvent&);
 +  void EnsureRowToggle(HTMLLabelElement&);

@@ -151,6 +151,69 @@
     assert_equals(host.win.includeCorsScriptRan, undefined, 'so its script should not run (#inserting, step 6)');
   }, 'a fragment from another origin that CORS allows is included, sanitized, with its styles scoped');
 
+  const ANONYMOUS = '(#updating-the-include: "If element\'s loads without credentials is true, or element is inside cross-origin content, then set request\'s credentials mode to omit and its cache mode to no-store")';
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const deep = swFragment('<p id="deep-in">Deep</p>', {}, 'deep');
+    const nested = swFragment(`<p id="nested-in">Nested</p><include id="deep" src="${deep}"></include>`, {}, 'nested');
+    const same = swFragment('<p>Same</p>', {}, 'same');
+    const host = await hostPage(t, `
+      <include id="outer" src="${swCrossOriginFragment(`<include id="nested" src="${nested}">fallback</include>`)}"></include>
+      <include id="own" src="${swFragment(`<include id="control" src="${same}"></include>`)}"></include>`);
+    assert_true(await host.logged('load control'), 'precondition: an include inside a fragment from the page\'s origin loads (#updating-the-include)');
+    const [control] = await worker.requestsFor(same);
+    assert_equals(control.credentials, 'same-origin', 'precondition: and its request has same-origin credentials (#updating-the-include)');
+    assert_true(await host.logged('load nested'), 'an include inside a fragment from another origin should still load (#updating-the-include)');
+    assert_true(await host.logged('load deep'), 'and so should one inside what it loaded (#updating-the-include)');
+    for (const [url, what] of [[nested, 'an include inside a fragment from another origin'], [deep, 'an include further inside, in a fragment from the page\'s own origin']]) {
+      const requests = await worker.requestsFor(url);
+      assert_equals(requests.length, 1, `exactly one request should be sent for ${what}`);
+      assert_equals(requests[0].credentials, 'omit', `the request for ${what} should send no credentials, though its URL is on the page's own origin ${ANONYMOUS}`);
+      assert_equals(requests[0].cache, 'no-store', `and it should not use the HTTP cache, which may hold a response to a request with credentials ${ANONYMOUS}`);
+    }
+  }, 'includes inside a fragment from another origin load without credentials, at any depth');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const first = swFragment('<p>First</p>', {}, 'first');
+    const second = swFragment('<p>Second</p>', {}, 'second');
+    const host = await hostPage(t, `<include id="outer" src="${swCrossOriginFragment(`<include id="one" src="${first}"></include>`)}"></include>`);
+    assert_true(await host.logged('load one'), 'precondition: an include inside a fragment from another origin loads (#updating-the-include)');
+    assert_equals((await worker.requestsFor(first))[0].credentials, 'omit', `precondition: without credentials ${ANONYMOUS}`);
+    host.$('#outer').setAttribute('src', swFragment(`<include id="two" src="${second}"></include>`));
+    assert_true(await host.logged('load two'), 'an include inside the new fragment, from the page\'s origin, should load (#updating-the-include)');
+    assert_equals((await worker.requestsFor(second))[0].credentials, 'same-origin', 'its request should have same-origin credentials: what counts is where the content last inserted came from (#include-state)');
+  }, 'after a fragment from another origin is replaced by one from the page\'s origin, nested includes load with credentials again');
+
+  promise_test(async (t) => {
+    const worker = await serviceWorker(t);
+    const nested = swFragment('<p>Nested</p>', {}, 'nested');
+    const later = swFragment('<p>Later</p>', {}, 'later');
+    const host = await hostPage(t, `<include id="outer" src="${swCrossOriginFragment(`<include id="nested" src="${nested}"></include>`)}"></include><aside></aside>`);
+    assert_true(await host.logged('load nested'), 'precondition: an include inside a fragment from another origin loads (#updating-the-include)');
+    assert_equals((await worker.requestsFor(nested))[0].credentials, 'omit', `precondition: without credentials ${ANONYMOUS}`);
+
+    const copy = host.$('#nested').cloneNode();
+    copy.id = 'copy';
+    host.$('aside').append(copy);
+    assert_true(await host.logged('load copy'), 'a clone of the nested include, outside the outer one, should load (#when-to-load)');
+    const outer_copy = host.$('#outer').cloneNode(true);
+    outer_copy.removeAttribute('src'); // So that only the copy of the nested include loads.
+    outer_copy.querySelector('include').id = 'deep-copy';
+    host.$('aside').append(outer_copy);
+    assert_true(await host.logged('load deep-copy'), 'the nested include in a clone of the outer one should load (#when-to-load)');
+    const requests = await worker.requestsFor(nested);
+    assert_array_equals(requests.map((request) => request.credentials), ['omit', 'omit', 'omit'], `the clones should load without credentials too: "Cloning an include element copies its ... loads without credentials" (#include-state) ${ANONYMOUS}`);
+
+    const moved = host.$('#nested');
+    host.$('aside').append(moved);
+    moved.id = 'moved';
+    moved.setAttribute('src', later);
+    assert_true(await host.logged('load moved'), 'the nested include, moved out of the outer one, should load its new src (#when-to-load)');
+    assert_equals((await worker.requestsFor(later))[0].credentials, 'omit', `and it should still load without credentials, "wherever it is moved later" (#include-state) ${ANONYMOUS}`);
+  }, 'an include that came in a fragment from another origin loads without credentials also when it is cloned or moved');
+
   promise_test(async (t) => {
     const worker = await serviceWorker(t);
     // U+00E9 in a query is %E9 in a windows-1252 document and %C3%A9 in a UTF-8 one.

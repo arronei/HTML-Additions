@@ -1,6 +1,6 @@
 // A service worker for the include element tests. It stands in for the server, which the tests can't otherwise
 // control: it records every request that reaches it from the pages it controls (resources/sw/host*.html), with the
-// request's mode, credentials mode and destination, and it answers requests for resources/sw/fragment with whatever
+// request's mode, credentials mode, cache mode and destination, and it answers requests for resources/sw/fragment with whatever
 // the URL's parameters ask for.
 //
 //   fragment?html=…          the body, as text (UTF-8). Default: empty.
@@ -15,7 +15,7 @@
 //   leaves the browser, and the page sees a response from that origin that CORS allows.
 //
 // Messages, each with a MessagePort for the answer:
-//   { type: 'log' }                  answers with the requests so far: { url, mode, credentials, destination, method }.
+//   { type: 'log' }                  answers with the requests so far: { url, mode, credentials, destination, method, cache }.
 //   { type: 'release', name }        sends the responses held under that name (every held response without a name).
 //   { type: 'reset' }                forgets the log.
 'use strict';
@@ -26,7 +26,7 @@ self.addEventListener('activate', (event) => { event.waitUntil(self.clients.clai
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  log.push({ url: url.href, mode: request.mode, credentials: request.credentials, destination: request.destination, method: request.method });
+  log.push({ url: url.href, mode: request.mode, credentials: request.credentials, destination: request.destination, method: request.method, cache: request.cache });
   const own = url.origin === self.location.origin && url.pathname.endsWith('/resources/sw/fragment');
   const other = url.origin !== self.location.origin && url.pathname.endsWith('/include-sw-cross-origin');
   if (!own && !other) return;

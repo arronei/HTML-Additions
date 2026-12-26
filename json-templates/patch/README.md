@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=json-templates), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 262 of 262 tests on 2026-12-26.** See the Checks table and the results page. |
+| Status | **Built; passed 263 of 263 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `JsonTemplates` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 262/262 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 20 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 263/263 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 20 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 330 of 330 tests ran as expected. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: All 312 tests ran as expected. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -34,8 +34,8 @@ Adds JSON data binding to `<template>`: a template loads or is given JSON, and t
 
 **API**
 
-- `<template>` gets the `json` attribute, the `data` attribute and `reload()`. HTML elements get `template`, `templateElement`, `key` and `bindAttrs`.
-- `json` reflects as a URL, `template` and `key` as strings, and `templateElement` as an element reference.
+- `<template>` gets the `json` attribute, the `data` attribute and `reload()`. HTML elements get `template`, `templateElement`, `templateKey` and `bindAttrs`.
+- `json` reflects as a URL, `template` and `templateKey` (for the `key` attribute) as strings, and `templateElement` as an element reference.
 - `bindAttrs` is a `[SameObject, PutForwards=value]` `DOMTokenList` with no supported tokens.
 
 **When data loads**
@@ -93,7 +93,6 @@ Adds JSON data binding to `<template>`: a template loads or is given JSON, and t
 - Report-only policies don't report a template that lacks the nonce (an open issue in the spec).
 - No use counters, DevTools initiator or Resource Timing initiator type beyond `other`.
 - The `data` getter returns the same object only in the main world of the template's own realm; other worlds and realms get a new copy on each read.
-- The `key` property that the spec adds to every HTML element hides a page's own global named `key` in inline event handlers. Two of Chromium's own tests, `fast/events/tabindex-focus-chain.html` and `fast/events/window-open-after-keypress.html`, fail with the feature on for this reason.
 
 ## Before you start
 
@@ -294,6 +293,7 @@ Third patch (2026-12-23), brought up to the reviewed spec and tests (HTML-Additi
 
 - The template keeps its one data object when it moves to another document. Before, `data` returned a new object each time after the move.
 - The patch's own `edge-cases.html`: a script in a copy is made in a way that lets it run, the check for separate data objects per realm now follows the spec's one object, and there's a new subtest for the move.
+- The property for the `key` attribute is now `templateKey`, as in the spec. A `key` property on every HTML element hid a page's own `key` in event handler attributes. The attribute itself is still `key`.
 
 ## Feedback
 

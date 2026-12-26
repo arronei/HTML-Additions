@@ -72,8 +72,8 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 - With pointer capture, the release node is the one the browser reports, the captured element (REQUIREMENTS.md ambiguity 3).
 - Blink keeps no FnLock, Hyper, Super or SymbolLock state, so `getModifierState()` is false for them on both the click and the delegated click.
 - Blink gives every `<summary>` activation behavior. A `<summary>` that isn't its details' first one is treated as having none, as in HTML, so a click on it still delegates.
-- Nothing was built or run. Everything was checked by reading only, including an independent review of identifiers, signatures and switches.
-- Most of the failures in the patch's own web tests come from Chromium's test runner: it can't click inside a shadow tree, or mix keys with the mouse. The proposal's tests cover the same behavior in Chrome and pass. Two aren't explained yet: a click on a list box in the area, and a link with a `target`. In `edge-cases.html`, a mistake in one test's cleanup keeps the last two tests from running.
+- Two of the proposal's tests (selecting text in the area) couldn't check anything in this run, because no text was selected.
+- In the patch's own web tests, five failures come from Chromium's test runner: it can't click inside a shadow tree, or mix keys with the mouse. The proposal's tests cover the same behavior in Chrome and pass. Three aren't explained yet: a click on a list box in the area, a link with a `target`, and a middle or plain click in the area after one on an image map, which passed in an earlier run.
 
 ## Before you start
 
@@ -217,6 +217,8 @@ Second version, after an independent review of 0794fa24328eb.
 
 **Tests**
 
+- The click with the new-tab key goes through the input of Chromium's own test runner when the tests run there. No assertion changes.
+- `edge-cases.html`: one test's cleanup looked for an element that was already gone, so the last two tests didn't run.
 - `edge-cases.html` adds the popover case, Shift+click, a double-click, a MathML link in an area and every modifier.
 
 **First version** (0794fa24328eb, HTML-Additions aed699f)

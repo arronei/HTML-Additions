@@ -30,11 +30,18 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 117 of 119 tests ran as expected; 2 didn't, and all of those also fail with every proposal feature off.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+2 tests: 2 known failures.
+
+### Didn't pass or didn't run
+
+- `external/wpt/html-aam/accname-computation-by-element/other-form-elements.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+- `external/wpt/html-aam/roles.tentative.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
 
 ## Regressions
 

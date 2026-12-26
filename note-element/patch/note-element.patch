@@ -53,6 +53,7 @@ Tests in wpt_internal/note-element.
  .../renderer/core/layout/layout_object.cc     |  11 +
  .../renderer/core/layout/layout_object.h      |   6 +
  .../renderer/core/page/focus_controller.cc    |  11 +-
+ .../renderer/core/style/computed_style.cc     |  10 +
  .../renderer/core/style/computed_style.h      |  22 +-
  .../core/style/computed_style_constants.h     |   4 +
  .../blink/renderer/core/style/display_style.h |   2 +
@@ -82,7 +83,7 @@ Tests in wpt_internal/note-element.
  .../note-element/resources/fixture.js         |  19 +
  .../note-element/resources/helpers.js         |  83 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 68 files changed, 4428 insertions(+), 25 deletions(-)
+ 69 files changed, 4438 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_notes_element.cc
@@ -124,10 +125,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -171,6 +172,22 @@ index f96796d77438c..161ef1a00bc48 100644
  
    # Shadow root type.
    type ShadowRootType extends string
+diff --git a/third_party/blink/renderer/core/css/counters_attachment_context.cc b/third_party/blink/renderer/core/css/counters_attachment_context.cc
+index a94c6e8a891e1..9dea864953859 100644
+--- a/third_party/blink/renderer/core/css/counters_attachment_context.cc
++++ b/third_party/blink/renderer/core/css/counters_attachment_context.cc
+@@ -45,6 +45,11 @@ bool IsForbiddenForCounter(PseudoId style_type) {
+     case kPseudoIdMarker:
+     case kPseudoIdScrollMarkerGroup:
+     case kPseudoIdScrollMarker:
++    // Project Incubator: the footnote counter is the note number in a note's
++    // call and marker.
++    // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
++    case kPseudoIdFootnoteCall:
++    case kPseudoIdFootnoteMarker:
+       return false;
+     default:
+       return true;  // Counters are forbidden from all other pseudo
 diff --git a/third_party/blink/renderer/core/css/css_identifier_value_mappings.h b/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
 index 360a3e59d3672..b19536217df39 100644
 --- a/third_party/blink/renderer/core/css/css_identifier_value_mappings.h
@@ -892,6 +909,24 @@ index dbcf734932bbf..0ad4698b01b51 100644
 +    table[kPseudoIdFootnoteMarker] = FieldId::kFootnoteMarker;
      return table;
    }();
+ 
+diff --git a/third_party/blink/renderer/core/dom/tree_scope.cc b/third_party/blink/renderer/core/dom/tree_scope.cc
+index e3bc57b635ecb..c81dbaf0d9721 100644
+--- a/third_party/blink/renderer/core/dom/tree_scope.cc
++++ b/third_party/blink/renderer/core/dom/tree_scope.cc
+@@ -787,6 +787,13 @@ Element* TreeScope::AdjustedFocusedElement(bool is_pseudo_allowed) const {
+     // https://drafts.csswg.org/css-overflow-5/#active-element
+     element = &scroll_marker->ScrollMarkerGroup()->UltimateOriginatingElement();
+   } else if (auto* maybe_pseudo = DynamicTo<PseudoElement>(element)) {
++    if (!maybe_pseudo->parentElement()) {
++      // Project Incubator: the call or marker of a note that had the focus went
++      // away, such as when the note stopped being rendered. The document clears
++      // its focused element in ClearFocusedElementTimerFired().
++      // https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++      return nullptr;
++    }
+     element = &maybe_pseudo->UltimateOriginatingElement();
+   }
  
 diff --git a/third_party/blink/renderer/core/editing/frame_selection.cc b/third_party/blink/renderer/core/editing/frame_selection.cc
 index bb59968caecff..0f37fa180bbc3 100644
@@ -2266,6 +2301,34 @@ index 2b346a8da5f25..f84bb0b0781fe 100644
        }
        previous = PostAdjustPreviousForCarouselFocusOrder(current, previous);
      } else {
+diff --git a/third_party/blink/renderer/core/style/computed_style.cc b/third_party/blink/renderer/core/style/computed_style.cc
+index fd4854a180fa4..199f1f0317db5 100644
+--- a/third_party/blink/renderer/core/style/computed_style.cc
++++ b/third_party/blink/renderer/core/style/computed_style.cc
+@@ -63,6 +63,7 @@
+ #include "third_party/blink/renderer/core/html/html_dialog_element.h"
+ #include "third_party/blink/renderer/core/html/html_html_element.h"
+ #include "third_party/blink/renderer/core/html/html_li_element.h"
++#include "third_party/blink/renderer/core/html/html_note_element.h"
+ #include "third_party/blink/renderer/core/html/html_progress_element.h"
+ #include "third_party/blink/renderer/core/layout/custom/layout_worklet.h"
+ #include "third_party/blink/renderer/core/layout/layout_block.h"
+@@ -374,6 +375,15 @@ bool ComputedStyle::NeedsReattachLayoutTree(const Element& element,
+     return true;
+   }
+ 
++  // Project Incubator: a footnote's box is in its notes area, not where the
++  // note is written. A floated note and a footnote can both be display: block,
++  // so the display check above doesn't tell them apart.
++  // https://arronei.github.io/HTML-Additions/note-element/spec/#dynamic-changes
++  if (old_style->HasNoteFloat() != new_style->HasNoteFloat() &&
++      IsA<HTMLNoteElement>(element)) {
++    return true;
++  }
++
+   if (element.SupportsBaseAppearance(old_style->EffectiveAppearance()) !=
+       element.SupportsBaseAppearance(new_style->EffectiveAppearance())) {
+     return true;
 diff --git a/third_party/blink/renderer/core/style/computed_style.h b/third_party/blink/renderer/core/style/computed_style.h
 index 71326510e921e..6a5f1fcd1b361 100644
 --- a/third_party/blink/renderer/core/style/computed_style.h
@@ -5546,10 +5609,10 @@ index 0000000000000..ba49480f5a3a1
 +  return style;
 +}
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5557,7 +5620,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
@@ -5565,40 +5628,6 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
-diff --git a/third_party/blink/renderer/core/css/counters_attachment_context.cc b/third_party/blink/renderer/core/css/counters_attachment_context.cc
-index a94c6e8a891e1..9dea864953859 100644
---- a/third_party/blink/renderer/core/css/counters_attachment_context.cc
-+++ b/third_party/blink/renderer/core/css/counters_attachment_context.cc
-@@ -45,6 +45,11 @@ bool IsForbiddenForCounter(PseudoId style_type) {
-     case kPseudoIdMarker:
-     case kPseudoIdScrollMarkerGroup:
-     case kPseudoIdScrollMarker:
-+    // Project Incubator: the footnote counter is the note number in a note's
-+    // call and marker.
-+    // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
-+    case kPseudoIdFootnoteCall:
-+    case kPseudoIdFootnoteMarker:
-       return false;
-     default:
-       return true;  // Counters are forbidden from all other pseudo
-diff --git a/third_party/blink/renderer/core/dom/tree_scope.cc b/third_party/blink/renderer/core/dom/tree_scope.cc
-index e3bc57b635ecb..c81dbaf0d9721 100644
---- a/third_party/blink/renderer/core/dom/tree_scope.cc
-+++ b/third_party/blink/renderer/core/dom/tree_scope.cc
-@@ -787,6 +787,13 @@ Element* TreeScope::AdjustedFocusedElement(bool is_pseudo_allowed) const {
-     // https://drafts.csswg.org/css-overflow-5/#active-element
-     element = &scroll_marker->ScrollMarkerGroup()->UltimateOriginatingElement();
-   } else if (auto* maybe_pseudo = DynamicTo<PseudoElement>(element)) {
-+    if (!maybe_pseudo->parentElement()) {
-+      // Project Incubator: the call or marker of a note that had the focus went
-+      // away, such as when the note stopped being rendered. The document clears
-+      // its focused element in ClearFocusedElementTimerFired().
-+      // https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
-+      return nullptr;
-+    }
-     element = &maybe_pseudo->UltimateOriginatingElement();
-   }
- 
 -- 
 2.54.0.windows.1
 

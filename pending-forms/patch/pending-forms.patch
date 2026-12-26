@@ -27,7 +27,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_form_element.h       |  21 +
  .../core/html/forms/html_form_element.idl     |   4 +
  .../core/html/forms/listed_element.cc         |   5 +
- .../html/forms/pending_form_submissions.cc    | 823 ++++++++++++++++++
+ .../html/forms/pending_form_submissions.cc    | 845 ++++++++++++++++++
  .../html/forms/pending_form_submissions.h     | 222 +++++
  .../renderer/core/html/forms/submit_event.cc  |  21 +
  .../renderer/core/html/forms/submit_event.h   |  18 +
@@ -48,7 +48,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../pending-forms/edge-cases.html             |  93 ++
  .../pending-forms/fully-active.html           | 123 +++
  .../wpt_internal/pending-forms/idl.html       | 123 +++
- .../wpt_internal/pending-forms/intercept.html | 149 ++++
+ .../wpt_internal/pending-forms/intercept.html | 149 +++
  .../manual/assistive-technology-manual.html   |  60 ++
  .../pending-forms/manual/message-manual.html  | 134 +++
  .../manual/over-manual.https.html             |  65 ++
@@ -70,9 +70,9 @@ Not upstreamed: an experiment published by Project Incubator.
  .../pending-forms/targets.https.html          | 219 +++++
  .../pending-forms/time-limit-start.html       | 144 +++
  .../pending-forms/time-limit.html             |  87 ++
- .../pending-forms/wait-until.html             | 197 +++++
+ .../pending-forms/wait-until.html             | 197 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 59 files changed, 5141 insertions(+)
+ 59 files changed, 5163 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/README.md
@@ -122,10 +122,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -624,10 +624,10 @@ index 3b3977bd454ec..130ead81a682a 100644
      element.GetDocument().DidChangeFormRelatedElementDynamically(
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
 new file mode 100644
-index 0000000000000..74a2f107a89ec
+index 0000000000000..0d4d7eb0ecfb9
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
-@@ -0,0 +1,823 @@
+@@ -0,0 +1,845 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1279,15 +1279,37 @@ index 0000000000000..74a2f107a89ec
 +  if (!PendingFormsEnabled()) {
 +    return;
 +  }
++  PendingFormNavigation* new_navigation = submission.PendingNavigation();
 +  // The frame has one planned navigation: a new one removes the old one from
 +  // the task queue without having run.
-+  ReleaseWhere([&target](PendingFormNavigation& navigation) {
-+    return navigation.GetState() == PendingFormNavigation::State::kScheduled &&
-+           navigation.GetFrame() == &target;
++  HeapVector<Member<PendingFormNavigation>> replaced_by_another_form;
++  ReleaseWhere([&](PendingFormNavigation& navigation) {
++    if (navigation.GetState() != PendingFormNavigation::State::kScheduled ||
++        navigation.GetFrame() != &target) {
++      return false;
++    }
++    if (!new_navigation ||
++        navigation.Submissions() != new_navigation->Submissions()) {
++      replaced_by_another_form.push_back(&navigation);
++      return false;
++    }
++    return true;
 +  });
-+  if (PendingFormNavigation* navigation = submission.PendingNavigation()) {
-+    navigation->Watch(PendingFormNavigation::State::kScheduled, &target,
-+                      nullptr);
++  // In HTML each form has its own planned navigation, and another form's stays
++  // in the task queue until the later one replaces it. Blink drops it here, so
++  // that form is told in a task, not while script is still running.
++  // https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over
++  for (auto& navigation : replaced_by_another_form) {
++    navigation->Submissions()
++        ->Form()
++        .GetDocument()
++        .GetTaskRunner(TaskType::kDOMManipulation)
++        ->PostTask(FROM_HERE, BindOnce(&PendingFormNavigation::Release,
++                                       WrapPersistent(navigation.Get())));
++  }
++  if (new_navigation) {
++    new_navigation->Watch(PendingFormNavigation::State::kScheduled, &target,
++                          nullptr);
 +  }
 +}
 +
@@ -5968,10 +5990,10 @@ index 0000000000000..c174b38badccf
 +  }, 'stopping the page and history.pushState() don\'t end a submission that only waits for promises');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -5979,7 +6001,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

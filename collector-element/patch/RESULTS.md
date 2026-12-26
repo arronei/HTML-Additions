@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-25 rebuilt this patch on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-26 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
 183/183 proposal tests; web_tests: 13 tests ran as expected, 1 didn't: New failures: wpt_internal/collector-element/linked-paste.https.html
 
-Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 31 tests: 26 passed, 4 skipped, 1 failed.
 
@@ -30,10 +30,10 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/collector-element/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/linked-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/collector-element/manual/validation-message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/collector-element/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/collector-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/collector-element/manual/linked-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>26 passed</summary>
 
@@ -50,29 +50,29 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `collector-element/tests/rendering.html` (3/3 subtests)
 - `collector-element/tests/validation.html` (35/35 subtests)
 - `collector-element/tests/value.html` (42/42 subtests)
-- `wpt_internal/collector-element/interface.html`
-- `wpt_internal/collector-element/events.html`
+- `wpt_internal/collector-element/value.html`
 - `wpt_internal/collector-element/collected-controls.html`
-- `wpt_internal/collector-element/linked.html`
-- `wpt_internal/collector-element/edge-cases.html`
 - `wpt_internal/collector-element/form-submission.html`
+- `wpt_internal/collector-element/examples.html`
+- `wpt_internal/collector-element/events.html`
+- `wpt_internal/collector-element/disabled.html`
+- `wpt_internal/collector-element/interface.html`
+- `wpt_internal/collector-element/pseudo-classes.html`
+- `wpt_internal/collector-element/linked.html`
+- `wpt_internal/collector-element/validation.html`
 - `wpt_internal/collector-element/rendering.html`
 - `wpt_internal/collector-element/labels.html`
-- `wpt_internal/collector-element/disabled.html`
-- `wpt_internal/collector-element/value.html`
-- `wpt_internal/collector-element/validation.html`
-- `wpt_internal/collector-element/pseudo-classes.html`
-- `wpt_internal/collector-element/examples.html`
+- `wpt_internal/collector-element/edge-cases.html`
 
 </details>
 
 ### Memory safety: Not passed
 
-111 tests ran as expected, 2 didn't: 1 of them also fail without the feature. New failures: wpt_internal/collector-element/linked-paste.https.html
+112 tests ran as expected, 1 didn't: New failures: wpt_internal/collector-element/linked-paste.https.html
 
-Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-149 tests: 110 passed, 36 skipped, 1 expected failure, 1 known failure, 1 failed.
+149 tests: 111 passed, 36 skipped, 1 expected failure, 1 failed.
 
 #### Didn't pass or didn't run
 
@@ -90,7 +90,6 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with the feature turned off in this build, so the feature didn't cause it.
 - `external/wpt/html/semantics/forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
@@ -105,154 +104,155 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-float-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/flexbox-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/title-attribute-and-empty-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/constraints/tooShort-input-search-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/constraints/tooShort-input-tel-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-text-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-email-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-url-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-input-tel-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-textarea-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-input-search-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-password-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/linked-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/collector-element/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/constraints/tooShort-textarea-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/collector-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/multiple-legends-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/collector-element/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/collector-element/manual/validation-message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-presentation-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-div-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-role-group-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-appearance-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/baseline-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-div-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-abspos-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/aria-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/grid-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-float-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/title-attribute-and-empty-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/shadow-dom-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/role-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-presentation-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/flexbox-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/collector-element/manual/linked-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/multiple-legends-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/shadow-dom-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/grid-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/baseline-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-abspos-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/aria-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>110 passed</summary>
+<details markdown="1"><summary>111 passed</summary>
 
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-checkvalidity.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-001.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-willvalidate.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validity.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-003.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/remove-child-with-focused-disabled-legend-control-crash.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-setcustomvalidity.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validationmessage.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/disabled-nested-legend.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/remove-child-with-focused-disabled-legend-control-crash.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validity.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-002.xhtml`
-- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-001.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-willvalidate.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-003.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-checkvalidity.html`
-- `external/wpt/html/semantics/forms/constraints/infinite_backtracking.tentative.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-002.xhtml`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-customError.html`
+- `external/wpt/html/semantics/forms/constraints/reportValidity-crash.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing-weekmonth.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-reportValidity.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-typeMismatch.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow-weekmonth.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-badInput.html`
+- `external/wpt/html/semantics/forms/constraints/radio-group-valueMissing.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-textarea-defaultValue.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-checkValidity.html`
+- `external/wpt/html/semantics/forms/constraints/infinite_backtracking.tentative.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-patternMismatch.html`
+- `external/wpt/html/semantics/forms/constraints/input-maxlength-emoji.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-stepMismatch.html`
+- `external/wpt/html/semantics/forms/constraints/using-form-attribute.html`
+- `external/wpt/html/semantics/forms/constraints/number-input-lang-validationMessage-crash.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooLong.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooShort.html`
+- `external/wpt/html/semantics/forms/constraints/input-pattern-dynamic-value.html`
 - `external/wpt/html/semantics/forms/constraints/radio-valueMissing.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid-weekmonth.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow-weekmonth.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-badInput.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-willValidate-datalist.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-willValidate.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-patternMismatch.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-reportValidity.html`
-- `external/wpt/html/semantics/forms/constraints/number-input-lang-validationMessage-crash.html`
-- `external/wpt/html/semantics/forms/constraints/inputwillvalidate.html`
-- `external/wpt/html/semantics/forms/constraints/input-maxlength-emoji.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeOverflow.html`
-- `external/wpt/html/semantics/forms/constraints/using-form-attribute.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-textarea-defaultValue.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooShort.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeOverflow-weekmonth.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-willValidate-datalist.html`
+- `external/wpt/html/semantics/forms/constraints/inputwillvalidate.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validate.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-checkValidity.html`
 - `external/wpt/html/semantics/forms/constraints/input-number-validity-dynamic-value-no-change.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-stepMismatch.html`
-- `external/wpt/html/semantics/forms/constraints/input-pattern-dynamic-value.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-customError.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-typeMismatch.html`
-- `external/wpt/html/semantics/forms/constraints/reportValidity-crash.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid.html`
-- `external/wpt/html/semantics/forms/constraints/radio-group-valueMissing.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing-weekmonth.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html` (TIMEOUT (alone: PASS))
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/the-label-element/label-inside-anchor.html`
-- `external/wpt/html/semantics/forms/the-label-element/forward-focus-to-associated-element.html`
-- `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html`
-- `external/wpt/html/semantics/forms/the-label-element/clicking-interactive-content.html`
-- `external/wpt/html/semantics/forms/the-label-element/labelable-elements.html`
-- `external/wpt/html/semantics/forms/the-label-element/move-label-into-form-and-then-move-form-into-ancestor-crash.html`
-- `external/wpt/html/semantics/forms/the-label-element/labels-live-attribute-changes.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeOverflow.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-willValidate.html`
+- `external/wpt/html/semantics/forms/the-label-element/control-active-with-multiple-clicks.html`
 - `external/wpt/html/semantics/forms/the-label-element/label-forwarded-click-pointer-properties.html`
+- `external/wpt/html/semantics/forms/the-label-element/forward-focus-to-associated-element.html`
 - `external/wpt/html/semantics/forms/the-label-element/proxy-click-to-associated-element.html`
+- `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html`
+- `external/wpt/html/semantics/forms/the-label-element/labelable-elements.html`
 - `external/wpt/html/semantics/forms/the-label-element/labels-live-label-removal.html`
 - `external/wpt/html/semantics/forms/the-label-element/label-attributes.sub.html`
+- `external/wpt/html/semantics/forms/the-label-element/labels-live-attribute-changes.html`
 - `external/wpt/html/semantics/forms/the-label-element/move-form-associated-element-into-label-crash.html`
-- `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-labelable-content.html`
+- `external/wpt/html/semantics/forms/the-label-element/clicking-interactive-content.html`
 - `external/wpt/html/semantics/forms/the-label-element/disabled-labeled-control.html`
-- `external/wpt/html/semantics/forms/the-label-element/control-active-with-multiple-clicks.html`
+- `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-labelable-content.html`
+- `external/wpt/html/semantics/forms/the-label-element/label-inside-anchor.html`
+- `external/wpt/html/semantics/forms/the-label-element/move-label-into-form-and-then-move-form-into-ancestor-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html` (TIMEOUT (alone: PASS))
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html` (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS))
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
 - `wpt_internal/collector-element/edge-cases.html`
-- `wpt_internal/collector-element/events.html`
-- `wpt_internal/collector-element/value.html`
-- `wpt_internal/collector-element/linked.html`
-- `wpt_internal/collector-element/validation.html`
 - `wpt_internal/collector-element/disabled.html`
-- `wpt_internal/collector-element/form-submission.html`
-- `wpt_internal/collector-element/interface.html`
-- `wpt_internal/collector-element/collected-controls.html`
-- `wpt_internal/collector-element/pseudo-classes.html`
 - `wpt_internal/collector-element/labels.html`
+- `wpt_internal/collector-element/pseudo-classes.html`
+- `wpt_internal/collector-element/form-submission.html`
+- `wpt_internal/collector-element/events.html`
+- `wpt_internal/collector-element/validation.html`
+- `wpt_internal/collector-element/value.html`
 - `wpt_internal/collector-element/examples.html`
+- `wpt_internal/collector-element/collected-controls.html`
+- `wpt_internal/collector-element/interface.html`
+- `wpt_internal/collector-element/linked.html`
 - `wpt_internal/collector-element/rendering.html`
 
 </details>
@@ -261,7 +261,7 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 All 99 tests ran as expected.
 
-Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
 131 tests: 98 passed, 32 skipped, 1 expected failure.
 
@@ -281,139 +281,139 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
+- `external/wpt/html/semantics/forms/constraints/tooShort-input-url-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/constraints/tooShort-input-text-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/constraints/tooShort-input-email-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-password-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-search-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-textarea-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-input-email-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-input-text-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/constraints/tooShort-input-url-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/grid-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/baseline-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/flexbox-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-presentation-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/aria-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/role-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/constraints/tooShort-input-tel-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-appearance-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/shadow-dom-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/title-attribute-and-empty-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-float-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-div-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-role-group-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-appearance-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/aria-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/flexbox-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-collapse-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/constraints/tooShort-textarea-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/shadow-dom-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-abspos-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/multiple-legends-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-display-none-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-float-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-child-visibility-hidden-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/baseline-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/legend-role-group-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/grid-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-role-presentation-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-div-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/fieldset-display-contents-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/role-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-fieldset-element/accessibility/title-attribute-and-empty-legend-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>98 passed</summary>
 
-- `external/wpt/html/semantics/forms/the-fieldset-element/remove-child-with-focused-disabled-legend-control-crash.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-checkvalidity.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validationmessage.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-002.xhtml`
 - `external/wpt/html/semantics/forms/the-fieldset-element/disabled-003.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validity.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-nested-legend.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-001.html`
-- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-willvalidate.html`
 - `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-setcustomvalidity.html`
-- `external/wpt/html/semantics/forms/constraints/input-pattern-dynamic-value.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing-weekmonth.html`
-- `external/wpt/html/semantics/forms/constraints/using-form-attribute.html`
-- `external/wpt/html/semantics/forms/constraints/input-number-validity-dynamic-value-no-change.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validate.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow-weekmonth.html`
-- `external/wpt/html/semantics/forms/constraints/number-input-lang-validationMessage-crash.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-patternMismatch.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid.html`
-- `external/wpt/html/semantics/forms/constraints/reportValidity-crash.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-willvalidate.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/remove-child-with-focused-disabled-legend-control-crash.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validationmessage.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-001.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-intrinsic-size.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-validity.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/fieldset-checkvalidity.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-nested-legend.html`
+- `external/wpt/html/semantics/forms/the-fieldset-element/disabled-002.xhtml`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-typeMismatch.html`
-- `external/wpt/html/semantics/forms/constraints/input-maxlength-emoji.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-stepMismatch.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid-weekmonth.html`
-- `external/wpt/html/semantics/forms/constraints/radio-valueMissing.html`
-- `external/wpt/html/semantics/forms/constraints/infinite_backtracking.tentative.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooLong.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeOverflow.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeOverflow-weekmonth.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-willValidate.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-textarea-defaultValue.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validate.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid.html`
+- `external/wpt/html/semantics/forms/constraints/number-input-lang-validationMessage-crash.html`
+- `external/wpt/html/semantics/forms/constraints/input-pattern-dynamic-value.html`
 - `external/wpt/html/semantics/forms/constraints/inputwillvalidate.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooShort.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeOverflow.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-badInput.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-reportValidity.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-stepMismatch.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-willValidate-datalist.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valid-weekmonth.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-reportValidity.html`
+- `external/wpt/html/semantics/forms/constraints/input-maxlength-emoji.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-badInput.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-patternMismatch.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow-weekmonth.html`
 - `external/wpt/html/semantics/forms/constraints/form-validation-checkValidity.html`
-- `external/wpt/html/semantics/forms/constraints/form-validation-validity-customError.html`
 - `external/wpt/html/semantics/forms/constraints/radio-group-valueMissing.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/constraints/infinite_backtracking.tentative.html`
+- `external/wpt/html/semantics/forms/constraints/reportValidity-crash.html`
+- `external/wpt/html/semantics/forms/constraints/input-number-validity-dynamic-value-no-change.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-rangeUnderflow.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-valueMissing-weekmonth.html`
+- `external/wpt/html/semantics/forms/constraints/using-form-attribute.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooShort.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-textarea-defaultValue.html`
+- `external/wpt/html/semantics/forms/constraints/radio-valueMissing.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-customError.html`
+- `external/wpt/html/semantics/forms/constraints/form-validation-validity-tooLong.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
 - `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
 - `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/the-label-element/labels-live-label-removal.html`
-- `external/wpt/html/semantics/forms/the-label-element/move-form-associated-element-into-label-crash.html`
-- `external/wpt/html/semantics/forms/the-label-element/labelable-elements.html`
-- `external/wpt/html/semantics/forms/the-label-element/proxy-click-to-associated-element.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/the-label-element/label-attributes.sub.html`
 - `external/wpt/html/semantics/forms/the-label-element/clicking-interactive-content.html`
 - `external/wpt/html/semantics/forms/the-label-element/forward-focus-to-associated-element.html`
-- `external/wpt/html/semantics/forms/the-label-element/control-active-with-multiple-clicks.html`
 - `external/wpt/html/semantics/forms/the-label-element/move-label-into-form-and-then-move-form-into-ancestor-crash.html`
-- `external/wpt/html/semantics/forms/the-label-element/label-inside-anchor.html`
-- `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html`
-- `external/wpt/html/semantics/forms/the-label-element/disabled-labeled-control.html`
 - `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-labelable-content.html`
-- `external/wpt/html/semantics/forms/the-label-element/label-attributes.sub.html`
+- `external/wpt/html/semantics/forms/the-label-element/move-form-associated-element-into-label-crash.html`
+- `external/wpt/html/semantics/forms/the-label-element/clicking-noninteractive-unlabelable-content.html`
 - `external/wpt/html/semantics/forms/the-label-element/labels-live-attribute-changes.html`
+- `external/wpt/html/semantics/forms/the-label-element/labelable-elements.html`
+- `external/wpt/html/semantics/forms/the-label-element/control-active-with-multiple-clicks.html`
+- `external/wpt/html/semantics/forms/the-label-element/label-inside-anchor.html`
+- `external/wpt/html/semantics/forms/the-label-element/disabled-labeled-control.html`
 - `external/wpt/html/semantics/forms/the-label-element/label-forwarded-click-pointer-properties.html`
+- `external/wpt/html/semantics/forms/the-label-element/proxy-click-to-associated-element.html`
+- `external/wpt/html/semantics/forms/the-label-element/labels-live-label-removal.html`
 
 </details>
 
@@ -427,7 +427,7 @@ Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - The unmatched-placeholder console warning only quotes the author's own placeholder names.
 - The linked hook only reads the collector's own collected controls.
 
-Ran 2026-12-25 05:21 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-26 03:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch

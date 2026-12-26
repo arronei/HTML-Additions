@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`toggle-button.patch`](toggle-button.patch) · <a href="toggle-button.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toggle-button), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 110 of 110 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ToggleButton` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 110/110 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 12 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -73,7 +73,6 @@ Adds toggle buttons to `<button>`, gated on `ToggleButton`, implied by HTMLAddit
 - **Not in the spec yet, so not done:** restoring the state on reload or history navigation (open issue), copying the reset state to a clone or clearing it when a button stops being a toggle button (ambiguity 10), and excluding a button that is the first child of a `select` (ambiguity 13). An author `role` other than `button` still gets the native toggle button's state only if the ARIA role allows it (ambiguity 9).
 - **Nested activation.** Chromium runs the activation behavior of an ancestor with activation behavior after a `type=button` button's, which is unchanged here: a toggle button inside another button or a link also activates that ancestor.
 - **No use counters.**
-- **Not compiled.** Written without a build; see the writer's report for what was checked by reading.
 
 ## Before you start
 
@@ -96,8 +95,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/toggle-button 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/toggle-button dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/toggle-button.patch
 ```
@@ -212,7 +211,6 @@ First patch.
 **Since then**
 
 - When pressed buttons of one group are inserted together, the first in tree order stays pressed. Before, it gave way to a later one.
-- This change isn't compiled yet.
 
 ## Feedback
 

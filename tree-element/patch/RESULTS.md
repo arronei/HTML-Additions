@@ -4,24 +4,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 173/173 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 14 tests ran as expected, 4 didn't: New failures: wpt_internal/tree-element/edge-cases.html, wpt_internal/tree-element/keyboard.html, wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/type-ahead.html
+**Not passed**: 173/173 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 15 tests ran as expected, 3 didn't: New failures: wpt_internal/tree-element/keyboard.html, wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/type-ahead.html
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tree-element`.
 
-Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-21 tests: 17 passed, 4 failed.
+20 tests: 17 passed, 3 failed.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/tree-element/edge-cases.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] items made by script
-    promise_test: Unhandled rejection with value: object &quot;TypeError: Failed to construct &#39;HTMLLeafElement&#39;: Illegal constructor&quot;</pre>
-
-  </details>
 - `wpt_internal/tree-element/keyboard.html`: **failed** (FAIL). Failed.
   <details><summary>Log excerpt</summary>
 

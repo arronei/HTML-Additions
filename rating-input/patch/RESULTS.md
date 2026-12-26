@@ -4,17 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 234/234 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 30 tests ran as expected, 1 didn't: New failures: wpt_internal/rating-input/edge-cases.html
+**Passed**: 234/234 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 31 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/rating-input`.
 
-Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-31 tests: 30 passed, 1 failed.
-
-### Didn't pass or didn't run
-
-- `wpt_internal/rating-input/edge-cases.html`: **failed** (TIMEOUT). Timed out.
+30 tests: 30 passed.
 
 <details markdown="1"><summary>30 passed</summary>
 

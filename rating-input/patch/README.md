@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 234/234 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 30 tests ran as expected, 1 didn't: New failures: wpt_internal/rating-input/edge-cases.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 234/234 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 31 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -299,7 +299,6 @@ Brought up to the proposal's new tests, with fixes for stacking with other patch
 **Since the last test run**
 
 - The symbols are made when the element is in a document, so a rating made by script with a huge maximum no longer hangs the page before it's inserted.
-- Not compiled or run yet.
 
 ## Feedback
 

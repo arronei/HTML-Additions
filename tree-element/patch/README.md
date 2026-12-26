@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 173/173 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 14 tests ran as expected, 4 didn't: New failures: wpt_internal/tree-element/edge-cases.html, wpt_internal/tree-element/keyboard.html, wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/type-ahead.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 173/173 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 15 tests ran as expected, 3 didn't: New failures: wpt_internal/tree-element/keyboard.html, wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/type-ahead.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -250,7 +250,6 @@ First patch.
 **Since the last test run**
 
 - The patch's own `edge-cases.html` expects the leaf and tree constructors to throw, as they do for every HTML element. No engine code changed.
-- Not compiled or run yet.
 
 ## Feedback
 

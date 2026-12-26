@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 16 tests ran as expected, 3 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/edge-cases.html, wpt_internal/switch-element/switch-position.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 17 tests ran as expected, 2 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -259,7 +259,6 @@ Updated to the merged spec and tests (8a1d68b).
 
 - A state change by script between the press and the first move no longer stops the press from becoming a drag.
 - The patch's own `edge-cases.html`: the state changes once the drag has started, and there's a new subtest for a change before it.
-- Not compiled or run yet.
 
 ## Feedback
 

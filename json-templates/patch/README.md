@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 262/262 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 19 tests ran as expected, 1 didn't: New failures: wpt_internal/json-templates/edge-cases.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 262/262 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 20 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -293,7 +293,6 @@ Third patch (2026-12-23), brought up to the reviewed spec and tests (HTML-Additi
 
 - The template keeps its one data object when it moves to another document. Before, `data` returned a new object each time after the move.
 - The patch's own `edge-cases.html`: a script in a copy is made in a way that lets it run, the check for separate data objects per realm now follows the spec's one object, and there's a new subtest for the move.
-- Not compiled or run yet.
 
 ## Feedback
 

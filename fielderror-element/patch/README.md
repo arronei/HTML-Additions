@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`fielderror-element.patch`](fielderror-element.patch) · <a href="fielderror-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=fielderror-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 20 of 213 tests.** See the Checks table and the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 172 of 213 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `FieldErrorElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 172/213 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. when.html and which.html stopped with a timeout, so their 41 subtests count as not passed. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -102,8 +102,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/fielderror-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/fielderror-element dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/fielderror-element.patch
 ```

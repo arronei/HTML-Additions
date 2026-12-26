@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=scrollsync-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
+| Status | **Built; passed 149 of 149 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ScrollsyncAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 149/149 proposal tests; web_tests: 15 tests ran as expected, 1 didn't: New failures: wpt_internal/scrollsync-attribute/examples.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 471 tests ran as expected, 1 didn't: New failures: wpt_internal/scrollsync-attribute/examples.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: All 456 tests ran as expected. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: 149/149 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -188,6 +188,10 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+**The offset that script reads**
+
+- A pane now follows the source pane's rounded scroll offset, the one that `scrollTop` and `scrollLeft` give, as the spec says since 2370b9c. Before, a source at a half pixel moved a proportional pane by up to a pixel or two less than script would work out.
 
 Rewritten for the proposal's current spec and tests.
 

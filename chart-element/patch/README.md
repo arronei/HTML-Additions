@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`chart-element.patch`](chart-element.patch) · <a href="chart-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=chart-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass memory; see the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 239 of 246 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ChartElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: Couldn't run: no test results | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 301 tests ran as expected, 23 didn't: New failures: wpt_internal/chart-element/point-text.html, wpt_internal/chart-element/reftests/legend-pie.html, wpt_internal/chart-element/reftests/legend-swatches.html, wpt_internal/chart-element/reftests/legend-order.html, wpt_internal/chart-element/reftests/ignored-attributes.html, wpt_internal/chart-element/reftests/dynamic.html, wpt_internal/chart-element/reftests/labels-color.html, wpt_internal/chart-element/reftests/hidden.html, wpt_internal/chart-element/reftests/ignored-content.html, wpt_internal/chart-element/reftests/fallback-styles.html, wpt_internal/chart-element/reftests/legend-pie-swatches.html, wpt_internal/chart-element/reftests/legend-names.html, wpt_internal/chart-element/layout.html, wpt_internal/chart-element/hit-testing.html, wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/chart-areas.html, wpt_internal/chart-element/legend.html, wpt_internal/chart-element/marks.html, wpt_internal/chart-element/ua-styles.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/hidden.html, wpt_internal/chart-element/edge-cases.html, wpt_internal/chart-element/dynamic.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: All 290 tests ran as expected. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 239/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -69,7 +69,6 @@ Adds the `<chart>`, `<series>` and `<axis>` elements, level 1 of the proposal, b
 
 ### Not implemented yet
 
-- Not built: the code was checked against the worktree's headers but never compiled.
 - A chart whose block-size is auto gets a plot area 150px tall, and a chart that shrinks to fit is 300px wide, like a replaced element, whatever its parts' sizes.
 - The value axis has about five ticks at 1, 2, 2.5, or 5 times a power of ten, whatever the plot's size; labels that don't fit overlap.
 - Axis and legend labels are always drawn horizontally, also in vertical writing modes. A point with a writing mode of its own gets its label anchor in the chart's writing mode.
@@ -102,8 +101,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/chart-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/chart-element dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/chart-element.patch
 ```
@@ -149,6 +148,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/layout/chart_layout_algorithm.cc`
 - `third_party/blink/renderer/core/layout/chart_layout_algorithm.h`
 - `third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/layout_block_flow_hot.cc`
 - `third_party/blink/renderer/core/layout/layout_box.cc`
 - `third_party/blink/renderer/core/layout/layout_chart.cc`
 - `third_party/blink/renderer/core/layout/layout_chart.h`

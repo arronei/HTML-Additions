@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=builtin-commands), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. Last verified 2026-12-17. |
+| Status | **Built; passed 206 of 207 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `BuiltinCommands` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 185/186 proposal tests; web_tests: 9 tests ran as expected, 2 didn't: New failures: wpt_internal/builtin-commands/print.html, wpt_internal/builtin-commands/pickers.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 62 tests ran as expected, 4 didn't: 2 of them also fail without the feature. New failures: wpt_internal/builtin-commands/print.html, wpt_internal/builtin-commands/pickers.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 53 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 206/207 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -64,7 +64,6 @@ Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribut
 - The accessibility mappings (expanded state for details commands, pressed state for play-pause, mute and fullscreen, controls relationship, and no relation for a print or share button with no commandfor) are not implemented.
 - The media and details steps are Blink's existing HTMLCommandActionsV2 code, unchanged: for example `play-pause` and `play` log a console warning and do nothing without user activation.
 - The disconnected-target check after the command event applies only to this proposal's commands; the existing popover and dialog commands keep Blink's current behavior.
-- Not built or run yet: checked by reading only.
 - The openable commands are a separate proposal (openable-attribute): openable.html and the openable keywords in the IDL and event tests are not copied into wpt_internal.
 
 ## Before you start

@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=reveal-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory, review; see the results page. Last verified 2026-12-18. |
+| Status | **Built; passed 193 of 194 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `RevealAttribute,CSSRevealedPseudoClass` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 187/194 proposal tests; web_tests: 8 tests ran as expected, 3 didn't: New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 410 tests ran as expected, 22 didn't: 19 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/css.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 403 tests ran as expected, 18 didn't: 18 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 193/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -93,7 +93,6 @@ Adds the `reveal` attribute to `<input>`, which gives a field a button that show
 - With the PasswordReveal feature also on, its own button logic is used for password fields without the attribute, unchanged; it doesn't follow this spec's rules for a user agent's own button (#ua-button).
 - `::reveal` has no PseudoId of its own: `getComputedStyle(input, '::reveal')` returns the input's style, so css.html "author rules with ::reveal style the reveal button, as seen by getComputedStyle()" is expected to fail, and the UA style of the button stays on `::-internal-reveal`.
 - `webexposed` global interface listings and the CSS property listings will need new baselines for `reveal`, `revealed`, `onbeforereveal`, `onreveal` and `masked-character`.
-- Not built or run while writing: compiles and behavior are verified by reading only.
 
 ## Before you start
 
@@ -153,8 +152,11 @@ The patch changes these files:
 - `third_party/blink/renderer/core/dom/element.h`
 - `third_party/blink/renderer/core/dom/events/event_target.h`
 - `third_party/blink/renderer/core/dom/global_event_handlers.idl`
+- `third_party/blink/renderer/core/editing/commands/clipboard_commands.cc`
+- `third_party/blink/renderer/core/editing/commands/editor_command.cc`
 - `third_party/blink/renderer/core/editing/editing_utilities.cc`
 - `third_party/blink/renderer/core/editing/editor.cc`
+- `third_party/blink/renderer/core/editing/editor_key_bindings.cc`
 - `third_party/blink/renderer/core/editing/ime/input_method_controller.cc`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
 - `third_party/blink/renderer/core/events/toggle_event.cc`
@@ -168,6 +170,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/password_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/password_input_type.h`
 - `third_party/blink/renderer/core/html/forms/search_input_type.cc`
+- `third_party/blink/renderer/core/html/forms/text_control_element.cc`
 - `third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_element.cc`

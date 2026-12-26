@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 141/148 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 141/148 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/line-numbers/edge-cases.html, wpt_internal/line-numbers/reftests/marks-cascade.html, wpt_internal/line-numbers/reftests/marks-image.html, wpt_internal/line-numbers/reftests/marks-inline.html, wpt_internal/line-numbers/reftests/marks-text-style.html, wpt_internal/line-numbers/reftests/numbers-scroll.html, wpt_internal/line-numbers/reftests/numbers-style.html, wpt_internal/line-numbers/reftests/numbers-vertical.html, wpt_internal/line-numbers/reftests/numbers.html, wpt_internal/line-numbers/reftests/target-inline.html. 37 of the patch's 47 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/line-numbers`.
 
 Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-46 tests: 39 passed, 7 failed.
+56 tests: 39 passed, 17 failed.
 
 ### Didn't pass or didn't run
 
@@ -21,32 +21,19 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   The screenshots differ in 190 places.</pre>
 
   </details>
-- `line-numbers/tests/reftests/marks-image.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
+- `wpt_internal/line-numbers/reftests/numbers-vertical.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/numbers-style.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/numbers-scroll.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/marks-text-style.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/marks-inline.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/marks-image.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/numbers.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/line-numbers/reftests/marks-cascade.html`: **failed** (FAIL). The picture didn't match its reference.
+- `line-numbers/tests/reftests/target-inline.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
   <details><summary>Log excerpt</summary>
 
-  <pre>FAIL  looks like marks-image-ref.html
-  The screenshots differ in 6040 places.</pre>
-
-  </details>
-- `line-numbers/tests/reftests/marks-inline.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like marks-inline-ref.html
-  The screenshots differ in 2079 places.</pre>
-
-  </details>
-- `line-numbers/tests/reftests/marks-text-style.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like marks-text-style-ref.html
-  The screenshots differ in 1355 places.</pre>
-
-  </details>
-- `line-numbers/tests/reftests/numbers-scroll.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  looks like numbers-scroll-ref.html
-  The screenshots differ in 721 places.</pre>
+  <pre>FAIL  looks like target-inline-ref.html
+  The screenshots differ in 580 places.</pre>
 
   </details>
 - `line-numbers/tests/reftests/numbers-vertical.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
@@ -56,13 +43,42 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   The screenshots differ in 702 places.</pre>
 
   </details>
-- `line-numbers/tests/reftests/target-inline.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
+- `line-numbers/tests/reftests/numbers-scroll.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
   <details><summary>Log excerpt</summary>
 
-  <pre>FAIL  looks like target-inline-ref.html
-  The screenshots differ in 580 places.</pre>
+  <pre>FAIL  looks like numbers-scroll-ref.html
+  The screenshots differ in 721 places.</pre>
 
   </details>
+- `line-numbers/tests/reftests/marks-text-style.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
+  <details><summary>Log excerpt</summary>
+
+  <pre>FAIL  looks like marks-text-style-ref.html
+  The screenshots differ in 1355 places.</pre>
+
+  </details>
+- `line-numbers/tests/reftests/marks-inline.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
+  <details><summary>Log excerpt</summary>
+
+  <pre>FAIL  looks like marks-inline-ref.html
+  The screenshots differ in 2079 places.</pre>
+
+  </details>
+- `line-numbers/tests/reftests/marks-image.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
+  <details><summary>Log excerpt</summary>
+
+  <pre>FAIL  looks like marks-image-ref.html
+  The screenshots differ in 6040 places.</pre>
+
+  </details>
+- `wpt_internal/line-numbers/edge-cases.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] The gutter follows text added and removed by script
+    assert_greater_than: the gutter is wider when a tenth line makes the last number two digits (#rendering-numbers) expected a number greater than 24 but got 20</pre>
+
+  </details>
+- `wpt_internal/line-numbers/reftests/target-inline.html`: **failed** (FAIL). The picture didn't match its reference.
 
 <details markdown="1"><summary>39 passed</summary>
 

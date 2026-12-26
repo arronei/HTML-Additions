@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 181/182 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 181/182 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/note-element/dynamic.html. 12 of the patch's 13 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/note-element`.
 
 Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-12 tests: 11 passed, 1 failed.
+13 tests: 11 passed, 2 failed.
 
 ### Didn't pass or didn't run
 
@@ -19,6 +19,13 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
   <pre>FAIL  changing float through the note&#39;s style object changes its presentation
   assert_greater_than_equal: and float: footnote, set from script, is a footnote (#dynamic-changes, #presentations) expected a number greater than or equal to 105.65625 but got 40</pre>
+
+  </details>
+- `wpt_internal/note-element/dynamic.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] changing float through the note&#39;s style object changes its presentation
+    assert_greater_than_equal: and float: footnote, set from script, is a footnote (#dynamic-changes, #presentations) expected a number greater than or equal to 85.65625 but got 20</pre>
 
   </details>
 

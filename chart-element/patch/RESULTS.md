@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 239/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 239/246 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/chart-element/accessibility.html, wpt_internal/chart-element/chart-areas.html, wpt_internal/chart-element/hidden.html, wpt_internal/chart-element/keyboard.html, wpt_internal/chart-element/marks.html. 29 of the patch's 34 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
 Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-33 tests: 29 passed, 4 failed.
+38 tests: 29 passed, 9 failed.
 
 ### Didn't pass or didn't run
 
@@ -46,6 +46,47 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
   <pre>FAIL  a line marker is centered on its position whatever its size
   assert_approx_equals: padding makes a marker bigger expected 20 +/- 1.5 but got 8</pre>
+
+  </details>
+- `wpt_internal/chart-element/accessibility.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] series are graphics-objects, and drawn points are graphics-symbols named by series, name, and value
+    assert_equals: series role expected &quot;graphics-object&quot; but got &quot;none&quot;</pre>
+
+  </details>
+- `wpt_internal/chart-element/chart-areas.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] the caption and the legend are laid out with their own font and margins
+    assert_approx_equals: and on the right expected 370 +/- 1.5 but got 320
+  [FAIL] each axis title is next to its axis, outside the plot area
+    assert_less_than: the category axis title is next to the category axis, along the bottom expected a number less than 24 but got 24
+  [FAIL] in a horizontal chart the axis titles change places
+    assert_less_than: the value axis title is next to the value axis, along the bottom expected a number less than 24 but got 24
+  [FAIL] in right-to-left text, the axis at the inline-start edge is on the right
+    assert_less_than: and the category axis title along the bottom expected a number less than 24 but got 24</pre>
+
+  </details>
+- `wpt_internal/chart-element/hidden.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] hidden series and points are not in the accessibility tree
+    assert_equals: precondition: and a series expected &quot;graphics-object&quot; but got &quot;none&quot;</pre>
+
+  </details>
+- `wpt_internal/chart-element/keyboard.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] the keys do nothing while a modifier key is held
+    promise_test: Unhandled rejection with value: object &quot;TypeError: Invalid web code.&quot;</pre>
+
+  </details>
+- `wpt_internal/chart-element/marks.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] a line marker is centered on its position whatever its size
+    assert_approx_equals: padding makes a marker bigger expected 20 +/- 1.5 but got 8</pre>
 
   </details>
 

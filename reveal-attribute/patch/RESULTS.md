@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 193/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 193/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html. 8 of the patch's 11 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/reveal-attribute`.
 
 Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-10 tests: 9 passed, 1 failed.
+13 tests: 9 passed, 4 failed.
 
 ### Didn't pass or didn't run
 
@@ -19,6 +19,31 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
   <pre>FAIL  author rules with ::reveal style the reveal button, as seen by getComputedStyle()
   assert_equals: ::reveal represents the reveal button, so the author&#39;s color should apply to it (#the-reveal-pseudo-element) expected &quot;rgb(102, 51, 153)&quot; but got &quot;&quot;</pre>
+
+  </details>
+- `wpt_internal/reveal-attribute/css.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] author rules with ::reveal style the reveal button, as seen by getComputedStyle()
+    assert_equals: ::reveal represents the reveal button, so the author&#39;s color should apply to it (#the-reveal-pseudo-element) expected &quot;rgb(102, 51, 153)&quot; but got &quot;&quot;</pre>
+
+  </details>
+- `wpt_internal/reveal-attribute/edge-cases.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] Shift+Tab from the reveal button goes back to the field
+    assert_equals: and the one after that the next field expected Element node &lt;input class=&quot;next&quot;&gt;&lt;/input&gt; but got Element node &lt;input type=&quot;password&quot; value=&quot;hunter2&quot; reveal=&quot;&quot;&gt;&lt;/input&gt;
+  [FAIL] Space and Enter on the focused reveal button reveal and hide
+    assert_true: Space on the focused button reveals expected true got false
+  [FAIL] a synthetic Tab keydown doesn&#39;t focus the reveal button
+    assert_equals: expected Element node &lt;input class=&quot;next&quot;&gt;&lt;/input&gt; but got Element node &lt;input type=&quot;password&quot; value=&quot;hunter2&quot; reveal=&quot;&quot;&gt;&lt;/input&gt;</pre>
+
+  </details>
+- `wpt_internal/reveal-attribute/hiding.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] the password stays revealed while the user types and deletes
+    assert_equals: precondition: the typed character is in the value expected &quot;hunter2x&quot; but got &quot;xhunter2&quot;</pre>
 
   </details>
 

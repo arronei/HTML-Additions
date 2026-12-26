@@ -4,11 +4,33 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Pending**: 149/149 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Passed**: 149/149 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 16/16 of the patch's own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/scrollsync-attribute`.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+15 tests: 15 passed.
+
+<details markdown="1"><summary>15 passed</summary>
+
+- `scrollsync-attribute/tests/accessibility.html` (2/2 subtests)
+- `scrollsync-attribute/tests/axis.html` (16/16 subtests)
+- `scrollsync-attribute/tests/example-minimap.html` (1/1 subtests)
+- `scrollsync-attribute/tests/examples.html` (4/4 subtests)
+- `scrollsync-attribute/tests/groups.html` (25/25 subtests)
+- `scrollsync-attribute/tests/idl.html` (29/29 subtests)
+- `scrollsync-attribute/tests/iframe.html` (10/10 subtests)
+- `scrollsync-attribute/tests/joining.html` (17/17 subtests)
+- `scrollsync-attribute/tests/mode.html` (8/8 subtests)
+- `scrollsync-attribute/tests/sync.html` (22/22 subtests)
+- `scrollsync-attribute/tests/triggers.html` (7/7 subtests)
+- `scrollsync-attribute/tests/viewport-body.html` (1/1 subtests)
+- `scrollsync-attribute/tests/viewport-joining.html` (1/1 subtests)
+- `scrollsync-attribute/tests/viewport-writing-mode.html` (1/1 subtests)
+- `scrollsync-attribute/tests/viewport.html` (5/5 subtests)
+
+</details>
 
 ## Memory safety
 

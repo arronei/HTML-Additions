@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 190/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 190/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/pending-forms/algorithm.html, wpt_internal/pending-forms/blocking.html, wpt_internal/pending-forms/replaced.https.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/wait-until.html. 11 of the patch's 18 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/pending-forms`.
 
 Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-17 tests: 14 passed, 3 failed.
+24 tests: 14 passed, 10 failed.
 
 ### Didn't pass or didn't run
 
@@ -37,6 +37,59 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   assert_true: the state has no time limit: the form is submitting for as long as the new tab waits for the response (#submission-over), after 0 ms expected true got false</pre>
 
   </details>
+- `wpt_internal/pending-forms/algorithm.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] each form has its own pending submissions
+    assert_equals: both forms were submitted: the elements that match :submitting (#the-submitting-pseudo-class) expected &quot;one b1 two b2&quot; but got &quot;two b2&quot;</pre>
+
+  </details>
+- `wpt_internal/pending-forms/blocking.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] a form in a shadow tree works the same
+    promise_test: Unhandled rejection with value: object &quot;Error: element in different document or iframe&quot;</pre>
+
+  </details>
+- `wpt_internal/pending-forms/replaced.https.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] a move to a fragment that a navigate listener takes over ends the submission
+    promise_test: Unhandled rejection with value: object &quot;Error: Still waiting after several seconds: the intercepted move replaces the form&#39;s navigation (#submission-over, note; HTML, navigate to a fragment)&quot;</pre>
+
+  </details>
+- `wpt_internal/pending-forms/singlesubmit.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] a form that really navigates is blocked, and unblocked when the page stays
+    assert_equals: blocked while the browser waits expected 1 but got 2</pre>
+
+  </details>
+- `wpt_internal/pending-forms/submitting.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] a form whose target is a frame is submitting until the frame has its new document
+    assert_equals: while the frame loads expected true but got false
+  [FAIL] a 204 response ends the submission
+    assert_equals: while waiting for the response expected true but got false
+  [FAIL] a response that is a download ends the submission
+    promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;body&#39;)&quot;
+  [FAIL] stopping the navigation ends the submission
+    assert_equals: while waiting for the response expected true but got false
+  [FAIL] without the attribute, a second submission replaces the first
+    assert_equals: the second submission replaced the first, and is still going expected true but got false</pre>
+
+  </details>
+- `wpt_internal/pending-forms/targets-tab.https.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] a form that opens a new tab is submitting until the new tab has the response
+    assert_equals: while the new tab waits for the response: the elements that match :submitting (#the-submitting-pseudo-class) expected &quot;f b&quot; but got &quot;&quot;
+  [FAIL] a form that opens a new tab is submitting for as long as the response takes
+    assert_true: the state has no time limit: the form is submitting for as long as the new tab waits for the response (#submission-over), after 0 ms expected true got false</pre>
+
+  </details>
+- `wpt_internal/pending-forms/wait-until.html`: **failed** (FAIL). The picture didn't match its reference.
 
 <details markdown="1"><summary>14 passed</summary>
 

@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 206/207 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet.
+**Not passed**: 206/207 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/builtin-commands/edge-cases.https.html, wpt_internal/builtin-commands/idl.html, wpt_internal/builtin-commands/pickers.html, wpt_internal/builtin-commands/print.html. 7 of the patch's 11 own web test files pass.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/builtin-commands`.
 
 Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-10 tests: 9 passed, 1 failed.
+14 tests: 9 passed, 5 failed.
 
 ### Didn't pass or didn't run
 
@@ -19,6 +19,46 @@ Ran 2026-12-26 05:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
   <pre>FAIL  print on a cross-origin iframe prints the frame&#39;s document
   assert_equals: print on an iframe prints its document whatever its origin, as the browser&#39;s own &quot;print frame&quot; command does (#print; #security-privacy, &quot;Does it reach outside the frame?&quot;) expected 1 but got 0</pre>
+
+  </details>
+- `wpt_internal/builtin-commands/edge-cases.https.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] The old names copy-text, toggle-fullscreen and toggle-muted run no command
+    assert_equals: toggle-fullscreen reads as &quot;&quot; expected &quot;&quot; but got &quot;toggle-fullscreen&quot;</pre>
+
+  </details>
+- `wpt_internal/builtin-commands/idl.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] Other keywords, including Open UI&#39;s longer names and later commands, are still unknown
+    assert_equals: command=&quot;toggle-fullscreen&quot; isn&#39;t a keyword (Open UI&#39;s longer names are alternates, #alt-names, and later commands are in #later) expected &quot;&quot; but got &quot;toggle-fullscreen&quot;</pre>
+
+  </details>
+- `wpt_internal/builtin-commands/pickers.html`: **failed** (FAIL). The picture didn't match its reference.
+- `wpt_internal/builtin-commands/print.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
+  <details><summary>Log excerpt</summary>
+
+  <pre>[FAIL] print with no commandfor attribute prints the page
+    assert_equals: print with no commandfor attribute prints the button&#39;s document once (#no-target, #print) expected 1 but got 0
+  [FAIL] print with a commandfor attribute that names nothing does nothing
+    assert_equals: positive control: print with no commandfor attribute prints (#no-target) expected 1 but got 0
+  [FAIL] print on an element prints the button&#39;s whole document
+    assert_equals: print on an element that isn&#39;t an iframe runs the printing steps for the button&#39;s document once, which fire beforeprint at its window (#print) expected 1 but got 0
+  [FAIL] print on the html element prints the page
+    assert_equals: print on the html element prints the button&#39;s document (#print, #example-print) expected 1 but got 0
+  [FAIL] print on an iframe prints the frame&#39;s document, not the page
+    assert_equals: print on an iframe runs the printing steps for its content navigable&#39;s active document, which fire beforeprint at the frame&#39;s window (#print) expected 1 but got 0
+  [FAIL] print on a cross-origin iframe prints the frame&#39;s document
+    assert_equals: print on an iframe prints its document whatever its origin, as the browser&#39;s own &quot;print frame&quot; command does (#print; #security-privacy, &quot;Does it reach outside the frame?&quot;) expected 1 but got 0
+  [FAIL] print on an iframe sandboxed without allow-modals prints nothing
+    assert_equals: positive control: print on a sandboxed iframe with allow-modals prints it (#print) expected 1 but got 0
+  [FAIL] print from a click in script prints: it needs no user activation
+    assert_equals: run the print command has no transient activation check, unlike copying, sharing, fullscreen, and playing with sound, so a click from script prints, as print() from script does (#print, #patch-activation note) expected 1 but got 0
+  [FAIL] Canceling the command event doesn&#39;t print
+    assert_equals: positive control: not canceled, the same button prints (#print) expected 1 but got 0
+  [FAIL] Canceling the command event at the document element stops a print button with no commandfor attribute
+    assert_equals: positive control: not canceled, the same button prints its document once (#no-target, #print) expected 1 but got 0</pre>
 
   </details>
 

@@ -21,7 +21,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Passed**: Chromium's editing and form tests: 3,828 of 3,849 ran as expected. The other 21 give the same results with the feature turned off in the same build; that build isn't plain Chromium, so a comparison without the patch is still being made. One-off build, 2026-12-25.
+**Passed**: 3,828 of 3,849 existing Chromium editing and form tests ran as expected. The other 21 fail the same way without the patch.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 

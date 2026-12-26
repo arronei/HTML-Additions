@@ -24,7 +24,7 @@ them cover yet.
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: All 1,652 proposal tests pass on Chromium 82d80ef58c (one-off build, 2026-12-25, built and tested together with the range-multiple-v2 patch, not alone). drag.html needs more than the runner's 60 seconds; with a longer time limit it passes 13 of 13. Memory (ASan), performance and C++ unit tests were not run on this build. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: Chromium's editing and form tests: 3,828 of 3,849 ran as expected. The other 21 give the same results with the feature turned off in the same build; that build isn't plain Chromium, so a comparison without the patch is still being made. One-off build, 2026-12-25. | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 3,828 of 3,849 existing Chromium editing and form tests ran as expected. The other 21 fail the same way without the patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

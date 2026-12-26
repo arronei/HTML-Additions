@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 24 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 1619 of 1690 pass in Chrome. The other 71 are 53 gaps and 18 bugs of the polyfill, and none is a limit of
+from the repository root. 1839 of 1915 pass in Chrome. The other 76 are 58 gaps and 18 bugs of the polyfill, and none is a limit of
 script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map
@@ -87,7 +87,7 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
    polyfill keeps the source there. A table with only empty cells, or an empty list item, has visible text of nothing, so the spec calls it
    empty, but its value isn't an empty string. The polyfill sets a custom validity message, so `checkValidity()` is
    right, but `validity.valueMissing` is `false`. A gap, not a limit: it could keep an empty string there while the value is empty.
-   For the same reason `:dir()` goes by the markup. `maxlength` and `minlength` are reported before the user has edited, too.
+   For the same reason `:dir()` goes by the markup. `maxlength` and `minlength` are reported before the user has edited, too, and `maxlength` doesn't stop or cut a paste.
 10. **Focus and selection.** `focus()`, `blur()`, `select()`, `selectionStart`, `selectionEnd`, `setSelectionRange()`, and
     `setRangeText()` are replaced on each rich textarea so that they act on the editor, counting visible text. A focus that
     reaches the hidden textarea some other way, such as a label click, is forwarded. `document.activeElement` is patched to

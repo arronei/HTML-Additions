@@ -948,7 +948,8 @@
       } else if (x.localName === 'br' || !x.firstChild) {
         const i = [...x.parentNode.childNodes].indexOf(x), at = offsetOf(editor, x.parentNode, i);
         if (at === n) return [x.parentNode, i];
-        if (at + 1 === n && x.localName === 'hr') return [x.parentNode, i + 1];
+        const after = x.localName === 'hr' ? offsetOf(editor, x, 0) : -1; // A rule is one character.
+        if (after === n || after - 1 === n) return [x.parentNode, after === n ? i + 1 : i];
         if (at > n) break;
       }
     }
@@ -1001,12 +1002,17 @@
       node.insertBefore(p, node.childNodes[offset] ?? null);
       return [p, 0];
     }
+    const [e, i] = textPlace(node, offset);
+    if (e.nodeType === 1 && !i) e.prepend(el('br')); // So that the browser has a line to type in.
+    return [e, i];
+  }
+  function textPlace(node, offset) { // Directly in a list item.
     const endOf = (e) => { // The end of the text of a paragraph, a heading, or an item.
       let i = e.childNodes.length;
       while (i && (BLOCKS.has(e.childNodes[i - 1].localName))) i--;
-      const last = e.childNodes[i - 1];
+      let last = e.childNodes[i - 1];
+      while (/^(strong|em|b|i)$/.test(last?.localName) && last.lastChild) last = last.lastChild; // A caret after bold text is in it.
       if (last?.nodeType === 3) return [last, last.length];
-      if (!last) e.prepend(el('br')); // So that the browser has a line to type in.
       return [e, i];
     };
     const within = (e, before) => { // The last place in e, before its child at `before`, that can hold text.
@@ -1085,6 +1091,26 @@
     }
     return true;
   }
+  // #empty-blocks: Backspace at the start of the first item of a list that is the first block in another item joins the two. The blocks nested
+  // in it come before the ones that followed it. Returns whether it did.
+  function joinItem(f) {
+    const sel = getSelection(), li = sel.isCollapsed && ancestor(f, sel.anchorNode, 'li'), list = li?.parentNode, outer = list?.parentNode;
+    if (!li || gapOf(sel.anchorNode) || outer.localName !== 'li' || li.previousElementSibling || [...outer.children].find((c) => BLOCKS.has(c.localName)) !== list) return false;
+    const r = new Range();
+    r.setStart(li, 0);
+    r.setEnd(sel.anchorNode, sel.anchorOffset);
+    if (r.toString() || r.cloneContents().querySelector('br, img, hr, video, audio')) return false;
+    const nodes = [...li.childNodes], nested = nodes.findIndex((n) => BLOCKS.has(n.localName));
+    const own = nested < 0 ? nodes : nodes.slice(0, nested), mark = document.createTextNode('');
+    list.before(mark, ...own, ...(nested < 0 ? [] : nodes.slice(nested)));
+    li.remove();
+    if (!list.firstElementChild) list.remove();
+    let [e, i] = [mark.parentNode, [...mark.parentNode.childNodes].indexOf(mark)];
+    mark.remove();
+    if (e.childNodes[i - 1]?.nodeType === 3) [e, i] = [e.childNodes[i - 1], e.childNodes[i - 1].length];
+    sel.collapse(e, i);
+    return true;
+  }
   // The gap that the caret is in becomes an open block, or, in a list item, the caret goes where text goes.
   function openGap(f) {
     const gap = gapOf(getSelection().anchorNode);
@@ -1127,6 +1153,7 @@
     const length = lengthOf(f.editor);
     end = Math.min(Math.max(0, end), length);
     start = Math.min(Math.max(0, start), end);
+    if (start === end && !rawOffsets && getSelection().isCollapsed && nativeActive.get.call(document) === f.editor) showMoved(f);
     if (openCaret(f, start, end)) return;
     dropGaps(f);
     const r = document.createRange();
@@ -1290,6 +1317,8 @@
         getSelection().removeAllRanges();
         getSelection().addRange(r);
       }
+      // A field that never had the focus has no gap at the caret, so a format has no block to change.
+      if (/^format|^insert(Un)?[oO]rderedList$/.test(type) && caretBeside(f)) { showCaret(f); openGap(f); }
       range = getSelection().getRangeAt(0);
       exec('defaultParagraphSeparator', false, 'p');
       exec('styleWithCSS', false, false);
@@ -1686,7 +1715,8 @@
       if (place) f.lastType = null; // Its own undo step, so that undo takes the paragraph away.
       record(f, e.inputType);
       if (between && (inserts || /^delete/.test(e.inputType))) { deleteBetween(f); if (!inserts) openGap(f); }
-      if ((between && !inserts && /^delete/.test(e.inputType)) || (/^delete.*(Backward|Forward)$/.test(e.inputType) && deleteBeside(f, /Forward$/.test(e.inputType)))) {
+      if ((between && !inserts && /^delete/.test(e.inputType)) || (/^delete.*(Backward|Forward)$/.test(e.inputType) && deleteBeside(f, /Forward$/.test(e.inputType)))
+        || (e.inputType === 'deleteContentBackward' && range?.collapsed && joinItem(f))) {
         e.preventDefault();
         editor.dispatchEvent(new InputEvent('input', { inputType: e.inputType, bubbles: false }));
         return;
@@ -1878,7 +1908,14 @@
   // ---- The IDL members (#the-idl-attributes, #format-method) ----------------------------------------------------------------------------
   // Where the selection starts. In a locked piece, that is where the outermost piece sits.
   const formatNode = (f) => {
-    const range = savedRange(f), n = range && startNode(range);
+    const range = savedRange(f), gap = range?.collapsed && gapOf(range.startContainer);
+    const [parent, offset] = gap ? placeOf(gap) : range ? [range.startContainer, range.startOffset] : [];
+    if (range?.collapsed && parent.localName === 'li' && besideAt(f.editor, parent, offset)) { // #empty-blocks: as at the place where text goes.
+      let [e, i] = textPlace(parent, offset);
+      while (e.nodeType === 1 && e.childNodes[i - 1]) { e = e.childNodes[i - 1]; i = e.childNodes.length; }
+      return e;
+    }
+    const n = range && startNode(range);
     return n && (pieceOf(f.editor, n, true)?.parentNode ?? n);
   };
   const formatNames = [['strong, b', 'bold'], ['em, i', 'italic'], ['a', 'link'], ['h1, h2, h3, h4, h5, h6', 'heading'],
@@ -1929,7 +1966,7 @@
         if (!n) return Object.freeze([]);
         const allowed = allowedOf(this), sel = getSelection();
         // With a caret, bold and italic are what the text typed next would have, which format() can have changed.
-        const typed = sel.isCollapsed && nativeActive.get.call(document) === f.editor && !f.outside;
+        const typed = sel.isCollapsed && !gapOf(sel.anchorNode) && nativeActive.get.call(document) === f.editor && !f.outside;
         return Object.freeze(formatNames.filter(([selector, name]) => allowed.has(name)
           && (typed && /^(bold|italic)$/.test(name) && !/^h/.test(ancestor(f, n, 'h1, h2, h3, h4, h5, h6, th')?.localName ?? '') ? document.queryCommandState(name) : ancestor(f, n, selector)))
           .map(([, name]) => name));

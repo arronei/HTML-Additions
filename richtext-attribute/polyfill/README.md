@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 24 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 1839 of 1915 pass in Chrome. The other 76 are 58 gaps and 18 bugs of the polyfill, and none is a limit of
+from the repository root. 1842 of 1927 pass in Chrome. The other 85 are 67 gaps and 18 bugs of the polyfill, and none is a limit of
 script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map

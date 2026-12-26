@@ -34,7 +34,7 @@ defined on each rich textarea, and are removed when `richtext` is.
 Open `test.html` in a browser, from a web server or from a file. All 24 tests pass in Chrome.
 
 The [conformance tests](../tests/) run against the polyfill with `node tools/run-tests.mjs --polyfill richtext-attribute`
-from the repository root. 1607 of 1690 pass in Chrome. The other 83 are 54 gaps and 29 bugs of the polyfill, and none is a limit of
+from the repository root. 1619 of 1690 pass in Chrome. The other 71 are 53 gaps and 18 bugs of the polyfill, and none is a limit of
 script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 
 ## Spec-to-code map
@@ -109,8 +109,10 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
     `insertText`, not when the composition ends.
 15. **Lost content.** The `contentloss` event fires from a timer, so it comes a task after the loss, as the spec says,
     but not from the spec's task source. A dropped image file isn't seen, since the polyfill only reads HTML and text.
-16. **Locked blocks.** A disclosure is shown as the browser draws a `<details>`, closed unless it has `open`, and its
-    summary can still be toggled with the pointer.
+16. **Locked blocks.** A disclosure is shown as the browser draws a `<details>`, closed unless it has `open`. In a field
+    that can be edited its summary doesn't toggle it.
+    A caret [beside a block](https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#beside-a-block) is in an empty paragraph that the polyfill puts there
+    for as long as the caret is, so the content below moves down by a line.
 
 17. **The box.** The `textarea` itself is a hidden box of 1 pixel, and the content is drawn in the element after it. So the `textarea`'s
     own size, scroll position, and `getBoundingClientRect()` say nothing about the field. This is why all of rendering.html fails.
@@ -124,7 +126,7 @@ script: see [the list](../tests/REQUIREMENTS.md#polyfill-expected-failures).
 21. **Known bugs.** Each has a subtest that is expected to fail:
     - Sanitizing: spaces around an `href` are trimmed.
     - Editing: a readonly field can be pasted into. Bold over two kinds of blocks leaves the
-      second plain. A selected rule or locked block isn't deleted as a unit, a code block joined to another block loses its later lines to a block of their own, and positions in one don't move out of it. A video's controls and a summary are tab stops. Pasted
+      second plain. A code block joined to another block loses its later lines to a block of their own. A video's controls and a summary are tab stops. Pasted
       media starts a new paragraph.
     - Script: `value = null` gives "null", the editor's own `input` event reaches the page next to the `textarea`'s, and `format()` ignores a selection that script set
       before the first focus.

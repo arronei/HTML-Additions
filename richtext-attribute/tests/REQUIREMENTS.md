@@ -13,7 +13,7 @@ Summary: 299 requirements. **275 covered**, **16 partly** (by eye or by hand, or
 
 Before this work there were 393 subtests in 15 files, and 84 of them passed in a browser without the feature. Now there are 1690 in
 36 files, and 4 manual pages. None passes in a browser without the feature, so [baseline-passes.json](baseline-passes.json) is empty.
-With the polyfill 1607 pass and 83 are expected failures: 54 polyfill gaps and 29 polyfill bugs, and none that is a limit of script.
+With the polyfill 1619 pass and 71 are expected failures: 53 polyfill gaps and 18 polyfill bugs, and none that is a limit of script.
 See [the expected failures](#polyfill-expected-failures).
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
@@ -412,9 +412,9 @@ and a **polyfill bug** something it does wrong.
 | --- | --- | --- |
 | clipboard.https.html: "pasting into a readonly field" | polyfill bug | A paste in a readonly field changes it. |
 | clipboard.https.html: "a video can be pasted only in the field it came from", "an audio can be pasted only in the field it came from" | polyfill bug | A video or audio pasted back in its own field lands in a new paragraph. |
-| deletion.html: "deleting a paragraph and a rule", "deleting a figure" | polyfill bug | A position in a rule or a locked block does not move out of it, so it isn't deleted. |
+| deletion.html: "deleting a paragraph and a rule" | polyfill bug | The rule isn't deleted with the end of the paragraph before it. |
 | deletion.html: "deleting a bold letter after a space", "deleting the text after a line break" | polyfill gap | The caret's offset counts a space or line break at the end of a block, which isn't in the content ([difference 7](../polyfill/README.md#where-the-polyfill-differs-from-the-spec)). |
-| typing-after-deletion.html: "typing after deleting a rule, by typing over it", "… a rule after a quote in an item", "… the end of a paragraph and a rule", "… a paragraph and all of a table", "… the end of a paragraph and the start of a code block", "… the end of a code block and the start of a paragraph", and both "execCommand(…) on a rule, and then typing" | polyfill bug | The browser's own delete does the work, which keeps a rule next to the caret and only joins the first line of a code block. |
+| typing-after-deletion.html: "typing after deleting the end of a paragraph and a rule", "… a paragraph and all of a table", "… the end of a paragraph and the start of a code block", "… the end of a code block and the start of a paragraph", and both "execCommand(…) on a rule, and then typing" | polyfill bug | The browser's own delete does the work, which keeps a rule next to the caret and only joins the first line of a code block. |
 | typing-after-deletion.html: "setting the selection to its own offset after …" (2), "setRangeText() after …" (2), "maxlength counts a line break at the end of a paragraph when text is typed after it" | polyfill gap | The caret's offset counts a space or line break at the end of a block, and `maxlength` doesn't ([difference 7](../polyfill/README.md#where-the-polyfill-differs-from-the-spec)). |
 | drag.html: "dragging a selection to another place in the field", "dragging an image in the field" | polyfill gap | A drag inside the field copies, and does not move ([difference 8](../polyfill/README.md#where-the-polyfill-differs-from-the-spec)). |
 | form-attributes.html: ":dir() follows the visible text of a field with dir="auto"" | polyfill gap | The hidden `textarea` holds the source, so `:dir()` goes by the markup. The polyfill could keep the visible text there. |
@@ -427,20 +427,17 @@ and a **polyfill bug** something it does wrong.
 | format-changes.html: "format() in a field that never had focus" | polyfill bug | `format()` ignores a selection that script set before the first focus. |
 | idl.html: "ContentLossEvent is an Event with a source", "a textarea that is not in a document is a rich text field too", "assigning a string to richTextAllow sets richtext-allow", "format() and formatOptions() check their arguments as Web IDL does", `"format()'s number options are [EnforceRange] unsigned long"`, "oncontentloss is an event handler IDL attribute for contentloss", "the members are Web IDL members, readonly where the IDL says so" | polyfill gap | No `oncontentloss`, no Web IDL checks of arguments, no `richTextAllow` setter, and nothing for a `textarea` outside the document. |
 | keyboard.html: "nothing in the field is a tab stop" | polyfill bug | A video with controls, and a summary, are tab stops. |
-| locked-editing.html: "deleting a selected block: a description list", "deleting a selected block: a disclosure", "deleting a selected block: a figure", "deleting a selected block: a rule" | polyfill bug | Deleting a selected figure, disclosure, description list, or rule leaves it, or takes the wrong block. |
-| locked-editing.html: "a disclosure's summary doesn't toggle it" | polyfill gap | A click on a summary toggles it, difference 16. |
 | markdown-reading.html: "reading Markdown: a link in a link: the inner one wins (6.6)", "reading Markdown: an HTML block, which ends at an empty line (4.6)", "reading Markdown: an image in a link (6.7)", "reading Markdown: emphasis (6.4)", "reading Markdown: emphasis in emphasis (6.4)", "reading Markdown: formatting in an image's alt (6.7)", "reading Markdown: indented code (4.4)", "reading Markdown: inline HTML (6.10)", "reading Markdown: lazy lines in a quote (5.1)", "reading Markdown: link reference definitions (4.7)", "reading Markdown: links with a title and in angle brackets (6.6)", "reading Markdown: parentheses in a link's address (6.6)", "reading Markdown: setext headings (4.3)", "reading Markdown: strikethrough with one tilde and two (6.5)" | polyfill gap | The Markdown reader is an approximation, difference 2: no setext headings, indented code, reference links, lazy lines, comments, or HTML blocks other than locked blocks, and only simple emphasis and links. |
 | rendering.html: all 10 | polyfill gap | The `textarea` is a hidden 1 pixel box, and the content is drawn in an element after it, so the `textarea`'s own size says nothing. The polyfill could draw the editor over the `textarea`, and keep that at its size. |
 | sanitize-urls.html: "a link to " /x " is kept exactly as written" | polyfill bug | Spaces around an `href` are trimmed. |
 | sanitize-urls.html: `"markdown: a link and an image with &#106;avascript:pwned++"`, `"markdown: a link and an image with <javascript:pwned++>"`, `"markdown: a link and an image with javascript&colon;pwned++"` | polyfill gap | Character references and angle brackets in a Markdown address are not decoded. What is left is a relative address, so it is safe. |
-| selection.html: `"setSelectionRange(0,6) in <p>x</p><figure><p>ab</p><figcaption>cd</figcaption></figure><p>y</p>"`, `"setSelectionRange(2,3) in <p>a</p><hr><p>b</p>"`, `"setSelectionRange(3,3) in <p>x</p><figure><p>ab</p><figcaption>cd</figcaption></figure><p>y</p>"`, `"setSelectionRange(5,8) in <p>x</p><details><summary>ab</summary><p>cd</p></details><p>y</p>"` | polyfill bug | A position in a rule or a locked block does not move out of it. |
 | selection.html: "setRangeText() preserves the selection as in any textarea, in visible text" | polyfill gap | An unknown `selectMode` does not throw. |
 | typing-markdown.html: "typing "> - a"" | polyfill bug | `- ` after `> ` stays as typed. |
 
 ## What was run against what
 
 - **Without the feature**, in Chrome 158 on Linux: 1690 of 1690 fail, as they should.
-- **The polyfill** passes 1607 of the 1690.
+- **The polyfill** passes 1619 of the 1690.
 - **A scratch copy of an earlier polyfill with some of its gaps and bugs fixed**, never committed, passes 23 of the other 70. For rendering.html a second one,
   which answers for the hidden `textarea` with the box of the element that shows the content, passes 9 of its 10.
 - **Expected values for Markdown** were compared with cmark-gfm, the reference implementation of GFM, without its autolink extension: all 139 cases in markdown-reading.html and
@@ -449,16 +446,14 @@ and a **polyfill bug** something it does wrong.
   the value was the one that a second program, written from the steps of #style-formats alone, gives.
 - **The round trip** was tried on 19,800 random pieces of content, written by the polyfill and read by cmark-gfm. The HTML value never changed when it was set again. The Markdown came back the same, except in two rare cases
   where cmark-gfm itself doesn't follow the GFM spec: a title that is one backslash with a quoted title after it, and `~~` directly next to `**` or `_`.
-- **Never seen to pass anywhere**: 38 of the first 70, which the author of the Chromium patch reports that it passes as of 2026-12-25: 1 in rendering.html, "the box is that of a plain textarea"; the 14 in markdown-reading.html, though
-  cmark-gfm gives their expected values; and these 23, whose expected values come from the spec alone, so check them first if a browser fails one:
+- **Never seen to pass here**: 30 of the first 70, which the author of the Chromium patch reports that it passes as of 2026-12-25: 1 in rendering.html, "the box is that of a plain textarea"; the 14 in markdown-reading.html, though
+  cmark-gfm gives their expected values; and these 15, whose expected values come from the spec alone, so check them first if a browser fails one:
   - clipboard.https.html: "a video can be pasted only in the field it came from", "an audio can be pasted only in the field it came from"
-  - deletion.html: its four in the table above
+  - deletion.html: its three in the table above
   - format-changes.html: its two "bold and italic: …" in the table above, and "a listener on the form sees one beforeinput and one input for each change, at the textarea"
   - idl.html: "a textarea that is not in a document is a rich text field too"
   - keyboard.html: "nothing in the field is a tab stop"
-  - locked-editing.html: "deleting a selected block: …" (4)
   - sanitize-urls.html and typing-markdown.html: all in the table above (4 and 1)
-  - selection.html: "setSelectionRange(…) in …" for (2,3), (3,3), and (5,8)
 
   An independent review worked out each of the ones outside deletion.html from the spec's algorithms and got the same values.
 - **The Chromium patch** ([patch/](../patch/)) has the attributes, the IDL, and the argument checks of `format()`, and no rich text yet. Its results are from

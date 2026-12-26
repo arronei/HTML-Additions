@@ -79,7 +79,7 @@ their steps. Each step checks first that the browser has the feature, and fails 
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill richtext-attribute` runs these tests against the polyfill. 1607 of the 1690 subtests pass. The other
-83 are listed in [expected-failures.json](../polyfill/expected-failures.json): 54 are **polyfill gaps**, which it could do and doesn't,
-and 29 are **polyfill bugs**. None is a limit of script. [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) says why each
+`node tools/run-tests.mjs --polyfill richtext-attribute` runs these tests against the polyfill. 1619 of the 1690 subtests pass. The other
+71 are listed in [expected-failures.json](../polyfill/expected-failures.json): 53 are **polyfill gaps**, which it could do and doesn't,
+and 18 are **polyfill bugs**. None is a limit of script. [REQUIREMENTS.md](REQUIREMENTS.md#polyfill-expected-failures) says why each
 one fails, and [the polyfill's notes](../polyfill/#where-the-polyfill-differs-from-the-spec) what it means for a page.

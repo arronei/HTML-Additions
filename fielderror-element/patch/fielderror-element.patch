@@ -24,7 +24,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/css/selector_checker.cc     |   9 +
  .../blink/renderer/core/dom/document.cc       |   7 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../html/forms/html_field_error_element.cc    | 790 ++++++++++++++++++
+ .../html/forms/html_field_error_element.cc    | 821 ++++++++++++++++++
  .../html/forms/html_field_error_element.h     | 131 +++
  .../html/forms/html_field_error_element.idl   |  15 +
  .../html_form_control_element_with_state.cc   |   6 +
@@ -55,7 +55,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../reftests/browser-message-ref.html         |  14 +
  .../reftests/browser-message.html             |  32 +
  .../fielderror-element/rendering.html         | 134 +++
- .../fielderror-element/report-validity.html   | 187 +++++
+ .../fielderror-element/report-validity.html   | 187 ++++
  .../fielderror-element/reset.html             |  82 ++
  .../fielderror-element/resources/helpers.js   |  83 ++
  .../fielderror-element/submission.html        | 209 +++++
@@ -64,7 +64,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/fielderror-element/when.html | 302 +++++++
  .../fielderror-element/which.html             | 180 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 52 files changed, 4049 insertions(+)
+ 52 files changed, 4080 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.h
  create mode 100644 third_party/blink/renderer/core/html/forms/html_field_error_element.idl
@@ -111,10 +111,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -340,10 +340,10 @@ index 4f06276fb30f3..19dc428da757a 100644
    "forms/html_form_control_element.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/html_field_error_element.cc b/third_party/blink/renderer/core/html/forms/html_field_error_element.cc
 new file mode 100644
-index 0000000000000..77a25176dc785
+index 0000000000000..0a5cf5312b91e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_field_error_element.cc
-@@ -0,0 +1,790 @@
+@@ -0,0 +1,821 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -365,8 +365,10 @@ index 0000000000000..77a25176dc785
 +#include "third_party/blink/renderer/core/dom/space_split_string.h"
 +#include "third_party/blink/renderer/core/dom/text.h"
 +#include "third_party/blink/renderer/core/dom/tree_scope.h"
++#include "third_party/blink/renderer/core/editing/editor.h"
 +#include "third_party/blink/renderer/core/event_type_names.h"
 +#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/core/frame/local_frame.h"
 +#include "third_party/blink/renderer/core/html/forms/html_button_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h"
 +#include "third_party/blink/renderer/core/html/forms/html_form_element.h"
@@ -525,6 +527,26 @@ index 0000000000000..77a25176dc785
 +    HTMLFieldErrorElement::InvalidateAll(*GetSupplementable());
 +  }
 +
++  // Runs UpdateBeforeStyle() after the editing command that is running now,
++  // also when nothing else needs a style update by then.
++  void ScheduleUpdate() {
++    if (update_scheduled_) {
++      return;
++    }
++    update_scheduled_ = true;
++    GetSupplementable()
++        ->GetTaskRunner(TaskType::kUserInteraction)
++        ->PostTask(FROM_HERE, BindOnce(&FieldErrorRegistry::UpdateSoon,
++                                       WrapWeakPersistent(this)));
++  }
++
++  void UpdateSoon() {
++    update_scheduled_ = false;
++    if (needs_update_) {
++      HTMLFieldErrorElement::InvalidateAll(*GetSupplementable());
++    }
++  }
++
 +  void Trace(Visitor* visitor) const override {
 +    visitor->Trace(elements_);
 +    visitor->Trace(report_requested_);
@@ -543,6 +565,7 @@ index 0000000000000..77a25176dc785
 + private:
 +  Member<FieldErrorWaitListener> wait_listener_;
 +  bool end_of_wait_scheduled_ = false;
++  bool update_scheduled_ = false;
 +};
 +
 +const char FieldErrorRegistry::kSupplementName[] = "FieldErrorRegistry";
@@ -990,6 +1013,14 @@ index 0000000000000..77a25176dc785
 +  FieldErrorRegistry* registry = FieldErrorRegistry::FromIfExists(document);
 +  if (!registry || !registry->needs_update_ ||
 +      !document.Lifecycle().StateAllowsTreeMutations()) {
++    return;
++  }
++  // An editing command updates style while it holds DOM positions, which a
++  // change to the DOM would make invalid. Typing changes validity, so this is
++  // common. The message waits until the command is done.
++  const LocalFrame* frame = document.GetFrame();
++  if (frame && frame->GetEditor().IsEditingInProgress()) {
++    registry->ScheduleUpdate();
 +    return;
 +  }
 +  registry->needs_update_ = false;
@@ -4695,10 +4726,10 @@ index 0000000000000..e350f0c305c1c
 +  }, 'inserting or moving an element changes which one shows');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -4706,7 +4737,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

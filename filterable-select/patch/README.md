@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`filterable-select.patch`](filterable-select.patch) · <a href="filterable-select.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=filterable-select), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [``](https://chromium.googlesource.com/chromium/src/+/) |
-| Status | **Not built or tested yet.** Written 2026-12-25 for the revision above. Build and test results show here as they come in. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory, review; see the results page. |
 | Runtime flag | `SelectFilterElement` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: not run yet | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 103/117 proposal tests; web_tests: 4 tests ran as expected, 5 didn't: New failures: wpt_internal/filterable-select/keyboard.html, wpt_internal/filterable-select/message-and-clear.html, wpt_internal/filterable-select/accessibility.html, wpt_internal/filterable-select/filtering.html, wpt_internal/filterable-select/events.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 1585 tests ran as expected, 39 didn't: 32 of them also fail without the feature. New failures: wpt_internal/filterable-select/keyboard.html, wpt_internal/filterable-select/message-and-clear.html, wpt_internal/filterable-select/events.html, wpt_internal/filterable-select/filtering.html, wpt_internal/filterable-select/accessibility.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 1581 tests ran as expected, 34 didn't: 32 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 
@@ -116,8 +116,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 
-git checkout -b incubator/filterable-select 
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/filterable-select dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/filterable-select.patch
 ```

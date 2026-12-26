@@ -217,6 +217,8 @@ Second version, after an independent review of 0794fa24328eb.
 
 **Tests**
 
+- The click with the new-tab key goes through the input of Chromium's own test runner when the tests run there. No assertion changes.
+- `edge-cases.html`: one test's cleanup looked for an element that was already gone, so the last two tests didn't run.
 - `edge-cases.html` adds the popover case, Shift+click, a double-click, a MathML link in an area and every modifier.
 
 **First version** (0794fa24328eb, HTML-Additions aed699f)

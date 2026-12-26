@@ -34,8 +34,8 @@ Adds JSON data binding to `<template>`: a template loads or is given JSON, and t
 
 **API**
 
-- `<template>` gets the `json` attribute, the `data` attribute and `reload()`. HTML elements get `template`, `templateElement`, `key` and `bindAttrs`.
-- `json` reflects as a URL, `template` and `key` as strings, and `templateElement` as an element reference.
+- `<template>` gets the `json` attribute, the `data` attribute and `reload()`. HTML elements get `template`, `templateElement`, `templateKey` and `bindAttrs`.
+- `json` reflects as a URL, `template` and `templateKey` (for the `key` attribute) as strings, and `templateElement` as an element reference.
 - `bindAttrs` is a `[SameObject, PutForwards=value]` `DOMTokenList` with no supported tokens.
 
 **When data loads**
@@ -93,7 +93,6 @@ Adds JSON data binding to `<template>`: a template loads or is given JSON, and t
 - Report-only policies don't report a template that lacks the nonce (an open issue in the spec).
 - No use counters, DevTools initiator or Resource Timing initiator type beyond `other`.
 - The `data` getter returns the same object only in the main world of the template's own realm; other worlds and realms get a new copy on each read.
-- The `key` property that the spec adds to every HTML element hides a page's own global named `key` in inline event handlers. Two of Chromium's own tests, `fast/events/tabindex-focus-chain.html` and `fast/events/window-open-after-keypress.html`, fail with the feature on for this reason.
 
 ## Before you start
 
@@ -294,6 +293,7 @@ Third patch (2026-12-23), brought up to the reviewed spec and tests (HTML-Additi
 
 - The template keeps its one data object when it moves to another document. Before, `data` returned a new object each time after the move.
 - The patch's own `edge-cases.html`: a script in a copy is made in a way that lets it run, the check for separate data objects per realm now follows the spec's one object, and there's a new subtest for the move.
+- The property for the `key` attribute is now `templateKey`, as in the spec. A `key` property on every HTML element hid a page's own `key` in event handler attributes. The attribute itself is still `key`.
 
 ## Feedback
 

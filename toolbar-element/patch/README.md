@@ -198,6 +198,7 @@ First patch.
 
 **Tests**
 - The proposal's tests, copied into `wpt_internal/toolbar-element/`.
+- Setup changes, so that the tests also work in Chromium's own test runner: links are Tab stops, Meta+Home and Meta+End go through its own input, and the scrolling areas have narrower contents. No assertion changes.
 
 ## Feedback
 

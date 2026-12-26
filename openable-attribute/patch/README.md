@@ -139,6 +139,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/resources/openable.js`
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html`
 - `tools/metrics/histograms/enums.xml`
+- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 
 ## Build
 

@@ -26,7 +26,7 @@ them cover yet.
 | Memory safety: no errors under AddressSanitizer | Not passed: 431 tests ran as expected (423 passed, 8 didn't), 10 didn't: 7 of them also fail without the feature. New failures: wpt_internal/json-enctype/paths.https.html, wpt_internal/json-enctype/method-and-submitter.https.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 420 tests ran as expected (413 passed, 7 didn't), 7 didn't: 7 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

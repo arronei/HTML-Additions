@@ -40,20 +40,10 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-- Independent review, four passes: ok on the final pass (db3740b5a93b4).
-- With SelectFilterElement off, ordinary selects pay only flag checks.
-- With it on, the new UA rules key on an internal pseudo-class that matches only selects with a selectfilter, so the FilterableSelect and CustomizableCombobox prototypes are unchanged.
-- Fixed after earlier passes:
-  - rules that leaked into those prototypes.
-  - :filtered invalidation for nested and inserted options.
-  - the highlighted option cleared on removal.
-  - no value change during node removal.
-  - no reachable CHECK in slot assignment during a rebuild.
-  - ::no-matches element-backed.
-  - the selectfilter lookup cached.
-  - one accessible searchbox.
-  - the per-frame check no longer dirties style when nothing changed.
-  - the weak filter set copied into a pre-sized vector.
-- Known divergence: beforefilter from a matchtype or minlength change runs before the attribute change is announced to mutation bookkeeping.
+- Independent review of the engine code, 2026-12-25: ok.
+- Checked every place where the filter can run page script, and whether state is read again afterward: the beforefilter event, focus, opening and closing the picker, and the rendering-update step.
+- Script doesn't run while nodes are being inserted or removed; that work is posted to a task.
+- Element references are garbage-collected and traced, and the list of filters is copied before any script can run.
+- No security problem was found.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`image-placeholder-attribute.patch`](image-placeholder-attribute.patch) · <a href="image-placeholder-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=image-placeholder-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-18: it applied, built, and passed 139 of 166 tests |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 165 of 166 tests on 2026-12-25.** See the Checks table and the results page. |
 | Runtime flag | `ImagePlaceholderAttribute` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 44/44 proposal tests; web_tests: All 6 tests ran as expected. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 165/166 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -77,7 +77,6 @@ Adds the `placeholder` attribute to `img` and `video`, which shows something whi
 - :stalled on img checks for new data every 500 ms, so it can match up to half a second after the 3-second timeout.
 - The DevTools protocol has a DOM.PseudoType value, image-placeholder, that the DevTools front end doesn't know, and DevTools can't force :loading or :failed.
 - A relative URL in the attribute is resolved when the hint is built, so a later change of the document base URL doesn't update it.
-- Not verified by a build: the new valid_for_image_placeholder property flag (code generation), moving kPseudoIdImagePlaceholder into the public pseudo-element range, the new DisplayItem type, the universal-rule count of the new pseudo-element UA sheet in VerifyUniversalRuleCount (DCHECK builds), and the painter's FilterEffectBuilder and PathBuilder calls.
 
 ## Before you start
 
@@ -100,8 +99,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/image-placeholder-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/image-placeholder-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/image-placeholder-attribute.patch
 ```
@@ -227,6 +226,10 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/security.html`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/showing-held.https.html`
 - `tools/metrics/histograms/enums.xml`
+- `third_party/blink/renderer/core/loader/resource/image_resource.cc`
+- `third_party/blink/renderer/core/loader/resource/image_resource_content.cc`
+- `third_party/blink/renderer/core/loader/resource/image_resource_content.h`
+- `third_party/blink/renderer/core/loader/resource/image_resource_info.h`
 
 ## Build
 

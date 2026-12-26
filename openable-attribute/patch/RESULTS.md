@@ -40,15 +40,10 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-- Independent review: ok.
-- Toggle events are posted as cancellable tasks, never dispatched from attribute changes, insertion or MovedFrom.
-- giving way on insertion removes only the element's own open, as details exclusivity does.
-- beforematch is dispatched where upstream already does, then connection is rechecked.
-- SetOpenState rechecks openable and state after beforetoggle.
-- the side table is a GCed weak-keyed map.
-- closing group members can't recurse.
-- every hook is gated on OpenableAttribute.
-- it stacks with builtin-commands (same kToggle/kOpen/kClose, different insertion gaps; checked with git merge-tree).
-- Fixed: WebNode::RevealAutoExpandableAncestors updates layout after opening an openable element.
+- Independent review of the engine code, 2026-12-25: ok.
+- Checked opening, closing, groups, commands, focus return and find-in-page reveal for script that could run at an unsafe time or leave stale state.
+- Changes made while nodes are inserted only remove an attribute and queue a task, so no script runs there.
+- After each event the code checks again that the element is still openable and still in the expected state.
+- No security problem was found.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

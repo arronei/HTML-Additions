@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What content_shell does with some clicks</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<body>
+<script>
+// Every test fails on purpose, so that its log is printed.
+const TYPES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'pointercancel', 'lostpointercapture', 'click', 'auxclick', 'contextmenu', 'focus', 'blur', 'change'];
+const wait = (t, time = 300) => new Promise((resolve) => t.step_timeout(resolve, time));
+const name = (node) => (node === window ? 'window' : node === document ? 'document' : `${node.localName}${node.id ? '#' + node.id : ''}`);
+function start(t, html) {
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  document.body.append(box);
+  t.add_cleanup(() => box.remove());
+  const log = [];
+  const add = (event) => log.push(`${event.type}@${name(event.target)}${event.defaultPrevented ? '!' : ''}`);
+  for (const type of TYPES) {
+    addEventListener(type, add, true);
+    t.add_cleanup(() => removeEventListener(type, add, true));
+  }
+  return log;
+}
+const get = (id) => document.getElementById(id);
+const actions = (id, button = 0) => new test_driver.Actions().pointerMove(0, 0, { origin: get(id) }).pointerDown({ button }).pointerUp({ button }).send();
+function shell(id) {
+  const box = get(id).getBoundingClientRect();
+  eventSender.mouseMoveTo(box.x + box.width / 2, box.y + box.height / 2);
+  eventSender.mouseDown();
+  eventSender.mouseUp();
+}
+
+const SELECTS = {
+  'list box': '<select id="x" size="2"><option id="o1">1<option id="o2">2</select>',
+  'list box, base appearance': '<select id="x" size="2" style="appearance: base-select"><option id="o1">1<option id="o2">2</select>',
+  'list box with 4 rows': '<select id="x" size="4"><option id="o1">1<option id="o2">2</select>',
+  'text field': '<input id="x">',
+};
+for (const [what, html] of Object.entries(SELECTS)) {
+  for (const [how, click] of [['test_driver.click', () => test_driver.click(get('x'))], ['Actions', () => actions('x')], ['eventSender', () => shell('x')]]) {
+    promise_test(async (t) => {
+      const log = start(t, html);
+      const box = get('x').getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      let error = '';
+      try { await click(); } catch (e) { error = String(e); }
+      await wait(t);
+      assert_unreached(`hit ${name(hit)} | ${log.join(' ')} | ${error}`);
+    }, `${what}, ${how}`);
+  }
+}
+
+// A link to a frame, first, and again after a middle click opened a tab.
+const LINK = '<p id="p">Text</p><a id="x" href="/resources/blank.html?1" target="f">A</a><iframe id="f" name="f"></iframe>';
+const frame_test = (title) => promise_test(async (t) => {
+  const log = start(t, LINK);
+  get('f').addEventListener('load', () => log.push('LOAD'));
+  await test_driver.click(get('x'));
+  await wait(t, 1500);
+  log.push(`focus=${document.hasFocus()} visible=${document.visibilityState}`);
+  await test_driver.click(get('p'));
+  await wait(t);
+  assert_unreached(log.join(' '));
+}, title);
+frame_test('a link to a frame, before any new tab');
+promise_test(async (t) => {
+  const log = start(t, '<a id="x" href="/resources/blank.html?2">A</a> <p id="p">Text</p>');
+  await actions('x', 1);
+  log.push(`focus=${document.hasFocus()} visible=${document.visibilityState}`);
+  for (let i = 0; i < 3; i++) {
+    await actions('p');
+    await wait(t, 100);
+    log.push(`(${i + 1})`);
+  }
+  assert_unreached(log.join(' '));
+}, 'a middle click on a link, then three clicks on text');
+frame_test('a link to a frame, after a new tab');
+</script>

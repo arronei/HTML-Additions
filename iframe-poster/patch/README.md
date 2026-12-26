@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=iframe-poster), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass memory; see the results page. |
+| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
 | Runtime flag | `IframePoster` |
 
 ## Checks
@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Pending: Couldn't run: no test results | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 387 tests ran as expected, 52 didn't: 45 of them also fail without the feature. New failures: wpt_internal/iframe-poster/target-activation.html, wpt_internal/iframe-poster/embed-object.html, wpt_internal/iframe-poster/edge-cases.html, wpt_internal/iframe-poster/embed-object-activation.html, wpt_internal/iframe-poster/idl.html, wpt_internal/iframe-poster/activation.html, wpt_internal/iframe-poster/activation-features.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 174/213 proposal tests; web_tests: 20 tests ran as expected, 6 didn't: New failures: wpt_internal/iframe-poster/embed-object-activation.html, wpt_internal/iframe-poster/activation-features.html, wpt_internal/iframe-poster/activation.html, wpt_internal/iframe-poster/edge-cases.html, wpt_internal/iframe-poster/target-activation.html, wpt_internal/iframe-poster/embed-object.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 388 tests ran as expected, 51 didn't: 45 of them also fail without the feature. New failures: wpt_internal/iframe-poster/target-activation.html, wpt_internal/iframe-poster/edge-cases.html, wpt_internal/iframe-poster/activation.html, wpt_internal/iframe-poster/activation-features.html, wpt_internal/iframe-poster/embed-object-activation.html, wpt_internal/iframe-poster/embed-object.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 368 tests ran as expected, 45 didn't: 45 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |

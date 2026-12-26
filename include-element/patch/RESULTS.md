@@ -4,37 +4,21 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 197/198 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/include-element/fragment-navigation.tentative.https.html. 21 of the patch's 22 own web test files pass.
+**Passed**: 198/198 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. web_tests: 22 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/include-element`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 20:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-22 tests: 20 passed, 2 failed.
+43 tests: 43 passed.
 
-### Didn't pass or didn't run
-
-- `include-element/tests/fragment-navigation.tentative.https.html`: **failed** (0/1 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  a page whose URL names an ID inside an include scrolls there when the include loads
-  assert_true: the included element whose ID the URL&#39;s fragment names should become the target element when it appears (#other-features, &quot;Fragment navigation&quot;: &quot;If the element is in an include that hasn&#39;t loaded yet, the user agent scrolls when it appears&quot;) expected true got false</pre>
-
-  </details>
-- `wpt_internal/include-element/fragment-navigation.tentative.https.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] a page whose URL names an ID inside an include scrolls there when the include loads
-    assert_true: the included element whose ID the URL&#39;s fragment names should become the target element when it appears (#other-features, &quot;Fragment navigation&quot;: &quot;If the element is in an include that hasn&#39;t loaded yet, the user agent scrolls when it appears&quot;) expected true got false</pre>
-
-  </details>
-
-<details markdown="1"><summary>20 passed</summary>
+<details markdown="1"><summary>43 passed</summary>
 
 - `include-element/tests/accessibility.html` (3/3 subtests)
 - `include-element/tests/csp-allowlist.html` (1/1 subtests)
 - `include-element/tests/csp-connect-src.tentative.html` (1/1 subtests)
 - `include-element/tests/csp.html` (3/3 subtests)
+- `include-element/tests/fragment-navigation.tentative.https.html` (1/1 subtests)
 - `include-element/tests/fragments.html` (6/6 subtests)
 - `include-element/tests/idl.html` (19/19 subtests)
 - `include-element/tests/in-flight.https.html` (7/7 subtests)
@@ -51,6 +35,28 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `include-element/tests/response.html` (18/18 subtests)
 - `include-element/tests/sanitizing.html` (23/23 subtests)
 - `include-element/tests/scoped-styles.html` (9/9 subtests)
+- `wpt_internal/include-element/accessibility.html`
+- `wpt_internal/include-element/csp-allowlist.html`
+- `wpt_internal/include-element/csp-connect-src.tentative.html`
+- `wpt_internal/include-element/csp.html`
+- `wpt_internal/include-element/edge-cases.html`
+- `wpt_internal/include-element/fragment-navigation.tentative.https.html`
+- `wpt_internal/include-element/fragments.html`
+- `wpt_internal/include-element/idl.html`
+- `wpt_internal/include-element/in-flight.https.html`
+- `wpt_internal/include-element/inserting.html`
+- `wpt_internal/include-element/interactions.html`
+- `wpt_internal/include-element/lazy.html`
+- `wpt_internal/include-element/load-event.https.html`
+- `wpt_internal/include-element/loading.html`
+- `wpt_internal/include-element/nesting.html`
+- `wpt_internal/include-element/parsing.html`
+- `wpt_internal/include-element/render-blocking.https.html`
+- `wpt_internal/include-element/rendering.html`
+- `wpt_internal/include-element/request.https.html`
+- `wpt_internal/include-element/response.html`
+- `wpt_internal/include-element/sanitizing.html`
+- `wpt_internal/include-element/scoped-styles.html`
 
 </details>
 

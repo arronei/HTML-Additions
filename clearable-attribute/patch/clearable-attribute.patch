@@ -32,8 +32,8 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/forms/clear_button_element.cc   | 416 ++++++++++++++++++
  .../core/html/forms/clear_button_element.h    |  63 +++
- .../core/html/forms/file_input_type.cc        | 239 +++++++++-
- .../core/html/forms/file_input_type.h         |  16 +
+ .../core/html/forms/file_input_type.cc        | 255 ++++++++++-
+ .../core/html/forms/file_input_type.h         |  20 +
  .../core/html/forms/html_input_element.cc     |  14 +
  .../core/html/forms/html_input_element.idl    |   3 +
  .../core/html/forms/html_select_element.cc    |  35 ++
@@ -68,6 +68,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../clearable-attribute/events.html           | 265 +++++++++++
  .../clearable-attribute/examples.html         | 130 ++++++
  .../clearable-attribute/file-list.html        | 142 ++++++
+ .../file-selector-button.html                 |  64 +++
  .../clearable-attribute/file.html             | 125 ++++++
  .../clearable-attribute/files.html            | 219 +++++++++
  .../wpt_internal/clearable-attribute/idl.html |  79 ++++
@@ -93,7 +94,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../clearable-attribute/textarea.html         | 118 +++++
  .../clearable-attribute/types.html            | 130 ++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 80 files changed, 4632 insertions(+), 14 deletions(-)
+ 81 files changed, 4718 insertions(+), 12 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/clear_button_element.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/clear_button_element.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md
@@ -106,6 +107,7 @@ Not upstreamed: an experiment published by Project Incubator.
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/examples.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/file-list.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/file-selector-button.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/file.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/files.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/clearable-attribute/idl.html
@@ -1081,10 +1083,10 @@ index 0000000000000..1f00d610f817e
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_CLEAR_BUTTON_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/forms/file_input_type.cc b/third_party/blink/renderer/core/html/forms/file_input_type.cc
-index 30211e71f2bce..e451563b10118 100644
+index 30211e71f2bce..cc8e89c129486 100644
 --- a/third_party/blink/renderer/core/html/forms/file_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/file_input_type.cc
-@@ -22,29 +22,40 @@
+@@ -22,29 +22,41 @@
  
  #include "third_party/blink/renderer/core/html/forms/file_input_type.h"
  
@@ -1099,6 +1101,7 @@ index 30211e71f2bce..e451563b10118 100644
 +#include "third_party/blink/renderer/core/css/style_change_reason.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
  #include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
  #include "third_party/blink/renderer/core/dom/shadow_root.h"
 +#include "third_party/blink/renderer/core/dom/text.h"
  #include "third_party/blink/renderer/core/events/keyboard_event.h"
@@ -1125,7 +1128,7 @@ index 30211e71f2bce..e451563b10118 100644
  #include "third_party/blink/renderer/platform/bindings/exception_state.h"
  #include "third_party/blink/renderer/platform/file_metadata.h"
  #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
-@@ -81,6 +92,7 @@ FileInputType::FileInputType(HTMLInputElement& element)
+@@ -81,6 +93,7 @@ FileInputType::FileInputType(HTMLInputElement& element)
  
  void FileInputType::Trace(Visitor* visitor) const {
    visitor->Trace(file_list_);
@@ -1133,7 +1136,7 @@ index 30211e71f2bce..e451563b10118 100644
    KeyboardClickableInputTypeView::Trace(visitor);
    InputType::Trace(visitor);
    FileChooserClient::Trace(visitor);
-@@ -176,6 +188,91 @@ String FileInputType::ValueMissingText() const {
+@@ -176,6 +189,91 @@ String FileInputType::ValueMissingText() const {
                                : IDS_FORM_VALIDATION_VALUE_MISSING_FILE);
  }
  
@@ -1225,62 +1228,64 @@ index 30211e71f2bce..e451563b10118 100644
  void FileInputType::HandleDOMActivateEvent(Event& event) {
    if (GetElement().IsDisabledFormControl())
      return;
-@@ -387,6 +484,23 @@ void FileInputType::CountUsage() {
- void FileInputType::CreateShadowSubtree() {
-   DCHECK(IsShadowHost(GetElement()));
-   Document& document = GetElement().GetDocument();
-+  ContainerNode* parent = GetElement().UserAgentShadowRoot();
-+
-+  // Project Incubator: with the clearable attribute, the button, the status
-+  // and the file list are in a column beside the clear button's slot, which
-+  // is as tall as the content box. Without it, html.css makes the row and the
-+  // column display: contents.
-+  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
-+  HTMLDivElement* row = nullptr;
-+  if (RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
-+    row = MakeGarbageCollected<HTMLDivElement>(document);
-+    row->SetShadowPseudoId(shadow_element_names::kPseudoFileUploadRow);
-+    parent->AppendChild(row);
-+    auto* column = MakeGarbageCollected<HTMLDivElement>(document);
-+    column->SetShadowPseudoId(shadow_element_names::kPseudoFileUploadMain);
-+    row->AppendChild(column);
-+    parent = column;
-+  }
- 
-   auto* button = MakeGarbageCollected<HTMLInputElement>(document);
-   button->setType(input_type_names::kButton);
-@@ -399,10 +513,10 @@ void FileInputType::CreateShadowSubtree() {
-   button->setAttribute(html_names::kIdAttr,
-                        shadow_element_names::kIdFileUploadButton);
-   button->SetActive(GetElement().CanReceiveDroppedFiles());
--  GetElement().UserAgentShadowRoot()->AppendChild(button);
-+  parent->AppendChild(button);
- 
-   auto* span = document.CreateRawElement(html_names::kSpanTag);
--  GetElement().UserAgentShadowRoot()->AppendChild(span);
-+  parent->AppendChild(span);
- 
-   // The file input element is presented to AX as one node with the role button,
-   // instead of the individual button and text nodes. That's the reason we hide
-@@ -410,6 +524,11 @@ void FileInputType::CreateShadowSubtree() {
+@@ -410,9 +508,50 @@ void FileInputType::CreateShadowSubtree() {
    button->setAttribute(html_names::kAriaHiddenAttr, keywords::kTrue);
    span->setAttribute(html_names::kAriaHiddenAttr, keywords::kTrue);
  
-+  // Project Incubator: the clear button of the clearable attribute.
-+  if (row) {
-+    row->AppendChild(MakeGarbageCollected<ClearButtonElement>(document));
++  // Project Incubator: the clear button of the clearable attribute. See
++  // ClearableAttributeChanged() too.
++  if (RuntimeEnabledFeatures::ClearableAttributeEnabled() &&
++      GetElement().FastHasAttribute(html_names::kClearableAttr)) {
++    AddClearButton(*button, *span);
 +  }
 +
    UpdateView();
  }
  
-@@ -421,7 +540,12 @@ HTMLInputElement* FileInputType::UploadButton() const {
++void FileInputType::ClearableAttributeChanged() {
++  // The clear button stays when the attribute goes, with no box.
++  if (!HasCreatedShadowSubtree() ||
++      !GetElement().FastHasAttribute(html_names::kClearableAttr) ||
++      GetElement().UserAgentShadowRoot()->getElementById(
++          shadow_element_names::kIdClearButton)) {
++    return;
++  }
++  HTMLInputElement* button = UploadButton();
++  Node* status = FileStatusElement();
++  if (!button || !status) {
++    return;
++  }
++  EventDispatchForbiddenScope::AllowUserAgentEvents allow_events;
++  AddClearButton(*button, *status);
++}
++
++void FileInputType::AddClearButton(HTMLInputElement& button, Node& status) {
++  // The button, the status and the file list are in a column beside the clear
++  // button's slot, which is as tall as the content box. html.css makes the row
++  // and the column display: contents if the attribute goes.
++  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling
++  Document& document = GetElement().GetDocument();
++  auto* row = MakeGarbageCollected<HTMLDivElement>(document);
++  row->SetShadowPseudoId(shadow_element_names::kPseudoFileUploadRow);
++  auto* column = MakeGarbageCollected<HTMLDivElement>(document);
++  column->SetShadowPseudoId(shadow_element_names::kPseudoFileUploadMain);
++  column->AppendChild(&button);
++  column->AppendChild(&status);
++  row->AppendChild(column);
++  row->AppendChild(MakeGarbageCollected<ClearButtonElement>(document));
++  GetElement().UserAgentShadowRoot()->AppendChild(row);
++}
++
+ HTMLInputElement* FileInputType::UploadButton() const {
+   Element* element = GetElement().EnsureShadowSubtree()->getElementById(
+       shadow_element_names::kIdFileUploadButton);
+@@ -421,7 +560,12 @@ HTMLInputElement* FileInputType::UploadButton() const {
  }
  
  Node* FileInputType::FileStatusElement() const {
 -  return GetElement().EnsureShadowSubtree()->lastChild();
 +  ShadowRoot* root = GetElement().EnsureShadowSubtree();
-+  // Project Incubator: with ClearableAttribute the status is in a column.
++  // Project Incubator: with a clear button the status is in a column.
 +  if (RuntimeEnabledFeatures::ClearableAttributeEnabled()) {
 +    return root ? Traversal<HTMLSpanElement>::FirstWithin(*root) : nullptr;
 +  }
@@ -1288,7 +1293,7 @@ index 30211e71f2bce..e451563b10118 100644
  }
  
  void FileInputType::DisabledAttributeChanged(DisabledChangedReason reason) {
-@@ -429,6 +553,26 @@ void FileInputType::DisabledAttributeChanged(DisabledChangedReason reason) {
+@@ -429,6 +573,26 @@ void FileInputType::DisabledAttributeChanged(DisabledChangedReason reason) {
      button->SetBooleanAttribute(html_names::kDisabledAttr,
                                  GetElement().IsDisabledFormControl());
    }
@@ -1315,7 +1320,7 @@ index 30211e71f2bce..e451563b10118 100644
  }
  
  void FileInputType::MultipleAttributeChanged() {
-@@ -439,6 +583,10 @@ void FileInputType::MultipleAttributeChanged() {
+@@ -439,6 +603,10 @@ void FileInputType::MultipleAttributeChanged() {
              GetElement().Multiple() ? IDS_FORM_MULTIPLE_FILES_BUTTON_LABEL
                                      : IDS_FORM_FILE_BUTTON_LABEL)));
    }
@@ -1326,7 +1331,7 @@ index 30211e71f2bce..e451563b10118 100644
  }
  
  bool FileInputType::SetFiles(FileList* files) {
-@@ -458,6 +606,8 @@ bool FileInputType::SetFiles(FileList* files) {
+@@ -458,6 +626,8 @@ bool FileInputType::SetFiles(FileList* files) {
    }
  
    file_list_ = files;
@@ -1335,7 +1340,7 @@ index 30211e71f2bce..e451563b10118 100644
  
    GetElement().NotifyFormStateChanged();
    GetElement().SetNeedsValidityCheck();
-@@ -500,8 +650,19 @@ void FileInputType::FilesChosen(FileChooserFileInfoList files,
+@@ -500,8 +670,19 @@ void FileInputType::FilesChosen(FileChooserFileInfoList files,
      force_change_event_ = true;
    }
    if (!will_be_destroyed_) {
@@ -1357,7 +1362,7 @@ index 30211e71f2bce..e451563b10118 100644
    }
    if (HasConnectedFileChooser())
      DisconnectFileChooser();
-@@ -671,8 +832,74 @@ String FileInputType::FileStatusText() const {
+@@ -671,8 +852,74 @@ String FileInputType::FileStatusText() const {
  }
  
  void FileInputType::UpdateView() {
@@ -1434,7 +1439,7 @@ index 30211e71f2bce..e451563b10118 100644
  
  bool FileInputType::SupportsBaseAppearance(
 diff --git a/third_party/blink/renderer/core/html/forms/file_input_type.h b/third_party/blink/renderer/core/html/forms/file_input_type.h
-index 6c3e1f4859a89..ef6102e4c9eca 100644
+index 6c3e1f4859a89..4d669609cddd3 100644
 --- a/third_party/blink/renderer/core/html/forms/file_input_type.h
 +++ b/third_party/blink/renderer/core/html/forms/file_input_type.h
 @@ -42,6 +42,7 @@
@@ -1445,7 +1450,7 @@ index 6c3e1f4859a89..ef6102e4c9eca 100644
  class FileList;
  
  class CORE_EXPORT FileInputType final : public InputType,
-@@ -98,6 +99,10 @@ class CORE_EXPORT FileInputType final : public InputType,
+@@ -98,6 +99,11 @@ class CORE_EXPORT FileInputType final : public InputType,
    void UpdateView() override;
  
    // KeyboardClickableInputTypeView overrides.
@@ -1453,14 +1458,18 @@ index 6c3e1f4859a89..ef6102e4c9eca 100644
 +  void HandleFocusInEvent(Element* old_focused_element,
 +                          mojom::blink::FocusType) override;
 +  void HandleBlurEvent() override;
++  void ClearableAttributeChanged() override;
    void HandleKeypressEvent(KeyboardEvent&) override;
    void HandleKeyupEvent(KeyboardEvent&) override;
  
-@@ -116,7 +121,18 @@ class CORE_EXPORT FileInputType final : public InputType,
+@@ -116,7 +122,21 @@ class CORE_EXPORT FileInputType final : public InputType,
    void SetNativeFiles(FileChooserFileInfoList files);
    Node* FileStatusElement() const;
  
-+  // Project Incubator: the file list of the clearable attribute.
++  // Project Incubator: moves `button` and `status` into a row with a clear
++  // button.
++  void AddClearButton(HTMLInputElement& button, Node& status);
++  // The file list of the clearable attribute.
 +  // https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files
 +  bool HandleFileListKeydown(KeyboardEvent&);
 +  void SetActiveFile(File*);
@@ -3817,6 +3826,76 @@ index 0000000000000..872107df5378c
 +    await clickButton(a);
 +    assert_equals(a.files.length, 0, "and not the control's own (#the-file-list-pseudo-elements)");
 +  }, '::file-item::clear-icon styles the remove buttons, and not the clear button of the control');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/file-selector-button.html b/third_party/blink/web_tests/wpt_internal/clearable-attribute/file-selector-button.html
+new file mode 100644
+index 0000000000000..cd6a35a2a2ceb
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/clearable-attribute/file-selector-button.html
+@@ -0,0 +1,64 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>clearable attribute: a file control without it keeps its ordinary structure</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#rendering-and-styling">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<style>
++  input { background-color: green; }
++  input::file-selector-button { background-color: inherit; }
++</style>
++<body>
++<script>
++  'use strict';
++
++  const GREEN = 'rgb(0, 128, 0)';
++  const inherited = (input) => getComputedStyle(input, '::file-selector-button').backgroundColor;
++  function fixture(t, html) {
++    const template = document.createElement('template');
++    template.innerHTML = html;
++    const input = template.content.firstElementChild;
++    document.body.append(input);
++    t.add_cleanup(() => input.remove());
++    return input;
++  }
++  function choose(input) {
++    const transfer = new DataTransfer();
++    transfer.items.add(new File(['a'], 'a.txt'));
++    transfer.items.add(new File(['b'], 'b.txt'));
++    input.files = transfer.files;
++  }
++
++  test((t) => {
++    const input = fixture(t, '<input type="file">');
++    assert_equals(inherited(input), GREEN);
++    assert_equals(internals.shadowRoot(input).childElementCount, 2, 'the button and the status');
++  }, '::file-selector-button inherits from a file control without the attribute');
++
++  test((t) => {
++    const late = fixture(t, '<input type="file" multiple>');
++    const control = fixture(t, '<input type="file" multiple clearable>');
++    choose(late);
++    choose(control);
++    late.getBoundingClientRect();
++    late.setAttribute('clearable', '');
++    assert_equals(internals.shadowRoot(late).innerHTML, internals.shadowRoot(control).innerHTML, 'the same shadow tree');
++    const box = late.getBoundingClientRect();
++    const expected = control.getBoundingClientRect();
++    assert_equals(box.width, expected.width, 'the same width');
++    assert_equals(box.height, expected.height, 'the same height');
++    assert_equals(late.files.length, 2, 'the files are kept');
++  }, 'adding the attribute later gives the same control as having it from the start');
++
++  test((t) => {
++    const input = fixture(t, '<input type="file" clearable>');
++    const plain = fixture(t, '<input type="file">');
++    choose(input);
++    choose(plain);
++    input.getBoundingClientRect();
++    input.removeAttribute('clearable');
++    assert_equals(input.getBoundingClientRect().height, plain.getBoundingClientRect().height, 'the same height');
++    input.setAttribute('clearable', '');
++    assert_equals(internals.shadowRoot(input).querySelectorAll('#clear-button').length, 1, 'one clear button');
++  }, 'removing the attribute and adding it again');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/clearable-attribute/file.html b/third_party/blink/web_tests/wpt_internal/clearable-attribute/file.html
 new file mode 100644

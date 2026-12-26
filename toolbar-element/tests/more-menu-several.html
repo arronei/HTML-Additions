@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Toolbar: More menus, several on a page and in special cases</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toolbar-element/spec/#more-menu">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/toolbar.js"></script>
+<style>
+  .normal::overflow-button { content: normal; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const NAMES = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const SIX = NAMES.map((id) => `<button type="button" class="${id}" style="inline-size: 60px">${id}</button>`).join('');
+  const toolbar = (attributes = '') => `<toolbar overflow="menu" aria-label="Tools" ${attributes}>${SIX}</toolbar>`;
+  async function page(t, contents, width) {
+    assert_true('HTMLToolbarElement' in self, 'the browser has the toolbar element');
+    const box = document.createElement('div');
+    box.style.inlineSize = `${width}px`;
+    box.innerHTML = contents;
+    document.body.append(box);
+    t.add_cleanup(async () => { box.remove(); await settle(); });
+    await settle();
+    return box;
+  }
+  const shown = (bar) => NAMES.filter((name) => {
+    const control = bar.querySelector(`.${name}`);
+    return control.checkVisibility() && control.getClientRects().length;
+  }).join('');
+  const all = (box) => [...box.querySelectorAll('toolbar')].map(shown);
+
+  promise_test(async (t) => {
+    const box = await page(t, toolbar().repeat(8), 250);
+    const [first, ...others] = all(box);
+    assert_between_inclusive(first.length, 1, 3, 'the first toolbar has a More menu (#what-fits)');
+    assert_array_equals(others, Array(7).fill(first), 'and so do all the others');
+    box.style.inlineSize = '1000px';
+    await settle();
+    assert_array_equals(all(box), Array(8).fill('abcdef'), 'with more room, everything is back in all of them (#what-fits)');
+    box.style.inlineSize = '250px';
+    await settle();
+    assert_array_equals(all(box), Array(8).fill(first), 'and with less they all have a menu again');
+  }, 'several toolbars on one page');
+
+  promise_test(async (t) => {
+    const box = await page(t, `${toolbar()}${toolbar('class="normal"')}`, 250);
+    const [plain, normal] = all(box);
+    assert_less_than(plain.length, 6, 'precondition: there is a More menu');
+    assert_equals(normal, plain, 'content: normal is the vertical ellipsis, so there is a button (#styling-more)');
+  }, 'content: normal on the More button');
+
+  promise_test(async (t) => {
+    const box = await page(t, `<div style="content-visibility: hidden">${toolbar()}</div>${toolbar()}`, 250);
+    const [hidden, visible] = box.querySelectorAll('toolbar');
+    const expected = shown(visible);
+    assert_less_than(expected.length, 6, 'the toolbar that is shown has a More menu (#what-fits)');
+    hidden.parentNode.style.contentVisibility = 'visible';
+    await settle();
+    assert_equals(shown(hidden), expected, 'and the other has one once it is shown (#what-fits)');
+  }, 'a toolbar in a part of the page with content-visibility: hidden');
+</script>

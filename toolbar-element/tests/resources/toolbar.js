@@ -1,6 +1,10 @@
 // Helpers for the toolbar tests. Load it after testdriver.js, testdriver-actions.js, and testdriver-vendor.js.
 'use strict';
 
+// Chromium's own test runner leaves links out of the Tab order unless a test asks for them. Browsers on Windows and
+// Linux, and Chrome on macOS, have them in it, and these tests count on that.
+if (window.testRunner) testRunner.overridePreference('WebKitTabToLinksPreferenceKey', true);
+
 const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve))));
 
 // A button whose text is its ID.
@@ -30,6 +34,11 @@ async function press(...keys) {
   for (const key of keys) {
     const parts = key.split('+').map((name) => KEY[name] ?? name);
     assert_true(parts.every((part) => part.length === 1), `${key} is made of keys that WebDriver has`);
+    if (window.eventSender && key.startsWith('Meta+')) {
+      // Chromium's own test runner has no Meta key in test_driver.Actions.
+      eventSender.keyDown(key.slice('Meta+'.length), ['metaKey']);
+      continue;
+    }
     const actions = new test_driver.Actions();
     for (const part of parts) actions.keyDown(part);
     for (const part of parts.reverse()) actions.keyUp(part);

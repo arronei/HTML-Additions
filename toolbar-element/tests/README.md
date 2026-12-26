@@ -17,6 +17,7 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [fields.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/fields.html) | Text fields, selects, radio buttons, and other controls that use the arrow keys. |
 | [more-fields.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-fields.html) | More controls: dates, colors, files, lists, media, and nested documents. |
 | [more-menu.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-menu.html) | `overflow="menu"`: what goes in the menu, and opening, using, and closing it. |
+| [more-menu-several.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-menu-several.html) | More menus: several toolbars on a page, `content: normal`, and `content-visibility`. |
 | [target.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/target.html) | `for`: clicks that leave the focus and the selection, and Esc. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/accessibility.html) | The role, the name, and the default style. |
 

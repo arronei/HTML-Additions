@@ -18,6 +18,7 @@ Tests in wpt_internal/note-element.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../public/devtools_protocol/domains/DOM.pdl  |   2 +
+ .../core/css/counters_attachment_context.cc   |   5 +
  .../core/css/css_identifier_value_mappings.h  |   7 +
  .../renderer/core/css/css_properties.json5    |   5 +
  .../blink/renderer/core/css/css_selector.cc   |  23 +
@@ -30,17 +31,18 @@ Tests in wpt_internal/note-element.
  .../blink/renderer/core/css/rule_set.cc       |   2 +
  .../renderer/core/css/selector_checker.cc     |   2 +
  .../blink/renderer/core/css/style_engine.cc   |   7 +
- .../blink/renderer/core/dom/document.cc       |   4 +-
- .../blink/renderer/core/dom/element.cc        |  24 +-
+ .../blink/renderer/core/dom/document.cc       |  72 +-
+ .../blink/renderer/core/dom/element.cc        |  31 +-
  .../core/dom/layout_tree_builder_traversal.cc |  26 +-
  third_party/blink/renderer/core/dom/node.h    |  11 +
  .../blink/renderer/core/dom/pseudo_element.cc |  31 +-
  .../renderer/core/dom/pseudo_element_data.h   |   6 +
+ .../blink/renderer/core/dom/tree_scope.cc     |   7 +
  .../renderer/core/editing/frame_selection.cc  |  32 +-
  .../blink/renderer/core/html/build.gni        |   4 +
  .../renderer/core/html/html_note_element.cc   | 764 ++++++++++++++++++
  .../renderer/core/html/html_note_element.h    | 136 ++++
- .../renderer/core/html/html_notes_element.cc  |  68 ++
+ .../renderer/core/html/html_notes_element.cc  |  75 ++
  .../renderer/core/html/html_notes_element.h   |  35 +
  .../renderer/core/html/html_tag_names.json5   |  14 +
  .../renderer/core/html/resources/html.css     |  31 +
@@ -59,7 +61,7 @@ Tests in wpt_internal/note-element.
  .../accessibility/ax_object_cache_impl.cc     |  12 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../note-element/accessibility.html           | 117 +++
- .../wpt_internal/note-element/calls.html      | 220 +++++
+ .../wpt_internal/note-element/calls.html      | 242 ++++++
  .../note-element/copying.https.html           | 125 +++
  .../wpt_internal/note-element/dom.html        | 114 +++
  .../wpt_internal/note-element/dynamic.html    | 259 ++++++
@@ -80,7 +82,7 @@ Tests in wpt_internal/note-element.
  .../note-element/resources/fixture.js         |  19 +
  .../note-element/resources/helpers.js         |  83 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 66 files changed, 4312 insertions(+), 25 deletions(-)
+ 68 files changed, 4428 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_notes_element.cc
@@ -2643,10 +2645,10 @@ index 0000000000000..bcd34ba88d696
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/calls.html b/third_party/blink/web_tests/wpt_internal/note-element/calls.html
 new file mode 100644
-index 0000000000000..693921df1c264
+index 0000000000000..cab859a09d807
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/calls.html
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,242 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: the call and the marker</title>
@@ -2694,6 +2696,28 @@ index 0000000000000..693921df1c264
 +    assert_near(box($('#p')).height, box($('#reference')).height,
 +      'the call has vertical-align: super and line-height: normal, so its line is as high as a line with the same text in an element with those styles (#user-agent-styles)');
 +  }, 'a footnote has a call where the note was written, showing the note mark');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <article id="article" style="font-size: 16px">
++        <p style="font-size: 48px"><span id="b">Before</span><note id="n" style="font-size: 160px">Large.</note><span id="a">after</span></p>
++        <p style="font-size: 48px"><span id="b2">Before</span><note id="n2">Inherits.</note><span id="a2">after</span></p>
++        <p id="reference"><span id="large" style="font-size: 160px"><span id="ref" class="like-call">1</span></span>
++          <span style="font-size: 48px"><span id="ref2" class="like-call">2</span></span></p>
++      </article>`);
++    assert_shown_as_footnote($('#n'), $('#reference'));
++    assert_greater_than(box($('#ref')).width, 2 * box($('#ref2')).width, 'precondition: the two sizes are far apart');
++    const check = (when) => {
++      assert_near(gap($('#b'), $('#a')), box($('#ref')).width,
++        `the call inherits from the note, so its font-size: smaller is relative to the note's 160px, not to the paragraph's 48px, ${when} (#calls-and-markers)`);
++      assert_near(gap($('#b2'), $('#a2')), box($('#ref2')).width,
++        `a note with no size of its own inherits the paragraph's 48px where it was written, and its call is relative to that, ${when} (#calls-and-markers, #footnote-presentation)`);
++    };
++    check('at first');
++    $('#article').append(document.createElement('span'));
++    await rendered();
++    check('and after a change elsewhere in the page');
++  }, 'the call\'s size is relative to the note\'s font size, not to that of the text around it');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `

@@ -35,9 +35,25 @@ async function openFrame(t, html) {
 const uniqueKey = () => `wpt-${Math.random().toString(36).slice(2)}`;
 
 // Focuses a control in a frame and types into it, as a user would.
+//
+// WebDriver puts the caret at the end of a control it focuses, and types a period as a period. Chromium's own test
+// runner leaves the caret at the start, and its period is a press of the Delete key, so there the caret is moved first
+// and a period is entered as an input method enters text.
 async function typeInto(control, text) {
-  control.ownerDocument.defaultView.focus();
-  await test_driver.send_keys(control, text);
+  const win = control.ownerDocument.defaultView;
+  win.focus();
+  if (!window.eventSender || !win.textInputController) {
+    await test_driver.send_keys(control, text);
+    return;
+  }
+  if (control.ownerDocument.activeElement !== control) {
+    control.focus();
+    if (typeof control.selectionStart === 'number') control.setSelectionRange(control.value.length, control.value.length);
+  }
+  for (const part of text.split(/(\.)/)) {
+    if (part === '.') win.textInputController.insertText('.');
+    else if (part) await test_driver.send_keys(control, part);
+  }
 }
 
 // The values of the form's controls in tree order; checkboxes give their checkedness.

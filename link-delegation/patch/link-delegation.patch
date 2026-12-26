@@ -1,4 +1,4 @@
-From a7a4762f59f66c70a1a3a57373e957e2446df032 Mon Sep 17 00:00:00 2001
+From fb3e025c3986f87ff1c03e388d0a06f6cf8571b6 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 13:17:10 -0800
 Subject: [PATCH] [Project Incubator] Link delegation: the activates attribute
@@ -46,9 +46,9 @@ Not upstreamed: an experiment published by Project Incubator.
  .../link-delegation/accessibility.html        |  61 ++
  .../link-delegation/baseline-passes.json      |   1 +
  .../wpt_internal/link-delegation/buttons.html | 205 ++++++
- .../link-delegation/delegation.html           | 494 ++++++++++++++
+ .../link-delegation/delegation.html           | 496 ++++++++++++++
  .../link-delegation/edge-cases.html           | 252 ++++++++
- .../wpt_internal/link-delegation/events.html  | 352 ++++++++++
+ .../wpt_internal/link-delegation/events.html  | 353 ++++++++++
  .../wpt_internal/link-delegation/idl.html     | 140 ++++
  .../manual/assistive-technology-manual.html   |  49 ++
  .../manual/other-ways-manual.html             |  71 +++
@@ -58,7 +58,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../link-delegation/resources/delegation.js   | 111 ++++
  .../link-delegation/resources/opened.html     |  12 +
  tools/metrics/histograms/enums.xml            |   2 +
- 40 files changed, 3202 insertions(+)
+ 40 files changed, 3205 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.cc
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/README.md
@@ -1854,10 +1854,10 @@ index 0000000000000..aba1fcf84c5d9
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html b/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html
 new file mode 100644
-index 0000000000000..a2e046b723323
+index 0000000000000..e979d9205067e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html
-@@ -0,0 +1,494 @@
+@@ -0,0 +1,496 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<meta name="timeout" content="long">
@@ -1995,7 +1995,8 @@ index 0000000000000..a2e046b723323
 +  // More kinds of controls. The markup is in an area, and #x is clicked.
 +  const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 +  for (const [name, html] of [
-+    ['a list box', '<select id="x" size="3"><option>1<option>2<option>3</select>'],
++    // In Chromium's own test runner, a click on a list box without base appearance fires no click event at all.
++    ['a list box', `<select id="x" size="3"${window.eventSender ? ' style="appearance: base-select"' : ''}><option>1<option>2<option>3</select>`],
 +    ['an audio player with controls', '<audio id="x" controls></audio>'],
 +    ['a video player with controls', '<video id="x" controls width="400" height="300"></video>'],
 +    ['an image with an image map', `<img id="x" usemap="#none" width="50" height="50" src="${PIXEL}" alt="">`],
@@ -2038,13 +2039,14 @@ index 0000000000000..a2e046b723323
 +    const own = record($('shape'), 'click', { cancel: false });
 +    const middle = record($('a'), 'auxclick');
 +    const ownMiddle = record($('shape'), 'auxclick', { cancel: false });
-+    await press($('image'));
-+    await press($('image'), undefined, { button: 1 });
-+    assert_array_equals([own.length, ownMiddle.length], [1, 1], 'precondition: the shape in the image map was clicked');
-+    assert_array_equals([clicks.length, middle.length], [0, 0], 'an area element is a link of its own, also with the attribute (#the-activates-attribute)');
 +    await press($('text'));
 +    await press($('text'), undefined, { button: 1 });
 +    assert_array_equals([clicks.length, middle.length], [1, 1], 'the rest of the area delegates (#finding-the-area)');
++    // Last, because the middle click opens a tab, and Chromium's own test runner then sends this page no more input.
++    await press($('image'));
++    await press($('image'), undefined, { button: 1 });
++    assert_array_equals([own.length, ownMiddle.length], [1, 1], 'precondition: the shape in the image map was clicked');
++    assert_array_equals([clicks.length, middle.length], [1, 1], 'no more than before: an area element is a link of its own, also with the attribute (#the-activates-attribute)');
 +  }, 'the shapes of an image map keep their clicks');
 +
 +  promise_test(async (t) => {
@@ -2612,10 +2614,10 @@ index 0000000000000..cb5fa57624185
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/events.html b/third_party/blink/web_tests/wpt_internal/link-delegation/events.html
 new file mode 100644
-index 0000000000000..8d0d20b8a1964
+index 0000000000000..90f69368f30e2
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/events.html
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,353 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<meta name="timeout" content="long">
@@ -2921,26 +2923,6 @@ index 0000000000000..8d0d20b8a1964
 +    assert_array_equals(events.map((list) => list.length), [0, 0, 1], 'a primary click is (#activation)');
 +  }, 'the right button delegates no event');
 +
-+  // The link opens resources/opened.html in a new tab, which says so on a channel and closes itself.
-+  for (const [name, open] of [
-+    ['a middle click', (point) => press(point, undefined, { button: 1 })],
-+    ['a click with the key for a new tab', (point) => newTabClick(point)],
-+  ]) {
-+    promise_test(async (t) => {
-+      const id = `${Date.now()}-${Math.random()}`;
-+      const $ = fixture(t, `<div activates="a"><p id="text">Text</p><a id="a" href="resources/opened.html?${id}">A</a></div>`);
-+      assert_equals($('text').parentElement.activatesElement, $('a'), 'precondition: the feature is supported (#idl)');
-+      const channel = new BroadcastChannel('link-delegation');
-+      t.add_cleanup(() => channel.close());
-+      const opened = new Promise((resolve) => { channel.onmessage = (event) => { if (event.data.id === id) resolve(event.data); }; });
-+      await open($('text'));
-+      const page = await Promise.race([opened, new Promise((resolve) => t.step_timeout(() => resolve(null), 4000))]);
-+      assert_not_equals(page, null, 'the link opens in a new tab (#other-ways, #activation)');
-+      assert_false(page.opener, 'which has no opener, as when the link itself is clicked');
-+      assert_equals(new URL(document.URL).pathname, location.pathname, 'this page stays');
-+    }, `${name} in the area opens the link in a new tab`);
-+  }
-+
 +  promise_test(async (t) => {
 +    const $ = fixture(t, `<div activates="a"><p id="text">Text</p><a id="a" href="resources/opened.html" target="frame">A</a></div>
 +      <iframe name="frame" id="frame" src="about:blank"></iframe>`);
@@ -2967,6 +2949,27 @@ index 0000000000000..8d0d20b8a1964
 +    assert_equals(clicks.length, 2, 'delegated (#activation)');
 +    assert_array_equals([focus.length, linkFocus.length], [0, 0], 'neither target was focused, even for a moment (#activation)');
 +  }, 'a delegated click never focuses the target');
++
++  // Last, because Chromium's own test runner sends this page no more input while another tab is open.
++  // The link opens resources/opened.html in a new tab, which says so on a channel and closes itself.
++  for (const [name, open] of [
++    ['a middle click', (point) => press(point, undefined, { button: 1 })],
++    ['a click with the key for a new tab', (point) => newTabClick(point)],
++  ]) {
++    promise_test(async (t) => {
++      const id = `${Date.now()}-${Math.random()}`;
++      const $ = fixture(t, `<div activates="a"><p id="text">Text</p><a id="a" href="resources/opened.html?${id}">A</a></div>`);
++      assert_equals($('text').parentElement.activatesElement, $('a'), 'precondition: the feature is supported (#idl)');
++      const channel = new BroadcastChannel('link-delegation');
++      t.add_cleanup(() => channel.close());
++      const opened = new Promise((resolve) => { channel.onmessage = (event) => { if (event.data.id === id) resolve(event.data); }; });
++      await open($('text'));
++      const page = await Promise.race([opened, new Promise((resolve) => t.step_timeout(() => resolve(null), 4000))]);
++      assert_not_equals(page, null, 'the link opens in a new tab (#other-ways, #activation)');
++      assert_false(page.opener, 'which has no opener, as when the link itself is clicked');
++      assert_equals(new URL(document.URL).pathname, location.pathname, 'this page stays');
++    }, `${name} in the area opens the link in a new tab`);
++  }
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/idl.html b/third_party/blink/web_tests/wpt_internal/link-delegation/idl.html
 new file mode 100644

@@ -4,60 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 300/300 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12 tests ran as expected, 3 didn't: New failures: wpt_internal/tabs-element-v2/examples.html, wpt_internal/tabs-element-v2/focus.html, wpt_internal/tabs-element-v2/keyboard.html
+**Passed**: 300/300 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 15 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tabs-element-v2`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 09:05 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-17 tests: 14 passed, 3 failed.
-
-### Didn't pass or didn't run
-
-- `wpt_internal/tabs-element-v2/examples.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] the example of a selected tab that is disabled
-    assert_equals: on &quot;Review&quot;, the Right Arrow key moves to &quot;Publish&quot; and selects it expected &quot;focus publish-tab, selected publish-tab&quot; but got &quot;focus after, selected draft-tab&quot;</pre>
-
-  </details>
-- `wpt_internal/tabs-element-v2/focus.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] the strip is one Tab stop, at the selected tab
-    assert_equals: Shift+Tab: and the same back expected &quot;a2&quot; but got &quot;before&quot;
-  [FAIL] Tab and Shift+Tab start from the selected tab, whichever tab has focus
-    assert_equals: Shift+Tab: from t1 to whatever comes before the strip (#leaving-the-strip) expected &quot;before&quot; but got &quot;a2&quot;
-  [FAIL] leaving the strip fires no focus events at the selected tab
-    assert_equals: Shift+Tab from t1 starts from the selected tab (#leaving-the-strip) expected &quot;before&quot; but got &quot;a2&quot;
-  [FAIL] the Tab order of tabs along the bottom
-    assert_equals: Shift+Tab: and back expected &quot;t1&quot; but got &quot;before&quot;
-  [FAIL] a panel that has focus keeps it when something focusable is added
-    assert_equals: Shift+Tab: and back to the strip, not to the panel expected &quot;t1&quot; but got &quot;after&quot;
-  [FAIL] a panel that holds only text is a Tab stop
-    assert_equals: Shift+Tab: and the same back (#panel-stop) expected &quot;p1&quot; but got &quot;before&quot;
-  [FAIL] a panel that holds nothing is a Tab stop
-    assert_equals: Shift+Tab: and the same back (#panel-stop) expected &quot;p1&quot; but got &quot;before&quot;
-  [FAIL] a panel that holds a disabled button is a Tab stop</pre>
-
-  </details>
-- `wpt_internal/tabs-element-v2/keyboard.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  Found 4 FAIL, 0 TIMEOUT, 0 NOTRUN.
-  [FAIL] a panel with something to focus is not a stop
-    assert_equals: the link, not the panel expected Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt; but got Element node &lt;button id=&quot;before&quot;&gt;Before&lt;/button&gt;
-  [FAIL] Tab and Shift+Tab from any tab leave the strip as if the selected tab had focus
-    assert_equals: Shift+Tab leaves the strip from a tab after the selected one expected Element node &lt;button id=&quot;before&quot;&gt;Before&lt;/button&gt; but got Element node &lt;a href=&quot;#x&quot; id=&quot;link&quot;&gt;Link&lt;/a&gt;
-  [FAIL] the keys do nothing to the tabs while Ctrl is held down
-    assert_equals: Ctrl+Left keeps its usual meaning (#keyboard) expected &quot;focus t2, selected t2&quot; but got &quot;focus t1, selected t1&quot;
-  [FAIL] the keys do nothing to the tabs while Alt or Meta is held down, and Shift changes nothing
-    assert_equals: Alt+Right keeps its usual meaning (#keyboard) expected &quot;focus t1, selected t1&quot; but got &quot;focus t2, selected t2&quot;</pre>
-
-  </details>
+14 tests: 14 passed.
 
 <details markdown="1"><summary>14 passed</summary>
 

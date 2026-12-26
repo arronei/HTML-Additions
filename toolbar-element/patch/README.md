@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toolbar-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 169 of 200 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ToolbarElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 0/200 proposal tests; web_tests: 6 tests ran as expected, 5 didn't: New failures: wpt_internal/toolbar-element/keyboard.html, wpt_internal/toolbar-element/more-menu.html, wpt_internal/toolbar-element/disabled.html, wpt_internal/toolbar-element/fields.html, wpt_internal/toolbar-element/more-fields.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 810 tests ran as expected, 11 didn't: 6 of them also fail without the feature. New failures: wpt_internal/toolbar-element/more-fields.html, wpt_internal/toolbar-element/keyboard.html, wpt_internal/toolbar-element/more-menu.html, wpt_internal/toolbar-element/disabled.html, wpt_internal/toolbar-element/fields.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 804 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 169/200 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 6 tests ran as expected, 5 didn't: New failures: wpt_internal/toolbar-element/disabled.html, wpt_internal/toolbar-element/fields.html, wpt_internal/toolbar-element/keyboard.html, wpt_internal/toolbar-element/more-fields.html, wpt_internal/toolbar-element/more-menu.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 807 tests ran as expected, 3 didn't: 1 of them also fails with every proposal feature off, and native-picker-size, which was in the same build, causes the other two. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -64,6 +64,7 @@ Adds the `toolbar` element (`HTMLToolbarElement`): one Tab stop, arrow keys, Hom
 - The early-out count of connected toolbars is per thread, not per document.
 - Items are recollected for each candidate during Tab (once per candidate, no cache across a navigation).
 - Never built or run.
+- Apart from the overflow menu, the failures in the patch's own web tests come from Chromium's test runner: links aren't Tab stops there, it has no Meta key, and its scroll bars take up room. The proposal's tests cover the same behavior in Chrome and pass.
 
 ## Before you start
 

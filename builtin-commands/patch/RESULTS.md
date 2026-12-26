@@ -4,50 +4,23 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-25 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-26 rebuilt this patch on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
-184/186 proposal tests; web_tests: 7 tests ran as expected, 4 didn't: New failures: wpt_internal/builtin-commands/events.html, wpt_internal/builtin-commands/edge-cases.https.html, wpt_internal/builtin-commands/print.html, wpt_internal/builtin-commands/pickers.html
+185/186 proposal tests; web_tests: 9 tests ran as expected, 2 didn't: New failures: wpt_internal/builtin-commands/print.html, wpt_internal/builtin-commands/pickers.html
 
-Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 01:40 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-23 tests: 14 passed, 3 skipped, 6 failed.
+23 tests: 17 passed, 3 skipped, 3 failed.
 
 #### Didn't pass or didn't run
 
-- `builtin-commands/tests/events.html`: **failed** (34/35 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  Canceling the command event stops every command whose effect is synchronous
-  assert_not_equals: positive control: play, not canceled, changes its target at once got disallowed value true</pre>
-
-  </details>
 - `builtin-commands/tests/print.html`: **failed** (9/10 subtests). Subtests failed in Chrome with only this feature on.
   <details><summary>Log excerpt</summary>
 
   <pre>FAIL  print on a cross-origin iframe prints the frame&#39;s document
   assert_equals: print on an iframe prints its document whatever its origin, as the browser&#39;s own &quot;print frame&quot; command does (#print; #security-privacy, &quot;Does it reach outside the frame?&quot;) expected 1 but got 0</pre>
-
-  </details>
-- `wpt_internal/builtin-commands/events.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] Canceling the command event stops every command whose effect is synchronous
-    assert_not_equals: positive control: play, not canceled, changes its target at once got disallowed value true
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `wpt_internal/builtin-commands/edge-cases.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] Removing the target from the command event listener
-    promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;open&#39;)&quot;
-  Harness: the test ran to completion.</pre>
 
   </details>
 - `wpt_internal/builtin-commands/print.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
@@ -122,32 +95,35 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `wpt_internal/builtin-commands/manual/share-print-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/builtin-commands/manual/accessibility-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>14 passed</summary>
+<details markdown="1"><summary>17 passed</summary>
 
 - `builtin-commands/tests/copy.https.html` (34/34 subtests)
 - `builtin-commands/tests/details.html` (14/14 subtests)
+- `builtin-commands/tests/events.html` (35/35 subtests)
 - `builtin-commands/tests/idl.html` (22/22 subtests)
 - `builtin-commands/tests/media.html` (9/9 subtests)
 - `builtin-commands/tests/pickers.html` (16/16 subtests)
 - `builtin-commands/tests/share.optional.https.html` (14/14 subtests)
 - `builtin-commands/tests/steps.html` (32/32 subtests)
-- `wpt_internal/builtin-commands/fullscreen.html`
-- `wpt_internal/builtin-commands/media.html`
 - `wpt_internal/builtin-commands/copy.https.html`
-- `wpt_internal/builtin-commands/details.html`
 - `wpt_internal/builtin-commands/share.optional.https.html`
+- `wpt_internal/builtin-commands/edge-cases.https.html`
 - `wpt_internal/builtin-commands/idl.html`
+- `wpt_internal/builtin-commands/fullscreen.html`
 - `wpt_internal/builtin-commands/steps.html`
+- `wpt_internal/builtin-commands/events.html`
+- `wpt_internal/builtin-commands/details.html`
+- `wpt_internal/builtin-commands/media.html`
 
 </details>
 
 ### Memory safety: Not passed
 
-60 tests ran as expected, 6 didn't: New failures: wpt_internal/builtin-commands/print.html, wpt_internal/builtin-commands/edge-cases.https.html, wpt_internal/builtin-commands/pickers.html, wpt_internal/builtin-commands/events.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html
+62 tests ran as expected, 4 didn't: 2 of them also fail without the feature. New failures: wpt_internal/builtin-commands/print.html, wpt_internal/builtin-commands/pickers.html
 
-Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 01:40 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-68 tests: 58 passed, 2 skipped, 2 expected failures, 6 failed.
+68 tests: 60 passed, 2 skipped, 2 expected failures, 2 known failures, 2 failed.
 
 #### Didn't pass or didn't run
 
@@ -172,28 +148,24 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
     assert_equals: positive control: print on a sandboxed iframe with allow-modals prints it (#print) expected 1 but got 0</pre>
 
   </details>
-- `wpt_internal/builtin-commands/edge-cases.https.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] Removing the target from the command event listener
-    promise_test: Unhandled rejection with value: object &quot;TypeError: Cannot read properties of null (reading &#39;open&#39;)&quot;
-  Harness: the test ran to completion.</pre>
-
-  </details>
 - `wpt_internal/builtin-commands/pickers.html`: **failed** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Timed out.
-- `wpt_internal/builtin-commands/events.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] Canceling the command event stops every command whose effect is synchronous
-    assert_not_equals: positive control: play, not canceled, changes its target at once got disallowed value true
+  [FAIL] invoking div with toggle-fullscreen action makes div fullscreen
+    assert_true: expected true got false
+  [FAIL] invoking fullscreen div with toggle-fullscreen action exits fullscreen
+    assert_false: expected false got true
+  [FAIL] invoking fullscreen div with toggle-fullscreen (case-insensitive) action exits fullscreen
+    assert_false: expected false got true
+  [FAIL] invoking div with request-fullscreen action makes div fullscreen
+    assert_true: expected true got false
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -214,23 +186,7 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
     assert_greater_than: Scroll position should increase expected a number greater than 0 but got 0</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] invoking div with toggle-fullscreen action makes div fullscreen
-    assert_true: expected true got false
-  [FAIL] invoking fullscreen div with toggle-fullscreen action exits fullscreen
-    assert_false: expected false got true
-  [FAIL] invoking fullscreen div with toggle-fullscreen (case-insensitive) action exits fullscreen
-    assert_false: expected false got true
-  [FAIL] invoking div with request-fullscreen action makes div fullscreen
-    assert_true: expected true got false
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL PASS TIMEOUT.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -251,7 +207,7 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   [FAIL] invoking muted video with toggle-muted action unmutes it</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: PASS FAIL TIMEOUT.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL PASS TIMEOUT.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -266,80 +222,98 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `wpt_internal/builtin-commands/manual/share-print-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/builtin-commands/manual/accessibility-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>58 passed</summary>
+<details markdown="1"><summary>60 passed</summary>
 
+- `wpt_internal/builtin-commands/idl.html`
+- `wpt_internal/builtin-commands/edge-cases.https.html`
 - `wpt_internal/builtin-commands/steps.html`
+- `wpt_internal/builtin-commands/media.html`
 - `wpt_internal/builtin-commands/fullscreen.html`
 - `wpt_internal/builtin-commands/copy.https.html`
+- `wpt_internal/builtin-commands/events.html`
 - `wpt_internal/builtin-commands/details.html`
 - `wpt_internal/builtin-commands/share.optional.https.html`
-- `wpt_internal/builtin-commands/media.html`
-- `wpt_internal/builtin-commands/idl.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-findstring-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-window-find-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/toggleEvent.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-add-summary.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/display-table-with-rt-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-details-element-fragment.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-summary-change-after-rendering.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/toggle-event-reentrancy.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-keyboard-activation.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/modified-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/closed-details-layout-apis.tentative.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-add-summary.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute-dynamic-removal-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details-content-user-modify.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-window-find-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-cq-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/toggle-event-reentrancy.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-details-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/closed-details-layout-apis.tentative.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source-commandfor.tentative.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/modified-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-ax-slot-recalc-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-keyboard-activation.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/display-table-with-rt-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-summary-change-after-rendering.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-cq-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source-commandfor.tentative.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-findstring-crash.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
 
 </details>
 
-### Regressions: Not passed
+### Regressions: Passed
 
-53 tests ran as expected, 2 didn't: New failures: external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html, external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html
+53 tests ran as expected, 2 didn't: 2 of them also fail without the feature.
 
-Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 01:40 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-55 tests: 51 passed, 2 expected failures, 2 failed.
+55 tests: 51 passed, 2 expected failures, 2 known failures.
 
 #### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Test output:
+  This is a testharness.js-based test.
+  [FAIL] invoking div with toggle-fullscreen action makes div fullscreen
+    assert_true: expected true got false
+  [FAIL] invoking fullscreen div with toggle-fullscreen action exits fullscreen
+    assert_false: expected false got true
+  [FAIL] invoking fullscreen div with toggle-fullscreen (case-insensitive) action exits fullscreen
+    assert_false: expected false got true
+  [FAIL] invoking div with request-fullscreen action makes div fullscreen
+    assert_true: expected true got false
+  Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -360,23 +334,20 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
     assert_greater_than: Scroll position should increase expected a number greater than 0 but got 0</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL TIMEOUT PASS.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
   This is a testharness.js-based test.
-  [FAIL] invoking div with toggle-fullscreen action makes div fullscreen
+  Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The play() request was interrupted by a call to pause(). https://goo.gl/LdLk22
+  [FAIL] invoking audio with toggle-muted action mutes it
     assert_true: expected true got false
-  [FAIL] invoking fullscreen div with toggle-fullscreen action exits fullscreen
+  [FAIL] invoking muted audio with toggle-muted action unmutes it
     assert_false: expected false got true
-  [FAIL] invoking fullscreen div with toggle-fullscreen (case-insensitive) action exits fullscreen
-    assert_false: expected false got true
-  [FAIL] invoking div with request-fullscreen action makes div fullscreen
-    assert_true: expected true got false
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: TIMEOUT FAIL PASS.
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL TIMEOUT PASS.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -397,73 +368,60 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
   [FAIL] invoking muted video with toggle-muted action unmutes it</pre>
 
   </details>
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: TIMEOUT FAIL PASS.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  Harness Error. harness_status.status = 1 , harness_status.message = Unhandled rejection: The play() request was interrupted by a call to pause(). https://goo.gl/LdLk22
-  [FAIL] invoking audio with toggle-muted action mutes it
-    assert_true: expected true got false
-  [FAIL] invoking muted audio with toggle-muted action unmutes it
-    assert_false: expected false got true
-  Harness: the test ran to completion.</pre>
-
-  </details>
 
 <details markdown="1"><summary>51 passed</summary>
 
-- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute-dynamic-removal-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-cq-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/modified-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-findstring-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details-summary-change-after-rendering.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source-commandfor.tentative.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-details-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-findstring-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-keyboard-activation.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-ax-slot-recalc-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details-content-user-modify.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/display-table-with-rt-crash.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/closed-details-layout-apis.tentative.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-details-element-fragment.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/toggleEvent.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-window-find-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details-add-summary.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/modified-details-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/details.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-top-layer-elements-in-details-crash.html`
 - `external/wpt/html/semantics/interactive-elements/the-details-element/toggle-event-reentrancy.html`
-- `external/wpt/html/semantics/interactive-elements/the-details-element/details-cq-crash.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-name-exclusivity-fragment-insertion.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/closed-details-layout-apis.tentative.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-window-find-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/name-attribute-dynamic-removal-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/toggleEvent.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/display-table-with-rt-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-toggle-source.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/nested-details-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-ax-slot-recalc-crash.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/auto-expand-details-element-fragment.html`
+- `external/wpt/html/semantics/interactive-elements/the-details-element/details-keyboard-activation.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-disconnect.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/toggleevent-source-attribute-retargeting.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-disconnect.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=--custom-event&half=second`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html`
-- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-audio-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/event-interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/interface.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=second`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-modal&half=first`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-event-dispatch-content-attribute.html`
 - `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-popover-invalid-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/button-type-behavior.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-reflection.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/on-details-invalid-behavior.tentative.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/source-attribute-retargeting.html`
+- `external/wpt/html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html?command=show-popover&half=first`
 
 </details>
 
@@ -473,7 +431,7 @@ Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - Checked: integer overflow in step-up and step-down, an empty date, CHECK(IsValidBuiltinCommand), GC of the command targets, the feature turned off, the pickers, readonly ranges, and event dispatch.
 - No new parsing beyond ASCII case-insensitive matching of fixed keywords, and no new IPC.
 
-Ran 2026-12-25 18:29 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 01:40 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch

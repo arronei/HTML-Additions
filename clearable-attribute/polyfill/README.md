@@ -29,9 +29,9 @@ Open `test.html` in a browser, or run it headless:
 chrome --headless=new --virtual-time-budget=5000 --dump-dom clearable-attribute/polyfill/test.html | grep -E "PASS|FAIL"
 ```
 
-All 13 tests pass in Chrome. Without the script tag, all 13 fail. The conformance tests in [tests/](../tests/) also
-run with the polyfill: 171 of 221 pass, and the 50 listed in [expected-failures.json](expected-failures.json) fail. 18 are
-limits of script, 25 are gaps that a script could close, and 7 are bugs; [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results)
+All 15 tests pass in Chrome. Without the script tag, 14 fail. The conformance tests in [tests/](../tests/) also
+run with the polyfill: 186 of 238 pass, and the 52 listed in [expected-failures.json](expected-failures.json) fail. 18 are
+limits of script, 27 are gaps that a script could close, and 7 are bugs; [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results)
 labels each one. Run `node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
 
 ## Spec-to-code map
@@ -78,7 +78,8 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 5. **Undo.** Clearing sets the value by script, which empties the control's undo history. The spec asks for clearing
    to be one undoable step.
 6. **Events.** `beforeinput`, `input`, and `change` are dispatched by script, so their `isTrusted` is false. The `click` event on
-   the control has its default action prevented.
+   the control has its default action prevented. The polyfill clears from a `click` listener on the window, so that the page's
+   listeners can cancel the click first. A listener that the page adds to the window after the polyfill runs too late for that.
 7. **Timing.** Controls added to the page and attribute changes are seen a microtask late, a form reset a task late.
    A control disabled or enabled through a `<fieldset>` is seen when the fieldset's `disabled` attribute changes.
 8. **Selects.** A list box gets no cross: its options cover its box. Delete and Backspace clear it. In a select with

@@ -279,7 +279,7 @@ index 47919e80f5d33..393be8af0f3fd 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..ff1946ae09801 100644
+index 79f07052f9900..192d2da54d04d 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -480,6 +480,10 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
@@ -335,19 +335,21 @@ index 79f07052f9900..ff1946ae09801 100644
        if (Match() != kPseudoElement) {
          bits_.set<PseudoTypeField>(kPseudoUnknown);
        }
-@@ -1491,6 +1508,11 @@ void CSSSelector::SerializeSimpleSelector(StringBuilder& builder,
+@@ -1491,6 +1508,13 @@ void CSSSelector::SerializeSimpleSelector(StringBuilder& builder,
          builder.Append(')');
          break;
        }
 +      case kPseudoMarkedLine:
-+        if (Argument().IsNull()) {
-+          break;
++        if (!Argument().IsNull()) {
++          builder.Append('(');
++          SerializeIdentifier(Argument(), builder);
++          builder.Append(')');
 +        }
-+        [[fallthrough]];
++        break;
        case kPseudoPicker:
        case kPseudoHighlight: {
          builder.Append('(');
-@@ -1874,6 +1896,8 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
+@@ -1874,6 +1898,8 @@ bool CSSSelector::IsTreeAbidingPseudoElement() const {
            GetPseudoType() == kPseudoScrollMarkerGroup ||
            GetPseudoType() == kPseudoScrollMarker ||
            GetPseudoType() == kPseudoScrollButton ||
@@ -356,7 +358,7 @@ index 79f07052f9900..ff1946ae09801 100644
            IsElementBackedPseudoElement(GetPseudoType()));
  }
  
-@@ -1942,6 +1966,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -1942,6 +1968,8 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoViewTransitionOld:
      case kPseudoOverscrollAreaParent:
      case kPseudoSkeleton:
@@ -1478,10 +1480,10 @@ index fc9232da33b28..5dcfa7337a5df 100644
    "link_highlight_impl.cc",
 diff --git a/third_party/blink/renderer/core/paint/line_numbers_painter.cc b/third_party/blink/renderer/core/paint/line_numbers_painter.cc
 new file mode 100644
-index 0000000000000..040fa39a87085
+index 0000000000000..eb78e83fbc7eb
 --- /dev/null
 +++ b/third_party/blink/renderer/core/paint/line_numbers_painter.cc
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,384 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1555,11 +1557,37 @@ index 0000000000000..040fa39a87085
 +  if (const FragmentItems* items = box.Items()) {
 +    InlineCursor cursor(box, *items);
 +    for (cursor.MoveToFirstLine(); cursor; cursor.MoveToNextLine()) {
++      // A block in an inline box has a line box of its own: the lines are in
++      // the block.
++      bool is_block_in_inline = false;
++      for (InlineCursor descendants = cursor.CursorForDescendants();
++           descendants; descendants.MoveToNext()) {
++        const PhysicalBoxFragment* block = descendants.Current().BoxFragment();
++        if (block && block->IsBlockInInline()) {
++          const wtf_size_t old_size = line_boxes.size();
++          CollectLineBoxes(*block,
++                           offset + descendants.Current()
++                                        .OffsetInContainerFragment(),
++                           line_boxes);
++          // A flex container, for example, gave none: its line box stands for
++          // it.
++          is_block_in_inline =
++              line_boxes.size() > old_size || block->Size().IsEmpty();
++          break;
++        }
++      }
++      if (is_block_in_inline) {
++        continue;
++      }
 +      LineBox line_box;
 +      line_box.rect = cursor.Current().RectInContainerFragment();
 +      line_box.rect.offset += offset;
 +      if (const PhysicalLineBoxFragment* fragment =
 +              cursor.CurrentItem()->LineBoxFragment()) {
++        // Such as the one of an inline box before the block in it.
++        if (fragment->IsEmptyLineBox()) {
++          continue;
++        }
 +        line_box.ascent = fragment->Metrics().ascent;
 +      }
 +      for (InlineCursor descendants = cursor.CursorForDescendants();
@@ -1651,6 +1679,10 @@ index 0000000000000..040fa39a87085
 +          paint_info,
 +          style.VisitedDependentAnimatedColor(GetCSSPropertyBackgroundColor()),
 +          style.BackgroundLayers(), rect, BoxBackgroundPaintContext(fragment));
++  if (style.BoxShadow()) {
++    BoxPainterBase::PaintInsetBoxShadowWithBorderRect(paint_info, rect, style,
++                                                      std::nullopt);
++  }
 +  if (style.HasBorder()) {
 +    BoxBorderPainter::PaintBorder(context, rect, style, kBackgroundBleedNone,
 +                                  PhysicalBoxSides());
@@ -3518,14 +3550,15 @@ index 0000000000000..8543cafeb1701
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/line-numbers/links.html b/third_party/blink/web_tests/wpt_internal/line-numbers/links.html
 new file mode 100644
-index 0000000000000..6e17fe87773bb
+index 0000000000000..1da8ab4cd035e
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/line-numbers/links.html
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,328 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>line numbers: links to lines</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/line-numbers/spec/#line-links">
++<meta name="timeout" content="long">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
 +<script src="/resources/testdriver.js"></script>
@@ -3823,6 +3856,8 @@ index 0000000000000..6e17fe87773bb
 +  promise_test(async (t) => {
 +    const $$ = place(t, '<pre id="x">a\nb\nc</pre>');
 +    await go('#x:L3:~:text=nothing%20has%20this%20text');
++    // The browser may look for the directive's text for a while before it goes to the rest of the fragment.
++    for (let waited = 0; window.scrollY === 0 && waited < 5000; waited += 50) await new Promise((resolve) => t.step_timeout(resolve, 50));
 +    at_top($$('x'), 2, 'the fragment directive is "removed from the fragment before this runs", so the line fragment still works (#line-links)');
 +  }, 'a fragment directive after a line fragment is not part of it');
 +

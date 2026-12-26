@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`note-element.patch`](note-element.patch) · <a href="note-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=note-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
 | Runtime flag | `NoteElement` |
 
 ## Checks
@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 143/147 proposal tests; web_tests: 6 tests ran as expected, 7 didn't: New failures: wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/keyboard.html, wpt_internal/note-element/interface.html, wpt_internal/note-element/rendering.html, wpt_internal/note-element/dynamic.html, wpt_internal/note-element/focus.html, wpt_internal/note-element/calls.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 470 tests ran as expected, 9 didn't: 2 of them also fail without the feature. New failures: wpt_internal/note-element/calls.html, wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/keyboard.html, wpt_internal/note-element/focus.html, wpt_internal/note-element/rendering.html, wpt_internal/note-element/dynamic.html, wpt_internal/note-element/interface.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 144/148 proposal tests; web_tests: 6 tests ran as expected, 7 didn't: New failures: wpt_internal/note-element/rendering.html, wpt_internal/note-element/interface.html, wpt_internal/note-element/keyboard.html, wpt_internal/note-element/focus.html, wpt_internal/note-element/calls.html, wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/dynamic.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 470 tests ran as expected, 9 didn't: 2 of them also fail without the feature. New failures: wpt_internal/note-element/keyboard.html, wpt_internal/note-element/edge-cases.html, wpt_internal/note-element/focus.html, wpt_internal/note-element/rendering.html, wpt_internal/note-element/dynamic.html, wpt_internal/note-element/interface.html, wpt_internal/note-element/calls.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 464 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -64,9 +64,6 @@ Adds the `note` and `notes` elements (`HTMLElement` to script) and the `float: f
 ### Not implemented yet
 
 - level2_excluded: the spec's level 2 isn't patched (level 2 specs get no patches yet). `float: sidenote` and `float: popover` don't parse, so the note stays a footnote, as the spec says for a level 1 user agent. There is no sidenote layout, popover presentation or paged-media footnote area. The current tests have no level 2 subtests, so none are skipped.
-- Not built: this update adds two public pseudo-element ids (`kPseudoIdFootnoteCall` and `kPseudoIdFootnoteMarker`, after `kPseudoIdOverscrollAreaParent`) and two selector types, plus new files `html_note_element.{h,cc}` and `html_notes_element.{h,cc}`.
-  - It also changes focus traversal (`focus_controller.cc`), clipboard text (`frame_selection.cc`) and box-tree sibling logic (`layout_tree_builder_traversal.cc`).
-  - None of it was checked by a compiler.
 - The footnote boxes are moved only when the scope's box (or the notes element's box) is a block flow. In a flex, grid, inline or multicol scope the footnote is shown where it's written.
 - A `notes` element that is `display: none` shows none of its footnotes.
 - If content is added to a `notes` element after its footnotes are attached, it can end up after them.
@@ -107,8 +104,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/note-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/note-element dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/note-element.patch
 ```
@@ -189,6 +186,8 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/note-element/resources/fixture.js`
 - `third_party/blink/web_tests/wpt_internal/note-element/resources/helpers.js`
 - `tools/metrics/histograms/enums.xml`
+- `third_party/blink/renderer/core/css/counters_attachment_context.cc`
+- `third_party/blink/renderer/core/dom/tree_scope.cc`
 
 ## Build
 

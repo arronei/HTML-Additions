@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=switch-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 207 of 208 tests on 2026-12-25.** See the Checks table and the results page. |
 | Runtime flag | `SwitchElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 0/208 proposal tests; web_tests: 14 tests ran as expected, 5 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html, wpt_internal/switch-element/edge-cases.html, wpt_internal/switch-element/rendering.html, wpt_internal/switch-element/state.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 260 tests ran as expected, 8 didn't: 1 of them also fail without the feature. New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html, wpt_internal/switch-element/rendering.html, wpt_internal/switch-element/edge-cases.html, wpt_internal/switch-element/state.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 246 tests ran as expected, 3 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -62,18 +62,15 @@ Adds the `switch` element and its `on`, `off` and `thumb` parts, behind `SwitchE
 
 ### Not implemented yet
 
-- Before the drag starts (the first 3px), the pointer isn't captured, so moves that leave the switch in that time aren't seen; a fast press-and-flick off the edge doesn't start a drag.
 - The drag threshold is along the switch's writing-mode inline axis in page coordinates, so on a rotated switch it is measured on the wrong axis (the drag itself follows the drawn travel).
 - Measuring the travel lays out the switch at 0 and at 1 when a drag starts; a transition that was running at the press is restarted from the press position if the thumb turns out not to travel.
-- Dragging with touch or a pen works only when the page has pointer event listeners, because Blink doesn't dispatch pointer events otherwise; the mouse always works (mouse events are a fallback). The click after a touch drag is a dispatched one (pointerType ""), not a native tap, and a finger that moves 3px to the touch slop and still taps can toggle as well.
+- The click after a touch drag is a dispatched one (pointerType ""), not a native tap.
 - Click suppression after a drag goes through the frame's own EventHandler; a drag that starts in an iframe and is released in another frame is untested.
 - switch-position() is rejected where Blink needs the number at parse time: cubic-bezier(), steps() and linear() easing (as for sibling-index(), crbug.com/407420298), so transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) is invalid.
 - switch-position() inside properties applied before it in the cascade (font-size and other high-priority properties, line-height) reads the inherited switch-position, not the element's own.
 - There is no FormControlType for a switch: it reports kOutput to autofill and the form serializer.
-- The state isn't saved and restored across reloads or history navigation: Blink's FormController needs HTMLFormControlElementWithState, which brings autofill and user-validity behavior along, so state.html's restore subtest fails where checkboxes are restored.
 - No CSSSampleId entry in tools/metrics enums.xml MappedCSSProperties for kSwitchPosition = 1150 (the shared list's end would conflict with other patches), and webexposed/ interface listings aren't updated.
 - In html_tag_names.json5, switch sits before sup and the v8 files sit before submit_button_behavior in generated_in_core.gni, out of order, so that they stack with the tabs patches.
-- Not built: every identifier was checked against the base by reading, not by a compiler.
 
 ## Before you start
 
@@ -191,6 +188,8 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/switch-element/state.html`
 - `third_party/blink/web_tests/wpt_internal/switch-element/switch-position.html`
 - `tools/metrics/histograms/enums.xml`
+- `third_party/blink/renderer/core/animation/css_number_interpolation_type.cc`
+- `third_party/blink/renderer/core/html/forms/form_controller.cc`
 
 ## Build
 

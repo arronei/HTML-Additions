@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=reveal-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory, review; see the results page. Last verified 2026-12-18. |
+| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory, review; see the results page. Last verified 2026-12-18. |
 | Runtime flag | `RevealAttribute,CSSRevealedPseudoClass` |
 
 ## Checks
@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 186/187 proposal tests; web_tests: 8 tests ran as expected, 3 didn't: New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 411 tests ran as expected, 21 didn't: 18 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 187/194 proposal tests; web_tests: 8 tests ran as expected, 3 didn't: New failures: wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/edge-cases.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 410 tests ran as expected, 22 didn't: 19 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/css.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 403 tests ran as expected, 18 didn't: 18 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Not passed: the notes are in Details | [Details](RESULTS.md#security-review) |

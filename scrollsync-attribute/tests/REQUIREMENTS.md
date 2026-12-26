@@ -175,7 +175,7 @@ The spec isn't edited here. These are places where it could be read more than on
    it is until one is scrolled" (joining.html "panes that join together don't line up with each other"). Where panes
    join beside a settled pane, each lines up with the same reference whatever the order, and the tests check only that.
 8. **Rounding.** Proportional offsets can be fractional, and `scrollTop` may be rounded to device pixels. The spec
-   doesn't say how. The tests use positions that come out whole, or allow 1px.
+   says that a pane's offset is the rounded one that script reads, but not how a user agent rounds. The tests use positions that come out whole, or allow 1px.
 9. **A pane in two roles.** A framed page's `<html>` that is a pane of a group inside it, and whose frame is a pane of a
    group outside, is a source for both groups (step 2 of "When to synchronize"). When the outer group moves that
    viewport, the outer document's flag is set but the inner document's isn't, so the inner group follows too.

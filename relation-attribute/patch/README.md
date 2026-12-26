@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=relation-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-25 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. Last verified 2026-12-17. |
+| Status | Verified 2026-12-26: it applied, built, and passed 136 of 136 tests |
 | Runtime flag | `RelationAttribute` |
 
 ## Checks
@@ -22,10 +22,10 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 119/122 proposal tests; web_tests: 9 tests ran as expected, 5 didn't: New failures: wpt_internal/relation-attribute/updates.html, wpt_internal/relation-attribute/mirror.html, wpt_internal/relation-attribute/in-step.html, wpt_internal/relation-attribute/forms.html, wpt_internal/relation-attribute/parent.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 263 tests ran as expected, 8 didn't: 3 of them also fail without the feature. New failures: wpt_internal/relation-attribute/in-step.html, wpt_internal/relation-attribute/forms.html, wpt_internal/relation-attribute/updates.html, wpt_internal/relation-attribute/parent.html, wpt_internal/relation-attribute/mirror.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 136/136 proposal tests; web_tests: All 14 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: 268 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 254 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom 0.3% overall (slowest story deep_tree_clonenode_html_1 5.3%); blink_perf.parser -0.1% overall (slowest story in_button_scope_deeply_nested_html_1 6.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements

@@ -1,4 +1,4 @@
-From 2b8d5ead782568eddf823e444983c289b27ef7e5 Mon Sep 17 00:00:00 2001
+From 1250ecf19557ae89abeba2a961ddf4d294d2ec8a Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 09:52:33 -0800
 Subject: [PATCH] [Project Incubator] The matchvalue attribute on <input>
@@ -24,10 +24,10 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../blink/renderer/core/dom/element.cc        |   4 +
- .../core/html/forms/html_input_element.cc     | 143 ++++
+ .../core/html/forms/html_input_element.cc     | 145 ++++
  .../core/html/forms/html_input_element.h      |  17 +
  .../core/html/forms/html_input_element.idl    |   2 +
- .../renderer/core/html/forms/input_type.cc    |   7 +
+ .../renderer/core/html/forms/input_type.cc    |  28 +
  .../core/html/forms/listed_element.cc         |   8 +
  .../renderer/core/html/forms/listed_element.h |   2 +
  .../core/html/forms/validity_state.cc         |   4 +
@@ -50,7 +50,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../validation-message.optional.html          |  63 ++
  .../matchvalue-attribute/validity.html        | 643 ++++++++++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 30 files changed, 2770 insertions(+)
+ 30 files changed, 2793 insertions(+)
  create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/matchvalue-attribute/baseline-passes.json
@@ -131,7 +131,7 @@ index 31202e2644b58..45e9b2cea9dac 100644
      return true;
    }
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..33a946877f142 100644
+index 33f5d0b637b86..0f74957d08ad6 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -150,6 +150,46 @@ class ListAttributeTargetObserver : public IdTargetObserver {
@@ -190,7 +190,7 @@ index 33f5d0b637b86..33a946877f142 100644
    visitor->Trace(image_loader_);
    visitor->Trace(nearest_ancestor_select_);
    visitor->Trace(nearest_ancestor_select_child_);
-@@ -251,6 +293,93 @@ bool HTMLInputElement::PatternMismatch() const {
+@@ -251,6 +293,95 @@ bool HTMLInputElement::PatternMismatch() const {
    return input_type_->PatternMismatch(Value());
  }
  
@@ -231,7 +231,9 @@ index 33f5d0b637b86..33a946877f142 100644
 +
 +bool HTMLInputElement::ValueMismatch() const {
 +  HTMLInputElement* target = MatchedControl();
-+  return target && Value() != target->Value();
++  // A control that was never given a value has a null value; it is the empty
++  // string for the comparison (#value-mismatch: empty and empty match).
++  return target && !EqualIgnoringNullity(Value(), target->Value());
 +}
 +
 +void HTMLInputElement::MatchValueTargetChanged() {
@@ -284,7 +286,7 @@ index 33f5d0b637b86..33a946877f142 100644
  bool HTMLInputElement::TooLong(const String& value,
                                 NeedsToCheckDirtyFlag check) const {
    return input_type_->TooLong(value, check);
-@@ -681,6 +810,9 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+@@ -681,6 +812,9 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
    DidUpdateValue();
  
    SetNeedsValidityCheck();
@@ -294,7 +296,7 @@ index 33f5d0b637b86..33a946877f142 100644
    if ((could_be_successful_submit_button || CanBeSuccessfulSubmitButton()) &&
        formOwner() && isConnected())
      formOwner()->InvalidateDefaultButtonStyle();
-@@ -959,6 +1091,7 @@ void HTMLInputElement::ParseAttribute(
+@@ -959,6 +1093,7 @@ void HTMLInputElement::ParseAttribute(
      }
      DidUpdateValue();
      SetNeedsValidityCheck();
@@ -302,7 +304,7 @@ index 33f5d0b637b86..33a946877f142 100644
      input_type_->WarnIfValueIsInvalidAndElementIsVisible(value);
      input_type_->InRangeChanged();
      if (input_type_view_->HasCreatedShadowSubtree() ||
-@@ -1046,6 +1179,9 @@ void HTMLInputElement::ParseAttribute(
+@@ -1046,6 +1181,9 @@ void HTMLInputElement::ParseAttribute(
      input_type_view_->StepAttributeChanged();
      SetNeedsValidityCheck();
      UseCounter::Count(GetDocument(), WebFeature::kStepAttribute);
@@ -312,7 +314,7 @@ index 33f5d0b637b86..33a946877f142 100644
    } else if (name == html_names::kPatternAttr) {
      SetNeedsValidityCheck();
      UseCounter::Count(GetDocument(), WebFeature::kPatternAttribute);
-@@ -1162,6 +1298,7 @@ void HTMLInputElement::ResetImpl() {
+@@ -1162,6 +1300,7 @@ void HTMLInputElement::ResetImpl() {
    if (input_type_->GetValueMode() == ValueMode::kValue) {
      SetNonDirtyValue(DefaultValue());
      SetNeedsValidityCheck();
@@ -320,7 +322,7 @@ index 33f5d0b637b86..33a946877f142 100644
    } else if (input_type_->GetValueMode() == ValueMode::kFilename) {
      SetNonDirtyValue(String());
      SetNeedsValidityCheck();
-@@ -1497,6 +1634,7 @@ void HTMLInputElement::SetNonAttributeValue(const String& sanitized_value) {
+@@ -1497,6 +1636,7 @@ void HTMLInputElement::SetNonAttributeValue(const String& sanitized_value) {
    has_dirty_value_ = true;
    DidUpdateValue();
    SetNeedsValidityCheck();
@@ -328,7 +330,7 @@ index 33f5d0b637b86..33a946877f142 100644
    input_type_->InRangeChanged();
  }
  
-@@ -1596,6 +1734,7 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
+@@ -1596,6 +1736,7 @@ void HTMLInputElement::SetValueFromRenderer(const String value) {
    NotifyFormStateChanged();
  
    SetNeedsValidityCheck();
@@ -336,7 +338,7 @@ index 33f5d0b637b86..33a946877f142 100644
  
    // Clear autofill flag (and yellow background) on user edit.
    SetAutofillState(WebAutofillState::kNotFilled);
-@@ -1999,10 +2138,12 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
+@@ -1999,10 +2140,12 @@ Node::InsertionNotificationRequest HTMLInputElement::InsertedInto(
    }
    if (insertion_point.isConnected()) {
      ResetListAttributeTargetObserver();
@@ -349,7 +351,7 @@ index 33f5d0b637b86..33a946877f142 100644
    LogAddElementIfIsolatedWorldAndInDocument("input", html_names::kTypeAttr,
                                              html_names::kFormactionAttr);
  
-@@ -2060,6 +2201,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -2060,6 +2203,8 @@ void HTMLInputElement::RemovedFrom(ContainerNode& insertion_point) {
    TextControlElement::RemovedFrom(insertion_point);
    DCHECK(!isConnected());
    SetListAttributeTargetObserver(nullptr);
@@ -421,16 +423,44 @@ index aed36b56fff9a..638590f0911b3 100644
      [CEReactions, RaisesException=Setter] attribute long maxLength;
      [CEReactions, Reflect] attribute DOMString min;
 diff --git a/third_party/blink/renderer/core/html/forms/input_type.cc b/third_party/blink/renderer/core/html/forms/input_type.cc
-index 3c90e884da172..a9ce0461b13b7 100644
+index 3c90e884da172..a14dec9dae1f2 100644
 --- a/third_party/blink/renderer/core/html/forms/input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/input_type.cc
-@@ -655,6 +655,13 @@ std::pair<String, String> InputType::ValidationMessage(
+@@ -78,6 +78,7 @@
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/text/platform_locale.h"
+ #include "third_party/blink/renderer/platform/text/text_break_iterator.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ 
+ namespace blink {
+ 
+@@ -655,6 +656,33 @@ std::pair<String, String> InputType::ValidationMessage(
                            g_empty_string);
    }
  
 +  if (GetElement().ValueMismatch()) {
-+    // TODO: arronei: English only. A real implementation adds a localized
-+    // IDS_FORM_VALIDATION_VALUE_MISMATCH string.
++    // TODO: arronei: English only. A real implementation adds localized
++    // IDS_FORM_VALIDATION_VALUE_MISMATCH(_WITH_NAME) strings.
++    // The spec lets the message name the matched control by its accessible
++    // name (#the-validitystate-flag). TODO: arronei: this approximates the
++    // accessible name with the first label's text, and names nothing when
++    // aria-label or aria-labelledby would take precedence.
++    HTMLInputElement* matched = GetElement().MatchedControl();
++    if (matched &&
++        !matched->FastHasAttribute(html_names::kAriaLabelAttr) &&
++        !matched->FastHasAttribute(html_names::kAriaLabelledbyAttr)) {
++      LabelsNodeList* labels = matched->labels();
++      if (labels && labels->length()) {
++        String name = labels->item(0)->textContent().SimplifyWhiteSpace();
++        if (!name.empty()) {
++          StringBuilder message;
++          message.Append("This doesn't match ");
++          message.Append(name);
++          message.Append(".");
++          return std::make_pair(message.ToString(), g_empty_string);
++        }
++      }
++    }
 +    return std::make_pair(String("Please enter the same value again."),
 +                          g_empty_string);
 +  }

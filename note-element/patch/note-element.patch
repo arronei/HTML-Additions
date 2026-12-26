@@ -18,6 +18,7 @@ Tests in wpt_internal/note-element.
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
  .../public/devtools_protocol/domains/DOM.pdl  |   2 +
+ .../core/css/counters_attachment_context.cc   |   5 +
  .../core/css/css_identifier_value_mappings.h  |   7 +
  .../renderer/core/css/css_properties.json5    |   5 +
  .../blink/renderer/core/css/css_selector.cc   |  23 +
@@ -30,17 +31,18 @@ Tests in wpt_internal/note-element.
  .../blink/renderer/core/css/rule_set.cc       |   2 +
  .../renderer/core/css/selector_checker.cc     |   2 +
  .../blink/renderer/core/css/style_engine.cc   |   7 +
- .../blink/renderer/core/dom/document.cc       |   4 +-
- .../blink/renderer/core/dom/element.cc        |  24 +-
+ .../blink/renderer/core/dom/document.cc       |  72 +-
+ .../blink/renderer/core/dom/element.cc        |  31 +-
  .../core/dom/layout_tree_builder_traversal.cc |  26 +-
  third_party/blink/renderer/core/dom/node.h    |  11 +
  .../blink/renderer/core/dom/pseudo_element.cc |  31 +-
  .../renderer/core/dom/pseudo_element_data.h   |   6 +
+ .../blink/renderer/core/dom/tree_scope.cc     |   7 +
  .../renderer/core/editing/frame_selection.cc  |  32 +-
  .../blink/renderer/core/html/build.gni        |   4 +
  .../renderer/core/html/html_note_element.cc   | 764 ++++++++++++++++++
  .../renderer/core/html/html_note_element.h    | 136 ++++
- .../renderer/core/html/html_notes_element.cc  |  68 ++
+ .../renderer/core/html/html_notes_element.cc  |  75 ++
  .../renderer/core/html/html_notes_element.h   |  35 +
  .../renderer/core/html/html_tag_names.json5   |  14 +
  .../renderer/core/html/resources/html.css     |  31 +
@@ -59,7 +61,7 @@ Tests in wpt_internal/note-element.
  .../accessibility/ax_object_cache_impl.cc     |  12 +
  .../platform/runtime_enabled_features.json5   |  14 +
  .../note-element/accessibility.html           | 117 +++
- .../wpt_internal/note-element/calls.html      | 220 +++++
+ .../wpt_internal/note-element/calls.html      | 242 ++++++
  .../note-element/copying.https.html           | 125 +++
  .../wpt_internal/note-element/dom.html        | 114 +++
  .../wpt_internal/note-element/dynamic.html    | 259 ++++++
@@ -80,7 +82,7 @@ Tests in wpt_internal/note-element.
  .../note-element/resources/fixture.js         |  19 +
  .../note-element/resources/helpers.js         |  83 ++
  tools/metrics/histograms/enums.xml            |   2 +
- 66 files changed, 4312 insertions(+), 25 deletions(-)
+ 68 files changed, 4428 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_note_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_notes_element.cc
@@ -465,7 +467,7 @@ index 6ddb9b383ea31..a7d64fc71250c 100644
  }
  
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index 975bdf096b6c0..318502611972e 100644
+index 975bdf096b6c0..05567ee7480bc 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -2748,7 +2748,9 @@ static void AssertLayoutTreeUpdatedForPseudoElements(const Element& element) {
@@ -479,8 +481,97 @@ index 975bdf096b6c0..318502611972e 100644
    for (auto pseudo_id : pseudo_ids) {
      if (const PseudoElement* pseudo_element =
              element.GetPseudoElement(pseudo_id)) {
+@@ -3434,6 +3436,16 @@ void Document::ScheduleFocusFixupCheck() {
+ void Document::ClearFocusedElementTimerFired(TimerBase*) {
+   UpdateStyleAndLayoutTree();
+ 
++  // Project Incubator: the call or marker of a note goes away when the note
++  // stops being rendered, and Element::blur() does nothing for an element that
++  // is out of the tree. Its focus is dropped, as for an element that is removed.
++  // https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++  if (focused_element_ && focused_element_->IsFootnotePseudoElement() &&
++      !focused_element_->isConnected()) {
++    ClearFocusedElement(BlurEventBehavior::kDropWhenRemoving);
++    return;
++  }
++
+   if (focused_element_ && !focused_element_->IsFocusable())
+     focused_element_->blur();
+ }
+@@ -6114,6 +6126,54 @@ void Document::SetLastFocusType(mojom::blink::FocusType last_focus_type) {
+   last_focus_type_ = last_focus_type;
+ }
+ 
++// Project Incubator: the call or marker of a note had the focus when it was
++// disposed. It has no parent any more, so the elements that match :focus or
++// :focus-within for it can't be found from it. No element has the focus here, so
++// every element that still matches does so for the call or marker.
++// Returns the innermost of them, which the call or marker was in.
++// https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++static Element* ClearFocusStateOfDisposedPseudoElement(Document& document) {
++  DCHECK(!document.FocusedElement());
++  // :focus-within can end at an element in the top layer.
++  Element* result = nullptr;
++  HeapVector<Member<Element>> roots(document.TopLayerElements());
++  roots.push_back(document.documentElement());
++  for (Element* root : roots) {
++    if (!root || !root->HasFocusWithin()) {
++      continue;
++    }
++    Element* innermost = root;
++    for (Element* next = root; next;) {
++      innermost = next;
++      next = nullptr;
++      for (Node& child : FlatTreeTraversal::ChildrenOf(*innermost)) {
++        auto* child_element = DynamicTo<Element>(child);
++        if (child_element && child_element->HasFocusWithin()) {
++          next = child_element;
++          break;
++        }
++      }
++    }
++    innermost->SetHasFocusWithinUpToAncestor(
++        /*has_focus_within=*/false, /*ancestor=*/nullptr,
++        /*need_snap_container_search=*/false);
++    // A shadow host matches :focus for an element in its shadow tree.
++    // The innermost element is one if what was in its shadow tree is gone.
++    // TODO: arronei: a host that was itself removed since keeps :focus.
++    for (Element* element = innermost; element;
++         element = element->OwnerShadowHost()) {
++      if (element->IsFocused()) {
++        element->SetFocused(false, mojom::blink::FocusType::kNone,
++                            BlurEventBehavior::kDropWhenRemoving);
++      }
++    }
++    if (!result) {
++      result = innermost;
++    }
++  }
++  return result;
++}
++
+ bool Document::SetFocusedElement(Element* new_focused_element,
+                                  const FocusParams& params) {
+   DCHECK(!lifecycle_.InDetach());
+@@ -6166,6 +6226,16 @@ bool Document::SetFocusedElement(Element* new_focused_element,
+                                     params.blur_event_behavior);
+     old_focused_element->SetHasFocusWithinUpToAncestor(
+         false, ancestor, /*need_snap_container_search=*/true);
++    if (old_focused_element->IsFootnotePseudoElement() &&
++        !old_focused_element->isConnected()) [[unlikely]] {
++      Element* container = ClearFocusStateOfDisposedPseudoElement(*this);
++      // If the call or marker was the starting point too, Tab goes on from
++      // what it was in.
++      if (sequential_focus_navigation_starting_point_ &&
++          !sequential_focus_navigation_starting_point_->IsConnected()) {
++        SetSequentialFocusNavigationStartingPoint(container);
++      }
++    }
+ 
+     DisplayLockUtilities::ElementLostFocus(old_focused_element);
+ 
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 31202e2644b58..ceb398cd7c40e 100644
+index 31202e2644b58..8ce5fe46a1431 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
 @@ -236,6 +236,7 @@
@@ -525,7 +616,21 @@ index 31202e2644b58..ceb398cd7c40e 100644
      // ::scroll-marker-group is generated based on the scroll-marker-group
      // property.
      if (has_pseudos || (style && style->HasScrollMarkerGroupBefore())) {
-@@ -6627,7 +6641,10 @@ void Element::RebuildLayoutTree(WhitespaceAttacher& whitespace_attacher) {
+@@ -6151,6 +6165,13 @@ StyleRecalcChange Element::RecalcOwnStyle(
+     // element traversal to properly populate the pseudo-element's subtree.
+     diff = std::max(diff, ComputedStyle::Difference::kPseudoElementStyle);
+   }
++  // Project Incubator: ::footnote-call and ::footnote-marker aren't among the
++  // pseudo-elements that ComputedStyle tracks, so a rule for one of them
++  // doesn't change the note's own style. Restyle them whenever the note is.
++  // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
++  if (new_style && IsA<HTMLNoteElement>(this)) {
++    diff = std::max(diff, ComputedStyle::Difference::kPseudoElementStyle);
++  }
+ 
+   if (old_style && old_style->IsEnsuredInDisplayNone()) {
+     // Make sure we traverse children for clearing ensured computed styles
+@@ -6627,7 +6648,10 @@ void Element::RebuildLayoutTree(WhitespaceAttacher& whitespace_attacher) {
        if (has_pseudo_elements) {
          RebuildPseudoElementLayoutTree(kPseudoIdCheckMark, *child_attacher);
          RebuildPseudoElementLayoutTree(kPseudoIdBefore, *child_attacher);
@@ -536,7 +641,7 @@ index 31202e2644b58..ceb398cd7c40e 100644
          RebuildPseudoElementLayoutTree(kPseudoIdScrollMarkerGroupBefore,
                                         local_attacher);
          RebuildPseudoElementLayoutTree(kPseudoIdBackdrop, *child_attacher);
-@@ -11552,7 +11569,10 @@ PseudoElement* Element::UpdatePseudoElement(
+@@ -11552,7 +11576,10 @@ PseudoElement* Element::UpdatePseudoElement(
        if (element->NeedsReattachLayoutTree() &&
            !PseudoElementLayoutObjectIsNeeded(
                pseudo_id, element->GetComputedStyle(), this)) {
@@ -548,7 +653,7 @@ index 31202e2644b58..ceb398cd7c40e 100644
            // Pseudo-element still needed even if no layout object required
            // in cases where there is a running animation. Otherwise the
            // pseudo popping back into existence would cause animations to
-@@ -12196,7 +12216,7 @@ bool Element::HasSiblingBoxPseudoElements() const {
+@@ -12196,7 +12223,7 @@ bool Element::HasSiblingBoxPseudoElements() const {
         {kPseudoIdInterestButton, kPseudoIdScrollButtonBlockStart,
          kPseudoIdScrollButtonInlineStart, kPseudoIdScrollButtonInlineEnd,
          kPseudoIdScrollButtonBlockEnd, kPseudoIdScrollMarkerGroupAfter,
@@ -862,7 +967,7 @@ index 4f06276fb30f3..d8b8889d97592 100644
    "html_object_element.cc",
 diff --git a/third_party/blink/renderer/core/html/html_note_element.cc b/third_party/blink/renderer/core/html/html_note_element.cc
 new file mode 100644
-index 0000000000000..801fe623ad231
+index 0000000000000..a29b89bda1075
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_note_element.cc
 @@ -0,0 +1,764 @@
@@ -1621,7 +1726,7 @@ index 0000000000000..801fe623ad231
 +                                               : kPseudoIdFootnoteCall);
 +    if (other) {
 +      other->Focus(FocusParams(
-+          SelectionBehaviorOnFocus::kNone, mojom::blink::FocusType::kNone,
++          SelectionBehaviorOnFocus::kRestore, mojom::blink::FocusType::kNone,
 +          nullptr, FocusOptions::Create(), FocusTrigger::kUserGesture));
 +    }
 +    event.SetDefaultHandled();
@@ -1774,16 +1879,18 @@ index 0000000000000..7832c7f1e24a1
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_NOTE_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/html_notes_element.cc b/third_party/blink/renderer/core/html/html_notes_element.cc
 new file mode 100644
-index 0000000000000..4d9d7c717c3cb
+index 0000000000000..f9d126e985649
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_notes_element.cc
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,75 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/html_notes_element.h"
 +
++#include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
++#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
 +#include "third_party/blink/renderer/core/html/html_note_element.h"
 +#include "third_party/blink/renderer/core/html_names.h"
@@ -1815,9 +1922,14 @@ index 0000000000000..4d9d7c717c3cb
 +    for (HTMLNoteElement* note : HTMLNoteElement::FootnotesShownAt(*this)) {
 +      note->DetachFootnoteBox();
 +    }
++  } else if (AXObjectCache* cache = GetDocument().ExistingAXObjectCache()) {
++    // The footnote boxes are destroyed with this box, and RemovedFrom() makes
++    // the footnotes attach to their new notes areas. The notes aren't in this
++    // element, so nothing else removes the accessibility objects of the boxes.
++    for (HTMLNoteElement* note : HTMLNoteElement::FootnotesShownAt(*this)) {
++      cache->RemoveSubtree(note);
++    }
 +  }
-+  // Otherwise the footnote boxes are destroyed with this box, and
-+  // RemovedFrom() makes the footnotes attach to their new notes areas.
 +  HTMLElement::DetachLayoutTree(reason);
 +}
 +
@@ -2533,10 +2645,10 @@ index 0000000000000..bcd34ba88d696
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/note-element/calls.html b/third_party/blink/web_tests/wpt_internal/note-element/calls.html
 new file mode 100644
-index 0000000000000..693921df1c264
+index 0000000000000..cab859a09d807
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/note-element/calls.html
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,242 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>note element: the call and the marker</title>
@@ -2584,6 +2696,28 @@ index 0000000000000..693921df1c264
 +    assert_near(box($('#p')).height, box($('#reference')).height,
 +      'the call has vertical-align: super and line-height: normal, so its line is as high as a line with the same text in an element with those styles (#user-agent-styles)');
 +  }, 'a footnote has a call where the note was written, showing the note mark');
++
++  promise_test(async (t) => {
++    const $ = await fixture(t, `
++      <article id="article" style="font-size: 16px">
++        <p style="font-size: 48px"><span id="b">Before</span><note id="n" style="font-size: 160px">Large.</note><span id="a">after</span></p>
++        <p style="font-size: 48px"><span id="b2">Before</span><note id="n2">Inherits.</note><span id="a2">after</span></p>
++        <p id="reference"><span id="large" style="font-size: 160px"><span id="ref" class="like-call">1</span></span>
++          <span style="font-size: 48px"><span id="ref2" class="like-call">2</span></span></p>
++      </article>`);
++    assert_shown_as_footnote($('#n'), $('#reference'));
++    assert_greater_than(box($('#ref')).width, 2 * box($('#ref2')).width, 'precondition: the two sizes are far apart');
++    const check = (when) => {
++      assert_near(gap($('#b'), $('#a')), box($('#ref')).width,
++        `the call inherits from the note, so its font-size: smaller is relative to the note's 160px, not to the paragraph's 48px, ${when} (#calls-and-markers)`);
++      assert_near(gap($('#b2'), $('#a2')), box($('#ref2')).width,
++        `a note with no size of its own inherits the paragraph's 48px where it was written, and its call is relative to that, ${when} (#calls-and-markers, #footnote-presentation)`);
++    };
++    check('at first');
++    $('#article').append(document.createElement('span'));
++    await rendered();
++    check('and after a change elsewhere in the page');
++  }, 'the call\'s size is relative to the note\'s font size, not to that of the text around it');
 +
 +  promise_test(async (t) => {
 +    const $ = await fixture(t, `
@@ -5431,6 +5565,40 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
+diff --git a/third_party/blink/renderer/core/css/counters_attachment_context.cc b/third_party/blink/renderer/core/css/counters_attachment_context.cc
+index a94c6e8a891e1..9dea864953859 100644
+--- a/third_party/blink/renderer/core/css/counters_attachment_context.cc
++++ b/third_party/blink/renderer/core/css/counters_attachment_context.cc
+@@ -45,6 +45,11 @@ bool IsForbiddenForCounter(PseudoId style_type) {
+     case kPseudoIdMarker:
+     case kPseudoIdScrollMarkerGroup:
+     case kPseudoIdScrollMarker:
++    // Project Incubator: the footnote counter is the note number in a note's
++    // call and marker.
++    // https://arronei.github.io/HTML-Additions/note-element/spec/#calls-and-markers
++    case kPseudoIdFootnoteCall:
++    case kPseudoIdFootnoteMarker:
+       return false;
+     default:
+       return true;  // Counters are forbidden from all other pseudo
+diff --git a/third_party/blink/renderer/core/dom/tree_scope.cc b/third_party/blink/renderer/core/dom/tree_scope.cc
+index e3bc57b635ecb..c81dbaf0d9721 100644
+--- a/third_party/blink/renderer/core/dom/tree_scope.cc
++++ b/third_party/blink/renderer/core/dom/tree_scope.cc
+@@ -787,6 +787,13 @@ Element* TreeScope::AdjustedFocusedElement(bool is_pseudo_allowed) const {
+     // https://drafts.csswg.org/css-overflow-5/#active-element
+     element = &scroll_marker->ScrollMarkerGroup()->UltimateOriginatingElement();
+   } else if (auto* maybe_pseudo = DynamicTo<PseudoElement>(element)) {
++    if (!maybe_pseudo->parentElement()) {
++      // Project Incubator: the call or marker of a note that had the focus went
++      // away, such as when the note stopped being rendered. The document clears
++      // its focused element in ClearFocusedElementTimerFired().
++      // https://arronei.github.io/HTML-Additions/note-element/spec/#focus-and-activation
++      return nullptr;
++    }
+     element = &maybe_pseudo->UltimateOriginatingElement();
+   }
+ 
 -- 
 2.54.0.windows.1
 

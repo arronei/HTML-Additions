@@ -25,7 +25,7 @@ function swCrossOriginFragment(html, options = {}) {
 }
 
 // Registers the worker, waits until it is active, and unregisters it when the subtest ends. Resolves with
-//   requests(): the requests the worker has seen, as a promise for [{ url, mode, credentials, destination, method }];
+//   requests(): the requests the worker has seen, as a promise for [{ url, mode, credentials, destination, method, cache }];
 //   requestsFor(url): those for exactly that URL (compared without a #fragment);
 //   release(name): sends the responses held with hold=name (all held responses when name is omitted).
 async function serviceWorker(t) {

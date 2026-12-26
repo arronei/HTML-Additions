@@ -21,6 +21,7 @@ headers, footers, and navigation without a build step or script:
 - Requests use CORS, relative URLs in the fragment resolve against the page, and nested includes stop at a repeated
   URL. A browser may also stop at a depth of its own choosing; the spec gives no number.
 - Style sheets in a sanitized fragment from another origin apply only inside the include, as if wrapped in `@scope`.
+- Includes inside a fragment from another origin load without the user's cookies, so it can't bring in their signed-in pages.
 - Fragments are `text/html` and always UTF-8. A browser may insert a fragment as it arrives, or all at once.
 - `include` is an ordinary element to the parser, so it can't be used in `<head>` or directly inside a `<table>`.
 - `DOMContentLoaded` doesn't wait for includes, and `setHTML()` removes `<include>` by default.

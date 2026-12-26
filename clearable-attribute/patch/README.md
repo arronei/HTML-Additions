@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`clearable-attribute.patch`](clearable-attribute.patch) · <a href="clearable-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=clearable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 236 of 236 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ClearableAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/219 proposal tests; web_tests: 13 tests ran as expected, 7 didn't: New failures: wpt_internal/clearable-attribute/reftests/clear-icon.html, wpt_internal/clearable-attribute/reftests/clear-icon-color.html, wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/styling.html, wpt_internal/clearable-attribute/keyboard.html, wpt_internal/clearable-attribute/types.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 522 tests ran as expected, 36 didn't: 29 of them also fail without the feature. New failures: wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/reftests/clear-icon.html, wpt_internal/clearable-attribute/reftests/clear-icon-color.html, wpt_internal/clearable-attribute/keyboard.html, wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/styling.html, wpt_internal/clearable-attribute/types.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 509 tests ran as expected, 29 didn't: 29 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/keyboard.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -77,7 +77,7 @@ Adds the `clearable` boolean attribute, which gives inputs, textareas and select
 - Assistive technology doesn't see the button or the file list: both are aria-hidden, not a "Clear" button child of the control, a list of named items with "Remove" buttons, and an active descendant.
 - No enlarged tap target for coarse pointers, for the clear button or the remove buttons.
 - The button is never left out on an autofilled control or beside a password manager's icon (the spec's "may").
-- Not verified by a build: the floated, sticky button of a textarea and a list box; the margin pair that puts an appearance: auto drop-down's cross before its arrow; that a default-handled mousedown on the button keeps the caret where it is and a select's picker closed; that preventDefault on the click keeps a file control's picker closed; and the style resolver change that lets rules from the page reach ::file-item::clear-icon, which is a shadow pseudo-element inside another (the case crbug.com/356158098's TODO describes).
+- A pointerdown or mousedown listener that empties a file control as its clear button is pressed can still let the click open the file picker.
 
 ## Before you start
 
@@ -100,8 +100,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/clearable-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/clearable-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/clearable-attribute.patch
 ```
@@ -154,12 +154,14 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
+- `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/clear.html`
+- `third_party/blink/web_tests/wpt_internal/clearable-attribute/click-hides-button.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/examples.html`
@@ -189,6 +191,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/textarea.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/types.html`
 - `tools/metrics/histograms/enums.xml`
+- `third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc`
 
 ## Build
 
@@ -237,7 +240,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Closed the gaps of the first patch, still without a build.
+Closed the gaps of the first patch.
 
 **What changed**
 

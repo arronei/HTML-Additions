@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`autosave-attribute.patch`](autosave-attribute.patch) · <a href="autosave-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=autosave-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
 | Runtime flag | `AutosaveAttribute` |
 
 ## Checks
@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 145/169 proposal tests; web_tests: 6 tests ran as expected, 6 didn't: New failures: wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-timing.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/keys.html, wpt_internal/autosave-attribute/restore-values.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 295 tests ran as expected, 9 didn't: 3 of them also fail without the feature. New failures: wpt_internal/autosave-attribute/keys.html, wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-values.html, wpt_internal/autosave-attribute/restore-timing.html | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 199/199 proposal tests; web_tests: 10 tests ran as expected, 4 didn't: New failures: wpt_internal/autosave-attribute/restore-values.html, wpt_internal/autosave-attribute/restore.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/stale.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 299 tests ran as expected, 7 didn't: 3 of them also fail without the feature. New failures: wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-values.html, wpt_internal/autosave-attribute/restore.html, wpt_internal/autosave-attribute/stale.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 289 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -93,8 +93,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/autosave-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/autosave-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/autosave-attribute.patch
 ```

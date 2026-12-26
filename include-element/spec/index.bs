@@ -285,7 +285,14 @@ Each <{include}> element has:
 
 * An <dfn for=include>include URL</dfn>, a [=URL=] or null, initially null. It is the URL whose
     content the element last inserted.
+* A <dfn for=include>cross-origin content</dfn> [=boolean=], initially false. It is true if the
+    content the element last inserted came from another origin.
+* A <dfn for=include>loads without credentials</dfn> [=boolean=], initially false. It is true for an
+    include that arrived in a fragment from another origin, wherever it is moved later.
 * A <dfn for=include>fetch controller</dfn>, a [=fetch controller=] or null, initially null.
+
+[=Clone a node|Cloning=] an <{include}> element copies its [=include/cross-origin content=] and
+[=include/loads without credentials=] booleans, and nothing else of this state.
 
 The <dfn export>include depth limit</dfn> is an [=implementation-defined=] number of <{include}>
 ancestors beyond which an include doesn't load. A user agent may have no limit. This
@@ -341,6 +348,14 @@ stop it from [=delay the load event|delaying the load event=].
         is the empty string, [=request/mode=] is "<code>cors</code>", and
         [=request/credentials mode=] is "<code>same-origin</code>".
 
+    1. If |element|'s [=include/loads without credentials=] is true, or |element| [=is inside
+        cross-origin content=], then set |request|'s [=request/credentials mode=] to "<code>omit</code>" and its [=request/cache mode=] to
+        "<code>no-store</code>".
+
+        Note: A fragment from another origin can then nest includes, but it can't bring in a page
+        of this site as the signed-in user sees it, not even one that an earlier request with
+        cookies left in the HTTP cache. See [[#security-privacy]].
+
     1. Set |element|'s [=include/fetch controller=] to the result of [=fetching=] |request|, with
         <i>[=fetch/processResponseConsumeBody=]</i> set to the following steps given a [=response=]
         |response| and null, failure, or a [=byte sequence=] |bodyBytes|:
@@ -379,14 +394,24 @@ stop it from [=delay the load event|delaying the load event=].
     of the following is true:
 
     * The user agent has an [=include depth limit=], and |element| has at least that many
-        [=ancestor|ancestors=] that are <{include}> elements.
-    * One of |element|'s [=ancestor|ancestors=] is an <{include}> element whose [=include/include URL=]
+        [=shadow-including ancestors=] that are <{include}> elements.
+    * One of |element|'s [=shadow-including ancestors=] is an <{include}> element whose [=include/include URL=]
         [=url/equals=] |url|.
 
     Note: Included content is inserted as the <{include}> element's children, so an include inside a
     fragment is a [=descendant=] of the include that loaded it. A fragment that includes itself
     stops at the second level, and a chain of different fragments stops at the user agent's
     [=include depth limit=], if it has one.
+</div>
+
+<div algorithm>
+    An <{include}> element |element| <dfn>is inside cross-origin content</dfn> if one of |element|'s
+    [=shadow-including ancestors=] is an <{include}> element whose [=include/cross-origin content=]
+    is true.
+
+    Note: Any ancestor counts, not only the nearest include. If a fragment from another origin
+    includes a page of this site, and that page has includes of its own, those also load without
+    credentials.
 </div>
 
 <div algorithm>
@@ -502,10 +527,17 @@ deeply nested, has loaded or failed.
         <{link}> element among the [=descendants=] of |fragment|, set its
         [=scoped to its include=] flag.
 
-    1. Set |element|'s [=include/include URL=] to |url|.
+    1. If |crossOrigin| is true, |element|'s [=include/loads without credentials=] is true, or
+        |element| [=is inside cross-origin content=], then set [=include/loads without credentials=]
+        to true for each <{include}> element among the [=descendants=] of |fragment|, and, in the
+        same way, among those of the template contents of each <{template}> element there.
+
+    1. Set |element|'s [=include/include URL=] to |url|, and its [=include/cross-origin content=] to
+        |crossOrigin|.
 
         Note: This happens before the content is inserted, so that includes inside it, which start
-        loading as they're inserted, can tell that they're [=is a repeated include|repeated=].
+        loading as they're inserted, can tell that they're [=is a repeated include|repeated=] or
+        [=is inside cross-origin content|inside cross-origin content=].
 
     1. [=Replace all=] with |fragment| within |element|.
 
@@ -524,6 +556,9 @@ as the parser does for a page, instead of waiting for the whole response. It nee
     inserted.
 * When the URL has a fragment, the user agent waits until the target element can't be the wrong
     one, which in practice is until the response is complete.
+* The element's [=include/include URL=] and [=include/cross-origin content=], and the
+    [=include/loads without credentials=] of the includes in a piece, are set before the piece is
+    inserted.
 * <code>load</code> fires once, when everything is in. If the response fails after insertion has
     begun, what was inserted stays, and <code>error</code> fires.
 
@@ -744,8 +779,8 @@ them as follows:
     <code>style</code> attributes. From the page's own origin they can restyle the whole page. From
     another origin, style sheets are scoped to the include ([[#scoped-styles]]), so they can't
     restyle the rest of the page. Scoping limits what a rule can match, not what its selector can
-    test: a scoped rule can still look at the include's ancestors, and CSS can leak what it sees
-    through URLs. Include fragments from sources you trust.
+    test: a scoped rule can still look at the include's ancestors and, with <code>:has()</code>, at
+    the rest of the page, and CSS can leak what it sees through URLs. Include fragments from sources you trust.
 * **The <code>unsafe</code> attribute.** It inserts the fragment as written and runs its scripts,
     with the page's origin, as if the page had included the scripts itself. Use it only for
     fragments from a source the author controls. Content Security Policy still applies to the
@@ -756,6 +791,15 @@ them as follows:
 * **Origins.** The request uses CORS. A fragment on another origin must opt in with
     <code>Access-Control-Allow-Origin</code>, and credentials are sent only to the page's own
     origin. The page can read nothing that <code>fetch()</code> couldn't already read.
+* **Includes inside a fragment from another origin.** They load without credentials, and without the
+    HTTP cache, also when their URL is on the page's own origin and at any depth. Otherwise such a
+    fragment could include, for example, <code>/account</code>, and read the signed-in user's page
+    with its own style sheets, whose selectors match everything inside the include. It can still
+    include what this site shows to anyone who isn't signed in. A site that recognizes its users by
+    their network address, or whose service worker answers with stored signed-in pages, isn't
+    protected by this. Neither is signed-in content that the page itself already shows. A page that
+    serializes such a fragment and parses it again, as with <code>innerHTML</code>, makes new
+    includes, which load with credentials. See [[#alt-cross-origin-nesting]].
 * **Content type.** Only responses with an [=HTML MIME type=] are inserted. A JSON file or an image
     with an include pointed at it fails. Fragments are served as <code>text/html</code>, so that any
     HTML file on any static host works with no server setup; see [[#alt-mime-type]].
@@ -1043,6 +1087,19 @@ A sanitized fragment from another origin has its style sheets scoped to the incl
 : Keep them, unscoped
 :: The earlier draft, with a warning to include only fragments the author trusts. A fragment could
     restyle or hide the whole page.
+
+<h3 id=alt-cross-origin-nesting>Other answers for includes inside a fragment from another origin</h3>
+
+They load without credentials ([[#updating-the-include]]). Also considered:
+
+: Load them with the user's cookies
+:: The earlier draft. A fragment from another origin could include a page that only the signed-in
+    user can see, and leak parts of it through the URLs in its CSS.
+: Remove them
+:: Simpler, but a widget from another origin couldn't be built from parts of its own.
+: Stop the outer fragment's style sheets at a nested include
+:: Not enough: a rule outside can still test what is inside, as in
+    <code>:scope:has(a[href^="/users/al"])</code>.
 
 <h3 id=alt-iframe>An <code>&lt;iframe></code></h3>
 

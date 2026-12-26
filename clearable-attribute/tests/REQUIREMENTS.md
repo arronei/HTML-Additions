@@ -10,11 +10,11 @@ How it's checked: **automated** (testharness.js, no input), **testdriver** (test
 `tools/run-tests.mjs`), **reftest** (a page that must look like its reference), **manual** (a person, with a page in
 [manual/](manual/) or the [native demo](../demo/)).
 
-Summary: 91 requirements. **75 covered**, **14 partly** (by eye, or in part), **0 gaps**, **1 untestable**, **1 n/a**.
+Summary: 94 requirements. **78 covered**, **14 partly** (by eye, or in part), **0 gaps**, **1 untestable**, **1 n/a**.
 
-Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 221 in 19 files
+Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 238 in 20 files
 (4 of them reftests), and none passes without the feature, so [baseline-passes.json](baseline-passes.json) is empty. There are 4
-manual pages. With the polyfill 171 pass and 50 are expected failures.
+manual pages. With the polyfill 186 pass and 52 are expected failures.
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
 
@@ -55,7 +55,7 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-31 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | A click or tap on the shown button clears; a press or release elsewhere, `click()`, and a click on the label don’t. | pointer.html: "a press on the clear button that is released on the text does not clear", "a press on the text that is released on the clear button does not clear", "a click on the label of a control does not clear it"; clear.html: "a click on the text does not clear", "click() on the control does not clear it" | testdriver | covered |
 | CL-32 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not move the text cursor. | pointer.html: "a click on the clear button does not move the text cursor" | testdriver | covered |
 | CL-33 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not open a date picker. | pointer.html: "type=date: a click on the clear button does not open the picker", "type=time: a click on the clear button does not open the picker", "type=datetime-local: a click on the clear button does not open the picker"; manual/interaction-manual.html step 2 | testdriver + manual | covered (through `:open`, which HTML defines for an open picker) |
-| CL-34 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not open a file picker. | manual/interaction-manual.html step 1; native demo | manual | partly: nothing web-exposed says that a file picker is open |
+| CL-34 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click does not open a file picker. | click-hides-button.html: the 3 "a click listener that … leaves the file picker closed", "the same for a control with a file list"; manual/interaction-manual.html step 1; native demo | testdriver + manual | partly: automated only where a click listener hides the button, through the user activation that opening a picker consumes |
 | CL-35 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | Undo: clearing should be one step. | keyboard.html: "a text control: clearing is one step in the undo history (should)", "a textarea: clearing is one step in the undo history (should)"; manual/interaction-manual.html step 5 | testdriver + manual | covered (a "should": PRECONDITION_FAILED, not FAIL, otherwise) |
 | CL-36 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The button is not part of the tab order. | keyboard.html: the 6 "…: the clear button is not a tab stop" | testdriver | covered |
 | CL-37 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The arrow keys do not reach it, and the editing keys of a text control are unchanged. | keyboard.html: "the arrow keys, Delete, and Backspace edit a text control as before" | testdriver | covered |
@@ -70,7 +70,7 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-46 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | The remove buttons are shown while the clear button is. | file-list.html: "a disabled control shows no remove buttons" | testdriver | covered |
 | CL-47 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | The clear button stays, and clears every file. | file-list.html: "the control's own clear button stays beside the file list, and clears every file"; files.html: "with no active file, Delete clears every file" | testdriver | covered |
 | CL-48 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove step 2: `beforeinput`, with a `dataTransfer` that holds the file alone. | files.html: "removing one file fires the same events as a clear, with their attributes", "beforeinput carries the files about to be removed" | testdriver | covered |
-| CL-49 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove step 3: a cancel, or the file having left the list, stops it. | files.html: "canceling beforeinput keeps the file", "a beforeinput listener that replaces the files stops the removal"; file-list.html: "canceling beforeinput keeps the file whose remove button was clicked" | testdriver | covered |
+| CL-49 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove step 3: a cancel, or the file having left the list, stops it. | files.html: "canceling beforeinput keeps the file", "a beforeinput listener that replaces the files stops the removal"; click-hides-button.html: "a beforeinput listener that changes the type stops the removal"; file-list.html: "canceling beforeinput keeps the file whose remove button was clicked" | testdriver | covered |
 | CL-50 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Remove steps 4–7: only that file goes, the others keep their order, the control is focused, `input` and `change` fire. | file-list.html: "a click on a file's remove button removes that file"; files.html: "the down arrow reaches a file, and Delete removes that file alone", "removing one file fires the same events as a clear, with their attributes" | testdriver | covered |
 | CL-51 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | A click on a remove button removes its file; removing the last leaves the control empty. | file-list.html: "a click on a file's remove button removes that file", "removing the last file with its remove button leaves the control empty" | testdriver | covered |
 | CL-52 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | The remove buttons are not tab stops. | keyboard.html: "a file control with a file list: the clear button is not a tab stop" | testdriver | covered |
@@ -113,6 +113,9 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-89 | [#accessibility-mapping](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#accessibility-mapping) | No separate announcement is made. | manual/assistive-technology-manual.html step 2 | manual | partly: what a screen reader says has no API |
 | CL-90 | [#more-examples](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#more-examples) | The examples do what the spec says. | examples.html: "the first example: every control of the form can be emptied", "the beforeinput example: a page asks before a long draft is thrown away", "the select example", "the example that keeps the cover photo", "the IDL example", "the filter bar example: one input listener hears every clear" | testdriver | covered |
 | CL-91 | [#security-privacy](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#security-privacy) | The events fire only for a clear the user made: a click or a key press that script dispatches clears nothing. | events.html: "a click or a key press that script dispatches does not clear"; clear.html: "click() on the control does not clear it" | testdriver | covered |
+| CL-92 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click fires `click` at the element, and the clear comes after its listeners: canceling it, also on an ancestor, stops the clear, with no `beforeinput`. | events.html: the 5 "…: canceling the click on the clear button stops the clear", "canceling the click in a listener on an ancestor stops the clear" | testdriver | covered, but for a drop-down select, whose button has no standard place |
+| CL-93 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing), [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Canceling `keydown` stops what the key does: Delete and Backspace clear nothing and remove no file, and the arrow keys don’t move the active file. | events.html: the 4 "…: canceling keydown keeps Delete and Backspace from clearing"; files.html: "canceling keydown keeps the active file, and keeps the arrow keys from moving" | testdriver | covered |
+| CL-94 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | A click on a remove button fires `click` at the element, and canceling it keeps the file. | file-list.html: "canceling the click on a file's remove button keeps the file" | testdriver | covered |
 
 ## Changes to existing subtests (approved by the owner 2026-12-23)
 
@@ -135,7 +138,7 @@ subtest, that the button works.
 
 ## Polyfill results
 
-50 expected failures. **Limit of script**: no script can do it, short of fetching and parsing the page's style sheets as text,
+52 expected failures. **Limit of script**: no script can do it, short of fetching and parsing the page's style sheets as text,
 since the browser drops rules with selectors it doesn't know. **Polyfill gap**: a script could, and this one doesn't.
 **Polyfill bug**: the polyfill does something wrong. The numbers are the differences in the
 [polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
@@ -144,11 +147,11 @@ since the browser drops rules with selectors it doesn't know. **Polyfill gap**: 
 | --- | --- | --- |
 | limit of script (18) | events.html "the events of a clear are trusted" | Script can't fire a trusted event (6). |
 | | styling.html, all 8; file-list.html, the 4 "… is a supported selector", "::file-list exists only on a file control with both multiple and clearable", "::file-item::clear-icon styles the remove buttons, and not the clear button of the control"; reftests/clear-icon.html, clear-icon-color.html, clear-icon-select.html | Script can't add a pseudo-element (2). |
-| polyfill gap (25) | types.html "the slot is inside the content box, so a clearable control is no wider"; slot.html "a clearable text control that shows its button is no wider than a plain one", "the text of a textarea is laid out before a slot of 1em, which stays when the button is not shown"; pointer.html "the slot is inside the content box, before the padding and the border"; reftests/slot.html | The slot is extra padding, which an author's padding replaces (1). |
-| | file-list.html, the other 6 | The list is an element after the control, not in its box (9), and the test's padding replaces the slot (1). |
+| polyfill gap (27) | types.html "the slot is inside the content box, so a clearable control is no wider"; slot.html "a clearable text control that shows its button is no wider than a plain one", "the text of a textarea is laid out before a slot of 1em, which stays when the button is not shown"; pointer.html "the slot is inside the content box, before the padding and the border"; reftests/slot.html | The slot is extra padding, which an author's padding replaces (1). |
+| | file-list.html, the other 7 | The list is an element after the control, not in its box (9), and the test's padding replaces the slot (1). |
 | | types.html, the 4 "…: a partial entry is not empty, and is cleared" | `validity.badInput` shows a partial entry, and the polyfill doesn't look (4). |
 | | keyboard.html, the 2 undo subtests | An editing command, not a set value, would keep the history (5). |
-| | select.html, the 3 "a base-select drop-down: …" and "clicking the clear button of a list box deselects every option" | No cross on a list box, and the test's padding replaces a base-select's slot (8). |
+| | select.html, the 3 "a base-select drop-down: …" and "clicking the clear button of a list box deselects every option"; events.html "a list box: canceling the click on the clear button stops the clear" | No cross on a list box, and the test's padding replaces a base-select's slot (8). |
 | | types.html "an unknown type is the Text state, so it has a clear button"; events.html "in a shadow tree, beforeinput and input reach the host, and change does not" | Unknown types and shadow trees are skipped (12). |
 | | pointer.html "in a vertical text field the clear button is at the bottom"; files.html "in a vertical writing mode the arrow keys follow the block axis" | Only horizontal text is handled (13). |
 | polyfill bug (7) | idl.html, the 3 "…: clearable is a Web IDL attribute" | The accessors don't throw for another kind of element (14). |
@@ -201,7 +204,7 @@ subtest that its original passes. Those marked † change the reference model de
 
 ## What was run against what
 
-- **The polyfill** passes 171 of the 221.
+- **The polyfill** passes 186 of the 238.
 - **A reference model**, a scratch copy of the polyfill with its gaps and bugs closed where the tests need it, passes 26 more: the
   partial entries, shadow trees, vertical text, the file list's remove buttons, the list box, and all 3 base-select clicks.
 - **Three reftests** (slot, clear-icon, clear-icon-color) match their references, for their `input` rows, when Chromium's own search
@@ -242,8 +245,8 @@ The spec wasn't changed. These are for its owner.
 7. **The cross of a tall control.** The slot is as tall as the content box, and the button is centered in it. Is a click in the slot above
    the cross a click on the button? And with a file list, the control's own cross lands beside the middle file, next to that file's
    cross. The tests click the center.
-8. **Events around the click and the keys.** Does `click` fire at the control for a click on the cross? Does canceling `keydown`, or holding
-   Ctrl, keep Delete from clearing? Not tested.
+8. **Keys held with Delete.** Does holding Ctrl, Alt, or Shift keep Delete from clearing? Not tested. (Canceling the click or the
+   `keydown` was open here too. The spec now says that it stops the clear: CL-92 to CL-94.)
 9. **Autofilled and password controls.** The button may be left out where a password manager draws an icon. The type=password subtests
    assume that no such icon is there.
 10. **Which options become dirty.** Step 5 says "Set the dirtiness of every option whose selectedness changed to true". It can mean "set

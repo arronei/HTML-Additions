@@ -97,6 +97,8 @@
 
   // §3.1 State
   const includeUrls = new WeakMap();
+  const ANONYMOUS = 'data-include-without-credentials'; // An attribute, so that cloning copies it.
+  const crossOriginContent = new WeakSet(); // Includes whose content came from another origin.
   const controllers = new WeakMap();
   const lazyObservers = new WeakMap();
 
@@ -125,7 +127,13 @@
     let html;
     let crossOrigin = false;
     try {
-      const response = await fetch(url, { mode: 'cors', credentials: 'same-origin', signal: controller.signal });
+      // Inside a fragment from another origin, no credentials, and nothing that a request with them left in the cache.
+      // TODO: arronei: Chromium still sends a TLS client certificate with 'omit', which script can't prevent.
+      const anonymous = loadsWithoutCredentials(element);
+      const response = await fetch(url, {
+        mode: 'cors', credentials: anonymous ? 'omit' : 'same-origin', cache: anonymous ? 'no-store' : 'default',
+        signal: controller.signal,
+      });
       // A data: URL has no response URL; its origin is opaque, which is never the page's.
       crossOrigin = new URL(response.url || url).origin !== location.origin;
       const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -148,6 +156,16 @@
     for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
       if (!isInclude(ancestor)) continue;
       if (++depth >= INCLUDE_DEPTH_LIMIT || includeUrls.get(ancestor) === url.href) return true;
+    }
+    return false;
+  }
+
+  // True for an include that arrived in a fragment from another origin, or is inside one now.
+  // TODO: arronei: cloning an include doesn't copy whether its own content came from another origin.
+  function loadsWithoutCredentials(element) {
+    if (element.hasAttribute(ANONYMOUS)) return true;
+    for (let node = element.parentNode; node; node = node.parentNode ?? node.host) {
+      if (crossOriginContent.has(node)) return true;
     }
     return false;
   }
@@ -232,9 +250,17 @@
       for (const style of fragment.querySelectorAll('style')) style.textContent = `@scope (${root}) {\n${style.textContent}\n}`;
       for (const link of fragment.querySelectorAll('link[rel~="stylesheet" i]')) link.remove();
     }
-    includeUrls.set(element, url.href); // Before inserting, so nested includes see it.
+    if (crossOrigin || loadsWithoutCredentials(element)) markIncludes(fragment);
+    // Before inserting, so nested includes see them.
+    includeUrls.set(element, url.href);
+    crossOriginContent[crossOrigin ? 'add' : 'delete'](element);
     element.replaceChildren(fragment);
     return true;
+  }
+
+  function markIncludes(fragment) {
+    for (const include of fragment.querySelectorAll('include')) include.setAttribute(ANONYMOUS, '');
+    for (const template of fragment.querySelectorAll('template')) markIncludes(template.content);
   }
 
   // The include sanitizer configuration, approximated with a list of what to remove.

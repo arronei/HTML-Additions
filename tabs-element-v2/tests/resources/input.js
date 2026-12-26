@@ -2,6 +2,10 @@
 // testdriver-actions.js, testdriver-vendor.js, and tabs.js.
 'use strict';
 
+// Chromium's own test runner leaves links out of the Tab order unless a test asks for them. Browsers on Windows and
+// Linux, and Chrome on macOS, have them in it, and these tests count on that.
+if (window.testRunner) testRunner.overridePreference('WebKitTabToLinksPreferenceKey', true);
+
 const Key = {
   Tab: '\uE004', Left: '\uE012', Up: '\uE013', Right: '\uE014', Down: '\uE015', Home: '\uE011', End: '\uE010',
   Enter: '\uE007', Space: ' ', ShiftTab: '\uE008\uE004',

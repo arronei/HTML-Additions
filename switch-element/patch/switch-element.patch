@@ -854,10 +854,10 @@ index 4f06276fb30f3..ab18e6873fbe1 100644
    "forms/image_input_type.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/html_switch_element.cc b/third_party/blink/renderer/core/html/forms/html_switch_element.cc
 new file mode 100644
-index 0000000000000..941850aca8de3
+index 0000000000000..13879c93cedf0
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_switch_element.cc
-@@ -0,0 +1,554 @@
+@@ -0,0 +1,599 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -882,7 +882,9 @@ index 0000000000000..941850aca8de3
 +#include "third_party/blink/renderer/core/events/keyboard_event.h"
 +#include "third_party/blink/renderer/core/events/mouse_event.h"
 +#include "third_party/blink/renderer/core/events/pointer_event.h"
++#include "third_party/blink/renderer/core/frame/event_handler_registry.h"
 +#include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "third_party/blink/renderer/core/html/forms/form_controller.h"
 +#include "third_party/blink/renderer/core/html/forms/form_data.h"
 +#include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
 +#include "third_party/blink/renderer/core/html/forms/html_form_element.h"
@@ -892,6 +894,7 @@ index 0000000000000..941850aca8de3
 +#include "third_party/blink/renderer/core/html/html_slot_element.h"
 +#include "third_party/blink/renderer/core/html_names.h"
 +#include "third_party/blink/renderer/core/input/event_handler.h"
++#include "third_party/blink/renderer/core/keywords.h"
 +#include "third_party/blink/renderer/core/layout/layout_object.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
@@ -1004,22 +1007,17 @@ index 0000000000000..941850aca8de3
 +
 +void HTMLSwitchElement::ManuallyAssignSlots() {
 +  HeapVector<Member<Node>> sides;
-+  Element* first_on = nullptr;
-+  Element* first_off = nullptr;
 +  Element* first_thumb = nullptr;
 +  for (Element& child : ElementTraversal::ChildrenOf(*this)) {
 +    if (!first_thumb && IsA<HTMLSwitchThumbElement>(child)) {
 +      first_thumb = &child;
-+    } else if (IsA<HTMLSwitchSideElement>(child)) {
-+      Element*& first = child.HasTagName(html_names::kOnTag) ? first_on
-+                                                            : first_off;
-+      if (!first) {
-+        first = &child;
-+        sides.push_back(child);
-+      }
++    } else {
++      // Those that aren't parts too: the style adjuster gives them
++      // display: none, which they can only have in the flat tree.
++      sides.push_back(child);
 +    }
 +  }
-+  // Text and every other child are left unassigned, so they are not rendered.
++  // Text is left unassigned, so it is not rendered.
 +  parts_slot_->SetManuallyAssignedNodesForRecalc(sides);
 +  thumb_slot_->SetManuallyAssignedNodesForRecalc(first_thumb);
 +}
@@ -1061,9 +1059,48 @@ index 0000000000000..941850aca8de3
 +  SetCheckedInternal(source_switch.checked_);
 +}
 +
++Node::InsertionNotificationRequest HTMLSwitchElement::InsertedInto(
++    ContainerNode& insertion_point) {
++  auto result = HTMLFormControlElement::InsertedInto(insertion_point);
++  UpdatePointerEventHandler();
++  return result;
++}
++
 +void HTMLSwitchElement::RemovedFrom(ContainerNode& insertion_point) {
 +  HTMLFormControlElement::RemovedFrom(insertion_point);
 +  CancelDrag();
++  UpdatePointerEventHandler();
++}
++
++void HTMLSwitchElement::RemoveAllEventListeners() {
++  // The base class takes only an element with listeners out of the registry.
++  LocalFrame* frame = GetDocument().GetFrame();
++  if (has_pointer_event_handler_ && frame && frame->GetPage()) {
++    frame->GetEventHandlerRegistry().DidRemoveEventHandler(
++        *this, EventHandlerRegistry::kPointerEvent);
++  }
++  has_pointer_event_handler_ = false;
++  HTMLFormControlElement::RemoveAllEventListeners();
++}
++
++// Blink doesn't dispatch pointer events such as pointermove in a frame where
++// nothing listens for them, so a connected switch counts as a listener.
++void HTMLSwitchElement::UpdatePointerEventHandler() {
++  LocalFrame* frame = GetDocument().GetFrame();
++  const bool wants_handler = isConnected() && frame && frame->GetPage();
++  if (wants_handler == has_pointer_event_handler_) {
++    return;
++  }
++  has_pointer_event_handler_ = wants_handler;
++  if (!frame || !frame->GetPage()) {
++    return;
++  }
++  EventHandlerRegistry& registry = frame->GetEventHandlerRegistry();
++  if (wants_handler) {
++    registry.DidAddEventHandler(*this, EventHandlerRegistry::kPointerEvent);
++  } else {
++    registry.DidRemoveEventHandler(*this, EventHandlerRegistry::kPointerEvent);
++  }
 +}
 +
 +void HTMLSwitchElement::DisabledAttributeChanged(DisabledChangedReason reason) {
@@ -1083,6 +1120,20 @@ index 0000000000000..941850aca8de3
 +    return;
 +  }
 +  form_data.AppendFromElement(name, value());
++}
++
++bool HTMLSwitchElement::ShouldSaveAndRestoreFormControlState() const {
++  // The same as for a checkbox.
++  return isConnected() && (!Form() || Form()->ShouldAutocomplete());
++}
++
++FormControlState HTMLSwitchElement::SaveFormControlState() const {
++  return FormControlState(checked_ ? keywords::kOn : keywords::kOff);
++}
++
++// https://arronei.github.io/HTML-Additions/switch-element/spec/#state
++void HTMLSwitchElement::RestoreFormControlState(const FormControlState& state) {
++  setChecked(state[0] == keywords::kOn);
 +}
 +
 +void HTMLSwitchElement::ResetImpl() {
@@ -1157,34 +1208,29 @@ index 0000000000000..941850aca8de3
 +void HTMLSwitchElement::DefaultEventHandler(Event& event) {
 +  const AtomicString& type = event.type();
 +
-+  // Dragging the thumb. Pointer events come only when the page listens for
-+  // them, so the mouse events are handled too; they share the mouse's id.
-+  // Only trusted events drag: the click a drag ends in is trusted, so script
-+  // must not be able to start, move or end one with synthetic events.
++  // Dragging the thumb. UpdatePointerEventHandler() makes sure that pointer
++  // events come. Only trusted events drag: the click a drag ends in is trusted,
++  // so script must not be able to start, move or end one with synthetic events.
 +  // https://arronei.github.io/HTML-Additions/switch-element/spec/#dragging
-+  if (auto* mouse_event = DynamicTo<MouseEvent>(event);
-+      mouse_event && event.isTrusted() &&
-+      mouse_event->GetSyntheticEventType() != MouseEvent::kFromTouch) {
-+    auto* pointer_event = DynamicTo<PointerEvent>(event);
-+    const PointerId pointer_id = pointer_event ? pointer_event->pointerId()
-+                                               : PointerEventFactory::kMouseId;
-+    const bool is_drag_pointer = drag_pointer_id_ == pointer_id;
-+    if (type == event_type_names::kPointerdown ||
-+        type == event_type_names::kMousedown) {
++  if (auto* pointer_event = DynamicTo<PointerEvent>(event);
++      pointer_event && event.isTrusted()) {
++    const bool is_drag_pointer = drag_pointer_id_ == pointer_event->pointerId();
++    if (type == event_type_names::kPointerdown) {
 +      // A pending press that was let go outside the switch left no release
 +      // here, so a new press replaces it.
-+      if (!drag_moved_ && (!pointer_event || pointer_event->isPrimary()) &&
-+          mouse_event->button() ==
++      if (!drag_moved_ && pointer_event->isPrimary() &&
++          pointer_event->button() ==
 +              static_cast<int16_t>(WebPointerProperties::Button::kLeft)) {
-+        StartDrag(*mouse_event, pointer_id);
++        StartDrag(*pointer_event);
 +      }
 +    } else if (type == event_type_names::kPointermove ||
-+               type == event_type_names::kMousemove) {
++               // A fast flick leaves the switch in its first move, before the
++               // drag captures the pointer.
++               type == event_type_names::kPointerout) {
 +      if (is_drag_pointer) {
-+        UpdateDrag(*mouse_event);
++        UpdateDrag(*pointer_event);
 +      }
-+    } else if (type == event_type_names::kPointerup ||
-+               type == event_type_names::kMouseup) {
++    } else if (type == event_type_names::kPointerup) {
 +      if (is_drag_pointer) {
 +        FinishDrag(/*released=*/true);
 +        return;
@@ -1232,8 +1278,7 @@ index 0000000000000..941850aca8de3
 +  HTMLFormControlElement::DefaultEventHandler(event);
 +}
 +
-+void HTMLSwitchElement::StartDrag(const MouseEvent& event,
-+                                  PointerId pointer_id) {
++void HTMLSwitchElement::StartDrag(const PointerEvent& event) {
 +  ResetDrag();
 +  suppress_tap_click_ = false;
 +  if (IsDisabledFormControl()) {
@@ -1248,23 +1293,23 @@ index 0000000000000..941850aca8de3
 +    return;
 +  }
 +  drag_is_horizontal_ = style->GetWritingDirection().IsHorizontal();
-+  auto* pointer_event = DynamicTo<PointerEvent>(event);
-+  drag_is_touch_ = pointer_event && pointer_event->pointerType() == "touch";
++  drag_is_touch_ = event.pointerType() == "touch";
 +  drag_start_point_ = event.AbsoluteLocation();
 +  drag_start_position_ = style->SwitchPosition();
 +  drag_position_ = drag_start_position_;
-+  drag_pointer_id_ = pointer_id;
++  drag_pointer_id_ = event.pointerId();
 +}
 +
-+void HTMLSwitchElement::UpdateDrag(const MouseEvent& event) {
++void HTMLSwitchElement::UpdateDrag(const PointerEvent& event) {
 +  DCHECK(drag_pointer_id_);
++  // The button was let go where the switch couldn't see it, such as outside it
++  // before the drag started, or in a dialog.
++  if (!(event.buttons() & 1)) {
++    CancelDrag();
++    return;
++  }
 +  const gfx::Vector2dF delta = event.AbsoluteLocation() - drag_start_point_;
 +  if (!drag_moved_) {
-+    // A pending press that was let go outside the switch.
-+    if (!(event.buttons() & 1)) {
-+      ResetDrag();
-+      return;
-+    }
 +    if (std::abs(drag_is_horizontal_ ? delta.x() : delta.y()) <
 +        kSwitchDragThreshold) {
 +      return;
@@ -1414,10 +1459,10 @@ index 0000000000000..941850aca8de3
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_switch_element.h b/third_party/blink/renderer/core/html/forms/html_switch_element.h
 new file mode 100644
-index 0000000000000..62076a5c3d218
+index 0000000000000..a87e74941d0c0
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/html_switch_element.h
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,142 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1438,7 +1483,7 @@ index 0000000000000..62076a5c3d218
 +
 +class CSSPropertyValueSet;
 +class HTMLSlotElement;
-+class MouseEvent;
++class PointerEvent;
 +
 +// Project Incubator: the switch element, a form control that is on or off.
 +// https://arronei.github.io/HTML-Additions/switch-element/spec/
@@ -1455,6 +1500,7 @@ index 0000000000000..62076a5c3d218
 +
 +  bool Checked() const { return checked_; }
 +  bool checked() const { return checked_; }
++  bool IsCheckednessDirty() const { return dirty_checkedness_; }
 +  // Sets the checkedness and the dirty checkedness flag, as the checked IDL
 +  // attribute does. Fires no events.
 +  void setChecked(bool);
@@ -1491,8 +1537,9 @@ index 0000000000000..62076a5c3d218
 +  void DispatchInputAndChangeEvents();
 +
 +  // Drag of the thumb.
-+  void StartDrag(const MouseEvent&, PointerId);
-+  void UpdateDrag(const MouseEvent&);
++  void UpdatePointerEventHandler();
++  void StartDrag(const PointerEvent&);
++  void UpdateDrag(const PointerEvent&);
 +  bool BeginMoving();
 +  void FinishDrag(bool released);
 +  void CancelDrag() { FinishDrag(/*released=*/false); }
@@ -1508,7 +1555,9 @@ index 0000000000000..62076a5c3d218
 +  void ChildrenChanged(const ChildrenChange&) override;
 +  void CloneNonAttributePropertiesFrom(const Element&,
 +                                       NodeCloningData&) override;
++  InsertionNotificationRequest InsertedInto(ContainerNode&) override;
 +  void RemovedFrom(ContainerNode&) override;
++  void RemoveAllEventListeners() override;
 +  void DisabledAttributeChanged(DisabledChangedReason) override;
 +
 +  // Node:
@@ -1520,6 +1569,10 @@ index 0000000000000..62076a5c3d218
 +  void HandleLocalEvents(Event&) override;
 +
 +  // ListedElement:
++  bool ClassSupportsStateRestore() const override { return true; }
++  bool ShouldSaveAndRestoreFormControlState() const override;
++  FormControlState SaveFormControlState() const override;
++  void RestoreFormControlState(const FormControlState&) override;
 +  void AppendToFormData(FormData&) override;
 +  void ResetImpl() override;
 +
@@ -1533,6 +1586,7 @@ index 0000000000000..62076a5c3d218
 +  // until the pointer moves a few pixels along the inline axis; then the thumb
 +  // follows the pointer.
 +  std::optional<PointerId> drag_pointer_id_;
++  bool has_pointer_event_handler_ = false;
 +  bool drag_moved_ = false;
 +  bool drag_is_horizontal_ = true;
 +  bool drag_is_touch_ = false;
@@ -5651,6 +5705,51 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
+diff --git a/third_party/blink/renderer/core/animation/css_number_interpolation_type.cc b/third_party/blink/renderer/core/animation/css_number_interpolation_type.cc
+index dff5d3ec18369..dbf983b3d9e87 100644
+--- a/third_party/blink/renderer/core/animation/css_number_interpolation_type.cc
++++ b/third_party/blink/renderer/core/animation/css_number_interpolation_type.cc
+@@ -104,7 +104,14 @@ InterpolationValue CSSNumberInterpolationType::MaybeConvertValue(
+           LengthUnitsChecker::MaybeCreate(types, state)) {
+     conversion_checkers.push_back(length_units_checker);
+   }
+-  return CreateNumberValue(primitive_value->ComputeNumber(length_resolver));
++  double number = primitive_value->ComputeNumber(length_resolver);
++  // Project Incubator: switch-position is clamped in its computed value, and
++  // interpolated by computed value.
++  // https://arronei.github.io/HTML-Additions/switch-element/spec/#the-thumb-position
++  if (CssProperty().PropertyID() == CSSPropertyID::kSwitchPosition) {
++    number = NumberPropertyFunctions::ClampNumber(CssProperty(), number);
++  }
++  return CreateNumberValue(number);
+ }
+ 
+ InterpolationValue
+diff --git a/third_party/blink/renderer/core/html/forms/form_controller.cc b/third_party/blink/renderer/core/html/forms/form_controller.cc
+index e6966fca01c04..7b7c12d906c2c 100644
+--- a/third_party/blink/renderer/core/html/forms/form_controller.cc
++++ b/third_party/blink/renderer/core/html/forms/form_controller.cc
+@@ -35,6 +35,7 @@
+ #include "third_party/blink/renderer/core/html/forms/file_chooser.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/html_switch_element.h"
+ #include "third_party/blink/renderer/core/html/forms/listed_element.h"
+ #include "third_party/blink/renderer/core/input_type_names.h"
+ #include "third_party/blink/renderer/platform/wtf/deque.h"
+@@ -72,6 +73,12 @@ bool IsDirtyControl(const ListedElement& control) {
+     // of past user-input events such as 'mousedown', 'keydown', 'touchstart'.
+     return control.ToHTMLElement().HasFocusWithin();
+   }
++  // Project Incubator: the switch element.
++  if (auto* form_control = DynamicTo<HTMLFormControlElement>(control)) {
++    if (auto* switch_element = DynamicTo<HTMLSwitchElement>(*form_control)) {
++      return switch_element->IsCheckednessDirty();
++    }
++  }
+   DCHECK(!control.ClassSupportsStateRestore());
+   return false;
+ }
 -- 
 2.54.0.windows.1
 

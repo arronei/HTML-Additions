@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tree-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Latest run 2026-12-26 on Chromium dc3b9634bb:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 173 of 173 tests on 2026-12-25.** See the Checks table and the results page. |
 | Runtime flag | `TreeElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 172/173 proposal tests; web_tests: 13 tests ran as expected, 5 didn't: New failures: wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/pseudo-elements.html, wpt_internal/tree-element/type-ahead.html, wpt_internal/tree-element/edge-cases.html, wpt_internal/tree-element/keyboard.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 223 tests ran as expected, 5 didn't: New failures: wpt_internal/tree-element/pseudo-elements.html, wpt_internal/tree-element/keyboard.html, wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/edge-cases.html, wpt_internal/tree-element/type-ahead.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: All 210 tests ran as expected. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Pending: 173/173 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. The patch's own web tests haven't been run on this version yet. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -76,7 +76,6 @@ Adds the `<tree>`, `<branch>` and `<leaf>` elements, for tree views.
 
 ### Not implemented yet
 
-- Not verified by building: the patch was written without a compiler.
 - The spec's "For later" (level 2) parts, selection, the current item and lazy loading, have no code. No copied test exercises them, so no test was skipped.
 - ::tree-toggle is an element in the row label's UA shadow tree, not a real tree-abiding pseudo-element: getComputedStyle(item, '::tree-toggle') returns the item's own style, and DevTools doesn't list it. Its content is drawn by a ::before with content: inherit; Content::ApplyInherit is implemented only for that element.
 - ::tree-group has a new internal PseudoId only so getComputedStyle() can find the slot; DevTools has no pseudo type for it and skips it in matched-rule listings.

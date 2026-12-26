@@ -11,9 +11,22 @@ const Key = {
   Enter: '\uE007', Space: ' ', ShiftTab: '\uE008\uE004',
 };
 
-// Presses keys, one after another, at whatever has focus.
+// Chromium's own test runner lets a modifier key go before it presses the next key, so there a key with one is sent
+// through the runner's eventSender.
+const HELD = { '\uE008': 'shiftKey', '\uE009': 'ctrlKey', '\uE00A': 'altKey', '\uE03D': 'metaKey' };
+const HELD_KEY_NAMES = { '\uE004': 'Tab', '\uE012': 'ArrowLeft', '\uE014': 'ArrowRight', '\uE011': 'Home', '\uE010': 'End' };
+
+// Presses keys, one after another, at whatever has focus. A key can follow a modifier key, which is held meanwhile.
 async function pressKeys(...keys) {
-  for (const key of keys) await test_driver.send_keys(document.activeElement, key);
+  for (const key of keys) {
+    if (window.eventSender && HELD[key[0]] && key.length > 1) {
+      if (!HELD_KEY_NAMES[key[1]]) throw new Error('pressKeys() has no name for this key');
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      eventSender.keyDown(HELD_KEY_NAMES[key[1]], [HELD[key[0]]]);
+    } else {
+      await test_driver.send_keys(document.activeElement, key);
+    }
+  }
 }
 
 // A button before and a button after the markup, to tab in from and out to.

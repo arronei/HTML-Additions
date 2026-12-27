@@ -53,7 +53,7 @@ Ran 2026-12-26 21:54 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **unsteady** (TIMEOUT PASS). Failed, then passed when run again (TIMEOUT PASS). Not yet compared with the feature off.
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **unsteady** (TIMEOUT PASS). About as unsteady with the feature on and off: 96 of 100 runs with the feature on, 95 of 100 with it off. Not yet compared with plain Chromium, so it still counts. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 0 of 25 with it off.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:

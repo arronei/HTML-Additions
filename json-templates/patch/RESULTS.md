@@ -72,7 +72,7 @@ Ran 2026-12-26 22:29 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/json-templates/security.html`: **unsteady proposal test** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). This proposal's own test doesn't pass every time (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). The test and the patch are both checked against the spec.
+- `wpt_internal/json-templates/security.html`: **unsteady proposal test** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). This proposal's own test doesn't pass every time: 100 of 100 runs failed. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 25 of 25 with it off.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -83,7 +83,7 @@ Ran 2026-12-26 22:29 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   CONSOLE ERROR: Failed to set referrer policy: The value &#39;&#39; is not one of &#39;always&#39;, &#39;default&#39;, &#39;never&#39;, &#39;origin-when-crossorigin&#39;, &#39;no-referrer&#39;, &#39;no-referrer-when-downgrade&#39;, &#39;origin&#39;, &#39;origin-when-cross-origin&#39;, &#39;same-origin&#39;, &#39;strict-origin&#39;, &#39;strict-origin-when-cross-origin&#39;, or &#39;unsafe-url&#39;. The referrer policy has been left unchanged.</pre>
 
   </details>
-- `external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html`: **unsteady** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). Timed out in the run of every patch together, and passed when run again with fewer tests at once. Not yet compared with the feature off.
+- `external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html`: **unsteady** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). About as unsteady with the feature on and off: 100 of 100 runs with the feature on, 98 of 100 with it off. Not yet compared with plain Chromium, so it still counts. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 0 of 25 with it off.
 - `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH FAIL.
   <details><summary>Log excerpt</summary>
 

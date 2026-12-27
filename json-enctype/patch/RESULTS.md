@@ -72,7 +72,7 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/json-enctype/json-values.https.html`: **unsteady proposal test** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). This proposal's own test doesn't pass every time (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). The test and the patch are both checked against the spec.
+- `wpt_internal/json-enctype/json-values.https.html`: **unsteady proposal test** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). This proposal's own test doesn't pass every time: 100 of 100 runs failed. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 25 of 25 with it off.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
@@ -84,7 +84,7 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   CONSOLE WARNING: The specified value &quot;seven&quot; cannot be parsed, or is out of range.</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **unsteady** (TIMEOUT PASS). Failed, then passed when run again (TIMEOUT PASS). Not yet compared with the feature off.
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **unsteady** (TIMEOUT PASS). About as unsteady with the feature on and off: 96 of 100 runs with the feature on, 96 of 100 with it off. Not yet compared with plain Chromium, so it still counts. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 0 of 25 with it off.
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
 - `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>

@@ -4,41 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 207/208 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 17 tests ran as expected, 2 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html
+**Passed**: 208/208 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 19 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/switch-element`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-27 00:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-20 tests: 17 passed, 3 failed.
+37 tests: 37 passed.
 
-### Didn't pass or didn't run
-
-- `switch-element/tests/switch-position.html`: **failed** (14/15 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  switch-position() is valid wherever a number is
-  assert_true: switch-position() is &quot;valid wherever a &lt;number&gt; is valid&quot; (#the-thumb-position): transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) expected true got false</pre>
-
-  </details>
-- `wpt_internal/switch-element/dragging.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] a drag ends when the user presses Space
-    promise_test: Unhandled rejection with value: object &quot;Error: We do not support keydown and keyup mixed with other actions, please use test_driver.send_keys. See crbug.com/893480.&quot;</pre>
-
-  </details>
-- `wpt_internal/switch-element/switch-position.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] switch-position() is valid wherever a number is
-    assert_true: switch-position() is &quot;valid wherever a &lt;number&gt; is valid&quot; (#the-thumb-position): transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) expected true got false</pre>
-
-  </details>
-
-<details markdown="1"><summary>17 passed</summary>
+<details markdown="1"><summary>37 passed</summary>
 
 - `switch-element/tests/accessibility.html` (7/7 subtests)
 - `switch-element/tests/activation.html` (28/28 subtests)
@@ -48,6 +22,7 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `switch-element/tests/idl.html` (14/14 subtests)
 - `switch-element/tests/rendering.html` (31/31 subtests)
 - `switch-element/tests/state.html` (16/16 subtests)
+- `switch-element/tests/switch-position.html` (15/15 subtests)
 - `switch-element/tests/reftests/accent-color.html` (1/1 subtests)
 - `switch-element/tests/reftests/ellipsis.html` (1/1 subtests)
 - `switch-element/tests/reftests/empty-thumb.html` (1/1 subtests)
@@ -57,6 +32,25 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `switch-element/tests/reftests/on-off.html` (1/1 subtests)
 - `switch-element/tests/reftests/parts-as-boxes.html` (1/1 subtests)
 - `switch-element/tests/reftests/unrendered-content.html` (1/1 subtests)
+- `wpt_internal/switch-element/accessibility.html`
+- `wpt_internal/switch-element/activation.html`
+- `wpt_internal/switch-element/drag-position.html`
+- `wpt_internal/switch-element/dragging.html`
+- `wpt_internal/switch-element/edge-cases.html`
+- `wpt_internal/switch-element/forms.html`
+- `wpt_internal/switch-element/idl.html`
+- `wpt_internal/switch-element/reftests/accent-color.html`
+- `wpt_internal/switch-element/reftests/ellipsis.html`
+- `wpt_internal/switch-element/reftests/empty-thumb.html`
+- `wpt_internal/switch-element/reftests/on-off-by-thumb.html`
+- `wpt_internal/switch-element/reftests/on-off-print.html`
+- `wpt_internal/switch-element/reftests/on-off-without-color.html`
+- `wpt_internal/switch-element/reftests/on-off.html`
+- `wpt_internal/switch-element/reftests/parts-as-boxes.html`
+- `wpt_internal/switch-element/reftests/unrendered-content.html`
+- `wpt_internal/switch-element/rendering.html`
+- `wpt_internal/switch-element/state.html`
+- `wpt_internal/switch-element/switch-position.html`
 
 </details>
 

@@ -71,7 +71,7 @@ Adds the `autocurrent` global attribute, which marks the links to the current pa
 - Any element with an `autocurrent` attribute counts as a container, including SVG and MathML elements, which the spec doesn't address directly (it says all HTML elements may have it).
 - A URL change restyles every candidate link in the document, not only those whose state changed.
 - A document whose element with `autocurrent` came in some way other than an attribute change or adoption (none known) would skip the state until an attribute changes.
-- Not built or run yet: checked by reading only, including the accessibility hook in `AXNodeObject::GetAriaCurrentState()` and the `HandleAttributeChanged(aria-current)` notification used to refresh it, which only manual tests cover.
+- The `aria-current` value that assistive technology sees is covered only by manual tests.
 
 ## Before you start
 

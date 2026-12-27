@@ -132,8 +132,11 @@ The patch changes these files:
 - `third_party/blink/renderer/bindings/generated_in_core.gni`
 - `third_party/blink/renderer/bindings/idl_in_core.gni`
 - `third_party/blink/renderer/core/css/css_math_expression_node.cc`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
 - `third_party/blink/renderer/core/css/css_test_helpers.cc`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
 - `third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
@@ -245,12 +248,23 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+Fixes Chromium's `fast/css/invalidation/fieldset-disabled.html`, which the patch broke.
+
+**What changed**
+
+- The user agent style sheet used a `[disabled]` selector for tree items, which made every change of a `disabled` attribute in any page recalculate more style than before. A pseudo-class that only the user agent style sheet can use, `:-internal-tree-item-disabled`, replaces it, and a tree item updates it itself when its attribute changes.
+
+**Tests**
+
+- `edge-cases.html` adds a subtest for an item that becomes disabled and enabled again.
+
+**Before that**
 
 **Since the last test run**
 
 - The patch's own `edge-cases.html` expects the leaf and tree constructors to throw, as they do for every HTML element. No engine code changed.
 - `*` and type-ahead now go by the character that a key press types (`keypress`), as in a `select`, instead of by the key that went down.
+- First patch.
 
 ## Feedback
 

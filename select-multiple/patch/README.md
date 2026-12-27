@@ -137,6 +137,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/inline/inline_node.cc`
 - `third_party/blink/renderer/core/layout/layout_counter.cc`
 - `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
@@ -226,6 +227,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Fixes a crash in debug builds in the patch's own `overflow-count-direction.html`.
+
+**What changed**
+
+- Chromium caches the shapes of short texts.
+  - In vertical text with mixed orientation, a text split over two items, such as the "+" and the number of an overflow count, was shaped differently from the same text in one piece, and debug builds stop on that.
+  - Such a text isn't taken from the cache any more (`core/layout/inline/inline_node.cc`).
+  - This is a bug in Chromium that the patch's content brings out.
+
+**Before that**
 
 Fixes from the independent review of the first patch.
 

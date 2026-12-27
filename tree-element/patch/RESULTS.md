@@ -104,4 +104,11 @@ The patch writer's review against Chromium's security guidelines.
 - GC objects are held in Member, WeakMember and HeapVector; type-ahead indexes a String only within its length.
 - The row's UA shadow root and the item's slots are created by the engine, never from page input.
 
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `tree-element/tests/pointer.html`: The list box in the row has `appearance: base-select`. No assertion changed.
+  - Why: Chromium's own test runner sends no click event for a list box with the native appearance.
+
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

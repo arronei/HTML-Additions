@@ -155,5 +155,7 @@ After a test failed, these tests were changed instead of the code. Each says why
 
 - `wpt_internal/link-delegation/edge-cases.html`: The Shift+click in 'edge-cases.html' uses eventSender in Chromium's own test runner. No assertion changed.
   - Why: testdriver there can't mix keys and the pointer in one sequence.
+- `link-delegation/tests/delegation.html`: The image map subtest is now the last in its file. No assertion changed.
+  - Why: Its middle click opens a tab, and Chromium's own test runner then loses the next subtest's first click.
 
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

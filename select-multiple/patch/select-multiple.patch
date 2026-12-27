@@ -1,4 +1,4 @@
-From 0f8148ad8e45655d3a21b265992dfe207057b8ee Mon Sep 17 00:00:00 2001
+From f5e275656a639fc5b2931c27e0511f43397f28d1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 13:15:15 -0800
 Subject: [PATCH] [Project Incubator] Select multiple: chips, deselect and an
@@ -14,6 +14,10 @@ picker focuses an option. The select's button shows the items' markup and
 selectedcontent::overflow-count ("+" counter(overflow)) for the items that
 don't fit, which are hidden. Gated on SelectMultiple, which implies
 CustomizableSelectMultiplePopup and SelectedcontentMultiple.
+
+Also turns off the shape cache for mixed vertical text made of several items
+(not gated): "+" counter(overflow) and the same text in one item give
+different runs, which stopped debug builds.
 
 Not upstreamed: an experiment published by Project Incubator.
 ---
@@ -51,6 +55,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/shadow/shadow_element_utils.cc  |   7 +
  .../core/inspector/inspector_dom_agent.cc     |   7 +
  .../core/layout/flex/flex_layout_algorithm.cc |  21 +
+ .../core/layout/inline/inline_node.cc         |  12 +
  .../renderer/core/layout/layout_counter.cc    |  11 +
  .../core/paint/box_fragment_painter.cc        |  11 +
  .../core/style/computed_style_constants.h     |   2 +
@@ -93,7 +98,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../select-multiple/resources/select.js       |  59 ++
  .../select-multiple/template.html             | 212 +++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 76 files changed, 3260 insertions(+), 2 deletions(-)
+ 77 files changed, 3272 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/select_multiple.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/select_multiple.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/select-multiple/README.md
@@ -149,10 +154,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -1928,6 +1933,31 @@ index e90c65f646e15..0b5e734f5aca6 100644
  
      const ComputedStyle& child_style = child.Style();
      const float flex_grow = child_style.ResolvedFlexGrow(Style());
+diff --git a/third_party/blink/renderer/core/layout/inline/inline_node.cc b/third_party/blink/renderer/core/layout/inline/inline_node.cc
+index 4a713fb6edb87..f34e2d2779bee 100644
+--- a/third_party/blink/renderer/core/layout/inline/inline_node.cc
++++ b/third_party/blink/renderer/core/layout/inline/inline_node.cc
+@@ -1495,8 +1495,20 @@ bool InlineNode::IsNGShapeCacheAllowed(const String& text_content,
+ 
+   const Font* font = override_font;
+   wtf_size_t previous_text_end_offset = 0u;
++  const InlineItem* previous_item = nullptr;
+ 
+   for (const auto& item : items) {
++    // Mixed vertical text is segmented item by item (see
++    // `SegmentFontOrientation`), so the same text gives different runs when it
++    // comes from more than one item. The cache key can't tell these apart.
++    if (previous_item && previous_item->Type() == InlineItem::kText &&
++        item->Type() == InlineItem::kText && !IsHorizontalTypographicMode() &&
++        item->Style()->GetFont()->GetFontDescription().Orientation() ==
++            FontOrientation::kVerticalMixed) {
++      return false;
++    }
++    previous_item = item.Get();
++
+     switch (item->Type()) {
+       case InlineItem::kControl:
+       case InlineItem::kText:
 diff --git a/third_party/blink/renderer/core/layout/layout_counter.cc b/third_party/blink/renderer/core/layout/layout_counter.cc
 index 1b79ed72905d5..5f4664fc32fbc 100644
 --- a/third_party/blink/renderer/core/layout/layout_counter.cc
@@ -4256,10 +4286,10 @@ index 0000000000000..62d3b63bc38c4
 +  }, 'a select that gets the multiple attribute later');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -4267,7 +4297,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

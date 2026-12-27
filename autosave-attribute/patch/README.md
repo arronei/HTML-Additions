@@ -45,7 +45,7 @@ Adds the `autosave` attribute on `<form>`, which keeps a draft of what the user 
 
 **Where and when it is saved**
 
-- Drafts are in a per-origin store, keyed by the attribute's value. For an empty value the key is the page URL without query and fragment, and the form's position.
+- Drafts are in a store in the browser process, one for each storage key. In it they are keyed by the attribute's value. For an empty value the key is the page URL without query and fragment, and the form's position.
 - Changes made after the form's draft had its chance to be restored mark the form pending and save it in a microtask. Saving keeps the form's waiting entries that no control has claimed.
 - Opaque origins never save or restore.
 
@@ -64,13 +64,15 @@ Adds the `autosave` attribute on `<form>`, which keeps a draft of what the user 
 
 ### Not implemented yet
 
-- Drafts live in the renderer process's memory, keyed by origin: they don't survive the renderer exiting or crashing, aren't shared between renderer processes, aren't partitioned by top-level site (storage key), aren't cleared with site data or Clear-Site-Data, and aren't kept memory-only in a special way for private browsing (they are memory-only anyway).
-- No limit on the size or number of drafts; expired drafts are only removed when a form tries to restore them.
+- Drafts live in the browser process's memory, by storage key: they survive a reload, a closed tab and a renderer that exits or crashes, but not the browser exiting. The spec keeps them with local storage.
+- One site's drafts can take 10 MB, and all sites' drafts 100 MB, where the oldest go first. A draft that doesn't fit isn't saved, and the one before it is removed.
+- Deleting a single site's data in Chrome's settings doesn't clear its drafts, and a site that has only drafts isn't listed there. Clearing browsing data and `Clear-Site-Data` do clear them.
+- Drafts are saved even where the user has blocked site data.
+- The browser process offers the draft store to every document, also with the feature off. Without the feature no page uses it.
 - Saving happens in a microtask after each change instead of within a second and on unload; there is no separate save in the unloading document cleanup steps.
 - A change made before a form's restore point (while the page is still loading) marks nothing pending, so it is saved only with the next change after restore. A form whose autosave attribute is added after it was inserted saves nothing until it is inserted again.
 - Submission clearing is tracked per frame (by its DevTools frame token) in the submitting renderer: a submission whose navigation commits in another renderer process (a cross-site target) never clears the draft, and a submission whose navigation is canceled leaves a pending clear that the frame's next committed navigation acts on.
 - The onrestore content attribute is ignored with the feature off on HTML elements; on SVG and MathML elements it isn't checked separately.
-- Not verified by building: the patch was written without a compiler.
 
 ## Before you start
 
@@ -112,6 +114,15 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `content/browser/BUILD.gn`
+- `content/browser/autosave/autosave_draft_store_impl.cc`
+- `content/browser/autosave/autosave_draft_store_impl.h`
+- `content/browser/browser_interface_binders.cc`
+- `content/browser/mojo_binder_policy_map_impl.cc`
+- `content/browser/storage_partition_impl.cc`
+- `content/browser/storage_partition_impl.h`
+- `third_party/blink/public/mojom/BUILD.gn`
+- `third_party/blink/public/mojom/forms/autosave_draft_store.mojom`
 - `third_party/blink/renderer/core/dom/document.cc`
 - `third_party/blink/renderer/core/dom/document.h`
 - `third_party/blink/renderer/core/dom/events/event_target.h`
@@ -211,6 +222,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Drafts are kept in the browser process.
+
+**What changed**
+
+- Drafts lived in the memory of the page's own renderer process, so they were lost when that process ended, and another process with the same site had drafts of its own. One of the proposal's tests (`keys.html`, "pages of another origin have a draft store of their own") failed for that reason.
+- They are now in a draft store in each storage partition (`content/browser/autosave/`), by storage key. A page reaches it through a new interface (`autosave_draft_store.mojom`) and gets only its own storage key's drafts.
+- Clearing browsing data, or a `Clear-Site-Data` header for storage, clears drafts too.
+- Drafts older than a week are removed there. One site's drafts can take 10 MB, and all sites' drafts 100 MB.
+
+**Before that**
 
 Updated to the 2026-12-22 spec and its current tests.
 

@@ -1,4 +1,4 @@
-From e78a9b066f90910e6e91ea5d1720e3ecabce3025 Mon Sep 17 00:00:00 2001
+From acb05f7f4a1f6030066743431d5a8d54f5bcd512 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:36:03 -0800
 Subject: [PATCH] [Project Incubator] The autosave attribute on <form>
@@ -16,13 +16,22 @@ Not upstreamed: an experiment published by Project Incubator.
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
  chrome/browser/flag_descriptions.h            |   6 +
+ content/browser/BUILD.gn                      |   2 +
+ .../autosave/autosave_draft_store_impl.cc     | 217 +++++
+ .../autosave/autosave_draft_store_impl.h      |  99 +++
+ content/browser/browser_interface_binders.cc  |  14 +
+ .../browser/mojo_binder_policy_map_impl.cc    |   7 +
+ content/browser/storage_partition_impl.cc     |  13 +
+ content/browser/storage_partition_impl.h      |   4 +
+ third_party/blink/public/mojom/BUILD.gn       |   1 +
+ .../mojom/forms/autosave_draft_store.mojom    |  52 ++
  .../blink/renderer/core/dom/document.cc       |  29 +
  .../blink/renderer/core/dom/document.h        |  10 +
  .../renderer/core/dom/events/event_target.h   |   1 +
  .../core/dom/global_event_handlers.idl        |   3 +
  .../core/events/event_type_names.json5        |   1 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../renderer/core/html/forms/form_autosave.cc | 774 ++++++++++++++++++
+ .../renderer/core/html/forms/form_autosave.cc | 821 ++++++++++++++++++
  .../renderer/core/html/forms/form_autosave.h  | 112 +++
  .../core/html/forms/form_controller.cc        |  29 +
  .../core/html/forms/form_controller.h         |   5 +
@@ -47,13 +56,13 @@ Not upstreamed: an experiment published by Project Incubator.
  .../autosave-attribute/REQUIREMENTS.md        | 364 ++++++++
  .../autosave-attribute/baseline-passes.json   |   5 +
  .../autosave-attribute/clearing.html          | 198 +++++
- .../autosave-attribute/edge-cases.html        | 326 ++++++++
+ .../autosave-attribute/edge-cases.html        | 326 +++++++
  .../autosave-attribute/exclusions.html        | 159 ++++
  .../wpt_internal/autosave-attribute/idl.html  | 131 +++
- .../wpt_internal/autosave-attribute/keys.html | 332 ++++++++
- .../autosave-attribute/late-controls.html     | 378 +++++++++
+ .../wpt_internal/autosave-attribute/keys.html | 332 +++++++
+ .../autosave-attribute/late-controls.html     | 378 ++++++++
  .../manual/persistence-manual.html            | 101 +++
- .../recommendations.optional.html             |  48 ++
+ .../recommendations.optional.html             |  48 +
  .../autosave-attribute/resources/embed.html   |  12 +
  .../resources/form-page.html                  |  33 +
  .../autosave-attribute/resources/frame.js     | 107 +++
@@ -61,14 +70,17 @@ Not upstreamed: an experiment published by Project Incubator.
  .../autosave-attribute/resources/page.html    |  17 +
  .../resources/submitted.html                  |   4 +
  .../autosave-attribute/restore-timing.html    | 247 ++++++
- .../autosave-attribute/restore-values.html    | 382 +++++++++
- .../autosave-attribute/restore.html           | 274 +++++++
- .../autosave-attribute/saving.html            | 366 +++++++++
+ .../autosave-attribute/restore-values.html    | 382 ++++++++
+ .../autosave-attribute/restore.html           | 274 ++++++
+ .../autosave-attribute/saving.html            | 366 ++++++++
  .../autosave-attribute/session-history.html   | 162 ++++
  .../autosave-attribute/shadow-trees.html      | 160 ++++
  .../autosave-attribute/stale.html             | 157 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 55 files changed, 5404 insertions(+), 1 deletion(-)
+ 64 files changed, 5860 insertions(+), 1 deletion(-)
+ create mode 100644 content/browser/autosave/autosave_draft_store_impl.cc
+ create mode 100644 content/browser/autosave/autosave_draft_store_impl.h
+ create mode 100644 third_party/blink/public/mojom/forms/autosave_draft_store.mojom
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/form_autosave.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/autosave-attribute/README.md
@@ -145,6 +157,562 @@ index 47919e80f5d33..393be8af0f3fd 100644
  inline constexpr char
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index 3e3af73401fdd..49faf45d226c6 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -509,6 +509,8 @@ source_set("browser") {
+     "ai/echo_ai_writer.cc",
+     "ai/echo_ai_writer.h",
+     "audio/audio_service.cc",
++    "autosave/autosave_draft_store_impl.cc",
++    "autosave/autosave_draft_store_impl.h",
+     "background_fetch/background_fetch_context.cc",
+     "background_fetch/background_fetch_context.h",
+     "background_fetch/background_fetch_cross_origin_filter.cc",
+diff --git a/content/browser/autosave/autosave_draft_store_impl.cc b/content/browser/autosave/autosave_draft_store_impl.cc
+new file mode 100644
+index 0000000000000..266c050cfb2cc
+--- /dev/null
++++ b/content/browser/autosave/autosave_draft_store_impl.cc
+@@ -0,0 +1,217 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "content/browser/autosave/autosave_draft_store_impl.h"
++
++#include <optional>
++#include <utility>
++
++#include "base/check.h"
++#include "base/functional/callback.h"
++#include "content/public/browser/browser_thread.h"
++#include "mojo/public/cpp/bindings/clone_traits.h"
++
++namespace content {
++
++namespace {
++
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft-lifetime
++constexpr base::TimeDelta kDraftLifetime = base::Days(7);
++
++// The most that one storage key's drafts can take, as for local storage.
++constexpr size_t kMaxSizePerStorageKey = 10 * 1024 * 1024;
++
++// The most that all drafts of a storage partition can take.
++constexpr size_t kMaxSize = 100 * 1024 * 1024;
++
++// Counted for each draft, entry and value besides its text, so that many small
++// ones can't take unlimited memory.
++constexpr size_t kOverhead = 64;
++
++size_t SizeOf(const std::u16string& text) {
++  return kOverhead + text.size() * sizeof(char16_t);
++}
++
++size_t SizeOf(const blink::mojom::AutosaveDraftValue& value) {
++  switch (value.which()) {
++    case blink::mojom::AutosaveDraftValue::Tag::kChecked:
++      return kOverhead;
++    case blink::mojom::AutosaveDraftValue::Tag::kText:
++      return SizeOf(value.get_text());
++    case blink::mojom::AutosaveDraftValue::Tag::kOptions: {
++      size_t size = kOverhead;
++      for (const std::u16string& option : value.get_options()) {
++        size += SizeOf(option);
++      }
++      return size;
++    }
++  }
++}
++
++}  // namespace
++
++AutosaveDraftStoreImpl::Draft::Draft() = default;
++AutosaveDraftStoreImpl::Draft::Draft(Draft&&) = default;
++AutosaveDraftStoreImpl::Draft& AutosaveDraftStoreImpl::Draft::operator=(
++    Draft&&) = default;
++AutosaveDraftStoreImpl::Draft::~Draft() = default;
++
++AutosaveDraftStoreImpl::AutosaveDraftStoreImpl() = default;
++AutosaveDraftStoreImpl::~AutosaveDraftStoreImpl() = default;
++
++void AutosaveDraftStoreImpl::Bind(
++    const blink::StorageKey& storage_key,
++    mojo::PendingReceiver<blink::mojom::AutosaveDraftStore> receiver) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (storage_key.origin().opaque()) {
++    return;
++  }
++  receivers_.Add(this, std::move(receiver), storage_key);
++}
++
++void AutosaveDraftStoreImpl::ClearData(
++    const blink::StorageKey& storage_key,
++    const StoragePartition::StorageKeyPolicyMatcherFunction& matcher,
++    storage::SpecialStoragePolicy* policy,
++    base::Time begin,
++    base::Time end) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  for (auto& [store_key, drafts] : stores_) {
++    if (!storage_key.origin().opaque() && store_key != storage_key) {
++      continue;
++    }
++    if (matcher && !matcher.Run(store_key, policy)) {
++      continue;
++    }
++    std::erase_if(drafts, [&](const auto& draft) {
++      return draft.second.saved_time >= begin && draft.second.saved_time <= end;
++    });
++  }
++  std::erase_if(stores_,
++                [](const auto& store) { return store.second.empty(); });
++}
++
++void AutosaveDraftStoreImpl::HasDraft(const std::u16string& key,
++                                      HasDraftCallback callback) {
++  std::move(callback).Run(FindDraft(key) != nullptr);
++}
++
++void AutosaveDraftStoreImpl::GetDraft(const std::u16string& key,
++                                      GetDraftCallback callback) {
++  const Draft* draft = FindDraft(key);
++  if (!draft) {
++    std::move(callback).Run(std::nullopt);
++    return;
++  }
++  std::move(callback).Run(mojo::Clone(draft->entries));
++}
++
++void AutosaveDraftStoreImpl::SaveDraft(
++    const std::u16string& key,
++    std::vector<blink::mojom::AutosaveDraftEntryPtr> entries) {
++  Draft draft;
++  draft.saved_time = base::Time::Now();
++  draft.size = SizeOf(key);
++  for (const blink::mojom::AutosaveDraftEntryPtr& entry : entries) {
++    draft.size += SizeOf(entry->name) + SizeOf(*entry->saved_value) +
++                  SizeOf(*entry->page_value);
++  }
++  draft.entries = std::move(entries);
++
++  // The draft replaces the one before it. If it doesn't fit, neither stays, so
++  // that a page never restores an outdated draft.
++  // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving
++  ClearDraft(key);
++  RemoveExpiredDrafts();
++
++  const blink::StorageKey& storage_key = receivers_.current_context();
++  if (TotalSize(storage_key) + draft.size > kMaxSizePerStorageKey) {
++    return;
++  }
++  // Many sites together can't take unlimited memory: the oldest drafts go.
++  size_t size = draft.size;
++  for (const auto& store : stores_) {
++    size += TotalSize(store.first);
++  }
++  while (size > kMaxSize) {
++    size -= RemoveOldestDraft();
++  }
++  stores_[storage_key].insert_or_assign(key, std::move(draft));
++}
++
++void AutosaveDraftStoreImpl::ClearDraft(const std::u16string& key) {
++  auto store = stores_.find(receivers_.current_context());
++  if (store == stores_.end()) {
++    return;
++  }
++  store->second.erase(key);
++  if (store->second.empty()) {
++    stores_.erase(store);
++  }
++}
++
++size_t AutosaveDraftStoreImpl::TotalSize(
++    const blink::StorageKey& storage_key) const {
++  size_t size = 0;
++  auto store = stores_.find(storage_key);
++  if (store != stores_.end()) {
++    for (const auto& draft : store->second) {
++      size += draft.second.size;
++    }
++  }
++  return size;
++}
++
++void AutosaveDraftStoreImpl::RemoveExpiredDrafts() {
++  const base::Time now = base::Time::Now();
++  for (auto& store : stores_) {
++    std::erase_if(store.second, [&](const auto& draft) {
++      return now - draft.second.saved_time > kDraftLifetime;
++    });
++  }
++  std::erase_if(stores_,
++                [](const auto& store) { return store.second.empty(); });
++}
++
++size_t AutosaveDraftStoreImpl::RemoveOldestDraft() {
++  auto oldest_store = stores_.end();
++  Drafts::iterator oldest;
++  for (auto store = stores_.begin(); store != stores_.end(); ++store) {
++    for (auto draft = store->second.begin(); draft != store->second.end();
++         ++draft) {
++      if (oldest_store == stores_.end() ||
++          draft->second.saved_time < oldest->second.saved_time) {
++        oldest_store = store;
++        oldest = draft;
++      }
++    }
++  }
++  // Only called while the drafts take more than one draft is allowed to.
++  CHECK(oldest_store != stores_.end());
++  const size_t size = oldest->second.size;
++  oldest_store->second.erase(oldest);
++  if (oldest_store->second.empty()) {
++    stores_.erase(oldest_store);
++  }
++  return size;
++}
++
++AutosaveDraftStoreImpl::Draft* AutosaveDraftStoreImpl::FindDraft(
++    const std::u16string& key) {
++  auto store = stores_.find(receivers_.current_context());
++  if (store == stores_.end()) {
++    return nullptr;
++  }
++  auto draft = store->second.find(key);
++  if (draft == store->second.end()) {
++    return nullptr;
++  }
++  if (base::Time::Now() - draft->second.saved_time > kDraftLifetime) {
++    ClearDraft(key);
++    return nullptr;
++  }
++  return &draft->second;
++}
++
++}  // namespace content
+diff --git a/content/browser/autosave/autosave_draft_store_impl.h b/content/browser/autosave/autosave_draft_store_impl.h
+new file mode 100644
+index 0000000000000..fb02ed1f37d31
+--- /dev/null
++++ b/content/browser/autosave/autosave_draft_store_impl.h
+@@ -0,0 +1,99 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CONTENT_BROWSER_AUTOSAVE_AUTOSAVE_DRAFT_STORE_IMPL_H_
++#define CONTENT_BROWSER_AUTOSAVE_AUTOSAVE_DRAFT_STORE_IMPL_H_
++
++#include <stddef.h>
++
++#include <map>
++#include <string>
++#include <vector>
++
++#include "base/time/time.h"
++#include "content/public/browser/storage_partition.h"
++#include "mojo/public/cpp/bindings/pending_receiver.h"
++#include "mojo/public/cpp/bindings/receiver_set.h"
++#include "third_party/blink/public/common/storage_key/storage_key.h"
++#include "third_party/blink/public/mojom/forms/autosave_draft_store.mojom.h"
++
++namespace storage {
++class SpecialStoragePolicy;
++}
++
++namespace content {
++
++// Project Incubator: the autosave attribute on <form>.
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft
++//
++// Keeps the form drafts of a storage partition, by storage key, in memory.
++// Owned by StoragePartitionImpl and used on the UI thread.
++//
++// TODO: arronei: drafts don't survive the browser exiting. The spec keeps them
++// with the storage key's local storage.
++class AutosaveDraftStoreImpl : public blink::mojom::AutosaveDraftStore {
++ public:
++  AutosaveDraftStoreImpl();
++  AutosaveDraftStoreImpl(const AutosaveDraftStoreImpl&) = delete;
++  AutosaveDraftStoreImpl& operator=(const AutosaveDraftStoreImpl&) = delete;
++  ~AutosaveDraftStoreImpl() override;
++
++  // Gives the renderer access to the drafts of `storage_key`, and no others.
++  // An opaque origin has no drafts, so its receiver is dropped.
++  void Bind(const blink::StorageKey& storage_key,
++            mojo::PendingReceiver<blink::mojom::AutosaveDraftStore> receiver);
++
++  // Removes the drafts saved from `begin` to `end` whose storage key is
++  // `storage_key`, or any if that has an opaque origin, and matches `matcher`,
++  // if there is one.
++  void ClearData(
++      const blink::StorageKey& storage_key,
++      const StoragePartition::StorageKeyPolicyMatcherFunction& matcher,
++      storage::SpecialStoragePolicy* policy,
++      base::Time begin,
++      base::Time end);
++
++  // blink::mojom::AutosaveDraftStore:
++  void HasDraft(const std::u16string& key, HasDraftCallback callback) override;
++  void GetDraft(const std::u16string& key, GetDraftCallback callback) override;
++  void SaveDraft(
++      const std::u16string& key,
++      std::vector<blink::mojom::AutosaveDraftEntryPtr> entries) override;
++  void ClearDraft(const std::u16string& key) override;
++
++ private:
++  struct Draft {
++    Draft();
++    Draft(Draft&&);
++    Draft& operator=(Draft&&);
++    ~Draft();
++
++    base::Time saved_time;
++    size_t size = 0;
++    std::vector<blink::mojom::AutosaveDraftEntryPtr> entries;
++  };
++  // By autosave key.
++  using Drafts = std::map<std::u16string, Draft>;
++
++  // The draft for `key` in the store of the current receiver's storage key,
++  // or null. Removes it first if it has expired.
++  Draft* FindDraft(const std::u16string& key);
++
++  // The size of all drafts of `storage_key`.
++  size_t TotalSize(const blink::StorageKey& storage_key) const;
++  // Removes the expired drafts of every storage key.
++  void RemoveExpiredDrafts();
++  // Removes the draft of any storage key that was saved first. Returns its
++  // size.
++  size_t RemoveOldestDraft();
++
++  // No storage key here has an empty map.
++  std::map<blink::StorageKey, Drafts> stores_;
++  mojo::ReceiverSet<blink::mojom::AutosaveDraftStore, blink::StorageKey>
++      receivers_;
++};
++
++}  // namespace content
++
++#endif  // CONTENT_BROWSER_AUTOSAVE_AUTOSAVE_DRAFT_STORE_IMPL_H_
+diff --git a/content/browser/browser_interface_binders.cc b/content/browser/browser_interface_binders.cc
+index 7643ccea2fb50..cd1b1863cd746 100644
+--- a/content/browser/browser_interface_binders.cc
++++ b/content/browser/browser_interface_binders.cc
+@@ -22,6 +22,7 @@
+ #include "components/optimization_guide/public/mojom/model_broker.mojom.h"
+ #include "components/viz/host/gpu_client.h"
+ #include "components/vrp_flags/buildflags.h"
++#include "content/browser/autosave/autosave_draft_store_impl.h"
+ #include "content/browser/background_fetch/background_fetch_service_impl.h"
+ #include "content/browser/background_sync/one_shot_background_sync_service_impl.h"
+ #include "content/browser/background_sync/periodic_background_sync_service_impl.h"
+@@ -171,6 +172,7 @@
+ #include "third_party/blink/public/mojom/file_system_access/file_system_access_manager.mojom.h"
+ #include "third_party/blink/public/mojom/filesystem/file_system.mojom.h"
+ #include "third_party/blink/public/mojom/font_access/font_access.mojom.h"
++#include "third_party/blink/public/mojom/forms/autosave_draft_store.mojom.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom.h"
+ #include "third_party/blink/public/mojom/geolocation/geolocation_service.mojom.h"
+ #include "third_party/blink/public/mojom/idle/idle_manager.mojom.h"
+@@ -598,6 +600,16 @@ void BindColorChooserFactoryForFrame(
+   web_contents->OnColorChooserFactoryReceiver(std::move(receiver));
+ }
+ 
++// Project Incubator: the autosave attribute on <form>.
++void BindAutosaveDraftStore(
++    RenderFrameHost* host,
++    mojo::PendingReceiver<blink::mojom::AutosaveDraftStore> receiver) {
++  RenderFrameHostImpl::From(host)
++      ->GetStoragePartition()
++      ->GetAutosaveDraftStore()
++      ->Bind(host->GetStorageKey(), std::move(receiver));
++}
++
+ void BindQuotaManagerHost(
+     RenderFrameHost* host,
+     mojo::PendingReceiver<blink::mojom::QuotaManagerHost> receiver) {
+@@ -1239,6 +1251,8 @@ void PopulateBinderMapWithContext(
+   map->Add<blink::mojom::AudioContextManager>(
+       &BindRenderFrameHostImpl<&RenderFrameHostImpl::GetAudioContextManager>);
+ 
++  map->Add<blink::mojom::AutosaveDraftStore>(&BindAutosaveDraftStore);
++
+   map->Add<blink::mojom::CacheStorage>(
+       &BindRenderFrameHostImpl<&RenderFrameHostImpl::BindCacheStorage>);
+ 
+diff --git a/content/browser/mojo_binder_policy_map_impl.cc b/content/browser/mojo_binder_policy_map_impl.cc
+index 3429b5f8364e7..04160c74b0b49 100644
+--- a/content/browser/mojo_binder_policy_map_impl.cc
++++ b/content/browser/mojo_binder_policy_map_impl.cc
+@@ -22,6 +22,7 @@
+ #include "third_party/blink/public/mojom/clipboard/clipboard.mojom.h"
+ #include "third_party/blink/public/mojom/content_extraction/model_context.mojom.h"
+ #include "third_party/blink/public/mojom/file/file_utilities.mojom.h"
++#include "third_party/blink/public/mojom/forms/autosave_draft_store.mojom.h"
+ #include "third_party/blink/public/mojom/frame/back_forward_cache_controller.mojom.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom.h"
+ #include "third_party/blink/public/mojom/indexeddb/indexeddb.mojom.h"
+@@ -68,6 +69,12 @@ void RegisterNonAssociatedPolicies(MojoBinderPolicyMap& map) {
+   map.SetNonAssociatedPolicy<blink::mojom::FileUtilitiesHost>(
+       MojoBinderNonAssociatedPolicy::kUnexpected);
+ 
++  // Project Incubator: the autosave attribute on <form>. AutosaveDraftStore has
++  // sync messages, so it cannot be kDefer. It gives a document only the drafts
++  // of its own storage key.
++  map.SetNonAssociatedPolicy<blink::mojom::AutosaveDraftStore>(
++      MojoBinderNonAssociatedPolicy::kGrant);
++
+   map.SetNonAssociatedPolicy<blink::mojom::CacheStorage>(
+       MojoBinderNonAssociatedPolicy::kGrant);
+   map.SetNonAssociatedPolicy<blink::mojom::IDBFactory>(
+diff --git a/content/browser/storage_partition_impl.cc b/content/browser/storage_partition_impl.cc
+index fc9afa4c3037d..451c15f78f310 100644
+--- a/content/browser/storage_partition_impl.cc
++++ b/content/browser/storage_partition_impl.cc
+@@ -51,6 +51,7 @@
+ #include "components/services/storage/public/mojom/storage_service.mojom.h"
+ #include "components/services/storage/storage_service_impl.h"
+ #include "components/variations/net/variations_http_headers.h"
++#include "content/browser/autosave/autosave_draft_store_impl.h"
+ #include "content/browser/background_fetch/background_fetch_context.h"
+ #include "content/browser/blob_storage/blob_registry_wrapper.h"
+ #include "content/browser/blob_storage/chrome_blob_storage_context.h"
+@@ -1683,6 +1684,7 @@ void StoragePartitionImpl::Initialize(
+   }
+ 
+   font_access_manager_ = FontAccessManager::Create();
++  autosave_draft_store_ = std::make_unique<AutosaveDraftStoreImpl>();
+ 
+ #if BUILDFLAG(ENABLE_LIBRARY_CDMS)
+   if (is_in_memory()) {
+@@ -1997,6 +1999,11 @@ StoragePartitionImpl::GetFileSystemAccessManager() {
+   return file_system_access_manager_.get();
+ }
+ 
++AutosaveDraftStoreImpl* StoragePartitionImpl::GetAutosaveDraftStore() {
++  CHECK(initialized_, base::NotFatalUntil::M159);
++  return autosave_draft_store_.get();
++}
++
+ FontAccessManager* StoragePartitionImpl::GetFontAccessManager() {
+   CHECK(initialized_, base::NotFatalUntil::M159);
+   return font_access_manager_.get();
+@@ -3325,6 +3332,12 @@ void StoragePartitionImpl::DataDeletionHelper::ClearData(
+   }
+ 
+   if (remove_mask_ & REMOVE_DATA_MASK_LOCAL_STORAGE) {
++    // Project Incubator: form drafts are cleared with local storage.
++    // https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft-lifetime
++    storage_partition.autosave_draft_store_->ClearData(
++        storage_key, combined_storage_key_matcher,
++        storage_partition.special_storage_policy_.get(), begin, end);
++
+     ClearLocalStorage(
+         storage_partition.dom_storage_context_,
+         storage_partition.special_storage_policy_, combined_storage_key_matcher,
+diff --git a/content/browser/storage_partition_impl.h b/content/browser/storage_partition_impl.h
+index 843517d91ade7..68568397ee9ed 100644
+--- a/content/browser/storage_partition_impl.h
++++ b/content/browser/storage_partition_impl.h
+@@ -91,6 +91,7 @@ namespace indexed_db {
+ class IndexedDBControlWrapper;
+ }
+ 
++class AutosaveDraftStoreImpl;
+ class BackgroundFetchContext;
+ class BlobRegistryWrapper;
+ class BluetoothAllowedDevicesMap;
+@@ -280,6 +281,8 @@ class CONTENT_EXPORT StoragePartitionImpl
+       std::unique_ptr<FontAccessManager> font_access_manager);
+   const std::string& GetPartitionDomain() const;
+   FontAccessManager* GetFontAccessManager();
++  // Project Incubator: the autosave attribute on <form>.
++  AutosaveDraftStoreImpl* GetAutosaveDraftStore();
+ 
+   // blink::mojom::DomStorage interface.
+   void OpenLocalStorage(
+@@ -895,6 +898,7 @@ class CONTENT_EXPORT StoragePartitionImpl
+       proto_database_provider_;
+   scoped_refptr<ContentIndexContextImpl> content_index_context_;
+   std::unique_ptr<FontAccessManager> font_access_manager_;
++  std::unique_ptr<AutosaveDraftStoreImpl> autosave_draft_store_;
+ #if BUILDFLAG(ENABLE_LIBRARY_CDMS)
+   std::unique_ptr<CdmStorageManager> cdm_storage_manager_;
+ #endif  // BUILDFLAG(ENABLE_LIBRARY_CDMS)
+diff --git a/third_party/blink/public/mojom/BUILD.gn b/third_party/blink/public/mojom/BUILD.gn
+index c36d1b2e2b5c0..f411c3331fe1f 100644
+--- a/third_party/blink/public/mojom/BUILD.gn
++++ b/third_party/blink/public/mojom/BUILD.gn
+@@ -135,6 +135,7 @@ mojom("mojom_platform") {
+     "file_system_access/file_system_access_transfer_token.mojom",
+     "filesystem/file_system.mojom",
+     "font_access/font_access.mojom",
++    "forms/autosave_draft_store.mojom",
+     "forms/form_control_type.mojom",
+     "frame/policy_container.mojom",
+     "geolocation/geolocation_service.mojom",
+diff --git a/third_party/blink/public/mojom/forms/autosave_draft_store.mojom b/third_party/blink/public/mojom/forms/autosave_draft_store.mojom
+new file mode 100644
+index 0000000000000..4c978adc0f799
+--- /dev/null
++++ b/third_party/blink/public/mojom/forms/autosave_draft_store.mojom
+@@ -0,0 +1,52 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Project Incubator: the autosave attribute on <form>.
++// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft
++
++module blink.mojom;
++
++import "mojo/public/mojom/base/string16.mojom";
++
++// A saved value or a page value: a boolean for checkboxes and radio buttons,
++// a list of option values for selects, and a string otherwise.
++union AutosaveDraftValue {
++  bool checked;
++  array<mojo_base.mojom.BigString16> options;
++  mojo_base.mojom.BigString16 text;
++};
++
++struct AutosaveDraftEntry {
++  // The control's name, and its index among the form's saveable controls with
++  // that name.
++  mojo_base.mojom.BigString16 name;
++  uint32 index;
++  AutosaveDraftValue saved_value;
++  AutosaveDraftValue page_value;
++};
++
++// The draft store of one storage key, which is the one of the document that
++// requested the interface. Implemented by the browser process, so that a draft
++// outlives the renderer that saved it. A receiver stays valid when that
++// document goes away, so that a submission's draft can be cleared once the
++// next document is there.
++//
++// `key` is an autosave key, serialized by the renderer.
++interface AutosaveDraftStore {
++  // These two are sync because drafts are restored just before
++  // DOMContentLoaded fires. Only documents that have a form with an autosave
++  // attribute call them.
++  [Sync]
++  HasDraft(mojo_base.mojom.BigString16 key) => (bool has_draft);
++  // Null if there is no draft, or if it has expired.
++  [Sync]
++  GetDraft(mojo_base.mojom.BigString16 key)
++      => (array<AutosaveDraftEntry>? entries);
++
++  // Replaces the draft for `key`. If the storage key's drafts would take too
++  // much memory, removes it instead.
++  SaveDraft(mojo_base.mojom.BigString16 key,
++            array<AutosaveDraftEntry> entries);
++  ClearDraft(mojo_base.mojom.BigString16 key);
++};
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
 index 975bdf096b6c0..468bd31938f46 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
@@ -294,21 +862,27 @@ index 4f06276fb30f3..d50d92aefc855 100644
    "forms/form_controller.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/form_autosave.cc b/third_party/blink/renderer/core/html/forms/form_autosave.cc
 new file mode 100644
-index 0000000000000..9e0cd4d84ac49
+index 0000000000000..d3269407b7888
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/form_autosave.cc
-@@ -0,0 +1,774 @@
+@@ -0,0 +1,821 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/core/html/forms/form_autosave.h"
 +
++#include <memory>
++#include <optional>
++#include <utility>
++
 +#include "base/auto_reset.h"
 +#include "base/no_destructor.h"
 +#include "base/task/single_thread_task_runner.h"
-+#include "base/time/time.h"
++#include "mojo/public/cpp/bindings/remote.h"
++#include "third_party/blink/public/mojom/forms/autosave_draft_store.mojom-blink.h"
 +#include "third_party/blink/public/mojom/forms/form_control_type.mojom-blink.h"
++#include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
 +#include "third_party/blink/public/platform/task_type.h"
 +#include "third_party/blink/renderer/core/dom/document.h"
 +#include "third_party/blink/renderer/core/dom/element_traversal.h"
@@ -346,34 +920,76 @@ index 0000000000000..9e0cd4d84ac49
 +
 +namespace {
 +
-+// https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#draft-lifetime
-+constexpr base::TimeDelta kDraftLifetime = base::Days(7);
-+
 +using DraftEntry = AutosaveDraftEntry;
 +using SavedValueKind = AutosaveValue::Kind;
 +
-+struct Draft {
-+  base::Time saved_time;
-+  Vector<DraftEntry> entries;
-+};
-+
-+// A draft store: autosave keys, serialized by AutosaveKey(), to drafts.
-+using DraftStore = HashMap<String, Draft>;
-+
-+// The draft stores, by storage key.
-+// TODO: arronei: drafts live in this renderer's memory. They don't survive the
-+// renderer exiting and aren't shared with other renderers. A real
-+// implementation keeps them with the storage key's local storage in the
-+// browser process.
-+HashMap<String, DraftStore>& DraftStores() {
-+  static base::NoDestructor<HashMap<String, DraftStore>> stores;
++// The draft stores that this renderer uses, by storage key. The browser process
++// keeps the drafts, so they are the same in every renderer.
++using DraftStores =
++    HashMap<String,
++            std::unique_ptr<mojo::Remote<mojom::blink::AutosaveDraftStore>>>;
++DraftStores& GetDraftStores() {
++  static base::NoDestructor<DraftStores> stores;
 +  return *stores;
 +}
 +
-+// Whether the draft store for `store_key` has a draft for `key`.
-+bool HasDraft(const String& store_key, const String& key) {
-+  auto store = DraftStores().find(store_key);
-+  return store != DraftStores().end() && store->value.Contains(key);
++// The draft store for `store_key`, which is the storage key of `window`.
++// Connects to it through `window` if this renderer hasn't used it yet.
++mojom::blink::AutosaveDraftStore& GetDraftStore(const String& store_key,
++                                                LocalDOMWindow& window) {
++  auto& remote =
++      GetDraftStores().insert(store_key, nullptr).stored_value->value;
++  if (!remote) {
++    remote = std::make_unique<mojo::Remote<mojom::blink::AutosaveDraftStore>>();
++  }
++  if (remote->is_bound() && !remote->is_connected()) {
++    remote->reset();
++  }
++  if (!remote->is_bound()) {
++    window.GetBrowserInterfaceBroker().GetInterface(
++        remote->BindNewPipeAndPassReceiver());
++  }
++  return *remote->get();
++}
++
++// Whether the draft store of `form` has a draft for `key`.
++bool HasDraft(const HTMLFormElement& form,
++              const String& store_key,
++              const String& key) {
++  bool has_draft = false;
++  return GetDraftStore(store_key, *form.GetDocument().domWindow())
++             .HasDraft(key, &has_draft) &&
++         has_draft;
++}
++
++mojom::blink::AutosaveDraftValuePtr ToMojom(const AutosaveValue& value) {
++  switch (value.kind) {
++    case SavedValueKind::kBoolean:
++      return mojom::blink::AutosaveDraftValue::NewChecked(value.checked);
++    case SavedValueKind::kList:
++      return mojom::blink::AutosaveDraftValue::NewOptions(value.list);
++    case SavedValueKind::kString:
++      return mojom::blink::AutosaveDraftValue::NewText(value.value);
++  }
++}
++
++AutosaveValue FromMojom(const mojom::blink::AutosaveDraftValue& value) {
++  AutosaveValue result;
++  switch (value.which()) {
++    case mojom::blink::AutosaveDraftValue::Tag::kChecked:
++      result.kind = SavedValueKind::kBoolean;
++      result.checked = value.get_checked();
++      break;
++    case mojom::blink::AutosaveDraftValue::Tag::kOptions:
++      result.kind = SavedValueKind::kList;
++      result.list = value.get_options();
++      break;
++    case mojom::blink::AutosaveDraftValue::Tag::kText:
++      result.kind = SavedValueKind::kString;
++      result.value = value.get_text();
++      break;
++  }
++  return result;
 +}
 +
 +struct PendingClear {
@@ -401,9 +1017,9 @@ index 0000000000000..9e0cd4d84ac49
 +  if (!origin || origin->IsOpaque()) {
 +    return String();
 +  }
-+  // TODO: arronei: ToDebugString() serializes every part of the key (origin,
-+  // top-level site, nonce, ancestor chain bit), which is all a map key needs;
-+  // a browser-side store would key on the StorageKey itself.
++  // ToDebugString() serializes every part of the key (origin, top-level site,
++  // nonce, ancestor chain bit), which is all a map key needs. The browser
++  // process uses the document's StorageKey itself.
 +  return window->GetStorageKey().ToDebugString();
 +}
 +
@@ -791,9 +1407,8 @@ index 0000000000000..9e0cd4d84ac49
 +  // pending flag stays true, so the form saves once it has been restored.
 +  if (form.autosave_restoring_ ||
 +      (has_store && !form.autosave_restored_ &&
-+       (!form.isConnected() ||
-+        !form.GetDocument().AutosaveDraftsRestored()) &&
-+       HasDraft(store_key, key))) {
++       (!form.isConnected() || !form.GetDocument().AutosaveDraftsRestored()) &&
++       HasDraft(form, store_key, key))) {
 +    return;
 +  }
 +  // With no key (an empty autosave value outside the page) the form stays
@@ -835,24 +1450,20 @@ index 0000000000000..9e0cd4d84ac49
 +    control_keys.insert(entry_key);
 +    entries.push_back(entry);
 +  }
-+  auto store = DraftStores().find(store_key);
++  mojom::blink::AutosaveDraftStore& store =
++      GetDraftStore(store_key, *form.GetDocument().domWindow());
 +  if (entries.empty()) {
-+    if (store != DraftStores().end()) {
-+      store->value.erase(key);
-+    }
++    store.ClearDraft(key);
 +    return;
 +  }
-+  // TODO: arronei: no limit on the size or number of drafts.
-+  Draft draft;
-+  draft.saved_time = base::Time::Now();
-+  draft.entries = std::move(entries);
-+  if (store == DraftStores().end()) {
-+    DraftStore new_store;
-+    new_store.Set(key, std::move(draft));
-+    DraftStores().Set(store_key, std::move(new_store));
-+  } else {
-+    store->value.Set(key, std::move(draft));
++  Vector<mojom::blink::AutosaveDraftEntryPtr> draft;
++  draft.ReserveInitialCapacity(entries.size());
++  for (const DraftEntry& entry : entries) {
++    draft.push_back(mojom::blink::AutosaveDraftEntry::New(
++        entry.name, entry.index, ToMojom(entry.saved_value),
++        ToMojom(entry.page_value)));
 +  }
++  store.SaveDraft(key, std::move(draft));
 +}
 +
 +void FormAutosave::RestoreDraft(HTMLFormElement& form) {
@@ -861,20 +1472,24 @@ index 0000000000000..9e0cd4d84ac49
 +  if (key.IsNull() || store_key.IsNull()) {
 +    return;
 +  }
-+  auto store = DraftStores().find(store_key);
-+  if (store == DraftStores().end()) {
++  std::optional<Vector<mojom::blink::AutosaveDraftEntryPtr>> draft;
++  LocalDOMWindow& window = *form.GetDocument().domWindow();
++  // The connection can be lost if the frame that made it went away at once.
++  // The second call makes a new one.
++  if (!GetDraftStore(store_key, window).GetDraft(key, &draft) &&
++      !GetDraftStore(store_key, window).GetDraft(key, &draft)) {
 +    return;
 +  }
-+  auto found = store->value.find(key);
-+  if (found == store->value.end()) {
++  if (!draft) {
 +    return;
 +  }
-+  if (base::Time::Now() - found->value.saved_time > kDraftLifetime) {
-+    store->value.erase(found);
-+    return;
++  Vector<DraftEntry> entries;
++  entries.ReserveInitialCapacity(draft->size());
++  for (const auto& entry : *draft) {
++    entries.push_back(DraftEntry{entry->name, entry->index,
++                                 FromMojom(*entry->saved_value),
++                                 FromMojom(*entry->page_value)});
 +  }
-+  // Copy the entries: the restore event's listeners can change the store.
-+  Vector<DraftEntry> entries = found->value.entries;
 +
 +  // While the restore event fires, saving would replace the draft.
 +  DispatchEventResult result = DispatchEventResult::kNotCanceled;
@@ -949,10 +1564,7 @@ index 0000000000000..9e0cd4d84ac49
 +  if (key.IsNull() || store_key.IsNull()) {
 +    return;
 +  }
-+  auto store = DraftStores().find(store_key);
-+  if (store != DraftStores().end()) {
-+    store->value.erase(key);
-+  }
++  GetDraftStore(store_key, *form.GetDocument().domWindow()).ClearDraft(key);
 +}
 +
 +void FormAutosave::RestoreDraftsInDocument(Document& document) {
@@ -1042,6 +1654,9 @@ index 0000000000000..9e0cd4d84ac49
 +  // TODO: arronei: a navigation that commits in another renderer process
 +  // (a cross-site target) never reaches DidCommitNavigation() here, so its
 +  // draft is kept.
++  // Connect to the store while the document is here. DidCommitNavigation() runs
++  // when it may be gone.
++  GetDraftStore(store_key, *form.GetDocument().domWindow());
 +  PendingClears().Set(
 +      String::FromUtf8(target_frame->GetDevToolsFrameToken().ToString()),
 +      PendingClear{store_key, key});
@@ -1065,9 +1680,9 @@ index 0000000000000..9e0cd4d84ac49
 +      http_status_code >= 400) {
 +    return;
 +  }
-+  auto store = DraftStores().find(pending.store_key);
-+  if (store != DraftStores().end()) {
-+    store->value.erase(pending.autosave_key);
++  auto store = GetDraftStores().find(pending.store_key);
++  if (store != GetDraftStores().end() && store->value->is_bound()) {
++    (*store->value)->ClearDraft(pending.autosave_key);
 +  }
 +}
 +

@@ -303,6 +303,9 @@ try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       modifiers = 0;
       await closeOtherTabs();
+      // The browser refuses fullscreen and pointer lock to a page whose view doesn't have the focus, which the focus
+      // emulation above doesn't change. Headless Chrome on Windows doesn't give it the focus.
+      await send('Page.bringToFront');
       const loaded = new Promise((resolve) => { onLoad = resolve; });
       if (!isReftest(file)) {
         await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });

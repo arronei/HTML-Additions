@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=confirm-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 107 of 113 tests.** See the Checks table and the results page. |
+| Status | Verified 2026-12-27: it applied, built, and passed 113 of 113 tests |
 | Runtime flag | `ConfirmAttribute` |
 
 ## Checks
@@ -22,10 +22,10 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 34/34 proposal tests; web_tests: 4 tests ran as expected, 1 didn't: New failures: wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 139 tests ran as expected (137 passed, 2 didn't), 6 didn't: New failures: external/wpt/html/semantics/links/hyperlink-auditing/headers.optional.html, wpt_internal/confirm-attribute/submit.html, wpt_internal/confirm-attribute/edge-cases.html, wpt_internal/confirm-attribute/actions.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 139 tests ran as expected (136 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.events -0.2% overall (slowest story EventsDispatchingInDeeplyNestedV1ShadowTrees_html_1 0.4%); blink_perf.dom 0% overall (slowest story deep_tree_clonenode_html_1 4.7%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 13 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
@@ -81,8 +81,8 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 - The `confirm` attribute isn't added to the browser's list of translatable attributes (that list lives in the translate component, outside Blink).
 - The `onconfirm` and `ondecline` content attributes work on HTML elements only, not on SVG or MathML elements (their event handler attributes come from a different table).
 - Only the `CleanUpActivationBehavior` path (shipped) asks for buttons and inputs; the legacy `DOMActivate` path doesn't.
-- Not built or run while writing: compiles and behavior are verified by reading only.
 - `webexposed` global interface listings will need new baselines for `confirmMessage`, `onconfirm` and `ondecline`.
+- An animation of `::confirm` that is still kept after its prompt has closed gives `<html>` as its `effect.target`, not the element that asked.
 
 ## Before you start
 

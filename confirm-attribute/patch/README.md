@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`confirm-attribute.patch`](confirm-attribute.patch) · <a href="confirm-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=confirm-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-26 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-27: it applied, built, and passed 113 of 113 tests |
 | Runtime flag | `ConfirmAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 107/113 proposal tests; web_tests: 8 tests ran as expected, 4 didn't: New failures: wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/prompt.html, wpt_internal/confirm-attribute/new-tab.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 147 tests ran as expected, 5 didn't: 1 of them also fail without the feature. New failures: wpt_internal/confirm-attribute/styling.html, wpt_internal/confirm-attribute/reftests/backdrop.html, wpt_internal/confirm-attribute/new-tab.html, wpt_internal/confirm-attribute/prompt.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 139 tests ran as expected, 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 13 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -36,6 +36,7 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 
 - When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action. It doesn't block script.
 - The prompt is a user-agent `<dialog>` in the top layer with a `::backdrop`, with role `alertdialog`, named by the message.
+- `::confirm` and `::confirm::backdrop` style the box and its backdrop. The box inherits from the element that asked, wherever that element is, including in a shadow tree.
 - It holds the message (line breaks kept), a Cancel button, and a confirm button labeled with the element's name.
 - The rest of the document is inert. Focus starts on Cancel, and returns to the previously focused element when the prompt closes.
 - Activating the element again while its prompt is open doesn't open another.
@@ -64,7 +65,9 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 
 ### Not implemented yet
 
-- No `::confirm` (or `::confirm::backdrop`) pseudo-element: the prompt is a `<dialog>` in a user-agent shadow root of the `<html>` element, not a pseudo-element of the element that asked. Authors can't style it, and it inherits font and color from `<html>`, not from the element. It looks like a modal `<dialog>` (the spec's UA style sheet rules), with a small UA style for the message and buttons.
+- `::confirm` is a `<dialog>` in a user-agent shadow root of the `<html>` element, styled as the pseudo-element of the element that asked. Author rules for `::confirm` and `::confirm::backdrop` apply to it, and it inherits from that element. Every style update of the document while a prompt is open restyles the prompt.
+- If the element that asked isn't rendered (`display: none`), its prompt inherits from `<html>` instead. If a container query restyles that element during layout, the prompt follows one rendering update later.
+- `@container` rules for `::confirm` look for containers around the prompt's place in the document (`<html>`), not around the element that asked. Transition and animation events of `::confirm` aren't fired at the element that asked.
 - That shadow root is created the first time a prompt opens in a document and stays: it puts `<html>`'s children in a slot, which rebuilds the layout tree once, and a child of `<html>` with a `slot` attribute stops rendering.
 - Opening the prompt is `showModal()` on that dialog, so like any modal dialog it closes open `popover=auto` popovers (a confirm button inside a menu popover closes the menu), and the dialog counts in the `<dialog>` use counter.
 - Clicks on the prompt's buttons don't bubble into the page, but capturing listeners on the window, the document or `<html>` still see them, targeted at `<html>` (as for any user-agent shadow tree).
@@ -78,10 +81,8 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 - The `confirm` attribute isn't added to the browser's list of translatable attributes (that list lives in the translate component, outside Blink).
 - The `onconfirm` and `ondecline` content attributes work on HTML elements only, not on SVG or MathML elements (their event handler attributes come from a different table).
 - Only the `CleanUpActivationBehavior` path (shipped) asks for buttons and inputs; the legacy `DOMActivate` path doesn't.
-- Not built or run while writing: compiles and behavior are verified by reading only.
 - `webexposed` global interface listings will need new baselines for `confirmMessage`, `onconfirm` and `ondecline`.
-- Because there is no `::confirm`, the proposal's styling.html subtests that open a prompt and read `::confirm` styles, and reftests/backdrop.html (`::confirm::backdrop`), are expected to fail.
-- In content_shell, testdriver may reject a pointer action whose origin element is covered by the prompt ("element event-dispatch intercepted"), as the old prompt.html subtest 'the rest of the page is inert while the prompt is open' did; the new tests check inertness with focus instead.
+- An animation of `::confirm` that is still kept after its prompt has closed gives `<html>` as its `effect.target`, not the element that asked.
 
 ## Before you start
 
@@ -104,8 +105,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/confirm-attribute 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/confirm-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/confirm-attribute.patch
 ```
@@ -123,7 +124,23 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `third_party/blink/public/devtools_protocol/domains/DOM.pdl`
+- `third_party/blink/renderer/core/animation/keyframe_effect.cc`
+- `third_party/blink/renderer/core/css/css_computed_style_declaration.cc`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/css_test_helpers.cc`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/resolver/element_resolve_context.cc`
+- `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/css/selector_filter.cc`
+- `third_party/blink/renderer/core/css/style_scope_frame.cc`
 - `third_party/blink/renderer/core/dom/container_node.cc`
+- `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
 - `third_party/blink/renderer/core/dom/events/event_target.h`
 - `third_party/blink/renderer/core/dom/global_event_handlers.idl`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
@@ -146,6 +163,10 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_element.cc`
 - `third_party/blink/renderer/core/html/html_element.h`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
+- `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/activation.html`
@@ -162,6 +183,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/reftests/backdrop.html`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/helpers.js`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/resources/opened.html`
+- `third_party/blink/web_tests/wpt_internal/confirm-attribute/styling-edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/styling.html`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/submit.html`
 - `tools/metrics/histograms/enums.xml`
@@ -213,17 +235,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Follows the spec's new section on changes while the prompt is open.
+Adds the `::confirm` pseudo-element.
 
 **What changed**
 
-- Follows the spec's new "Changes while the prompt is open" section: at each rendering update (an internal animation frame callback, after the page's own), every open prompt whose element can no longer ask closes as declined, in tree order, and activating the confirm button of such an element declines.
-- Removing an element, an ancestor or its shadow host now closes its prompt at once (before the removal, so focus goes back and the page stops being inert synchronously), from `ContainerNode::RemoveChild` and `RemoveChildren`; other removal paths still close it in a task.
-- Links opened in a new tab or window already asked through the click and auxclick paths and open where the user chose after confirming.
+- `::confirm` and `::confirm::backdrop` parse and match the open prompt of the element before them, with combinators, `@scope`, shadow trees, `::part()` and `::slotted()` working from where that element is.
+- The prompt inherits from the element that asked, and follows its style changes while it's open.
+- `getComputedStyle(element, '::confirm')` and `element.animate(…, { pseudoElement: '::confirm' })` reach the open prompt.
 
 **Tests**
 
-- `wpt_internal` tests resynced from the proposal (c8db1b2: 10 test files, a reftest, two manual tests, `resources/helpers.js` and `opened.html`) and `edge-cases.html` extended for removal of an ancestor's children and a shadow host, changes that keep a prompt open, and a decline listener that stops another element from asking.
+- New `wpt_internal/confirm-attribute/styling-edge-cases.html`.
 
 ## Feedback
 

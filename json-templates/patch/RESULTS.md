@@ -62,27 +62,16 @@ Ran 2026-12-26 22:29 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Not passed**: 328 tests ran as expected, 2 didn't: Unsteady: external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html, wpt_internal/json-templates/security.html.
+**Not passed**: 329 tests ran as expected, 1 didn't: Unsteady: external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 Ran 2026-12-26 22:29 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-335 tests: 327 passed, 5 skipped, 1 expected failure, 1 unsteady, 1 unsteady proposal test.
+335 tests: 328 passed, 5 skipped, 1 expected failure, 1 unsteady.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/json-templates/security.html`: **unsteady proposal test** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). This proposal's own test doesn't pass every time: 100 of 100 runs failed. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 25 of 25 with it off.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  CONSOLE MESSAGE: Autofocus processing was blocked because a document already has a focused element.
-  CONSOLE ERROR: Failed to set referrer policy: The value &#39;&#39; is not one of &#39;always&#39;, &#39;default&#39;, &#39;never&#39;, &#39;origin-when-crossorigin&#39;, &#39;no-referrer&#39;, &#39;no-referrer-when-downgrade&#39;, &#39;origin&#39;, &#39;origin-when-cross-origin&#39;, &#39;same-origin&#39;, &#39;strict-origin&#39;, &#39;strict-origin-when-cross-origin&#39;, or &#39;unsafe-url&#39;. The referrer policy has been left unchanged.
-  CONSOLE ERROR: Failed to set referrer policy: The value &#39;&#39; is not one of &#39;always&#39;, &#39;default&#39;, &#39;never&#39;, &#39;origin-when-crossorigin&#39;, &#39;no-referrer&#39;, &#39;no-referrer-when-downgrade&#39;, &#39;origin&#39;, &#39;origin-when-cross-origin&#39;, &#39;same-origin&#39;, &#39;strict-origin&#39;, &#39;strict-origin-when-cross-origin&#39;, or &#39;unsafe-url&#39;. The referrer policy has been left unchanged.
-  CONSOLE ERROR: Failed to set referrer policy: The value &#39;&#39; is not one of &#39;always&#39;, &#39;default&#39;, &#39;never&#39;, &#39;origin-when-crossorigin&#39;, &#39;no-referrer&#39;, &#39;no-referrer-when-downgrade&#39;, &#39;origin&#39;, &#39;origin-when-cross-origin&#39;, &#39;same-origin&#39;, &#39;strict-origin&#39;, &#39;strict-origin-when-cross-origin&#39;, or &#39;unsafe-url&#39;. The referrer policy has been left unchanged.
-  CONSOLE ERROR: Failed to set referrer policy: The value &#39;&#39; is not one of &#39;always&#39;, &#39;default&#39;, &#39;never&#39;, &#39;origin-when-crossorigin&#39;, &#39;no-referrer&#39;, &#39;no-referrer-when-downgrade&#39;, &#39;origin&#39;, &#39;origin-when-cross-origin&#39;, &#39;same-origin&#39;, &#39;strict-origin&#39;, &#39;strict-origin-when-cross-origin&#39;, or &#39;unsafe-url&#39;. The referrer policy has been left unchanged.</pre>
-
-  </details>
 - `external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html`: **unsteady** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). About as unsteady with the feature on and off: 100 of 100 runs with the feature on, 98 of 100 with it off. Not yet compared with plain Chromium, so it still counts. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 0 of 25 with it off.
 - `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH FAIL.
   <details><summary>Log excerpt</summary>
@@ -111,7 +100,7 @@ Ran 2026-12-26 22:29 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-invokes-pagehide-without-end.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `wpt_internal/json-templates/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>327 passed</summary>
+<details markdown="1"><summary>328 passed</summary>
 
 - `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
@@ -434,6 +423,7 @@ Ran 2026-12-26 22:29 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `wpt_internal/json-templates/binding.html`
 - `wpt_internal/json-templates/accessibility.html`
 - `wpt_internal/json-templates/interactions.html`
+- `wpt_internal/json-templates/security.html`
 - `wpt_internal/json-templates/rendering.html`
 - `wpt_internal/json-templates/csp-policies.html`
 - `wpt_internal/json-templates/csp.html`

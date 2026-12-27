@@ -62,29 +62,27 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Not passed**: 432 tests ran as expected, 9 didn't: 7 of them also fail without the feature. Unsteady: external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html, wpt_internal/json-enctype/json-values.https.html.
+**Not passed**: 433 tests ran as expected, 8 didn't: 7 of them also fail without the feature. Unsteady: external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-454 tests: 425 passed, 13 skipped, 7 expected failures, 7 known failures, 1 unsteady, 1 unsteady proposal test.
+454 tests: 426 passed, 13 skipped, 7 expected failures, 7 known failures, 1 unsteady.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/json-enctype/json-values.https.html`: **unsteady proposal test** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT (alone: PASS)). This proposal's own test doesn't pass every time: 100 of 100 runs failed. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 25 of 25 with it off.
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **unsteady** (TIMEOUT PASS). About as unsteady with the feature on and off: 96 of 100 runs with the feature on, 96 of 100 with it off. Not yet compared with plain Chromium, so it still counts. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 0 of 25 with it off.
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  [37132:27872:1226/115757.627:WARNING:content\browser\cache_storage\cache_storage_manager.cc:348] Multiple CacheStorage instances using the same directory detected
-  CONSOLE WARNING: The specified value &quot;+5&quot; cannot be parsed, or is out of range.
-  CONSOLE WARNING: The specified value &quot;1.&quot; cannot be parsed, or is out of range.
-  CONSOLE WARNING: The specified value &quot;0x10&quot; cannot be parsed, or is out of range.
-  CONSOLE WARNING: The specified value &quot; 7&quot; cannot be parsed, or is out of range.
-  CONSOLE WARNING: The specified value &quot;seven&quot; cannot be parsed, or is out of range.</pre>
+  <pre>Test output:
+  This is a testharness.js-based test.
+  [FAIL] sourceElement when submitting a &lt;form&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
+    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`: **unsteady** (TIMEOUT PASS). About as unsteady with the feature on and off: 96 of 100 runs with the feature on, 96 of 100 with it off. Not yet compared with plain Chromium, so it still counts. Checked December 26, 2026. One test at a time: 0 of 25 failed with the feature on, 0 of 25 with it off.
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
 - `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
@@ -126,16 +124,6 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when submitting a &lt;form&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
-
-  </details>
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
@@ -166,16 +154,6 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation-multi-globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
-- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-02.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 00007ECC02110918 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/navigation-api/navigate-event/intercept-stops-ongoing-cross-document-navigation.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/navigation-api/navigate-event/signal-abort-reentry-navigate-api-tracker.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT CRASH.
 - `external/wpt/navigation-api/navigate-event/traverseTo-detach.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
@@ -187,6 +165,7 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation-multi-globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/navigation-api/navigate-event/reentry-from-focus-reset-navigate-api-tracker.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH.
   <details><summary>Log excerpt</summary>
 
@@ -215,21 +194,30 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   CONSOLE ERROR: Uncaught RangeError: Maximum call stack size exceeded.</pre>
 
   </details>
-- `wpt_internal/json-enctype/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/html/semantics/forms/the-input-element/disabled-click-picker-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/semantics/forms/the-input-element/file-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-02.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00007ECC02110918 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/navigation-api/navigate-event/intercept-stops-ongoing-cross-document-navigation.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/html/semantics/forms/the-input-element/selection-pointer.html`: **skipped**. Chromium's TestExpectations skips it: Disable top flakes trigger step failure on builders (`crbug.com/1386214 [ Win ] external/wpt/html/semantics/forms/the-input-element/selection-pointer.html [ Skip Timeout ]`)
 - `external/wpt/html/semantics/forms/the-input-element/event-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-input-element/file-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/html/semantics/forms/the-input-element/disabled-click-picker-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/json-enctype/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>425 passed</summary>
+<details markdown="1"><summary>426 passed</summary>
 
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-sameorigin-crossorigindomain.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-sameorigin.html`
@@ -650,6 +638,7 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `wpt_internal/json-enctype/user-input.https.html`
 - `wpt_internal/json-enctype/paths.https.html`
 - `wpt_internal/json-enctype/body-size.https.html`
+- `wpt_internal/json-enctype/json-values.https.html`
 - `wpt_internal/json-enctype/submission.https.html`
 - `wpt_internal/json-enctype/other-origins.https.html`
 - `wpt_internal/json-enctype/edge-cases.https.html`

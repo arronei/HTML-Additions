@@ -23,7 +23,7 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 234/234 proposal tests; web_tests: All 31 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 333 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: wpt_internal/rating-input/dragging.html. | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Passed: 334 tests ran as expected, 6 didn't: 6 of them also fail without the feature. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 303 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -299,6 +299,10 @@ Brought up to the proposal's new tests, with fixes for stacking with other patch
 **Since the last test run**
 
 - The symbols are made when the element is in a document, so a rating made by script with a huge maximum no longer hangs the page before it's inserted.
+
+**Since then, in the tests only**
+
+- `dragging.html` waits until the pointer is at the last point instead of counting its moves, which a slow browser can merge.
 
 ## Feedback
 

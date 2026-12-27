@@ -23,7 +23,7 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 263/263 proposal tests; web_tests: All 20 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 328 tests ran as expected, 2 didn't: Unsteady: external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html, wpt_internal/json-templates/security.html. | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 329 tests ran as expected, 1 didn't: Unsteady: external/wpt/html/semantics/scripting-1/the-template-element/template-for/template-for-complexity.html. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 310 tests ran as expected. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -294,6 +294,10 @@ Third patch (2026-12-23), brought up to the reviewed spec and tests (HTML-Additi
 - The template keeps its one data object when it moves to another document. Before, `data` returned a new object each time after the move.
 - The patch's own `edge-cases.html`: a script in a copy is made in a way that lets it run, the check for separate data objects per realm now follows the spec's one object, and there's a new subtest for the move.
 - The property for the `key` attribute is now `templateKey`, as in the spec. A `key` property on every HTML element hid a page's own `key` in event handler attributes. The attribute itself is still `key`.
+
+**Since then, in the tests only**
+
+- `security.html` has the long time limit. It ran out of time in the slow memory check when eight browsers ran at once.
 
 ## Feedback
 

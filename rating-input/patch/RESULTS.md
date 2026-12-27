@@ -85,26 +85,16 @@ Ran 2026-12-26 21:51 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Not passed**: 333 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: wpt_internal/rating-input/dragging.html.
+**Passed**: 334 tests ran as expected, 6 didn't: 6 of them also fail without the feature. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 Ran 2026-12-26 21:51 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-353 tests: 332 passed, 13 skipped, 1 expected failure, 6 known failures, 1 unsteady proposal test.
+353 tests: 333 passed, 13 skipped, 1 expected failure, 6 known failures.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/rating-input/dragging.html`: **unsteady proposal test** (FAIL FAIL FAIL PASS). This proposal's own test doesn't pass every time (FAIL FAIL FAIL PASS). The test and the patch are both checked against the spec.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] a press released on another symbol picks that symbol&#39;s rating, once, or nothing
-    assert_greater_than: precondition: the button should have been held for at least a frame expected a number greater than 0 but got 0
-  Harness: the test ran to completion.</pre>
-
-  </details>
 - `fast/forms/range/slider-thumb-shared-style.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
@@ -207,7 +197,7 @@ Ran 2026-12-26 21:51 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/constraints/tooShort-textarea-add-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/rating-input/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>332 passed</summary>
+<details markdown="1"><summary>333 passed</summary>
 
 - `wpt_internal/rating-input/autofill.html`
 - `wpt_internal/rating-input/preview.html`
@@ -233,6 +223,7 @@ Ran 2026-12-26 21:51 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `wpt_internal/rating-input/idl.html`
 - `wpt_internal/rating-input/keyboard.html`
 - `wpt_internal/rating-input/edge-cases.html`
+- `wpt_internal/rating-input/dragging.html`
 - `wpt_internal/rating-input/styling.html`
 - `wpt_internal/rating-input/examples.html`
 - `wpt_internal/rating-input/submission.html`

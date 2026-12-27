@@ -1,4 +1,4 @@
-From d00a59ece3734ea47510c2e06f69667871a630f3 Mon Sep 17 00:00:00 2001
+From 5e7d7bb0d601d4547c1b2364bcdb9f58881ed169 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:34:21 -0800
 Subject: [PATCH] [Project Incubator] The reveal attribute on password and text
@@ -57,8 +57,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/text_control_element.cc   |  10 +
  .../html/forms/text_control_inner_elements.cc |  25 +
  .../core/html/html_attribute_names.json5      |   3 +
- .../blink/renderer/core/html/html_element.cc  |  24 +
- .../blink/renderer/core/html/html_element.h   |   2 +
+ .../blink/renderer/core/html/html_element.cc  |  11 +
  .../renderer/core/html/resources/html.css     |  32 +
  .../html/shadow/shadow_element_names.json5    |   5 +
  .../core/html/shadow/shadow_element_utils.cc  |  11 +
@@ -73,7 +72,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../reveal-attribute/autofill.html            | 128 ++++
  .../reveal-attribute/baseline-passes.json     |   8 +
  .../wpt_internal/reveal-attribute/css.html    | 101 +++
- .../reveal-attribute/edge-cases.html          | 356 ++++++++++
+ .../reveal-attribute/edge-cases.html          | 372 +++++++++++
  .../wpt_internal/reveal-attribute/events.html | 252 +++++++
  .../reveal-attribute/examples.html            | 142 ++++
  .../wpt_internal/reveal-attribute/hiding.html | 356 ++++++++++
@@ -92,7 +91,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../wpt_internal/reveal-attribute/type.html   |  64 ++
  tools/metrics/histograms/enums.xml            |   2 +
  .../histograms/metadata/blink/enums.xml       |   1 +
- 80 files changed, 5147 insertions(+), 25 deletions(-)
+ 79 files changed, 5148 insertions(+), 25 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html
@@ -2559,22 +2558,23 @@ index 8d8520308276f..4cb841e9cb24f 100644
      "role",
      "rows",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad532..311bb25f5610e 100644
+index 1cdd4e64ad532..9960da73eb2c3 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
-@@ -610,6 +610,11 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
+@@ -610,6 +610,12 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
         event_type_names::kBeforepaste, nullptr},
        {html_names::kOnbeforetoggleAttr, kNoWebFeature,
         event_type_names::kBeforetoggle, nullptr},
 +      // Project Incubator: the reveal attribute's events.
-+      {html_names::kOnbeforerevealAttr, kNoWebFeature, kNoEvent,
-+       &HTMLElement::OnRevealEventHandlerAttrChanged},
-+      {html_names::kOnrevealAttr, kNoWebFeature, kNoEvent,
-+       &HTMLElement::OnRevealEventHandlerAttrChanged},
++      {html_names::kOnbeforerevealAttr, kNoWebFeature,
++       event_type_names::kBeforereveal, nullptr,
++       &RuntimeEnabledFeatures::RevealAttributeEnabled},
++      {html_names::kOnrevealAttr, kNoWebFeature, event_type_names::kReveal,
++       nullptr, &RuntimeEnabledFeatures::RevealAttributeEnabled},
        {html_names::kOnblurAttr, kNoWebFeature, event_type_names::kBlur,
         nullptr},
        {html_names::kOncancelAttr, kNoWebFeature, event_type_names::kCancel,
-@@ -4001,6 +4006,11 @@ bool HTMLElement::autocorrect() const {
+@@ -4001,6 +4007,11 @@ bool HTMLElement::autocorrect() const {
        default:
          break;
      }
@@ -2586,40 +2586,6 @@ index 1cdd4e64ad532..311bb25f5610e 100644
    }
  
    // 2. If the autocorrect content attribute is present on element, then return
-@@ -4856,6 +4866,20 @@ void HTMLElement::OnDirAttrChanged(const AttributeModificationParams& params) {
-   PseudoStateChanged(CSSSelector::kPseudoDir);
- }
- 
-+// Project Incubator: the reveal attribute's event handler content attributes.
-+// https://arronei.github.io/HTML-Additions/reveal-attribute/spec/#changes-to-html
-+void HTMLElement::OnRevealEventHandlerAttrChanged(
-+    const AttributeModificationParams& params) {
-+  if (!RuntimeEnabledFeatures::RevealAttributeEnabled()) {
-+    return;
-+  }
-+  SetElementAttributeEventListenerFromScriptBody(
-+      params.name == html_names::kOnbeforerevealAttr
-+          ? event_type_names::kBeforereveal
-+          : event_type_names::kReveal,
-+      params.name, params.new_value, params.reason);
-+}
-+
- void HTMLElement::OnPopoverChanged(const AttributeModificationParams& params) {
-   UpdatePopoverAttribute(params.new_value);
- }
-diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
-index 5eadf45e9f689..8746576f485e2 100644
---- a/third_party/blink/renderer/core/html/html_element.h
-+++ b/third_party/blink/renderer/core/html/html_element.h
-@@ -536,6 +536,8 @@ class CORE_EXPORT HTMLElement : public Element {
-   void OnLangAttrChanged(const AttributeModificationParams&);
-   void OnNonceAttrChanged(const AttributeModificationParams&);
-   void OnPopoverChanged(const AttributeModificationParams&);
-+  // Project Incubator: the reveal attribute's onbeforereveal and onreveal.
-+  void OnRevealEventHandlerAttrChanged(const AttributeModificationParams&);
-   void OnContainerTimingAttrChanged(const AttributeModificationParams&);
-   void OnContainerTimingIgnoreAttrChanged(const AttributeModificationParams&);
-   void OnAutocorrectAttrChanged(const AttributeModificationParams&);
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
 index 222825f0de5c4..54c0ce3310e0f 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
@@ -3735,10 +3701,10 @@ index 0000000000000..ad9b94c35322f
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..58af2902b1bdb
+index 0000000000000..9ad7823bfd978
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/reveal-attribute/edge-cases.html
-@@ -0,0 +1,356 @@
+@@ -0,0 +1,372 @@
 +<!doctype html>
 +<title>reveal attribute: edge cases</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/reveal-attribute/spec/">
@@ -4094,6 +4060,22 @@ index 0000000000000..58af2902b1bdb
 +    document.execCommand('copy');
 +    assert_equals(copied, 1, 'copying a masked text field fires no copy event, as for a password field');
 +  }, 'copying a masked text field is blocked');
++
++  test((t) => {
++    t.add_cleanup(() => { delete window.handled; });
++    for (const [namespace, name] of [['http://www.w3.org/1999/xhtml', 'div'], ['http://www.w3.org/2000/svg', 'g'], ['http://www.w3.org/1998/Math/MathML', 'mrow']]) {
++      for (const type of ['beforereveal', 'reveal']) {
++        const el = document.createElementNS(namespace, name);
++        window.handled = [];
++        el.setAttribute(`on${type}`, 'handled.push(event.type)');
++        el.dispatchEvent(new Event(type));
++        assert_array_equals(window.handled, [type], `on${type} on ${name}`);
++        el.removeAttribute(`on${type}`);
++        el.dispatchEvent(new Event(type));
++        assert_equals(window.handled.length, 1, `on${type} removed from ${name}`);
++      }
++    }
++  }, 'the event handler attributes on HTML, SVG and MathML elements');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html b/third_party/blink/web_tests/wpt_internal/reveal-attribute/events.html
 new file mode 100644

@@ -235,6 +235,18 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+Event handler attributes.
+
+**What changed**
+
+- The `onconfirm` and `ondecline` attributes now work on SVG and MathML elements too, as other event handler attributes do. Before, only HTML elements had them. They still do nothing while the feature is off (`HTMLElement::TriggersForAttributeName()`).
+
+**Tests**
+
+- `edge-cases.html` adds a subtest for the event handler attributes on HTML, SVG and MathML elements.
+
+**Before that**
+
 Adds the `::confirm` pseudo-element.
 
 **What changed**

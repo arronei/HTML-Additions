@@ -2647,4 +2647,13 @@ The patch writer's review against Chromium's security guidelines.
 - Nothing is cross-origin.
 - Marked not ok because the privacy rule the spec relies on, that an autofilled password can't be shown until the user edits it, depends on HTMLFormControlElement::IsAutofilled() staying set for every autofill and password manager fill path, which I couldn't verify by reading Blink alone; if some path leaves it clear, someone with brief access to the computer could reveal a saved password.
 
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `wpt_internal/reveal-attribute/edge-cases.html`: After Tab has moved the focus to the reveal button, keys are pressed where the focus is (`test_driver.Actions()`), not with `send_keys(input, …)`. No assertion changed.
+  - Why: In content_shell, `send_keys()` focuses the element it is given first, which moves the focus from the button back to the field, so the test pressed the key in the wrong place. Approved on 2026-12-25.
+- `wpt_internal/reveal-attribute/hiding.html`: The proposal's test puts the text cursor at the end of the field before it types. No assertion changed.
+  - Why: In content_shell the cursor starts at the beginning of the field. Approved on 2026-12-25.
+
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

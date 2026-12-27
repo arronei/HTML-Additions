@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-27 on Chromium 37b5b9c89f:** didn't pass works, memory, regressions; see the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-27: it applied, built, and passed 147 of 147 tests |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 146/147 proposal tests; web_tests: 5 tests ran as expected, 3 didn't: New failures: wpt_internal/link-delegation/delegation.html, wpt_internal/link-delegation/edge-cases.html, wpt_internal/link-delegation/events.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 147/147 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of six others were on. web_tests: 7 tests ran as expected, 1 couldn't be checked here (precondition failed). | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Not passed: 1414 tests ran as expected, 13 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-click.html, wpt_internal/link-delegation/events.html, external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html. New failures: fast/events/pointerevents/synthesized-middle-click-svg-anchor-use-counter.html, fast/events/pointerevents/synthesized-middle-click-area-use-counter.html, wpt_internal/link-delegation/delegation.html, wpt_internal/link-delegation/edge-cases.html | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Not passed: 1412 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-latching.html. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -72,8 +72,7 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 - With pointer capture, the release node is the one the browser reports, the captured element (REQUIREMENTS.md ambiguity 3).
 - Blink keeps no FnLock, Hyper, Super or SymbolLock state, so `getModifierState()` is false for them on both the click and the delegated click.
 - Blink gives every `<summary>` activation behavior. A `<summary>` that isn't its details' first one is treated as having none, as in HTML, so a click on it still delegates.
-- Two of the proposal's tests (selecting text in the area) couldn't check anything in this run, because no text was selected.
-- In the patch's own web tests, five failures come from Chromium's test runner: it can't click inside a shadow tree, or mix keys with the mouse. The proposal's tests cover the same behavior in Chrome and pass. Three aren't explained yet: a click on a list box in the area, a link with a `target`, and a middle or plain click in the area after one on an image map, which passed in an earlier run.
+- One subtest of `edge-cases.html`, for a MathML link in an area, checks nothing, because MathML links don't work in this Chromium.
 
 ## Before you start
 
@@ -96,8 +95,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/link-delegation 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/link-delegation 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```

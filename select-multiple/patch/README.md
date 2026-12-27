@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`select-multiple.patch`](select-multiple.patch) · <a href="select-multiple.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=select-multiple), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-27 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-27: it applied, built, and passed 95 of 95 tests |
 | Runtime flag | `SelectMultiple` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 94/94 proposal tests; web_tests: 18 tests ran as expected, 1 didn't: New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 2302 tests ran as expected, 30 didn't: 28 of them also fail without the feature. New failures: wpt_internal/select-multiple/reftests/overflow-count-direction.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 2284 tests ran as expected, 29 didn't: 28 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 95/95 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of six others were on. web_tests: 19 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -87,8 +87,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/select-multiple 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/select-multiple 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/select-multiple.patch
 ```
@@ -137,6 +137,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/inline/inline_node.cc`
 - `third_party/blink/renderer/core/layout/layout_counter.cc`
 - `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
@@ -226,6 +227,17 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Fixes a crash in debug builds in the patch's own `overflow-count-direction.html`.
+
+**What changed**
+
+- Chromium caches the shapes of short texts.
+  - In vertical text with mixed orientation, a text split over two items, such as the "+" and the number of an overflow count, was shaped differently from the same text in one piece, and debug builds stop on that.
+  - Such a text isn't taken from the cache any more (`core/layout/inline/inline_node.cc`).
+  - This is a bug in Chromium that the patch's content brings out.
+
+**Before that**
 
 Fixes from the independent review of the first patch.
 

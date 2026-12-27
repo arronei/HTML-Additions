@@ -149,4 +149,11 @@ The patch adds no new IPC and nothing that crosses origins. It parses no input i
 - OK after four fixes: the disposed pseudo-element, the context menu's referrer policy, a selection made before the press, and a style update on every click with no popover open.
 - OK after a second review's six fixes: the popover lookup, the drag threshold, double activation, the modifiers, the per-frame style update and the cost with the flag off.
 
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `wpt_internal/link-delegation/edge-cases.html`: The Shift+click in 'edge-cases.html' uses eventSender in Chromium's own test runner. No assertion changed.
+  - Why: testdriver there can't mix keys and the pointer in one sequence.
+
 Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

@@ -250,6 +250,7 @@ First patch.
 **Since the last test run**
 
 - The patch's own `edge-cases.html` expects the leaf and tree constructors to throw, as they do for every HTML element. No engine code changed.
+- `*` and type-ahead now go by the character that a key press types (`keypress`), as in a `select`, instead of by the key that went down.
 
 ## Feedback
 

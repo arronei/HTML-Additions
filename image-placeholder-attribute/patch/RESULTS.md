@@ -4,33 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 165/166 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 22 tests ran as expected, 1 didn't: New failures: wpt_internal/image-placeholder-attribute/showing-held.https.html
+**Passed**: 166/166 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 23 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/image-placeholder-attribute`.
 
-Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-27 00:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-23 tests: 21 passed, 2 failed.
+45 tests: 45 passed.
 
-### Didn't pass or didn't run
-
-- `image-placeholder-attribute/tests/showing-held.https.html`: **failed** (7/8 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the placeholder leaves at the first pass of a progressive image, while the img still matches :loading
-  assert_equals: after the first pass of a progressive JPEG the user agent can paint a version of the whole image, so the img is not showing its placeholder: &quot;the placeholder leaves and the image sharpens in view&quot; (#showing, #ua-styles) expected &quot;0&quot; but got &quot;1&quot;</pre>
-
-  </details>
-- `wpt_internal/image-placeholder-attribute/showing-held.https.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] the placeholder leaves at the first pass of a progressive image, while the img still matches :loading
-    assert_equals: after the first pass of a progressive JPEG the user agent can paint a version of the whole image, so the img is not showing its placeholder: &quot;the placeholder leaves and the image sharpens in view&quot; (#showing, #ua-styles) expected &quot;0&quot; but got &quot;1&quot;</pre>
-
-  </details>
-
-<details markdown="1"><summary>21 passed</summary>
+<details markdown="1"><summary>45 passed</summary>
 
 - `image-placeholder-attribute/tests/accessibility.html` (2/2 subtests)
 - `image-placeholder-attribute/tests/csp.html` (3/3 subtests)
@@ -43,6 +25,7 @@ Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `image-placeholder-attribute/tests/property.html` (12/12 subtests)
 - `image-placeholder-attribute/tests/pseudo-element.html` (15/15 subtests)
 - `image-placeholder-attribute/tests/security.html` (2/2 subtests)
+- `image-placeholder-attribute/tests/showing-held.https.html` (8/8 subtests)
 - `image-placeholder-attribute/tests/reftests/above-content.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/background-placeholder.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/color-fills-content-box.html` (1/1 subtests)
@@ -53,6 +36,29 @@ Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `image-placeholder-attribute/tests/reftests/spinner-centered.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/spinner-painted.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/spinner-pseudo-color.https.html` (1/1 subtests)
+- `wpt_internal/image-placeholder-attribute/accessibility.html`
+- `wpt_internal/image-placeholder-attribute/csp.html`
+- `wpt_internal/image-placeholder-attribute/edge-cases.html`
+- `wpt_internal/image-placeholder-attribute/fetching-held.https.html`
+- `wpt_internal/image-placeholder-attribute/fetching.html`
+- `wpt_internal/image-placeholder-attribute/idl.html`
+- `wpt_internal/image-placeholder-attribute/loading-held.https.html`
+- `wpt_internal/image-placeholder-attribute/loading-state.html`
+- `wpt_internal/image-placeholder-attribute/presentational-hint.html`
+- `wpt_internal/image-placeholder-attribute/property.html`
+- `wpt_internal/image-placeholder-attribute/pseudo-element.html`
+- `wpt_internal/image-placeholder-attribute/reftests/above-content.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/background-placeholder.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box.html`
+- `wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-not-loaded.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-object-fit.html`
+- `wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-centered.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html`
+- `wpt_internal/image-placeholder-attribute/security.html`
+- `wpt_internal/image-placeholder-attribute/showing-held.https.html`
 
 </details>
 

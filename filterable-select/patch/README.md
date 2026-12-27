@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`filterable-select.patch`](filterable-select.patch) · <a href="filterable-select.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=filterable-select), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 116 of 117 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Built; passed 117 of 117 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `SelectFilterElement` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 116/117 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected, 1 didn't: New failures: wpt_internal/filterable-select/accessibility.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 117/117 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. The 3 in multiple.html ran with Chromium's own experimental feature CustomizableSelectMultiplePopup on as well; without it they fail. web_tests: 9 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -93,7 +93,7 @@ Adds the `<selectfilter>` element (`HTMLSelectFilterElement`), a text field in a
 - When an option is removed from a select with a filter, every `optgroup` of the select gets its `:filtered` state invalidated.
 - A list box's `size` rows include the filter (the spec's open issue).
 - No tests of the patch's own beyond the proposal's copies in `wpt_internal/filterable-select`.
-- Nothing here was compiled or run: everything was checked by reading.
+- A drop-down `<select multiple size="1">` needs Chromium's own experimental feature `CustomizableSelectMultiplePopup`, which this patch doesn't turn on (the select-multiple patch does). Without it that select is a list box, and `multiple.html` fails.
 - **Performance:** the rendering-update check updates style and layout for each in-use filter every frame; removing an option rechecks every optgroup.
 - **Accessibility:** if the filter itself has no accessibility object, the field gets no name.
 
@@ -118,8 +118,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/filterable-select dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/filterable-select 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/filterable-select.patch
 ```

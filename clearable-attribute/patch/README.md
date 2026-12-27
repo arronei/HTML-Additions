@@ -9,7 +9,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`clearable-attribute.patch`](clearable-attribute.patch) · <a href="clearable-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=clearable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
 | Status | **Built; passed 236 of 236 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `ClearableAttribute` |
 
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/clearable-attribute/edge-cases.html, wpt_internal/clearable-attribute/events.html, wpt_internal/clearable-attribute/keyboard.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 236/236 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. 2 more subtests check something optional, that one undo brings the cleared text back; the patch doesn't do that, and they aren't counted. web_tests: 21 tests ran as expected, 1 couldn't be checked here (precondition failed). | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -78,6 +78,7 @@ Adds the `clearable` boolean attribute, which gives inputs, textareas and select
 - No enlarged tap target for coarse pointers, for the clear button or the remove buttons.
 - The button is never left out on an autofilled control or beside a password manager's icon (the spec's "may").
 - A pointerdown or mousedown listener that empties a file control as its clear button is pressed can still let the click open the file picker.
+- With the attribute, a file control's button and status are in a box of their own in its shadow tree, so `inherit` on `::file-selector-button` takes a property that isn't inherited by default, such as `background-color`, from that box instead of the control. The box stays if the attribute is removed.
 
 ## Before you start
 
@@ -100,8 +101,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/clearable-attribute dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/clearable-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/clearable-attribute.patch
 ```
@@ -144,15 +145,20 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/html_select_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.idl`
+- `third_party/blink/renderer/core/html/forms/input_type_view.cc`
+- `third_party/blink/renderer/core/html/forms/input_type_view.h`
 - `third_party/blink/renderer/core/html/forms/listed_element.cc`
 - `third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.cc`
+- `third_party/blink/renderer/core/html/forms/multiple_fields_temporal_input_type_view.h`
 - `third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc`
 - `third_party/blink/renderer/core/html/forms/text_field_input_type.cc`
+- `third_party/blink/renderer/core/html/forms/text_field_input_type.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
+- `third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
@@ -166,6 +172,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/examples.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/file-list.html`
+- `third_party/blink/web_tests/wpt_internal/clearable-attribute/file-selector-button.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/file.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/files.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/idl.html`
@@ -191,7 +198,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/textarea.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/types.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/layout/forms/layout_text_control_inner_editor.cc`
 
 ## Build
 
@@ -239,6 +245,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+A file control without the attribute keeps its ordinary shadow tree.
+
+- Before, `::file-selector-button { background-color: inherit }` got `transparent` instead of the control's color on every file control, which made one of Chromium's own tests fail (`file-selector-button-inherit.html`).
+- New web test: `file-selector-button.html`.
+
+**Earlier**
+
+The clear button is made only for controls that have the attribute.
+
+- Before, every text field, date and time field and textarea had a hidden clear button in its shadow tree, and a plain text field got a container for it. That changed the result of eight of Chromium's own editing tests on pages that don't use `clearable`.
+- Setting the attribute later adds the button (and the container) and keeps the focus and selection. Removing it leaves the button with no box.
+- A select still has its button in its shadow tree without the attribute, with no box.
 
 Closed the gaps of the first patch.
 

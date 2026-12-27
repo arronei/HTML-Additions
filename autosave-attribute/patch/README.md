@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=autosave-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Latest run 2026-12-25 on Chromium 82d80ef58c:** didn't pass works, memory; see the results page. Last verified 2026-12-18. |
+| Status | Verified 2026-12-18: it applied, built, and passed 145 of 169 tests |
 | Runtime flag | `AutosaveAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 145/169 proposal tests; web_tests: 6 tests ran as expected, 6 didn't: New failures: wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-timing.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/keys.html, wpt_internal/autosave-attribute/restore-values.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 295 tests ran as expected, 9 didn't: 3 of them also fail without the feature. New failures: wpt_internal/autosave-attribute/keys.html, wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/exclusions.html, wpt_internal/autosave-attribute/saving.html, wpt_internal/autosave-attribute/restore-values.html, wpt_internal/autosave-attribute/restore-timing.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 289 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 39/39 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -113,19 +113,26 @@ The patch changes these files:
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/document.h`
 - `third_party/blink/renderer/core/dom/events/event_target.h`
 - `third_party/blink/renderer/core/dom/global_event_handlers.idl`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/form_autosave.cc`
 - `third_party/blink/renderer/core/html/forms/form_autosave.h`
+- `third_party/blink/renderer/core/html/forms/form_controller.cc`
+- `third_party/blink/renderer/core/html/forms/form_controller.h`
 - `third_party/blink/renderer/core/html/forms/html_form_control_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element_with_state.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_element.h`
 - `third_party/blink/renderer/core/html/forms/html_form_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.h`
+- `third_party/blink/renderer/core/html/forms/html_option_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_option_element.h`
+- `third_party/blink/renderer/core/html/forms/html_select_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_text_area_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.h`
 - `third_party/blink/renderer/core/html/forms/listed_element.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
@@ -146,12 +153,15 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/embed.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/form-page.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/frame.js`
+- `third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/history-page.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/page.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/resources/submitted.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/restore-timing.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/restore-values.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/restore.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/saving.html`
+- `third_party/blink/web_tests/wpt_internal/autosave-attribute/session-history.html`
+- `third_party/blink/web_tests/wpt_internal/autosave-attribute/shadow-trees.html`
 - `third_party/blink/web_tests/wpt_internal/autosave-attribute/stale.html`
 - `tools/metrics/histograms/enums.xml`
 

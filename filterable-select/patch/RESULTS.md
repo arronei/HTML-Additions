@@ -4,34 +4,17 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 116/117 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected, 1 didn't: New failures: wpt_internal/filterable-select/accessibility.html
+**Passed**: 117/117 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. The 3 in multiple.html ran with Chromium's own experimental feature CustomizableSelectMultiplePopup on as well; without it they fail. web_tests: 9 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/filterable-select`.
 
-Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 20:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-10 tests: 8 passed, 2 failed.
+18 tests: 18 passed.
 
-### Didn't pass or didn't run
+<details markdown="1"><summary>18 passed</summary>
 
-- `filterable-select/tests/accessibility.html`: **failed** (2/3 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  the filter is a search field
-  assert_equals: (#accessibility) expected &quot;searchbox&quot; but got &quot;generic&quot;</pre>
-
-  </details>
-- `wpt_internal/filterable-select/accessibility.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] the filter is a search field
-    assert_equals: (#accessibility) expected &quot;searchbox&quot; but got &quot;generic&quot;</pre>
-
-  </details>
-
-<details markdown="1"><summary>8 passed</summary>
-
+- `filterable-select/tests/accessibility.html` (3/3 subtests)
 - `filterable-select/tests/classic.html` (3/3 subtests)
 - `filterable-select/tests/element.html` (16/16 subtests)
 - `filterable-select/tests/events.html` (13/13 subtests)
@@ -40,6 +23,15 @@ Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `filterable-select/tests/message-and-clear.html` (7/7 subtests)
 - `filterable-select/tests/multiple.html` (3/3 subtests)
 - `filterable-select/tests/rendering.html` (4/4 subtests)
+- `wpt_internal/filterable-select/accessibility.html`
+- `wpt_internal/filterable-select/classic.html`
+- `wpt_internal/filterable-select/element.html`
+- `wpt_internal/filterable-select/events.html`
+- `wpt_internal/filterable-select/filtering.html`
+- `wpt_internal/filterable-select/keyboard.html`
+- `wpt_internal/filterable-select/message-and-clear.html`
+- `wpt_internal/filterable-select/multiple.html`
+- `wpt_internal/filterable-select/rendering.html`
 
 </details>
 

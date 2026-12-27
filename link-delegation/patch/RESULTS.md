@@ -37,17 +37,17 @@ Ran 2026-12-27 05:13 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Not passed**: 1418 tests ran as expected (1396 passed, 22 didn't), 9 didn't: 6 of them also fail without the feature. New failures: fast/events/pointerevents/synthesized-middle-click-use-counter.html Run with main's own test files for this version; its engine code is the same as the build's.
+**Not passed**: 1418 tests ran as expected (1396 passed, 22 didn't), 9 didn't: 6 of them also fail without the feature. Unsteady: fast/events/pointerevents/synthesized-middle-click-use-counter.html, which leaks as often with every proposal off (93 of 100 runs) as with only this feature on (93 of 100), so nothing points to this patch. Chromium without the patches was not tested. The check is not counted as passed until it runs again. Run with main's own test files for this version; its engine code is the same as the build's.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-Ran 2026-12-27 14:51 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 11.1 minutes.
+Ran 2026-12-27 06:51 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 11.1 minutes.
 
-1435 tests: 1396 passed, 9 skipped, 1 unexpected pass, 22 expected failures, 6 known failures, 1 failed.
+1435 tests: 1396 passed, 9 skipped, 1 unexpected pass, 22 expected failures, 6 known failures, 1 unsteady.
 
 ### Didn't pass or didn't run
 
-- `fast/events/pointerevents/synthesized-middle-click-use-counter.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `fast/events/pointerevents/synthesized-middle-click-use-counter.html`: **unsteady** (FAIL FAIL FAIL FAIL). Leaks just as often with every proposal feature turned off, so nothing points to this patch. In 100 runs each on the same AddressSanitizer build, it leaked 93 times with every proposal off, 93 times with only this feature on, and 91 times with only another proposal on. In the check itself, the rerun with every proposal off happened to pass. Chromium without the patches was not tested.
   <details><summary>Log excerpt</summary>
 
   <pre>Leak log:

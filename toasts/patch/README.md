@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toasts), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-27 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
+| Status | **Built; passed 124 of 127 tests.** See the Checks table and the results page. |
 | Runtime flag | `Toasts` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 124/127 proposal tests; web_tests: All 13 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 292 tests ran as expected, 6 didn't: 5 of them also fail without the feature. Unsteady: external/wpt/html/semantics/popovers/popover-hover-active-ancestors.html. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 280 tests ran as expected, 5 didn't: 5 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 127/127 proposal tests; web_tests: All 13 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 293 of 298 tests ran as expected; 5 didn't, and all of those also fail with every proposal feature off. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

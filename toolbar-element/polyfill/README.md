@@ -38,8 +38,7 @@ and the place of the More menu needs CSS anchor positioning. For styles, use wha
    and more-menu.html ":open matches the toolbar while its menu is open" and "the pseudo-elements".
 3. **The More menu.** *A limit of script.* The button and the menu are real elements at the end of the toolbar, and the controls that don't fit are moved into the menu.
    Selectors such as `toolbar > button` don't match them there. They also have the focus and the events, and not the toolbar. Fails more-menu.html "the document does not change"
-   and "the focus and the events of the More button" and "the menu fires no toggle events", and more-menu-several.html
-   "the controls do not shrink".
+   and "the focus and the events of the More button" and "the menu fires no toggle events".
 4. **Moving controls.** Where a browser has no `moveBefore()`, a control that moves between the row and the menu loses what it was doing, such as a playing video.
    It gets its focus back.
 5. **The word "More".** It is always in English.

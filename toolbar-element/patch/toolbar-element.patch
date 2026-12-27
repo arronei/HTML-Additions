@@ -1,6 +1,6 @@
-From fc214d699797b40c9ab4f2fe20559f018b0dfe09 Mon Sep 17 00:00:00 2001
+From 26c379569eea99137185a26178e91c18e604999c Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
-Date: Sat, 26 Dec 2026 20:20:55 +0000
+Date: Sun, 27 Dec 2026 00:25:16 +0000
 Subject: [PATCH] [Project Incubator] The toolbar element
 
 Adds the toolbar element from the HTML Additions proposal: a group of controls with one tab stop, arrow-key movement, a disabled attribute that disables the controls in it, a for attribute naming the content it acts on, and a More menu (overflow=menu) with the controls that don't fit, styled with ::overflow-button and ::overflow-menu. ToolbarElement runtime feature, implied by HTMLAdditions. Tests in wpt_internal/toolbar-element.
@@ -36,10 +36,10 @@ https://arronei.github.io/HTML-Additions/toolbar-element/
  .../core/html/html_toolbar_element.cc         | 1335 +++++++++++++++++
  .../renderer/core/html/html_toolbar_element.h |  198 +++
  .../core/html/html_toolbar_element.idl        |   18 +
- .../renderer/core/html/resources/html.css     |   98 ++
+ .../renderer/core/html/resources/html.css     |   94 ++
  .../html/shadow/shadow_element_names.json5    |   10 +
  .../core/html/shadow/shadow_element_utils.cc  |   10 +
- .../renderer/core/html/toolbar_more_menu.cc   | 1001 ++++++++++++
+ .../renderer/core/html/toolbar_more_menu.cc   | 1007 +++++++++++++
  .../renderer/core/html/toolbar_more_menu.h    |  265 ++++
  .../core/input/keyboard_event_manager.cc      |   26 +
  .../core/input/mouse_event_manager.cc         |   10 +
@@ -64,13 +64,13 @@ https://arronei.github.io/HTML-Additions/toolbar-element/
  .../toolbar-element/keyboard.html             |  205 +++
  .../manual/assistive-technology-manual.html   |   55 +
  .../toolbar-element/more-fields.html          |  139 ++
- .../toolbar-element/more-menu-several.html    |   66 +
+ .../toolbar-element/more-menu-several.html    |   78 +
  .../toolbar-element/more-menu.html            |  474 ++++++
  .../toolbar-element/orientation.html          |   98 ++
  .../toolbar-element/resources/toolbar.js      |   67 +
  .../wpt_internal/toolbar-element/target.html  |  262 ++++
  tools/metrics/histograms/enums.xml            |    2 +
- 64 files changed, 5699 insertions(+), 14 deletions(-)
+ 64 files changed, 5713 insertions(+), 14 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_toolbar_element.idl
@@ -2492,10 +2492,10 @@ index 00000000..f354abcd
 +  [CEReactions] attribute DOMString overflow;
 +};
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0..f9ae807e 100644
+index 222825f0..9a02a53c 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
-@@ -427,6 +427,104 @@ legend[align=right i] {
+@@ -427,6 +427,100 @@ legend[align=right i] {
      justify-self: right;
  }
  
@@ -2547,10 +2547,6 @@ index 222825f0..f9ae807e 100644
 +    toolbar[overflow=menu i] {
 +        flex-wrap: nowrap;
 +        max-inline-size: 100%;
-+    }
-+
-+    toolbar[overflow=menu i] > * {
-+        flex-shrink: 0;
 +    }
 +
 +    toolbar[overflow=menu i] > legend:first-of-type {
@@ -2651,10 +2647,10 @@ index 9947cee4..9283de2a 100644
    }
 diff --git a/third_party/blink/renderer/core/html/toolbar_more_menu.cc b/third_party/blink/renderer/core/html/toolbar_more_menu.cc
 new file mode 100644
-index 00000000..14390f0e
+index 00000000..3302b871
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/toolbar_more_menu.cc
-@@ -0,0 +1,1001 @@
+@@ -0,0 +1,1007 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -2838,6 +2834,12 @@ index 00000000..14390f0e
 +}
 +button::before {
 +  content: inherit;
++}
++/* toolbar[overflow=menu i] > * in the spec. It isn't in html.css because it
++   would be checked against every element there. The rules of the page win. */
++/* TODO: arronei: "flex-shrink: revert" on a control gives 1 and not 0. */
++:host([overflow=menu i]) slot::slotted(*) {
++  flex-shrink: 0;
 +}
 +)CSS");
 +  root.AppendChild(style);
@@ -4474,7 +4476,7 @@ index 90770fa9..fbefb56e 100644
      // this feature, a long-press touch gesture can start either a drag or a
 diff --git a/third_party/blink/web_tests/wpt_internal/toolbar-element/README.md b/third_party/blink/web_tests/wpt_internal/toolbar-element/README.md
 new file mode 100644
-index 00000000..bb410ff7
+index 00000000..ac93ae8d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toolbar-element/README.md
 @@ -0,0 +1,33 @@
@@ -4497,7 +4499,7 @@ index 00000000..bb410ff7
 +| [fields.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/fields.html) | Text fields, selects, radio buttons, and other controls that use the arrow keys. |
 +| [more-fields.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-fields.html) | More controls: dates, colors, files, lists, media, and nested documents. |
 +| [more-menu.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-menu.html) | `overflow="menu"`: what goes in the menu, and opening, using, and closing it. |
-+| [more-menu-several.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-menu-several.html) | More menus: several toolbars on a page, `content: normal`, and `content-visibility`. |
++| [more-menu-several.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/more-menu-several.html) | More menus: several toolbars on a page, `content: normal`, `flex-shrink`, and `content-visibility`. |
 +| [target.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/target.html) | `for`: clicks that leave the focus and the selection, and Esc. |
 +| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/toolbar-element/tests/accessibility.html) | The role, the name, and the default style. |
 +
@@ -5820,10 +5822,10 @@ index 00000000..ebf20aa4
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/toolbar-element/more-menu-several.html b/third_party/blink/web_tests/wpt_internal/toolbar-element/more-menu-several.html
 new file mode 100644
-index 00000000..2f717d42
+index 00000000..64e1b9dd
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/toolbar-element/more-menu-several.html
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,78 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Toolbar: More menus, several on a page and in special cases</title>
@@ -5836,6 +5838,7 @@ index 00000000..2f717d42
 +<script src="resources/toolbar.js"></script>
 +<style>
 +  .normal::overflow-button { content: normal; }
++  .shrinks .a { flex-shrink: 2; }
 +</style>
 +<body>
 +<script>
@@ -5879,6 +5882,17 @@ index 00000000..2f717d42
 +    assert_less_than(plain.length, 6, 'precondition: there is a More menu');
 +    assert_equals(normal, plain, 'content: normal is the vertical ellipsis, so there is a button (#styling-more)');
 +  }, 'content: normal on the More button');
++
++  promise_test(async (t) => {
++    const box = await page(t, toolbar('class="shrinks"'), 250);
++    const shrink = (name) => getComputedStyle(box.querySelector(`.${name}`)).flexShrink;
++    assert_equals(shrink('b'), '0', 'a control in the row keeps its size (#rendering)');
++    assert_equals(shrink('f'), '0', 'and so does one in the menu (#rendering)');
++    assert_equals(shrink('a'), '2', 'the styles of the page win');
++    box.querySelector('toolbar').removeAttribute('overflow');
++    await settle();
++    assert_equals(shrink('b'), '1', 'without overflow=menu, the controls are as in any flex container (#rendering)');
++  }, 'the controls do not shrink');
 +
 +  promise_test(async (t) => {
 +    const box = await page(t, `<div style="content-visibility: hidden">${toolbar()}</div>${toolbar()}`, 250);

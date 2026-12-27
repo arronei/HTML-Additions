@@ -1377,7 +1377,7 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 **Not passed**: 406 tests ran as expected (404 passed, 2 didn't), 9 didn't: 3 of them also fail without the feature. New failures: wpt_internal/reveal-attribute/edge-cases.html, wpt_internal/reveal-attribute/css.html, wpt_internal/reveal-attribute/hiding.html, wpt_internal/reveal-attribute/idl.html, wpt_internal/reveal-attribute/events.html, wpt_internal/reveal-attribute/type.html
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 7.6 minutes.
 
@@ -1979,7 +1979,7 @@ Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 **Passed**: 406 tests ran as expected (405 passed, 1 didn't), 3 didn't: 3 of them fail on this PC without any patch.
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 Ran 2026-12-18 05:34 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 6.7 minutes.
 
@@ -2656,4 +2656,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/reveal-attribute/hiding.html`: The proposal's test puts the text cursor at the end of the field before it types. No assertion changed.
   - Why: In content_shell the cursor starts at the beginning of the field. Approved on 2026-12-25.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

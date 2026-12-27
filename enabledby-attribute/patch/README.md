@@ -81,9 +81,8 @@ Adds the `enabledby` global attribute on HTML elements, which keeps an element d
 - A form-associated custom element's own disabled state, and `<rangegroup>`, aren't counted when deciding whether a controlling element is disabled.
 - Dormancy isn't memoized, so long chains of nested `enabledby` are worked out again for each element that depends on them, and the registry rechecks every element with the attribute on each control change: fine for forms, untested at scale.
 - An `enabledByElement` set to an element (no ID) isn't watched for that element leaving the tree; dormancy is still right when read, but styling updates only on the next control change.
-- The `ondormantchange` content attribute is in HTMLElement's event handler table without a feature check (it only adds a listener for an event that doesn't fire with the feature off); SVG and MathML elements don't get the content attribute.
+- SVG and MathML elements get the `ondormantchange` content attribute too, as with every event handler attribute in Chromium. The spec names HTML elements only.
 - DevTools and the accessibility tree get no dormant-specific information beyond the disabled state and display; the controls relation from a controlling element to its dependents (spec #a11y, a should) isn't exposed.
-- The `webexposed` global interface listing baselines aren't updated for `enabledBy`/`enabledByElement`/`ondormantchange` (they appear when experimental features are on).
 
 ## Before you start
 
@@ -145,6 +144,8 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/page/page_animator.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html`
@@ -219,7 +220,8 @@ Event handler attributes.
 
 **Tests**
 
-- `edge-cases.html` adds a subtest for the event handler attributes on HTML, SVG and MathML elements.
+- `edge-cases.html` adds a subtest for the event handler attribute.
+- Chromium's own lists of exposed interfaces and element properties (`web_tests/webexposed/`) have the patch's new names.
 
 **Before that**
 

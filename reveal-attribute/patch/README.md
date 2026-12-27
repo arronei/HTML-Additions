@@ -95,7 +95,6 @@ Adds the `reveal` attribute to `<input>`, which gives a field a button that show
 - Masked text fields: autocorrection and spell checking are turned off through the IME flags, but on-screen keyboards' predictive text and learning depend on the platform honoring them.
 - `masked-character`: keywords map to U+2022, U+25E6, U+25AA, U+2217 and U+2665; `auto` keeps the `-webkit-text-security` character (U+2022 for disc), so an author `-webkit-text-security: circle` or `square` still changes a password field's character (Ambiguity 18). It isn't exposed in Typed OM as a string.
 - With the PasswordReveal feature also on, its own button logic is used for password fields without the attribute, unchanged; it doesn't follow this spec's rules for a user agent's own button (#ua-button).
-- `webexposed` global interface listings and the CSS property listings will need new baselines for `reveal`, `revealed`, `onbeforereveal`, `onreveal` and `masked-character`.
 
 ## Before you start
 
@@ -189,6 +188,10 @@ The patch changes these files:
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/webexposed/css-properties-as-js-properties-expected.txt`
+- `third_party/blink/web_tests/webexposed/css-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html`
@@ -270,6 +273,7 @@ Event handler attributes.
 **Tests**
 
 - `edge-cases.html` adds a subtest for the event handler attributes on HTML, SVG and MathML elements.
+- Chromium's own lists of exposed interfaces, element properties and CSS properties (`web_tests/webexposed/`) have the patch's new names.
 
 **Before that**
 

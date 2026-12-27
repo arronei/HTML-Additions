@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`json-enctype.patch`](json-enctype.patch) · <a href="json-enctype.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=json-enctype), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 252 of 252 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | Verified 2026-12-26: it applied, built, and passed 248 of 248 tests |
 | Runtime flag | `JsonEnctype` |
 
 ## Checks
@@ -22,8 +22,8 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 252/252 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 14 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 434 of 442 tests ran as expected; 8 didn't, and all of those also fail with every proposal feature off. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes. | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 248/248 proposal tests; web_tests: All 14 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 433 tests ran as expected, 8 didn't: 7 of them also fail without the feature. Unsteady: external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 420 tests ran as expected, 7 didn't: 7 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -103,8 +103,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/json-enctype dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/json-enctype 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/json-enctype.patch
 ```
@@ -230,6 +230,10 @@ Checked against the spec's new second action check (no code change; see gaps).
 **Tests**
 
 - Resynced `wpt_internal` byte for byte with the proposal's tests (now .https names upstream, so the rename entry is gone) and updated `edge-cases.https.html`.
+
+**Since then, in the tests only**
+
+- `json-values.https.html` has the long time limit. It ran out of time in the slow memory check when eight browsers ran at once.
 
 ## Feedback
 

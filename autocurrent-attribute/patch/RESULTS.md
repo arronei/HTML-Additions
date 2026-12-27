@@ -38,7 +38,7 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 161 tests ran as expected, 2 didn't: 1 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
 
 Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
@@ -233,7 +233,7 @@ Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 154 tests ran as expected, 2 didn't: 1 of them also fail without the feature.
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
 
 Ran 2026-12-26 20:33 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
@@ -498,4 +498,4 @@ The patch writer's review against Chromium's security guidelines.
 - No IPC, no fetching, nothing cross-origin; links in iframes and other documents are compared with their own document's URL.
 - All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled().
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

@@ -9,8 +9,8 @@ Project Incubator updates the patch every day so that it still applies to the la
 | Patch | [`switch-element.patch`](switch-element.patch) · <a href="switch-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=switch-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-27 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-27: it applied, built, and passed 208 of 208 tests |
 | Runtime flag | `SwitchElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/208 proposal tests; web_tests: 17 tests ran as expected, 2 didn't: New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 262 tests ran as expected, 6 didn't: Unsteady: external/wpt/css/css-transitions/crashtests/interrupted-currentcolor-transition.html, external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html. New failures: wpt_internal/switch-element/dragging.html, wpt_internal/switch-element/switch-position.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 247 tests ran as expected, 2 didn't: | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 208/208 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 19 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -66,7 +66,7 @@ Adds the `switch` element and its `on`, `off` and `thumb` parts, behind `SwitchE
 - Measuring the travel lays out the switch at 0 and at 1 when a drag starts; a transition that was running at the press is restarted from the press position if the thumb turns out not to travel.
 - The click after a touch drag is a dispatched one (pointerType ""), not a native tap.
 - Click suppression after a drag goes through the frame's own EventHandler; a drag that starts in an iframe and is released in another frame is untested.
-- switch-position() is rejected where Blink needs the number at parse time: cubic-bezier(), steps() and linear() easing (as for sibling-index(), crbug.com/407420298), so transition-timing-function: cubic-bezier(switch-position(), 0, 1, 1) is invalid.
+- switch-position() is still rejected in linear() easing, where Blink needs the numbers at parse time (as for sibling-index(), crbug.com/407420298). In the timing function of a keyframe or of a script animation, which aren't resolved for an element, switch-position() in cubic-bezier() is 0.
 - switch-position() inside properties applied before it in the cascade (font-size and other high-priority properties, line-height) reads the inherited switch-position, not the element's own.
 - There is no FormControlType for a switch: it reports kOutput to autofill and the form serializer.
 - No CSSSampleId entry in tools/metrics enums.xml MappedCSSProperties for kSwitchPosition = 1150 (the shared list's end would conflict with other patches), and webexposed/ interface listings aren't updated.
@@ -93,8 +93,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/switch-element 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/switch-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/switch-element.patch
 ```
@@ -124,10 +124,14 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/css_math_expression_node.h`
 - `third_party/blink/renderer/core/css/css_properties.json5`
 - `third_party/blink/renderer/core/css/css_property_equality.cc`
+- `third_party/blink/renderer/core/css/css_timing_function_value.cc`
+- `third_party/blink/renderer/core/css/css_timing_function_value.h`
 - `third_party/blink/renderer/core/css/css_to_length_conversion_data.h`
 - `third_party/blink/renderer/core/css/css_value_keywords.json5`
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/properties/css_parsing_utils.cc`
 - `third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc`
+- `third_party/blink/renderer/core/css/resolver/css_to_style_map.cc`
 - `third_party/blink/renderer/core/css/resolver/style_adjuster.cc`
 - `third_party/blink/renderer/core/css/resolver/style_cascade.cc`
 - `third_party/blink/renderer/core/css/resolver/style_resolver.cc`
@@ -259,6 +263,8 @@ Updated to the merged spec and tests (8a1d68b).
 
 - A state change by script between the press and the first move no longer stops the press from becoming a drag.
 - The patch's own `edge-cases.html`: the state changes once the drag has started, and there's a new subtest for a change before it.
+
+- `switch-position()` is now valid in `cubic-bezier()`: the arguments are kept until the timing function is made for the element, and the horizontal coordinates are clamped to the range from 0 to 1. `edge-cases.html` has a new subtest for it.
 
 ## Feedback
 

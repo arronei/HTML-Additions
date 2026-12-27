@@ -1,4 +1,4 @@
-From 8e525932aecd1b2bc10df4240f4b03ab3f1d728e Mon Sep 17 00:00:00 2001
+From 18993eaa4aac52d6f824705c5a8b19b480057fe7 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 00:18:20 -0800
 Subject: [PATCH] [Project Incubator] Image placeholders: the placeholder
@@ -41,12 +41,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../blink/renderer/core/dom/pseudo_element.cc |  12 +
  .../renderer/core/dom/pseudo_element_data.h   |   3 +
  .../blink/renderer/core/html/build.gni        |   2 +
- .../blink/renderer/core/html/html_element.cc  |  54 +++
+ .../blink/renderer/core/html/html_element.cc  |  56 +++
  .../blink/renderer/core/html/html_element.h   |   4 +
  .../renderer/core/html/html_image_element.cc  |   8 +
- .../renderer/core/html/html_image_element.h   |  10 +
+ .../renderer/core/html/html_image_element.h   |  13 +
  .../renderer/core/html/html_image_element.idl |   2 +
- .../html/image_placeholder_pseudo_element.cc  | 238 ++++++++++
+ .../html/image_placeholder_pseudo_element.cc  | 252 +++++++++++
  .../html/image_placeholder_pseudo_element.h   |  63 +++
  .../core/html/media/html_media_element.cc     |  15 +
  .../core/html/media/html_media_element.h      |   2 +
@@ -57,8 +57,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../renderer/core/layout/layout_object.cc     |  22 +
  .../renderer/core/layout/layout_object_hot.cc |  10 +
  .../renderer/core/layout/layout_replaced.h    |   9 +
- .../renderer/core/loader/image_loader.cc      | 130 ++++++
- .../blink/renderer/core/loader/image_loader.h |  36 ++
+ .../renderer/core/loader/image_loader.cc      | 155 +++++++
+ .../blink/renderer/core/loader/image_loader.h |  42 ++
+ .../core/loader/resource/image_resource.cc    |  12 +-
+ .../loader/resource/image_resource_content.cc | 146 +++++++
+ .../loader/resource/image_resource_content.h  |  33 ++
+ .../loader/resource/image_resource_info.h     |   2 +
  .../core/paint/box_fragment_painter.cc        |  11 +
  .../blink/renderer/core/paint/build.gni       |   2 +
  .../core/paint/image_placeholder_painter.cc   | 334 ++++++++++++++
@@ -123,7 +127,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../image-placeholder-attribute/security.html |  68 +++
  .../showing-held.https.html                   | 244 +++++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 111 files changed, 5565 insertions(+), 2 deletions(-)
+ 115 files changed, 5807 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
  create mode 100644 third_party/blink/renderer/core/html/image_placeholder_pseudo_element.h
  create mode 100644 third_party/blink/renderer/core/paint/image_placeholder_painter.cc
@@ -195,10 +199,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -1429,10 +1433,10 @@ index d8293e82adf3d..d8bcd82d9c6c4 100644
      HTMLElement::CollectStyleForPresentationAttribute(name, value, style);
    }
 diff --git a/third_party/blink/renderer/core/html/html_image_element.h b/third_party/blink/renderer/core/html/html_image_element.h
-index 732348339cfa5..a82e14e7dd98a 100644
+index 732348339cfa5..5c98ca6f04903 100644
 --- a/third_party/blink/renderer/core/html/html_image_element.h
 +++ b/third_party/blink/renderer/core/html/html_image_element.h
-@@ -112,6 +112,16 @@ class CORE_EXPORT HTMLImageElement
+@@ -112,6 +112,19 @@ class CORE_EXPORT HTMLImageElement
      return GetImageLoader().GetContent();
    }
  
@@ -1444,6 +1448,9 @@ index 732348339cfa5..a82e14e7dd98a 100644
 +  // Project Incubator: whether the current request is broken (:failed).
 +  // https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state
 +  bool IsImageBroken() const { return GetImageLoader().IsBroken(); }
++  bool ImageHasFirstPass() const {
++    return GetImageLoader().ImageHasFirstPass();
++  }
 +  bool IsImageStalled() const { return GetImageLoader().IsImageStalled(); }
 +
    void LoadDeferredImageFromMicrotask() {
@@ -1464,7 +1471,7 @@ index c969e7407429e..34e82f0830e62 100644
      // https://html.spec.whatwg.org/C/#HTMLImageElement-partial
 diff --git a/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc b/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
 new file mode 100644
-index 0000000000000..52c227b0c3428
+index 0000000000000..7973d8054352e
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/image_placeholder_pseudo_element.cc
 @@ -0,0 +1,252 @@
@@ -1555,11 +1562,11 @@ index 0000000000000..52c227b0c3428
 +      !(IsWaitingForImage(element) || IsAboutToSelectResource(element))) {
 +    return false;
 +  }
-+  // TODO: arronei: "The image has a first pass to show": an img whose current
-+  // request is partially available and whose decoder can paint the whole image
-+  // (the first scan of a progressive JPEG, an interlaced PNG) should stop
-+  // showing its placeholder. That needs the image decoders to report a first
-+  // pass; until then the placeholder shows until the image is complete.
++  // "The image has a first pass to show."
++  if (auto* image = DynamicTo<HTMLImageElement>(element);
++      image && image->ImageHasFirstPass()) {
++    return false;
++  }
 +  if (auto* video = DynamicTo<HTMLVideoElement>(element)) {
 +    // "Nothing is being fetched for a loading indicator to report."
 +    const ComputedStyle* style = element.GetComputedStyle();
@@ -2053,7 +2060,7 @@ index bfb8ad386d715..89681d8d2c626 100644
    // This is used by a few special elements, e.g. <video>, <iframe> to ensure
    // a persistent sizing under different subpixel offset, because these
 diff --git a/third_party/blink/renderer/core/loader/image_loader.cc b/third_party/blink/renderer/core/loader/image_loader.cc
-index c0f0f5a73236c..0a84c2c4788d8 100644
+index c0f0f5a73236c..1e627d1fbe030 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.cc
 +++ b/third_party/blink/renderer/core/loader/image_loader.cc
 @@ -54,6 +54,7 @@
@@ -2064,7 +2071,7 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
  #include "third_party/blink/renderer/core/html/loading_attribute.h"
  #include "third_party/blink/renderer/core/html/media/html_video_element.h"
  #include "third_party/blink/renderer/core/html/parser/html_parser_idioms.h"
-@@ -448,7 +449,12 @@ inline void ImageLoader::EnqueueImageLoadingMicroTask(
+@@ -448,7 +449,13 @@ inline void ImageLoader::EnqueueImageLoadingMicroTask(
  
  void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
    image_content_ = new_image_content;
@@ -2072,12 +2079,13 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
 +  stall_check_.Cancel();
 +  stall_progress_time_ = base::TimeTicks();
 +  SetImageStalled(false);
++  first_pass_reported_ = false;
    if (!new_image_content) {
 +    previous_image_available_ = false;
      image_content_for_image_document_ = nullptr;
      image_complete_ = true;
      if (lazy_image_load_state_ == LazyImageLoadState::kDeferred) {
-@@ -469,6 +475,121 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
+@@ -469,6 +476,129 @@ void ImageLoader::UpdateImageState(ImageResourceContent* new_image_content) {
      }
    }
    delay_until_image_notify_finished_ = nullptr;
@@ -2100,6 +2108,14 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
 +    return !image_complete_;
 +  }
 +  return !image_content_->IsLoaded() && !image_content_->ErrorOccurred();
++}
++
++bool ImageLoader::ImageHasFirstPass() const {
++  // A lazy image that is deferred isn't painted, even if another element's
++  // fetch has brought a part of it.
++  return image_content_ &&
++         lazy_image_load_state_ != LazyImageLoadState::kDeferred &&
++         image_content_->HasFirstPass();
 +}
 +
 +bool ImageLoader::IsBroken() const {
@@ -2199,7 +2215,7 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
  }
  
  void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
-@@ -615,6 +736,17 @@ void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
+@@ -615,6 +745,17 @@ void ImageLoader::DoUpdateFromElement(const DOMWrapperWorld* world,
    if (old_image_content != new_image_content)
      RejectPendingDecodes(update_type);
  
@@ -2217,7 +2233,7 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
    if (update_behavior == kUpdateSizeChanged && element_->GetLayoutObject() &&
        element_->GetLayoutObject()->IsImage() &&
        new_image_content == old_image_content) {
-@@ -725,12 +857,14 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
+@@ -725,12 +866,14 @@ void ImageLoader::UpdateFromElement(UpdateFromElementBehavior update_behavior,
      }
      image_content_ = nullptr;
      image_complete_ = true;
@@ -2232,7 +2248,22 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
    } else {
      image_complete_ = false;
    }
-@@ -828,6 +962,10 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
+@@ -803,6 +946,14 @@ bool ImageLoader::ShouldLoadImmediately(const KURL& url) const {
+ void ImageLoader::ImageChanged(ImageResourceContent* content,
+                                CanDeferInvalidation) {
+   DCHECK_EQ(content, image_content_.Get());
++  // Project Incubator: the placeholder leaves when the first pass arrives.
++  if (!first_pass_reported_ && ImageHasFirstPass() &&
++      RuntimeEnabledFeatures::ImagePlaceholderAttributeEnabled()) {
++    first_pass_reported_ = true;
++    if (IsA<HTMLImageElement>(*element_)) {
++      ImagePlaceholderPseudoElement::ShowingMayHaveChanged(*element_);
++    }
++  }
+   if (image_complete_ || !content->IsLoading() ||
+       delay_until_image_notify_finished_)
+     return;
+@@ -828,6 +979,10 @@ void ImageLoader::ImageNotifyFinished(ImageResourceContent* content) {
  
    CHECK(!image_complete_);
  
@@ -2244,7 +2275,7 @@ index c0f0f5a73236c..0a84c2c4788d8 100644
      // Some other content may have triggered the load of this image, but that
      // shouldn't fire this <img loading="lazy">'s load event at this time,
 diff --git a/third_party/blink/renderer/core/loader/image_loader.h b/third_party/blink/renderer/core/loader/image_loader.h
-index 61d9e27302824..e52f169196f29 100644
+index 61d9e27302824..38f3be8a2a25e 100644
 --- a/third_party/blink/renderer/core/loader/image_loader.h
 +++ b/third_party/blink/renderer/core/loader/image_loader.h
 @@ -26,6 +26,7 @@
@@ -2255,7 +2286,7 @@ index 61d9e27302824..e52f169196f29 100644
  #include "services/network/public/mojom/referrer_policy.mojom-blink.h"
  #include "third_party/blink/public/platform/task_type.h"
  #include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
-@@ -105,6 +106,19 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -105,6 +106,23 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    // available.
    bool ImageIsPotentiallyAvailable() const;
  
@@ -2271,11 +2302,15 @@ index 61d9e27302824..e52f169196f29 100644
 +  // started fetching it, has received no data for the stall timeout.
 +  // https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state
 +  bool IsImageStalled() const { return image_stalled_; }
++  // Project Incubator: whether the image that is loading has "a first pass to
++  // show".
++  // https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing
++  bool ImageHasFirstPass() const;
 +
    // Returns the density corrected natural size (with any image orientation
    // applied) of the loaded image content.
    // https://html.spec.whatwg.org/#density-corrected-intrinsic-width-and-height
-@@ -210,6 +224,13 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -210,6 +228,13 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    // TODO(hiroshige): Cleanup these methods.
    void SetImageWithoutConsideringPendingLoadEvent(ImageResourceContent*);
    void UpdateImageState(ImageResourceContent*);
@@ -2289,7 +2324,7 @@ index 61d9e27302824..e52f169196f29 100644
  
    void ClearFailedLoadURL();
    void QueuePendingErrorEvent();
-@@ -262,6 +283,21 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
+@@ -262,6 +287,23 @@ class CORE_EXPORT ImageLoader : public GarbageCollected<ImageLoader>,
    TaskHandle pending_load_event_;
    TaskHandle pending_error_event_;
  
@@ -2301,6 +2336,8 @@ index 61d9e27302824..e52f169196f29 100644
 +  // and loads the new image in the pending request, so the element doesn't
 +  // wait for its image again.
 +  bool previous_image_available_ = false;
++  // Whether ImageChanged() has already reported the first pass of the image.
++  bool first_pass_reported_ = false;
 +  // :stalled on img: how much data had arrived at the last check, and when
 +  // that last changed.
 +  TaskHandle stall_check_;
@@ -2311,6 +2348,278 @@ index 61d9e27302824..e52f169196f29 100644
    bool image_complete_ : 1;
    bool suppress_error_events_ : 1;
  
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource.cc b/third_party/blink/renderer/core/loader/resource/image_resource.cc
+index 3cb2eecc8b019..62e490956e92c 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource.cc
++++ b/third_party/blink/renderer/core/loader/resource/image_resource.cc
+@@ -60,6 +60,7 @@
+ #include "third_party/blink/renderer/platform/loader/fetch/unique_identifier.h"
+ #include "third_party/blink/renderer/platform/network/http_parsers.h"
+ #include "third_party/blink/renderer/platform/network/network_utils.h"
++#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/weborigin/kurl.h"
+ #include "third_party/blink/renderer/platform/weborigin/reporting_disposition.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+@@ -215,6 +216,7 @@ class ImageResource::ImageResourceInfoImpl final
+   bool IsCacheValidator() const override {
+     return resource_->IsCacheValidator();
+   }
++  size_t ReceivedDataSize() const override { return resource_->EncodedSize(); }
+   bool IsCorsSameOrigin(
+       DoesCurrentFrameHaveSingleSecurityOrigin
+           does_current_frame_have_single_security_origin) const override {
+@@ -475,7 +477,15 @@ void ImageResource::AppendData(
+     //
+     // TODO(hajimehoshi): updating/flushing image should be throttled when
+     // necessary, so such tasks should be done on a throttleable task runner.
+-    if (GetContent()->ShouldUpdateImageImmediately() || !Loader()) {
++    //
++    // Project Incubator: the first pass of a progressive image isn't throttled:
++    // it replaces the image's placeholder.
++    // https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing
++    const bool first_pass_arrived =
++        RuntimeEnabledFeatures::ImagePlaceholderAttributeEnabled() && Data() &&
++        GetContent()->UpdateFirstPass(*Data());
++    if (GetContent()->ShouldUpdateImageImmediately() || !Loader() ||
++        first_pass_arrived) {
+       UpdateImage(Data(), ImageResourceContent::kUpdateImage, false);
+       return;
+     }
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_content.cc b/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
+index 476cef31db4e9..07f8786c86ea6 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
++++ b/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
+@@ -5,6 +5,7 @@
+ #include "third_party/blink/renderer/core/loader/resource/image_resource_content.h"
+ 
+ #include <memory>
++#include <optional>
+ #include <utility>
+ 
+ #include "base/auto_reset.h"
+@@ -429,6 +430,8 @@ scoped_refptr<Image> ImageResourceContent::CreateImage(bool is_multipart) {
+ }
+ 
+ void ImageResourceContent::ClearImage() {
++  first_pass_ = FirstPass::kNotYet;
++  first_pass_progress_ = FirstPassProgress();
+   if (!image_)
+     return;
+ 
+@@ -614,6 +617,149 @@ std::optional<size_t> ImageResourceContent::ImageDataSize() const {
+   return std::nullopt;
+ }
+ 
++bool ImageResourceContent::UpdateFirstPass(const SharedBuffer& data) {
++  if (first_pass_ != FirstPass::kNotYet) {
++    return false;
++  }
++  first_pass_ = FindFirstPass(data, first_pass_progress_);
++  return HasFirstPass();
++}
++
++// static
++ImageResourceContent::FirstPass ImageResourceContent::FindFirstPass(
++    const SharedBuffer& data,
++    FirstPassProgress& progress) {
++  if (progress.position >= data.size()) {
++    return FirstPass::kNotYet;
++  }
++  // Reads the byte at a position, which may only grow from call to call, or
++  // nothing if it hasn't been received.
++  auto segment = data.GetIteratorAt(progress.position);
++  size_t segment_start = progress.position;
++  const auto byte_at = [&](size_t offset) -> std::optional<uint8_t> {
++    if (offset >= data.size()) {
++      return std::nullopt;
++    }
++    while (offset - segment_start >= segment->size()) {
++      segment_start += segment->size();
++      ++segment;
++    }
++    return static_cast<uint8_t>((*segment)[offset - segment_start]);
++  };
++
++  // A JPEG is a list of segments: 0xFF, a marker, and for most markers a
++  // two-byte length, which counts itself, and the contents.
++  // https://www.w3.org/Graphics/JPEG/itu-t81.pdf, Annex B
++  constexpr uint8_t kStartOfImage = 0xD8;
++  constexpr uint8_t kEndOfImage = 0xD9;
++  constexpr uint8_t kStartOfScan = 0xDA;
++  constexpr uint8_t kStartOfProgressiveFrame = 0xC2;
++  const auto is_restart = [](uint8_t code) {
++    return code >= 0xD0 && code <= 0xD7;
++  };
++  // The other frames (SOF0 to SOF15, less three that aren't frames) have no
++  // rough version of the image at their start that this decodes.
++  const auto is_other_frame = [](uint8_t code) {
++    return code >= 0xC0 && code <= 0xCF && code != 0xC2 && code != 0xC4 &&
++           code != 0xC8 && code != 0xCC;
++  };
++
++  // Each time around, everything before `progress.position` is done with. When
++  // a byte is missing, the next call starts again from there.
++  while (true) {
++    size_t position = progress.position;
++    const std::optional<uint8_t> prefix = byte_at(position);
++    if (!prefix) {
++      return FirstPass::kNotYet;
++    }
++    if (*prefix != 0xFF) {
++      if (!progress.in_scan) {
++        return FirstPass::kNever;
++      }
++      ++progress.position;
++      continue;
++    }
++    const std::optional<uint8_t> marker = byte_at(++position);
++    if (!marker) {
++      return FirstPass::kNotYet;
++    }
++    if (*marker == 0xFF) {
++      // A fill byte: the marker comes after the last 0xFF.
++      ++progress.position;
++      continue;
++    }
++    ++position;
++    if (progress.in_scan) {
++      if (*marker == 0 || is_restart(*marker)) {
++        // Data of the scan.
++        progress.position = position;
++        continue;
++      }
++      // The scan has ended. The image can be painted once every component has
++      // had its first scan, in one scan together or in scans of their own.
++      if (progress.components_scanned >= progress.components) {
++        return FirstPass::kReceived;
++      }
++      progress.in_scan = false;
++    }
++    if (progress.position == 0) {
++      if (*marker != kStartOfImage) {
++        return FirstPass::kNever;
++      }
++      progress.position = position;
++      continue;
++    }
++    if (*marker == kEndOfImage || is_other_frame(*marker) ||
++        (*marker == kStartOfScan && !progress.components)) {
++      return FirstPass::kNever;
++    }
++    const std::optional<uint8_t> length_high = byte_at(position);
++    const std::optional<uint8_t> length_low = byte_at(position + 1);
++    if (!length_high || !length_low) {
++      return FirstPass::kNotYet;
++    }
++    const size_t length = (size_t{*length_high} << 8) | *length_low;
++    if (length < 2) {
++      return FirstPass::kNever;
++    }
++    if (*marker == kStartOfProgressiveFrame) {
++      // After the length: the precision (1 byte), height (2) and width (2).
++      const std::optional<uint8_t> components = byte_at(position + 7);
++      if (!components) {
++        return FirstPass::kNotYet;
++      }
++      if (!*components) {
++        return FirstPass::kNever;
++      }
++      progress.components = *components;
++    } else if (*marker == kStartOfScan) {
++      // After the length: the number of components, two bytes for each of them,
++      // the first and last coefficient, and the bits of precision, of which the
++      // high four are 0 in the first scan of a coefficient. Coefficient 0 is
++      // the average color of a block.
++      const std::optional<uint8_t> components = byte_at(position + 2);
++      if (!components) {
++        return FirstPass::kNotYet;
++      }
++      const size_t end = position + 3 + 2 * size_t{*components};
++      const std::optional<uint8_t> first_coefficient = byte_at(end);
++      const std::optional<uint8_t> precision = byte_at(end + 2);
++      if (!first_coefficient || !precision) {
++        return FirstPass::kNotYet;
++      }
++      if (*first_coefficient == 0 && (*precision >> 4) == 0) {
++        progress.components_scanned += *components;
++      }
++      progress.in_scan = true;
++    }
++    progress.position = position + length;
++  }
++}
++
++size_t ImageResourceContent::ReceivedDataSize() const {
++  return info_->ReceivedDataSize();
++}
++
+ uint64_t ImageResourceContent::ContentSizeForEntropy() const {
+   int64_t resource_length = GetResponse().ExpectedContentLength();
+   if (resource_length <= 0) {
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_content.h b/third_party/blink/renderer/core/loader/resource/image_resource_content.h
+index 117fc173f88b6..4aa12fc12d6fe 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource_content.h
++++ b/third_party/blink/renderer/core/loader/resource/image_resource_content.h
+@@ -225,6 +225,20 @@ class CORE_EXPORT ImageResourceContent final
+   // Image. Returns std::nullopt if there's no image, or the image has no data.
+   std::optional<size_t> ImageDataSize() const;
+ 
++  // Project Incubator: the bytes received so far, also before the image's size
++  // is known, when ImageDataSize() has nothing to report.
++  size_t ReceivedDataSize() const;
++
++  // Project Incubator: whether the data received so far has "a first pass": a
++  // rough version of the whole image, which can already be painted. Only
++  // progressive JPEGs are recognized.
++  // TODO: arronei: recognize the first pass of an interlaced PNG too.
++  // https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing
++  bool HasFirstPass() const { return first_pass_ == FirstPass::kReceived; }
++  // Looks for the first pass in `data`, all that was received so far. Returns
++  // true if this is the first time that it is there.
++  bool UpdateFirstPass(const SharedBuffer& data);
++
+   // Returns the number of bytes of image data which should be used for entropy
+   // calculations. Ideally this should exclude metadata from within the image
+   // file, but currently just returns the complete file size.
+@@ -302,6 +316,25 @@ class CORE_EXPORT ImageResourceContent final
+ 
+   Image::SizeAvailability size_available_ = Image::kSizeUnavailable;
+ 
++  // Project Incubator: see HasFirstPass(). kNever is for the images that don't
++  // have one, whatever data comes.
++  enum class FirstPass { kNotYet, kReceived, kNever };
++  FirstPass first_pass_ = FirstPass::kNotYet;
++  // How far UpdateFirstPass() has read the data, so that it goes on from there
++  // when more comes.
++  struct FirstPassProgress {
++    size_t position = 0;
++    // Whether `position` is in the coded data of a scan, or at a marker.
++    bool in_scan = false;
++    // The number of color components, or 0 before the start of the frame.
++    unsigned components = 0;
++    // How many of them have had their first, rough scan.
++    unsigned components_scanned = 0;
++  };
++  static FirstPass FindFirstPass(const SharedBuffer& data,
++                                 FirstPassProgress& progress);
++  FirstPassProgress first_pass_progress_;
++
+   bool has_device_pixel_ratio_header_value_ = false;
+ 
+   bool is_broken_ = false;
+diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_info.h b/third_party/blink/renderer/core/loader/resource/image_resource_info.h
+index 15305cd2fbc70..51eb7535288e6 100644
+--- a/third_party/blink/renderer/core/loader/resource/image_resource_info.h
++++ b/third_party/blink/renderer/core/loader/resource/image_resource_info.h
+@@ -41,6 +41,8 @@ class CORE_EXPORT ImageResourceInfo : public GarbageCollectedMixin {
+   virtual uint64_t InspectorId() const = 0;
+   virtual const ResourceResponse& GetResponse() const = 0;
+   virtual bool IsCacheValidator() const = 0;
++  // Project Incubator: the bytes received so far, decodable or not.
++  virtual size_t ReceivedDataSize() const { return 0; }
+   enum DoesCurrentFrameHaveSingleSecurityOrigin {
+     kHasMultipleSecurityOrigin,
+     kHasSingleSecurityOrigin
 diff --git a/third_party/blink/renderer/core/paint/box_fragment_painter.cc b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 index 0785a5d83602b..7b5aab7fe7ac0 100644
 --- a/third_party/blink/renderer/core/paint/box_fragment_painter.cc
@@ -7432,10 +7741,10 @@ index 0000000000000..659af73ebe684
 +  }, 'an image button, an SVG image, object, embed, iframe, canvas, and audio never show a placeholder');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -7443,7 +7752,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>
@@ -7451,61 +7760,6 @@ index 275d25563a328..05a61187de221 100644
    <int value="2109456245" label="MobilePromoOnDesktopWithReminder:disabled"/>
    <int value="2109483186" label="OmniboxSteadyStateTextColor:disabled"/>
    <int value="2109769029"
-diff --git a/third_party/blink/renderer/core/loader/resource/image_resource.cc b/third_party/blink/renderer/core/loader/resource/image_resource.cc
-index 3cb2eecc8b019..307265cc9c6db 100644
---- a/third_party/blink/renderer/core/loader/resource/image_resource.cc
-+++ b/third_party/blink/renderer/core/loader/resource/image_resource.cc
-@@ -215,6 +215,7 @@ class ImageResource::ImageResourceInfoImpl final
-   bool IsCacheValidator() const override {
-     return resource_->IsCacheValidator();
-   }
-+  size_t ReceivedDataSize() const override { return resource_->EncodedSize(); }
-   bool IsCorsSameOrigin(
-       DoesCurrentFrameHaveSingleSecurityOrigin
-           does_current_frame_have_single_security_origin) const override {
-diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_content.cc b/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
-index 476cef31db4e9..83170a6a778f0 100644
---- a/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
-+++ b/third_party/blink/renderer/core/loader/resource/image_resource_content.cc
-@@ -614,6 +614,10 @@ std::optional<size_t> ImageResourceContent::ImageDataSize() const {
-   return std::nullopt;
- }
- 
-+size_t ImageResourceContent::ReceivedDataSize() const {
-+  return info_->ReceivedDataSize();
-+}
-+
- uint64_t ImageResourceContent::ContentSizeForEntropy() const {
-   int64_t resource_length = GetResponse().ExpectedContentLength();
-   if (resource_length <= 0) {
-diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_content.h b/third_party/blink/renderer/core/loader/resource/image_resource_content.h
-index 117fc173f88b6..157c3188cb14e 100644
---- a/third_party/blink/renderer/core/loader/resource/image_resource_content.h
-+++ b/third_party/blink/renderer/core/loader/resource/image_resource_content.h
-@@ -225,6 +225,10 @@ class CORE_EXPORT ImageResourceContent final
-   // Image. Returns std::nullopt if there's no image, or the image has no data.
-   std::optional<size_t> ImageDataSize() const;
- 
-+  // Project Incubator: the bytes received so far, also before the image's size
-+  // is known, when ImageDataSize() has nothing to report.
-+  size_t ReceivedDataSize() const;
-+
-   // Returns the number of bytes of image data which should be used for entropy
-   // calculations. Ideally this should exclude metadata from within the image
-   // file, but currently just returns the complete file size.
-diff --git a/third_party/blink/renderer/core/loader/resource/image_resource_info.h b/third_party/blink/renderer/core/loader/resource/image_resource_info.h
-index 15305cd2fbc70..51eb7535288e6 100644
---- a/third_party/blink/renderer/core/loader/resource/image_resource_info.h
-+++ b/third_party/blink/renderer/core/loader/resource/image_resource_info.h
-@@ -41,6 +41,8 @@ class CORE_EXPORT ImageResourceInfo : public GarbageCollectedMixin {
-   virtual uint64_t InspectorId() const = 0;
-   virtual const ResourceResponse& GetResponse() const = 0;
-   virtual bool IsCacheValidator() const = 0;
-+  // Project Incubator: the bytes received so far, decodable or not.
-+  virtual size_t ReceivedDataSize() const { return 0; }
-   enum DoesCurrentFrameHaveSingleSecurityOrigin {
-     kHasMultipleSecurityOrigin,
-     kHasSingleSecurityOrigin
 -- 
 2.54.0.windows.1
 

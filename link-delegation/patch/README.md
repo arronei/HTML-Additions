@@ -2,29 +2,29 @@
 
 This folder holds a Chromium patch that implements [Link delegation](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-27: it applied, built, and passed 147 of 147 tests |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 157 of 159 tests on 2026-12-29.** See the Checks table and the results page. |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 147/147 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of six others were on. web_tests: 7 tests ran as expected, 1 couldn't be checked here (precondition failed). | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 1414 tests ran as expected, 13 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-click.html, wpt_internal/link-delegation/events.html, external/wpt/html/semantics/links/following-hyperlinks/activation-behavior.window.html. New failures: fast/events/pointerevents/synthesized-middle-click-svg-anchor-use-counter.html, fast/events/pointerevents/synthesized-middle-click-area-use-counter.html, wpt_internal/link-delegation/delegation.html, wpt_internal/link-delegation/edge-cases.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 1412 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-latching.html. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 157/159 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected. Two proposal tests didn't pass, both about selecting text: in this one-off build's browser, dragging over the text selected nothing. They passed when the last version of the patch was tested, on Chromium 82d80ef58c. 1 couldn't be fully checked, because of a precondition: edge-cases.html. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -62,7 +62,8 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 **Style**
 
 - `:delegate-hover` and `:delegate-active` match the target, found again when the hover or active element changes and at each rendering update, with the style there is: style is never forced for them.
-- The UA style sheet gives an area `cursor: pointer`, and `auto` to an empty area and the parts that don't delegate, with no specificity.
+- `:delegates` matches a click area whose target is a link with an `href` or an enabled button, by the DOM alone. The areas that style has asked about are kept in a weak map, and checked again when the pointer moves and at each rendering update, if the DOM has changed since.
+- The UA style sheet gives an area that matches `:delegates` `cursor: pointer`, and `auto` to the parts that don't delegate, with no specificity.
 
 ### Not implemented yet
 
@@ -73,6 +74,8 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 - Blink keeps no FnLock, Hyper, Super or SymbolLock state, so `getModifierState()` is false for them on both the click and the delegated click.
 - Blink gives every `<summary>` activation behavior. A `<summary>` that isn't its details' first one is treated as having none, as in HTML, so a click on it still delegates.
 - One subtest of `edge-cases.html`, for a MathML link in an area, checks nothing, because MathML links don't work in this Chromium.
+- `:delegates` takes what is editable from `contenteditable` and `designMode`, not from `-webkit-user-modify`, which it can't read while style is being resolved.
+- After a change that needs no rendering update of its own, such as a new ID on the link, the cursor follows at the next update or pointer move.
 
 ## Before you start
 
@@ -95,13 +98,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/link-delegation 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/link-delegation dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -139,6 +142,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/link-delegation/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/buttons.html`
+- `third_party/blink/web_tests/wpt_internal/link-delegation/delegates.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/events.html`
@@ -198,6 +202,13 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Adds the `:delegates` pseudo-class, uses it for the default cursor, and copies the changed tests from the proposal (147 to 159 subtests).
+
+- An area whose ID finds nothing no longer has the pointer, and one that script connected has it.
+- The delegation target is now found in two steps: the connected target, by the DOM, and then whether it is rendered, visible and not inert. The result is the same.
+
+**Earlier**
 
 Second version, after an independent review of 0794fa24328eb.
 

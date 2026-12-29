@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Openable attribute](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -10,20 +10,20 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=openable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 126 of 126 tests on 2026-12-26.** See the Checks table and the results page. |
+| Status | Verified 2026-12-29: it applied, built, and passed 127 of 127 tests |
 | Runtime flag | `OpenableAttribute` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 612 of 614 tests ran as expected; 2 didn't, and all of those also fail with every proposal feature off. 3 crashes in Chromium's debug checks are in Chromium's own list of expected crashes. | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 127/127 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 7 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -57,6 +57,7 @@ Prototypes the `openable` attribute: any HTML element but `details`, `dialog`, `
 
 ### Not implemented yet
 
+- `visibility: hidden-until-found` isn't used: the user agent style sheet does the same with other declarations, so this patch works on its own. The differences: a page that sets `display: contents` or `table` on a closed element with `hidden="until-found"` shows its contents, a transition on padding or size runs when it opens, and `getComputedStyle()` gives another `visibility`.
 - No tests of the patch's own beyond the proposal's (moveBefore between trees, accessibility, invalidation of `:open` in `:has()`).
 - The per-element state (pending source, opener, toggle tracker) lives in a side table, not `ElementRareData`.
 - Group lookups walk the whole tree.
@@ -92,7 +93,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/openable-attribute.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -120,6 +121,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/openable_element.cc`
 - `third_party/blink/renderer/core/html/openable_element.h`
 - `third_party/blink/renderer/core/html/openable_options.idl`
+- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
@@ -138,7 +140,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/resources/openable.js`
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 
 ## Build
 
@@ -187,12 +188,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-**Second patch (2026-12-24): spec bca92da**
+**Since the last version**
 
-- **Accessibility:** a button inside its target, such as a close button, is no longer exposed as expanded or as controlling the target; its command still works.
-- **Tests:** `wpt_internal` resynced (126 subtests).
-
-First patch.
+- New: a closed element with `hidden="until-found"` takes up no room, whatever its padding, border, and margin.
 
 ## Feedback
 

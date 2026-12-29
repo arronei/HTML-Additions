@@ -4,46 +4,50 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 126/126 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 7 tests ran as expected.
+**Passed**: 127/127 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 7 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/openable-attribute`.
 
-Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-29 19:53 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-7 tests: 7 passed.
+15 tests: 14 passed, 1 skipped.
 
-<details markdown="1"><summary>7 passed</summary>
+### Didn't pass or didn't run
+
+- `wpt_internal/openable-attribute/manual/openable-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+
+<details markdown="1"><summary>14 passed</summary>
 
 - `openable-attribute/tests/commands.html` (15/15 subtests)
 - `openable-attribute/tests/events.html` (21/21 subtests)
 - `openable-attribute/tests/focus.html` (16/16 subtests)
 - `openable-attribute/tests/groups.html` (16/16 subtests)
 - `openable-attribute/tests/idl.html` (10/10 subtests)
-- `openable-attribute/tests/rendering.html` (32/32 subtests)
+- `openable-attribute/tests/rendering.html` (33/33 subtests)
 - `openable-attribute/tests/revealing.html` (16/16 subtests)
+- `wpt_internal/openable-attribute/commands.html`
+- `wpt_internal/openable-attribute/events.html`
+- `wpt_internal/openable-attribute/focus.html`
+- `wpt_internal/openable-attribute/groups.html`
+- `wpt_internal/openable-attribute/idl.html`
+- `wpt_internal/openable-attribute/rendering.html`
+- `wpt_internal/openable-attribute/revealing.html`
 
 </details>
 
 ## Memory safety
 
-**Passed**: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 612 of 614 tests ran as expected; 2 didn't, and all of those also fail with every proposal feature off. 3 crashes in Chromium's debug checks are in Chromium's own list of expected crashes.
+**Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
-
-2 tests: 2 known failures.
-
-### Didn't pass or didn't run
-
-- `external/wpt/html/semantics/popovers/popover-focus-source-contenteditable.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
-- `external/wpt/html/semantics/popovers/popover-hide-inactive-document.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -61,10 +65,8 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-- Independent review of the engine code, 2026-12-25: ok.
-- Checked opening, closing, groups, commands, focus return and find-in-page reveal for script that could run at an unsafe time or leave stale state.
-- Changes made while nodes are inserted only remove an attribute and queue a task, so no script runs there.
-- After each event the code checks again that the element is still openable and still in the expected state.
-- No security problem was found.
+Independent review of the engine code, 2026-12-25: ok. Checked opening, closing, groups, commands, focus return and find-in-page reveal for script that could run at an unsafe time or leave stale state. Changes made while nodes are inserted only remove an attribute and queue a task, so no script runs there. After each event the code checks again that the element is still openable and still in the expected state. No security problem was found.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+The last change only adds rules to the user agent style sheet. It had an independent review, and what that found is fixed.
+
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

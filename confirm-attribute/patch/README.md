@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [The `confirm` attribute](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -10,19 +10,19 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=confirm-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-27: it applied, built, and passed 113 of 113 tests |
+| Status | Verified 2026-12-29: it applied, built, and passed 119 of 119 tests |
 | Runtime flag | `ConfirmAttribute` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of two others were on. web_tests: 13 tests ran as expected. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 119/119 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. web_tests: 13 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -37,8 +37,8 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 - When the attribute isn't empty, activating the element opens an in-page modal prompt instead of running its action. It doesn't block script.
 - The prompt is a user-agent `<dialog>` in the top layer with a `::backdrop`, with role `alertdialog`, named by the message.
 - `::confirm` and `::confirm::backdrop` style the box and its backdrop. The box inherits from the element that asked, wherever that element is, including in a shadow tree.
-- It holds the message (line breaks kept), a Cancel button, and a confirm button labeled with the element's name.
-- The rest of the document is inert. Focus starts on Cancel, and returns to the previously focused element when the prompt closes.
+- It holds the message (line breaks kept), a Cancel button, and a confirm button labeled with the element's name. `::confirm-message`, `::confirm-cancel` and `::confirm-accept` style them, and their default layout is in Chromium's html.css.
+- The rest of the document is inert. Focus starts on Cancel, or on the prompt itself if the page hides Cancel, and returns to the previously focused element when the prompt closes.
 - Activating the element again while its prompt is open doesn't open another.
 
 **The answer**
@@ -65,7 +65,7 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 
 ### Not implemented yet
 
-- `::confirm` is a `<dialog>` in a user-agent shadow root of the `<html>` element, styled as the pseudo-element of the element that asked. Author rules for `::confirm` and `::confirm::backdrop` apply to it, and it inherits from that element. Every style update of the document while a prompt is open restyles the prompt.
+- `::confirm` is a `<dialog>` in a user-agent shadow root of the `<html>` element, styled as the pseudo-element of the element that asked. Author rules for `::confirm`, its parts and `::confirm::backdrop` apply to it, and it inherits from that element. Every style update of the document while a prompt is open restyles the prompt.
 - If the element that asked isn't rendered (`display: none`), its prompt inherits from `<html>` instead. If a container query restyles that element during layout, the prompt follows one rendering update later.
 - `@container` rules for `::confirm` look for containers around the prompt's place in the document (`<html>`), not around the element that asked. Transition and animation events of `::confirm` aren't fired at the element that asked.
 - That shadow root is created the first time a prompt opens in a document and stays: it puts `<html>`'s children in a slot, which rebuilds the layout tree once, and a child of `<html>` with a `slot` attribute stops rendering.
@@ -109,7 +109,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/confirm-attribute.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -161,6 +161,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_element.cc`
 - `third_party/blink/renderer/core/html/html_element.h`
+- `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
@@ -234,6 +235,20 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Pseudo-elements for what is in the prompt.
+
+**What changed**
+
+- `::confirm-message`, `::confirm-cancel` and `::confirm-accept` parse, match and can be read with `getComputedStyle()`, like `::confirm`. They inherit from `::confirm`.
+- The prompt's layout is in html.css: `::confirm` is a grid, with no extra box around the buttons. The prompt's text is start-aligned; before, it took a button's centered text.
+- If the page hides Cancel, focus starts on the prompt, not on the confirm button. If the message scrolls, focus still starts on Cancel.
+
+**Tests**
+
+- New subtests in `styling-edge-cases.html`; `styling.html` is the proposal's new version.
+
+**Before that**
 
 Event handler attributes.
 

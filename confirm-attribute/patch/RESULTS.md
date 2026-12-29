@@ -4,13 +4,18 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of two others were on. web_tests: 13 tests ran as expected.
+**Passed**: 119/119 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. web_tests: 13 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/confirm-attribute`.
 
-Ran 2026-12-27 08:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-29 20:05 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-24 tests: 24 passed.
+26 tests: 24 passed, 2 skipped.
+
+### Didn't pass or didn't run
+
+- `wpt_internal/confirm-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/confirm-attribute/manual/prompt-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>24 passed</summary>
 
@@ -22,9 +27,9 @@ Ran 2026-12-27 08:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `confirm-attribute/tests/idl.html` (19/19 subtests)
 - `confirm-attribute/tests/new-tab.html` (6/6 subtests)
 - `confirm-attribute/tests/prompt.html` (15/15 subtests)
-- `confirm-attribute/tests/reftests/backdrop.html` (1/1 subtests)
-- `confirm-attribute/tests/styling.html` (5/5 subtests)
+- `confirm-attribute/tests/styling.html` (11/11 subtests)
 - `confirm-attribute/tests/submit.html` (16/16 subtests)
+- `confirm-attribute/tests/reftests/backdrop.html` (1/1 subtests)
 - `wpt_internal/confirm-attribute/actions.html`
 - `wpt_internal/confirm-attribute/activation.html`
 - `wpt_internal/confirm-attribute/applies.html`
@@ -71,15 +76,9 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-- No new parsing or IPC.
-- The message is set as text content and as an aria-label of user-agent elements in a closed user-agent shadow root, never parsed as markup.
-- The prompt is an ordinary modal `<dialog>` in the page's own document (top layer, inert, close watcher), so it can't show anything a page couldn't show with showModal(), it doesn't look like browser UI, and it doesn't block other pages.
-- Script runs at the same points as before (activation behavior, form submission) plus when the user answers, never during style or layout.
-- Removing an element closes its prompt before the removal starts (from RemoveChild/RemoveChildren, at the point where blur events already run), skipped whenever script or event dispatch is forbidden; RemoveChild re-checks the child's parent afterwards as it already does for blur handlers.
-- Other removals only update a map and post a task to close the dialog.
-- The check for elements that can no longer ask runs from an internal animation frame callback, after the page's own callbacks and before style and layout, works on a copy of the open prompts and re-reads the map after each decline event.
-- All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does.
-- Nothing is cross-origin.
+No new parsing or IPC. The message is set as text content and as an aria-label of user-agent elements in a closed user-agent shadow root, never parsed as markup. The prompt is an ordinary modal `<dialog>` in the page's own document (top layer, inert, close watcher), so it can't show anything a page couldn't show with showModal(), it doesn't look like browser UI, and it doesn't block other pages. Script runs at the same points as before (activation behavior, form submission) plus when the user answers, never during style or layout. Removing an element closes its prompt before the removal starts (from RemoveChild/RemoveChildren, at the point where blur events already run), skipped whenever script or event dispatch is forbidden; RemoveChild re-checks the child's parent afterwards as it already does for blur handlers. Other removals only update a map and post a task to close the dialog. The check for elements that can no longer ask runs from an internal animation frame callback, after the page's own callbacks and before style and layout, works on a copy of the open prompts and re-reads the map after each decline event. All references are Oilpan Members, the posted task holds a Persistent only until it runs, and the controller re-checks state after script: a prompt whose dialog went away is discarded, the confirmed-action pass-through is consumed once, and PrepareForSubmission re-checks the frame and connection as it always does. Nothing is cross-origin.
+
+The last change lets pages style the prompt's message and buttons. A page could already restyle or cover the whole prompt with `::confirm`, so the prompt isn't a trusted indicator. It had an independent review, and what that found is fixed.
 
 ## Changes to tests
 
@@ -96,4 +95,4 @@ After a test failed, these tests were changed instead of the code. Each says why
   - Why: The spec renamed the event; this follows the spec, not the code.
   - Spec: If confirmed is false, then fire an event named decline at element, with the bubbles attribute initialized to true, and return.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

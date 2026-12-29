@@ -4,15 +4,20 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 110/110 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 12 tests ran as expected.
+**Passed**: 110/110 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/toggle-button`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-29 19:53 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
 
-11 tests: 11 passed.
+25 tests: 23 passed, 2 skipped.
 
-<details markdown="1"><summary>11 passed</summary>
+### Didn't pass or didn't run
+
+- `wpt_internal/toggle-button/manual/appearance-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/toggle-button/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+
+<details markdown="1"><summary>23 passed</summary>
 
 - `toggle-button/tests/accessibility.html` (6/6 subtests)
 - `toggle-button/tests/forms.html` (25/25 subtests)
@@ -25,29 +30,34 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `toggle-button/tests/reftests/mixed-pressed.html` (1/1 subtests)
 - `toggle-button/tests/reftests/mixed.html` (1/1 subtests)
 - `toggle-button/tests/reftests/pressed.html` (1/1 subtests)
+- `wpt_internal/toggle-button/accessibility.html`
+- `wpt_internal/toggle-button/edge-cases.html`
+- `wpt_internal/toggle-button/forms.html`
+- `wpt_internal/toggle-button/groups.html`
+- `wpt_internal/toggle-button/idl.html`
+- `wpt_internal/toggle-button/reftests/disabled-mixed-pressed.html`
+- `wpt_internal/toggle-button/reftests/disabled-mixed.html`
+- `wpt_internal/toggle-button/reftests/disabled-pressed.html`
+- `wpt_internal/toggle-button/reftests/mixed-pressed.html`
+- `wpt_internal/toggle-button/reftests/mixed.html`
+- `wpt_internal/toggle-button/reftests/pressed.html`
+- `wpt_internal/toggle-button/toggle.html`
 
 </details>
 
 ## Memory safety
 
-**Passed**: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 117 of 119 tests ran as expected; 2 didn't, and all of those also fail with every proposal feature off.
+**Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
-
-2 tests: 2 known failures.
-
-### Didn't pass or didn't run
-
-- `external/wpt/html-aam/accname-computation-by-element/other-form-elements.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
-- `external/wpt/html-aam/roles.tentative.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
+This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -65,15 +75,8 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-- No new IPC, no parsing of untrusted input beyond attribute keyword comparison (EqualIgnoringAsciiCase, AtomicString equality), no arithmetic or buffers.
-- Script runs only where it already can: the input and change events are dispatched from activation behavior after the click event, as a checkbox does, never during style or layout.
-- Group enforcement removes the pressed attribute of other buttons from ParseAttribute and from InsertedInto, as HTMLDetailsElement's name groups already do (no synchronous script: custom element reactions and mutation records are queued).
-- Form owner changes set a flag and enqueue a microtask bound with WrapWeakPersistent, so a collected button is never touched; the microtask copies the pending buttons into a HeapVector before it mutates attributes.
-- Traversals copy into `HeapVector<Member<>>` before removing attributes.
-- Accessibility reads the command target's muted, paused and fullscreen state through existing const getters.
-- Nothing is cross-origin: groups are limited to one tree and one form owner.
-- Independent review: ok.
-- No memory-safety or cross-origin issues: group changes collect the affected buttons into garbage-collected vectors before changing them, the deferred form-owner check holds only a weak reference, and the patch follows the same attribute-changing pattern as `<details name>` at base.
-- The only script it runs is the trusted input and change events after a toggle, and the only data it exposes (a form entry for a pressed, named button, and the accessibility pressed state) is already visible through the page's attributes.
+No new IPC, no parsing of untrusted input beyond attribute keyword comparison (EqualIgnoringAsciiCase, AtomicString equality), no arithmetic or buffers. Script runs only where it already can: the input and change events are dispatched from activation behavior after the click event, as a checkbox does, never during style or layout. Group enforcement removes the pressed attribute of other buttons from ParseAttribute and from InsertedInto, as HTMLDetailsElement's name groups already do (no synchronous script: custom element reactions and mutation records are queued). Form owner changes set a flag and enqueue a microtask bound with WrapWeakPersistent, so a collected button is never touched; the microtask copies the pending buttons into a HeapVector before it mutates attributes. Traversals copy into `HeapVector<Member<>>` before removing attributes. Accessibility reads the command target's muted, paused and fullscreen state through existing const getters. Nothing is cross-origin: groups are limited to one tree and one form owner. Independent review: ok. No memory-safety or cross-origin issues: group changes collect the affected buttons into garbage-collected vectors before changing them, the deferred form-owner check holds only a weak reference, and the patch follows the same attribute-changing pattern as `<details name>` at base. The only script it runs is the trusted input and change events after a toggle, and the only data it exposes (a form entry for a pressed, named button, and the accessibility pressed state) is already visible through the page's attributes.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+The last change only changes the default look. It had an independent review, and what that found is fixed.
+
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

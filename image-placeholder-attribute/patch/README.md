@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Image placeholders](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -10,19 +10,19 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=image-placeholder-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-27: it applied, built, and passed 166 of 166 tests |
+| Status | Verified 2026-12-29: it applied, built, and passed 171 of 171 tests |
 | Runtime flag | `ImagePlaceholderAttribute` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 166/166 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 23 tests ran as expected. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 171/171 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. web_tests: 24 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -44,6 +44,7 @@ Adds the `placeholder` attribute to `img` and `video`, which shows something whi
 
 - `:loading` and `:failed` are new pseudo-classes for `img` and `video`.
 - `:stalled` is extended to an `img` that is fetching and has received no data for 3 seconds.
+- `:image-placeholder-shown` is a new pseudo-class for `img` and `video`. It matches as `:loading` does, but an `img` stops matching at its first pass, when the placeholder leaves.
 - An `img` that had loaded keeps its image while a new `src` loads, so it doesn't wait again.
 
 **`::image-placeholder`**
@@ -105,7 +106,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/image-placeholder-attribute.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -198,6 +199,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/manual.css`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/manual.js`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/manual/reduced-motion-manual.https.html`
+- `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/placeholder-shown.https.html`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/presentational-hint.html`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/property.html`
 - `third_party/blink/web_tests/wpt_internal/image-placeholder-attribute/pseudo-element.html`
@@ -278,21 +280,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brings the patch up to the reviewed spec and tests (45 to 166 subtests).
-
-**What changed**
-
-- `::image-placeholder` is now a real `PseudoElement` (`ImagePlaceholderPseudoElement`, no box) instead of a style-only selector, with a cascade filter for the properties that apply.
-- The user agent rules moved out of `html.css` (they were keyed on `:loading`) into a pseudo-element UA sheet keyed on 'showing its placeholder' through a new UA-only `:-internal-image-placeholder-hidden` pseudo-class, so they cover every element, video's no-fetch rule and backgrounds.
-- New `ImagePlaceholderPainter` paints color, image, spinner and shimmer placeholders over the content box of img and video and over the padding box of elements whose background images are loading.
-- image-placeholder `url()` and gradients are now `StyleImages`: `url()` is fetched when the element is rendered, and gradients compute their colors.
-- `ImageLoader` gains `:stalled` for img and keeps a loaded img from waiting again while a new src loads.
-
-**Tests**
-
-- The `wpt_internal` copy is resynced from the proposal's tests (reftests, manual tests, `held-worker.js` and resources added), and `edge-cases.html` now expects opacity 0 on a div's placeholder (the spec's second UA rule) and covers the internal pseudo-class, the cascade filter, removing and re-adding image-placeholder, a failed new src on a loaded img, and backgrounds.
-
-- An `img` now stops showing its placeholder when the first pass of a progressive JPEG has arrived: the first scan, or the first scan of each color component. The image loader finds the end of the scans in the data itself, and hands the data to the image at once, instead of up to a second later as for other partial data.
+Adds the `:image-placeholder-shown` pseudo-class, and copies the changed tests from the proposal (166 to 171 subtests). The user agent rule that hides placeholders still uses the internal pseudo-class, because it also covers a spinner on a video that isn't fetching, and background images, which no selector can.
 
 ## Feedback
 

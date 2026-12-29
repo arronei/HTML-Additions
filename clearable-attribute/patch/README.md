@@ -2,27 +2,27 @@
 
 This folder holds a Chromium patch that implements [The `clearable` attribute](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`clearable-attribute.patch`](clearable-attribute.patch) · <a href="clearable-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=clearable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 236 of 236 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | Verified 2026-12-29: it applied, built, and passed 259 of 259 tests |
 | Runtime flag | `ClearableAttribute` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 236/236 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. 2 more subtests check something optional, that one undo brings the cleared text back; the patch doesn't do that, and they aren't counted. web_tests: 21 tests ran as expected, 1 couldn't be checked here (precondition failed). | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 259/259 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 23 tests ran as expected. 1 couldn't be fully checked, because of a precondition: keyboard.html. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -36,7 +36,8 @@ Adds the `clearable` boolean attribute, which gives inputs, textareas and select
 
 - It is a user agent shadow element matched by `::clear-icon`. Its cross is its content ("✕" by default, drawn by its `::before`), so `content` replaces it.
 - It is drawn in `GrayText`, `FieldText` on hover, and `ButtonText` in forced colors.
-- Its slot stays, hidden, while the control is empty, disabled or read-only, so nothing moves.
+- Its slot stays while the control is empty, disabled or read-only, so nothing moves: `::clear-icon` always exists, and is hidden with an `!important` rule while the button isn't shown.
+- `:clearable` matches the control while the button is shown, with or without focus. It is not limited to one kind of control: each says for itself whether it has something to clear.
 - `required` doesn't hide the button. A search field's own cancel button is hidden while it has the attribute.
 
 **Where it goes**
@@ -64,12 +65,11 @@ Adds the `clearable` boolean attribute, which gives inputs, textareas and select
 
 **Stacking with other patches**
 
-- The IDL member on `HTMLInputElement`, the `::clear-icon` plumbing and `deleteContent` are byte-identical hunks shared with the rating-input patch. This patch leaves `type=rating` to that one.
+- The IDL member on `HTMLInputElement`, the `::clear-icon` plumbing, `:clearable` and `deleteContent` are byte-identical hunks shared with the rating-input patch. This patch leaves `type=rating` to that one.
 - `::file-list` and `::file-item` are in hunks of their own.
 
 ### Not implemented yet
 
-- ::clear-icon is never removed: while the button isn't shown it is hidden (or, on a drop-down select, display: none), because the slot is as wide as ::clear-icon's inline size and the spec keeps the slot. The spec also says ::clear-icon exists only while the button is shown; only getComputedStyle() could tell the difference.
 - A textarea's slot follows ::clear-icon's inline size when the textarea or the button's :hover changes, but not when only a rule for ::clear-icon changes (for example a style sheet that sets it on a textarea that is already laid out).
 - An appearance: auto drop-down select doesn't count the cross in its intrinsic width, so while the cross is shown a select of auto width cuts the option text 1em earlier.
 - Picked files that are "the same file" are found by path (File::HasSameSource); the name, size and last-modified fallback isn't needed for picks, which always have a path. Adding by drag and drop goes the same way. Neither can be tested without a person (manual/add-files-manual.html).
@@ -101,13 +101,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/clearable-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/clearable-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/clearable-attribute.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -138,12 +138,16 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/clear_button_element.h`
 - `third_party/blink/renderer/core/html/forms/file_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/file_input_type.h`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_select_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_select_element.h`
 - `third_party/blink/renderer/core/html/forms/html_select_element.idl`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.cc`
+- `third_party/blink/renderer/core/html/forms/html_text_area_element.h`
 - `third_party/blink/renderer/core/html/forms/html_text_area_element.idl`
 - `third_party/blink/renderer/core/html/forms/input_type_view.cc`
 - `third_party/blink/renderer/core/html/forms/input_type_view.h`
@@ -167,6 +171,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/clear.html`
+- `third_party/blink/web_tests/wpt_internal/clearable-attribute/clearable-pseudo.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/click-hides-button.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/events.html`
@@ -184,6 +189,8 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/pointer.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-color-ref.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-color.html`
+- `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-hidden-ref.html`
+- `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-hidden.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-ref.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-select-ref.html`
 - `third_party/blink/web_tests/wpt_internal/clearable-attribute/reftests/clear-icon-select.html`
@@ -246,12 +253,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+Adds the `:clearable` pseudo-class, and copies the changed tests from the proposal (238 to 261 subtests).
+
+- Shared byte for byte with rating-input: the selector, its invalidation, and a virtual `MatchesClearablePseudo()` on form controls and input type views.
+- A control's style is updated for `:clearable` when its button comes or goes, and when `disabled`, `readonly` or `clearable` changes.
+- `::clear-icon` already existed while the button isn't shown. The spec now says so too.
+- `content: inherit` now works only in the parts of the browser's own controls. Before, it changed for every page, and hid the "⋮" of toolbar-element's More button.
+
+**Earlier**
+
 A file control without the attribute keeps its ordinary shadow tree.
 
 - Before, `::file-selector-button { background-color: inherit }` got `transparent` instead of the control's color on every file control, which made one of Chromium's own tests fail (`file-selector-button-inherit.html`).
 - New web test: `file-selector-button.html`.
-
-**Earlier**
 
 The clear button is made only for controls that have the attribute.
 

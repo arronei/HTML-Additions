@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Line numbers and marked lines](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -15,9 +15,9 @@ Project Incubator updates the patch every day so that it still applies to the la
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
@@ -47,11 +47,14 @@ Adds line numbers and marked lines to `pre` and `code`, with links to lines (`#i
 
 - A `pre` or `code` that shows line numbers, and has no ancestor line container that does, gets a gutter added to its inline-start padding in `CalculateInitialFragmentGeometry`.
 - The gutter is as wide as the wider of its first and last number plus the `::line-number` padding and border. It takes room from the content box and adds to intrinsic sizes.
+- The text of a marked line inherits from its mark, as it does from `::first-line`. The inline items of a text node are split at the ends of a marked line, and those on it have a flag and a style of their own.
 
 **Painting**
 
 - `BoxFragmentPainter` paints the marks behind the children and the numbers in the foreground.
 - It works from the element's line boxes, where a line box after a forced break starts a new source line.
+- In an element that is not a block container, a mark is painted behind each piece of the line's text.
+- When the element scrolls sideways, a clip node ends the text at the gutter, and the numbers and marks are painted at an offset that keeps them in place.
 
 **Links to lines**
 
@@ -64,15 +67,14 @@ Adds line numbers and marked lines to `pre` and `code`, with links to lines (`#i
 
 ### Not implemented yet
 
-- Horizontal scrolling moves the gutter with the text: the numbers are painted in the scrolled contents (numbers-scroll fails).
-- Numbers are not drawn in vertical writing modes; the gutter is still reserved (numbers-vertical fails).
-- Marks are painted only for a line container that is a block container; marks on an inline `code` (marks-inline, target-inline) aren't painted.
-- A mark's `color`, `font-weight` and other text properties don't reach the line's text: only its box (background, border, shadow, outline, opacity) is painted (marks-text-style, part of marks-cascade).
-- Author changes to `::line-number` or `::marked-line` rules alone may not relayout or repaint until something else invalidates the element.
-- Lines are collected from the element's own line boxes and in-flow block-flow children only: lines inside floats, inline blocks, positioned boxes and inner scroll containers don't get numbers or marks, and a block boundary without a line break starts no new number in the gutter count.
+- In an element that scrolls sideways, the numbers and marks are painted again after each scroll. While a scroll runs on the compositor, they can be a frame behind the text.
+- On the first line, the text takes a `::first-line` style instead of the mark's.
+- `white-space`, `text-transform`, `-webkit-text-security`, `direction` and `writing-mode` on `::marked-line` don't reach the text.
+- A block in the text, such as an inline block with a border, doesn't inherit from the mark; only the text in it does.
+- In an element that is not a block container, a mark is one box for each piece of text, so a border or outline goes around each piece.
+- Lines are collected from the element's own line boxes and in-flow block-flow children only: lines inside floats, inline blocks, positioned boxes and inner scroll containers don't get numbers or mark boxes, and a block boundary without a line break starts no new number in the gutter count.
 - `linestart` outside the range of `long`, and mark or link numbers over 18 digits, aren't supported (the spec's integers have no limit): the first number falls back to 1 and such tokens are ignored.
 - The number's cell paints `background-color`, `border`, `opacity`, `color` and `font`; other properties (`text-align`, background images, shadows, outline) are ignored on `::line-number`, and no property filtering is done for either pseudo-element.
-- Background images of a mark are positioned against the element's box, not the mark.
 - No DevTools or accessibility exposure of the pseudo-elements.
 
 ## Before you start
@@ -102,7 +104,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/line-numbers.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -122,6 +124,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
 - `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_element.cc`
@@ -132,12 +135,29 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/inspector/inspector_style_resolver.cc`
+- `third_party/blink/renderer/core/layout/block_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/inline/fragment_item.cc`
+- `third_party/blink/renderer/core/layout/inline/fragment_item.h`
+- `third_party/blink/renderer/core/layout/inline/inline_item.cc`
+- `third_party/blink/renderer/core/layout/inline/inline_item.h`
+- `third_party/blink/renderer/core/layout/inline/inline_node.cc`
+- `third_party/blink/renderer/core/layout/inline/inline_node.h`
+- `third_party/blink/renderer/core/layout/inline/logical_line_builder.cc`
+- `third_party/blink/renderer/core/layout/layout_object.cc`
 - `third_party/blink/renderer/core/layout/length_utils.cc`
 - `third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc`
+- `third_party/blink/renderer/core/paint/box_background_paint_context.cc`
+- `third_party/blink/renderer/core/paint/box_background_paint_context.h`
 - `third_party/blink/renderer/core/paint/box_fragment_painter.cc`
 - `third_party/blink/renderer/core/paint/build.gni`
+- `third_party/blink/renderer/core/paint/fragment_data.cc`
+- `third_party/blink/renderer/core/paint/inline_paint_context.cc`
 - `third_party/blink/renderer/core/paint/line_numbers_painter.cc`
 - `third_party/blink/renderer/core/paint/line_numbers_painter.h`
+- `third_party/blink/renderer/core/paint/object_paint_properties.h`
+- `third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc`
+- `third_party/blink/renderer/core/paint/paint_property_tree_builder.cc`
+- `third_party/blink/renderer/core/paint/paint_property_tree_printer.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/line-numbers/README.md`
@@ -159,6 +179,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/line-numbers/manual/links-manual.html`
 - `third_party/blink/web_tests/wpt_internal/line-numbers/manual/numbers-and-marks-manual.html`
 - `third_party/blink/web_tests/wpt_internal/line-numbers/manual/steps.js`
+- `third_party/blink/web_tests/wpt_internal/line-numbers/marked-text.html`
 - `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-border-ref.html`
 - `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-border.html`
 - `third_party/blink/web_tests/wpt_internal/line-numbers/reftests/marks-cascade-ref.html`
@@ -280,7 +301,7 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+The text of a marked line now takes the mark's font, color and decoration, also in a `code` inside a sentence. The numbers stay in place when the element scrolls sideways and are drawn in vertical writing modes, images on marks are drawn, and a change of the `::line-number` or `::marked-line` rules, or of the gutter's width, now lays the lines out again.
 
 ## Feedback
 

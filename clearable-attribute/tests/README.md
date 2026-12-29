@@ -39,7 +39,8 @@ test to read it. All but the first use `testdriver.js` to click and press keys.
 | [file-list.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/file-list.html) | `::file-list` and `::file-item`, the box that grows with the list, and clicks on the remove buttons. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/accessibility.html) | The button doesn't add to the control's accessible name. |
 | [examples.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/examples.html) | The spec's examples. |
-| [reftests/](https://github.com/arronei/HTML-Additions/tree/main/clearable-attribute/tests/reftests) | How it looks, against a reference: the kept slot, the place and the color of `::clear-icon`, and the cross of a `base-select` between the selected option and the arrow. |
+| [clearable-pseudo.html](https://github.com/arronei/HTML-Additions/blob/main/clearable-attribute/tests/clearable-pseudo.html) | `:clearable`: every kind of control, as its value, `disabled`, `readonly`, the attribute, and `type` change, with and without focus; and `::clear-icon` while the button isn't shown. |
+| [reftests/](https://github.com/arronei/HTML-Additions/tree/main/clearable-attribute/tests/reftests) | How it looks, against a reference: the kept slot, the place and the color of `::clear-icon`, that a page can't make it visible while the button isn't shown, and the cross of a `base-select` between the selected option and the arrow. |
 
 `clear.html`, `file.html`, `textarea.html`, and `select.html` also check that a clear first fires a cancelable `beforeinput` with the input type
 `deleteContent`, and that canceling it keeps the content and fires nothing more.

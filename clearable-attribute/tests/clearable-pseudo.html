@@ -1,0 +1,175 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clearable attribute: the :clearable pseudo-class, and ::clear-icon while the button isn't shown</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-pseudo-class">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/clear.js"></script>
+<style>
+  input, textarea, select { font: 16px sans-serif; border: 0; margin: 0; width: 200px; }
+</style>
+<body>
+<script>
+  'use strict';
+
+  const matches = (element) => element.matches(':clearable');
+  // The color of a marker after the control, which changes only if the browser restyles the page when the control starts
+  // or stops matching.
+  const MARK = '.mark { color: rgb(1, 1, 1) } :clearable + .mark { color: rgb(2, 2, 2) }';
+  const marked = (element) => getComputedStyle(element.nextElementSibling).color === 'rgb(2, 2, 2)';
+
+  test(() => {
+    for (const selector of [':clearable', 'input:clearable', ':CLEARABLE', ':not(:clearable)', ':clearable::clear-icon']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should parse (#the-clearable-pseudo-class)`);
+    }
+    for (const selector of ['::clearable', ':clearable(1)']) {
+      assert_false(CSS.supports(`selector(${selector})`), `${selector} shouldn't (#the-clearable-pseudo-class)`);
+    }
+  }, ':clearable parses');
+
+  for (const [type, value] of Object.entries({
+    text: 'Lisbon', search: 'Lisbon', tel: '555', url: 'https://example.com/', email: 'a@example.com', password: 'secret',
+    date: '2026-03-04', month: '2026-03', week: '2026-W10', time: '10:30', 'datetime-local': '2026-03-04T10:30', number: '3',
+  })) {
+    promise_test(async (t) => {
+      addStyle(t, MARK);
+      const $ = await fixture(t, `<input type="${type}" id="a" clearable><span class="mark"></span><input type="${type}" id="without" value="${value}">`);
+      assert_false(matches($('#a')), 'an empty control should not match (#the-clearable-pseudo-class)');
+      assert_false(marked($('#a')), 'nor be styled as one that does');
+      $('#a').value = value;
+      assert_true(matches($('#a')), 'a control with a value should match (#the-clearable-pseudo-class)');
+      assert_true(marked($('#a')), 'and the page be restyled');
+      $('#a').value = '';
+      assert_false(matches($('#a')), 'and stop when it is empty again (#the-clearable-pseudo-class)');
+      assert_false(marked($('#a')), 'and the page be restyled again');
+      assert_false(matches($('#without')), 'a control without the attribute should not match (#the-clearable-pseudo-class)');
+    }, `:clearable matches an input of type ${type} while it has a value`);
+  }
+
+  promise_test(async (t) => {
+    addStyle(t, MARK);
+    const $ = await fixture(t, '<textarea id="a" clearable></textarea><span class="mark"></span><textarea id="without">text</textarea>');
+    assert_false(matches($('#a')), 'an empty textarea should not match (#the-clearable-pseudo-class)');
+    $('#a').value = 'text';
+    assert_true(matches($('#a')), 'one with text should (#the-clearable-pseudo-class)');
+    assert_true(marked($('#a')), 'and the page be restyled');
+    assert_false(matches($('#without')), 'and not without the attribute (#the-clearable-pseudo-class)');
+  }, ':clearable matches a textarea while it has text');
+
+  promise_test(async (t) => {
+    addStyle(t, MARK);
+    const $ = await fixture(t, `
+      <select id="drop" clearable><option value="">Any<option>2<option>3</select><span class="mark"></span>
+      <select id="no-empty" clearable><option>2<option>3</select>
+      <select id="list" multiple clearable><option>2<option>3</select><span class="mark"></span>`);
+    assert_false(matches($('#drop')), 'the empty option is selected (#empty-option, #the-clearable-pseudo-class)');
+    $('#drop').value = '3';
+    assert_true(matches($('#drop')), 'another option is selected (#the-clearable-pseudo-class)');
+    assert_true(marked($('#drop')), 'and the page should be restyled');
+    assert_false(matches($('#no-empty')), 'a drop-down box with no empty option has no clear button (#the-clearable-attribute)');
+    assert_false(matches($('#list')), 'no option of the list box is selected (#the-clearable-pseudo-class)');
+    $('#list').options[0].selected = true;
+    assert_true(matches($('#list')), 'one is (#the-clearable-pseudo-class)');
+    assert_true(marked($('#list')), 'and the page should be restyled');
+  }, ':clearable matches a select while an option other than the empty one is selected');
+
+  promise_test(async (t) => {
+    addStyle(t, MARK);
+    const $ = await fixture(t, '<input type="file" id="a" clearable><span class="mark"></span>');
+    assert_false(matches($('#a')), 'no file is selected (#the-clearable-pseudo-class)');
+    $('#a').files = oneFile();
+    assert_true(matches($('#a')), 'one is (#the-clearable-pseudo-class)');
+    assert_true(marked($('#a')), 'and the page should be restyled');
+  }, ':clearable matches a file control while it has files');
+
+  promise_test(async (t) => {
+    const $ = await fixture(t, `<input id="a" value="Lisbon" clearable>
+      <input type="checkbox" checked clearable><input type="radio" checked clearable><input type="range" value="3" clearable>
+      <input type="color" value="#ff0000" clearable><input type="button" value="Go" clearable><input type="submit" value="Go" clearable>
+      <input type="hidden" value="x" clearable><button clearable>Go</button><div clearable>Text</div><output clearable>3</output>`);
+    assert_true(matches($('#a')), 'precondition: a text control should match (#the-clearable-pseudo-class)');
+    for (const element of $('#a').parentNode.children) {
+      if (element.id !== 'a') assert_false(matches(element), `${element.outerHTML}: the attribute should do nothing there (#the-clearable-attribute)`);
+    }
+  }, ':clearable doesn\'t match where the attribute doesn\'t apply');
+
+  promise_test(async (t) => {
+    addStyle(t, MARK);
+    const $ = await fixture(t, '<fieldset id="set"><input id="a" value="Lisbon" clearable><span class="mark"></span></fieldset>');
+    const input = $('#a');
+    const check = (expected, message) => {
+      assert_equals(matches(input), expected, `${message} (#the-clearable-pseudo-class)`);
+      assert_equals(marked(input), expected, `${message}, and the page should be restyled`);
+    };
+    check(true, 'a control with a value should match');
+    input.disabled = true;
+    check(false, 'a disabled one should not');
+    input.disabled = false;
+    check(true, 'an enabled one should');
+    $('#set').disabled = true;
+    check(false, 'one in a disabled fieldset should not');
+    $('#set').disabled = false;
+    input.readOnly = true;
+    check(false, 'a read-only one should not');
+    input.readOnly = false;
+    input.clearable = false;
+    check(false, 'one without the attribute should not');
+    input.clearable = true;
+    check(true, 'one that gets it back should');
+    input.type = 'checkbox';
+    check(false, 'one in a state where the attribute does nothing should not');
+  }, ':clearable follows disabled, readonly, clearable, and type');
+
+  promise_test(async (t) => {
+    addStyle(t, MARK);
+    const $ = await fixture(t, '<input id="a" clearable><span class="mark"></span>');
+    assert_false(matches($('#a')), 'precondition: the control is empty');
+    await clickText($('#a'));
+    assert_equals(document.activeElement, $('#a'), 'precondition: it has focus');
+    assert_false(matches($('#a')), 'focus alone should not matter (#the-clearable-pseudo-class)');
+    await new test_driver.Actions().keyDown('a').keyUp('a').send();
+    assert_true(matches($('#a')), 'it should match once the user has typed (#the-clearable-pseudo-class)');
+    assert_true(marked($('#a')), 'and the page be restyled');
+    $('#a').blur();
+    assert_true(matches($('#a')), 'also without focus (#the-clearable-pseudo-class)');
+    await clickClearButton($('#a'));
+    assert_equals($('#a').value, '', 'precondition: the clear button clears it (#clearing)');
+    assert_false(matches($('#a')), 'and not match once the button has cleared it (#the-clearable-pseudo-class)');
+    assert_false(marked($('#a')), 'and the page be restyled');
+  }, ':clearable follows what the user types and clears, with or without focus');
+
+  promise_test(async (t) => {
+    addStyle(t, ':clearable { border: 2px solid blue; background: #e8f1ff; }');
+    const $ = await fixture(t, `
+      <label>City <input name="city" value="Seattle" clearable></label>
+      <label>From <input type="date" name="from" clearable></label>
+      <label>Rooms <select name="rooms" clearable><option value="">Any<option>2<option selected>3</select></label>`);
+    const border = (name) => getComputedStyle($(`[name=${name}]`)).borderTopColor;
+    assert_equals(border('city'), 'rgb(0, 0, 255)', 'City is set (#example-clearable)');
+    assert_not_equals(border('from'), 'rgb(0, 0, 255)', 'From is not (#example-clearable)');
+    assert_equals(border('rooms'), 'rgb(0, 0, 255)', 'Rooms is set (#example-clearable)');
+  }, 'the :clearable example');
+
+  // How many lines the text takes shows how wide the slot is. A read-only textarea has a clear button that isn't shown.
+  const WRAP = 'textarea { box-sizing: border-box; padding: 0; font: 16px/20px monospace; overflow: hidden; resize: none; height: 20px }';
+  const text = 'xxxx '.repeat(12);
+
+  promise_test(async (t) => {
+    addStyle(t, `${WRAP} #a::clear-icon { inline-size: 100px }`);
+    const $ = await fixture(t, `<textarea id="narrow" style="width: 100px">${text}</textarea><textarea id="wide">${text}</textarea><textarea id="a" clearable readonly>${text}</textarea>`);
+    assert_less_than($('#wide').scrollHeight, $('#narrow').scrollHeight, 'precondition: the narrow textarea has more lines');
+    assert_equals($('#a').scrollHeight, $('#narrow').scrollHeight, '::clear-icon exists while the button isn\'t shown, so its rules should size the slot (#the-clear-icon-pseudo-element)');
+  }, 'the inline size of ::clear-icon applies while the button isn\'t shown');
+
+  promise_test(async (t) => {
+    addStyle(t, `${WRAP} .wide::clear-icon { inline-size: 100px } #none::clear-icon { display: none }`);
+    const $ = await fixture(t, `<textarea id="plain">${text}</textarea><textarea id="wide" class="wide" clearable>${text}</textarea><textarea id="none" class="wide" clearable>${text}</textarea>`);
+    assert_less_than($('#plain').scrollHeight, $('#wide').scrollHeight, 'precondition: the slot should take room from the text (#rendering-and-styling)');
+    assert_equals($('#none').scrollHeight, $('#plain').scrollHeight, 'a ::clear-icon with no box should have no slot (#the-clear-icon-pseudo-element)');
+  }, '::clear-icon { display: none } takes the slot away');
+</script>

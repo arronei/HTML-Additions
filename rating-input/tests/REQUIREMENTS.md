@@ -15,16 +15,16 @@ How it's checked:
 - **reftest** (a page in [reftests/](reftests/) compared with a reference)
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 135 requirements.
+Summary: 136 requirements.
 
-- **114 covered**
-- **1 covered by a proxy** (when `::clear-icon` exists)
+- **115 covered**
+- **1 covered by a proxy** (that `::clear-icon` is invisible)
 - **14 partly** (the reason is in the row; 12 are manual only, 8 of them because the radios, states, and descriptions
   in the accessibility tree are out of testdriver.js's reach)
 - **0 gaps**
 - **6 untestable** (authoring advice, requirements on authors and servers, and edits to other documents)
 
-The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 241 subtests in 33 files (221 in 13
+The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 242 subtests in 33 files (222 in 13
 testharness.js files and 20 reftests) and two manual tests with 17 steps. **None passes without the feature**, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
@@ -155,7 +155,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | RI-118 | [#styling-the-preview](https://arronei.github.io/HTML-Additions/rating-input/spec/#styling-the-preview) | `none`: never a preview rating, the symbols always show the value, and `:preview` never matches. | pointer.html: "rating-preview: none turns the preview off"; preview.html: "setting rating-preview while the pointer is over the symbols takes the preview away", "rating-preview: none on a parent doesn't turn the preview off"; reftests/preview-none.html | testdriver + reftest | covered |
 | RI-119 | [#styling-the-preview](https://arronei.github.io/HTML-Additions/rating-input/spec/#styling-the-preview) | With `none`, a drag is not previewed, and still picks the rating where it ends. | dragging.html: "rating-preview: none turns the preview off during a drag" | testdriver | covered |
 | RI-120 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element) | `::clear-icon` is the button, inherits from the element, and `content`, `color`, the font, and `opacity` apply. | styling.html: "::clear-icon parses", "::rating-symbol and ::clear-icon take author styles and inherit from the input"; reftests/clear-icon.html | automated + reftest | covered |
-| RI-121 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element) | `::clear-icon` exists only while the button is shown. | reftests/clear-icon.html, reftests/clear-slot.html | reftest | proxy: nothing is drawn while the button isn't shown; `getComputedStyle()` for a pseudo-element that doesn't exist isn't interoperable |
+| RI-121 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element) | `::clear-icon` exists while the element has a clear button, and is invisible while the button isn't shown. | reftests/clear-icon.html, reftests/clear-slot.html | reftest | proxy: nothing is drawn while the button isn't shown; that a page can't make it visible isn't tested here, clearable-attribute has a test |
 | RI-122 | [#changes-to-html](https://arronei.github.io/HTML-Additions/rating-input/spec/#changes-to-html) | The editorial changes to HTML, CSS Form Control Styling, and HTML-AAM. | the rows above check what they add | — | untestable: edits to other documents |
 | RI-123 | [#a11y](https://arronei.github.io/HTML-Additions/rating-input/spec/#a11y) | A read-only rating is focusable, so keyboard and screen reader users reach it. | keyboard.html: "the clear button isn't a tab stop, a disabled rating isn't one, and a read-only rating is" | testdriver | covered |
 | RI-124 | [#a11y](https://arronei.github.io/HTML-Additions/rating-input/spec/#a11y) | Authors label the control and keep the filled and empty parts distinct. | — | — | untestable: authoring advice |
@@ -170,6 +170,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | RI-133 | [#the-rating-fill-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-fill-pseudo-element) | `content` takes a string or an image; any other value is the content of `::rating-symbol`. | reftests/rating-fill-content.html | reftest | covered |
 | RI-134 | [#rendering](https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering) | The filled and empty parts meet and never overlap. | reftests/rating-fill.html (a clear filled part shows no empty symbol under it) | reftest | covered |
 | RI-135 | [#example-rating-fill](https://arronei.github.io/HTML-Additions/rating-input/spec/#example-rating-fill) | The example: solid stars over outlines. | rating-fill.html: "the ::rating-fill example" | automated | covered |
+| RI-136 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-clear-icon-pseudo-element) | `:clearable` matches a rating while its clear button is shown. | clearable.html: ":clearable matches a rating while its clear button is shown" | testdriver | covered |
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -190,13 +191,13 @@ what the spec expects, with the section.
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill rating-input`: 175 of 241 subtests pass, and the 66 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 242 subtests pass, and the 67 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
   script call makes it do so for a click.
-- **Polyfill gaps** (59: script could, the polyfill doesn't):
-  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, and `::clear-icon` don't exist (45: 11 in styling.html, all 13 in
+- **Polyfill gaps** (60: script could, the polyfill doesn't):
+  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, `::clear-icon`, and `:clearable` don't exist (46: 11 in styling.html, 1 in clearable.html, all 13 in
     preview.html, all 5 in rating-fill.html, 2 in dragging.html, 2 in pointer.html, and 12 reftests).
 
     A script would have to parse the page's style sheets itself, replace `matches()`, `CSS.supports()`,

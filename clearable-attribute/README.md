@@ -40,6 +40,7 @@ end of the control that empties it.
 - The button has a slot inside the control's box that is always there, so text doesn't move when the cross comes and
   goes. `::clear-icon`, from CSS Form Control Styling, styles it and its width sets the slot's. For touch, the browser
   makes the tap area at least its platform's minimum target size. `::clear-icon { display: none }` hides the button.
+- `:clearable` matches a control that has something to clear, with or without focus, so a page can mark the filters that are set.
 - It is a boolean attribute, the same one the rating control has. Without it, nothing changes.
 
 Prior art: the CSS Working Group is standardizing `::clear-icon` for the search field's button
@@ -57,7 +58,7 @@ proposal is the HTML side: a way to ask for the button.
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 12 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 14 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 13 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 15 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the spec's examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

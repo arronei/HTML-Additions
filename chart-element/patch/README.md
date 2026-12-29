@@ -276,6 +276,10 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+`caption-side` is stored in a shared group of style values, so that all patches together still fit in the size that Chromium checks. What the patch does is the same.
+
+**Earlier**
+
 The patch's own `keyboard.html` presses Meta with an arrow key in a way that Chromium's own test runner supports. Nothing else changed.
 
 **Earlier**

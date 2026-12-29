@@ -1,0 +1,121 @@
+diff --git a/content/web_test/renderer/web_frame_test_proxy.cc b/content/web_test/renderer/web_frame_test_proxy.cc
+index 66725b8ff1f61478847e1208e1bd0e45b54529d1..3a2d08379b19386d68bc53a281a85d948bbe79fc 100644
+--- a/content/web_test/renderer/web_frame_test_proxy.cc
++++ b/content/web_test/renderer/web_frame_test_proxy.cc
+@@ -5,6 +5,7 @@
+ #include "content/web_test/renderer/web_frame_test_proxy.h"
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/to_string.h"
+ #include "components/plugins/renderer/plugin_placeholder.h"
+@@ -249,13 +250,28 @@ class TestWebLocalFrameObserver : public blink::WebLocalFrameObserver {
+     // the frame's size.
+     gfx::SizeF page_size_in_pixels(
+         frame_proxy_->GetLocalRootWebFrameWidget()->Size());
+-    if (page_size_in_pixels.IsEmpty()) {
++    if (page_size_in_pixels.IsEmpty() || print_in_progress_) {
+       return;
+     }
+-    blink::WebPrintParams print_params(page_size_in_pixels);
++    // WPI: like PrintRenderFrameHelper::ScriptedPrint() in Chrome, tell the page
++    // before and after printing. The listeners run script, which can remove the
++    // frame and with it delete `this`.
++    print_in_progress_ = true;
++    base::WeakPtr<TestWebLocalFrameObserver> weak_this =
++        weak_ptr_factory_.GetWeakPtr();
+     blink::WebLocalFrame* web_frame = GetWebLocalFrame();
++    web_frame->DispatchBeforePrintEvent(/*print_client=*/nullptr);
++    if (!weak_this) {
++      return;
++    }
++    blink::WebPrintParams print_params(page_size_in_pixels);
+     web_frame->PrintBegin(print_params, blink::WebNode());
+     web_frame->PrintEnd();
++    web_frame->DispatchAfterPrintEvent();
++    if (!weak_this) {
++      return;
++    }
++    print_in_progress_ = false;
+   }
+ 
+   void DidAddMessageToConsole(const blink::WebConsoleMessage& message,
+@@ -310,6 +326,8 @@ class TestWebLocalFrameObserver : public blink::WebLocalFrameObserver {
+ 
+   const raw_ptr<WebFrameTestProxy> frame_proxy_;
+   const raw_ptr<TestRunner> test_runner_;
++  bool print_in_progress_ = false;
++  base::WeakPtrFactory<TestWebLocalFrameObserver> weak_ptr_factory_{this};
+ };
+ 
+ }  // namespace
+diff --git a/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html b/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html
+index f682ec1ee4f4787fad4eeb84e3b102fb7cfcac95..af3bac0d39716079bfc4040396d527736e74dc39 100644
+--- a/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html
++++ b/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html
+@@ -20,8 +20,10 @@ let armed = false;
+ function trigger() {
+   if (!armed) return;
+   armed = false;
+-  top.print();
+-  top.finishTest();
++  // The beforeprint listener removes this frame, and then `top` is null.
++  const topWindow = top;
++  topWindow.print();
++  topWindow.finishTest();
+ }
+ 
+ username.addEventListener('input', trigger);
+diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
+index cac5aef978e7ab0dfe71f8bdbcb9917ef6fc056f..ea40a7000c6b79a51763d1b56b1d2059eb292f8b 100644
+--- a/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
++++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
+@@ -1,10 +1,12 @@
+ <!doctype html>
+ <meta charset="utf-8">
+ <title>Built-in commands: show-picker</title>
++<meta name="timeout" content="long">
+ <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers">
+ <script src="/resources/testharness.js"></script>
+ <script src="/resources/testharnessreport.js"></script>
+ <script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
+ <script src="/resources/testdriver-vendor.js"></script>
+ <script src="resources/commands.js"></script>
+ <body>
+@@ -97,6 +99,7 @@
+         document.getElementById('d').addEventListener('command', (event) => commands.push(event.command));
+         document.querySelector('button').addEventListener('click', () => setTimeout(() =>
+           parent.postMessage({ commands, origin, active: navigator.userActivation.isActive }, '*')));
++        addEventListener('pointermove', () => parent.postMessage('pointermove', '*'), { once: true });
+         requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('painted', '*')));
+       <\/script>`;
+     const message = () => new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
+@@ -106,6 +109,14 @@
+     // The frame can be in another process, where a click reaches it only once both documents have painted.
+     await painted;
+     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++    // Then until the browser sends it input: the pointer moves over the frame, which activates nothing, until it says so.
++    let reached = false;
++    message().then((data) => { reached = data === 'pointermove'; });
++    for (let i = 0; i < 50 && !reached; i++) {
++      await new test_driver.Actions().pointerMove(i % 2 ? 10 : -10, 0, { origin: frame }).send();
++      await new Promise((resolve) => t.step_timeout(resolve, 50));
++    }
++    assert_true(reached, 'precondition: pointer input over the frame reaches its document');
+     const answer = message();
+     await test_driver.click(frame);
+     const { commands, origin, active } = await answer;
+diff --git a/third_party/blink/web_tests/wpt_internal/truncated-text-copy/truncated-text-copy-selecting.https.html b/third_party/blink/web_tests/wpt_internal/truncated-text-copy/truncated-text-copy-selecting.https.html
+index 7e9942409fcf34673002d7e9f69676883b149fb9..676b7107abde08a69629d01715e946c65c493fb4 100644
+--- a/third_party/blink/web_tests/wpt_internal/truncated-text-copy/truncated-text-copy-selecting.https.html
++++ b/third_party/blink/web_tests/wpt_internal/truncated-text-copy/truncated-text-copy-selecting.https.html
+@@ -306,6 +306,7 @@
+     const m = marker($('clamp'));
+     const text = $('clamp').firstChild;
+     assert_less_than(m.point[1] + 10, text.length, 'precondition: the clamp hides more than one line');
++    m.run[1] = [text, text.length]; // The box holds only this text, so the end of the text is the end of the box.
+     getSelection().setBaseAndExtent(text, 0, text, m.point[1] - 2);
+     await shift_key(RIGHT, 4, (i) => {
+       const { focus } = selection_state();

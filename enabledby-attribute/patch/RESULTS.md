@@ -83,4 +83,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/enabledby-attribute/edge-cases.html`: In "style follows ID changes", hold references to a, b and p instead of finding them again by ID.
   - Why: The test changes the elements' IDs and then looked them up by their old IDs, so it got null and threw before checking anything. All 51 assertions are the same, with the same expected values.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

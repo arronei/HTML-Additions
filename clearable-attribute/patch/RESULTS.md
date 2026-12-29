@@ -105,4 +105,4 @@ The patch writer's review against Chromium's security guidelines.
 - Conditions: (1) the html.css comment now says the !important only matches the control's own rule (done); (2) the spec's Security and privacy considerations should say drawn names and ::file-list/::file-item are author-stylable presentation, not a trusted indicator (done in the spec, d41dc69).
 - The last change, which makes the file control's extra boxes only when the attribute is there, had an independent review: ok.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

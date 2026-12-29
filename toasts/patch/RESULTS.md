@@ -99,4 +99,4 @@ The patch writer's review against Chromium's security guidelines.
 - The spec lets a page put interactive content over its own modal dialog or a fullscreened cross-origin iframe, which is low risk because the fullscreen notice names the embedding page.
 - Escape closes a toast only for trusted events and doesn't change close-watcher activation; announcements use ariaNotify's existing path and permissions policy, with no further rate limit.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

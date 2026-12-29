@@ -71,4 +71,4 @@ The patch writer's review against Chromium's security guidelines.
 - Element references are garbage-collected and traced, and the list of filters is copied before any script can run.
 - No security problem was found.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [known failures on this PC](https://github.com/arronei/web-platform-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

@@ -666,4 +666,4 @@ The patch writer's review against Chromium's security guidelines.
 - No script runs during style or layout.
 - Setting hidden to a visually keyword no longer blurs the element, which matches the spec: it stays rendered and focusable.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

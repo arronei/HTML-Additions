@@ -392,4 +392,4 @@ The patch writer's review against Chromium's security guidelines.
 - No memory-safety or cross-origin issues: group changes collect the affected buttons into garbage-collected vectors before changing them, the deferred form-owner check holds only a weak reference, and the patch follows the same attribute-changing pattern as `<details name>` at base.
 - The only script it runs is the trusted input and change events after a toggle, and the only data it exposes (a form entry for a pressed, named button, and the accessibility pressed state) is already visible through the page's attributes.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

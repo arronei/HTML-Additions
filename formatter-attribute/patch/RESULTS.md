@@ -1260,4 +1260,4 @@ The patch writer's review against Chromium's security guidelines.
 - No new IPC, nothing cross-origin.
 - Only the submitted string changes, and the page could already set that string with script.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

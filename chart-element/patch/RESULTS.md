@@ -899,4 +899,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/chart-element/edge-cases.html`: 'chart styles apply only inside a chart' looks up the elements outside the chart with `:scope > div data` (and `axis`, `series`) instead of `div data`.
   - Why: Harness bug in the patch's own test: the fixture container is itself a div, so `div data` matched the chart's own point first and the test read the wrong element.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

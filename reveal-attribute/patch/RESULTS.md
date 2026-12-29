@@ -89,4 +89,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/reveal-attribute/hiding.html`: The proposal's test puts the text cursor at the end of the field before it types. No assertion changed.
   - Why: In content_shell the cursor starts at the beginning of the field. Approved on 2026-12-25.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

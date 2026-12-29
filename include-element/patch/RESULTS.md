@@ -97,4 +97,4 @@ The patch writer's review against Chromium's security guidelines.
 - Includes that came in such a fragment now load without cookies, client certificates or the HTTP cache, also when they are cloned or moved; two more reviews checked that fix.
 - Still open in the spec: Trusted Types doesn't guard src on an unsafe include.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [known failures on this PC](https://github.com/arronei/web-platform-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

@@ -519,4 +519,4 @@ The patch writer's review against Chromium's security guidelines.
 - No IPC, no cross-origin access.
 - Script can run during the posted tasks (focus, input and change events), not during style or layout.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

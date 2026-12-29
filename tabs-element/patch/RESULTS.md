@@ -1770,4 +1770,4 @@ The patch writer's review against Chromium's security guidelines.
 - Index arithmetic in the keyboard code works on a bounds-checked HeapVector with a non-zero count.
 - With the feature off the tags create HTMLUnknownElement and the UA styles are inside @supports blink-feature(TabsElement), so behaviour is unchanged.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [known failures on this PC](https://github.com/arronei/web-platform-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

@@ -425,4 +425,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/collector-element/edge-cases.html`: 'changing the form attribute changes the collected controls' gives the two inputs name attributes.
   - Why: Harness bug in the patch's own test: an input without a name submits no entry, so `a=1` could never appear in f1's entries whatever the collector did.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

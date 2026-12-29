@@ -96,4 +96,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `tree-element/tests/pointer.html`: The list box in the row has `appearance: base-select`. No assertion changed.
   - Why: Chromium's own test runner sends no click event for a list box with the native appearance.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

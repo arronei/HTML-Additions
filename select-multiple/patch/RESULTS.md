@@ -95,4 +95,4 @@ The patch writer's review against Chromium's security guidelines.
 - **Integers:** the count narrows with `base::checked_cast<int>`.
 - **No IPC, nothing cross-origin.** A DevTools protocol enum value (`overflow-count`) is added.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

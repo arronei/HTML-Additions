@@ -963,4 +963,4 @@ The patch writer's review against Chromium's security guidelines.
 - Everything else runs only in the sandboxed renderer with no new IPC.
 - Attribute merges still go through the Sanitizer, beforetoggle listeners are re-checked before the selection changes, and the focus-skipping loop always moves forward and ends.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

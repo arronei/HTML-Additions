@@ -100,4 +100,4 @@ The patch writer's review against Chromium's security guidelines.
 - What fits is decided after layout and changes only slot assignment and attributes in the user agent shadow tree; no script runs there. Focus moves and closing the menu run in tasks, which check again that everything is connected.
 - Changes that put more in the menu always go through, and others stop after six frames in a row, so sizes that depend on each other can't loop.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

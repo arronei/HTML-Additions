@@ -498,4 +498,4 @@ The patch writer's review against Chromium's security guidelines.
 - No IPC, no fetching, nothing cross-origin; links in iframes and other documents are compared with their own document's URL.
 - All hooks are behind RuntimeEnabledFeatures::AutocurrentAttributeEnabled().
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [known failures on this PC](https://github.com/arronei/web-platform-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

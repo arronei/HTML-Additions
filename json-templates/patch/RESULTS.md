@@ -808,4 +808,4 @@ The patch writer's review against Chromium's security guidelines.
 - No path from data to script in the page's origin was found.
 - One low finding is open: Trusted Types also guards src on embed, and data and codebase on object, which data can set when the author lists them; javascript: URLs are still refused there.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

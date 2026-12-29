@@ -1104,4 +1104,4 @@ The patch writer's review against Chromium's security guidelines.
 - Synchronization runs no script (scroll events are queued, not dispatched), is guarded per document against re-entry, and is deferred out of layout; the joining step runs in PageAnimator before the scroll steps and forces style and layout only for documents with a wrapper.
 - No IPC.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

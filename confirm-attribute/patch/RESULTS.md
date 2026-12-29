@@ -96,4 +96,4 @@ After a test failed, these tests were changed instead of the code. Each says why
   - Why: The spec renamed the event; this follows the spec, not the code.
   - Spec: If confirmed is false, then fire an event named decline at element, with the bubbles attribute initialized to true, and return.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

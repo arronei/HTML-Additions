@@ -1312,4 +1312,4 @@ The patch writer's review against Chromium's security guidelines.
 - When a submission's navigation begins, a target that is cross-origin to the form, isn't the form's own frame or an ancestor, and isn't in a same-origin document releases the hold at once, so form.submitting and :submitting can't reveal when another origin's window got its response or finished loading.
 - Independent review of the frameless-form narrowing (58d37b9): ok after one fix; an unknown origin counts as hidden, so the form can't reveal when a cross-origin target gets its response.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

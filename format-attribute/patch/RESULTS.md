@@ -617,4 +617,4 @@ The patch writer's review against Chromium's security guidelines.
 - innerText, the text iterator, the tooltip and the accessibility description only read the renderer's Text node and string.
 - The formatted value exposes only navigator.languages, the default time zone and the current time, which script can already read.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

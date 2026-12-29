@@ -794,4 +794,4 @@ The patch writer's review against Chromium's security guidelines.
 - Accessibility serialization only reads the group.
 - The cost is the O(n) tree walk per change noted in gaps (a performance issue, not memory safety); nested propagation recurses once per level.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

@@ -100,4 +100,4 @@ A new interface between the page's process and the browser process, `blink.mojom
 
 Independent review: ok. It asked for the 100 MB limit, for removing a draft that no longer fits, and for a second try when the connection was lost. Those three were added after the review.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

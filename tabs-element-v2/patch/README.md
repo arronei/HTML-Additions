@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`tabs-element-v2.patch`](tabs-element-v2.patch) · <a href="tabs-element-v2.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element-v2), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2026-12-29: it applied, built, and passed 300 of 300 tests |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | Verified 2026-12-29: it applied, built, and passed 301 of 301 tests |
 | Runtime flag | `TabsElementV2` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 300/300 proposal tests; web_tests: All 15 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 424 tests ran as expected, 4 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 409 tests ran as expected, 4 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 301/301 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 15 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -56,8 +56,8 @@ Adds the `tabs`, `tabstrip`, `tab`, `tabpanels` and `tabpanel` elements, gated o
 
 ### Not implemented yet
 
+- `visibility: hidden-until-found` isn't used: the user agent style sheet does the same with other declarations, so this patch works on its own. The differences: a page that sets `display: contents` or `table` on an inactive panel shows its contents, a transition on padding or size runs when it becomes active, and `getComputedStyle()` gives another `visibility`.
 - The tab role doesn't expose aria-controls, aria-disabled, aria-orientation, or position in set; a panel's accessible name may not update when its tab's text changes until the panel is otherwise invalidated.
-- An inactive panel's content is hidden only by the UA `content-visibility: hidden`; an author rule that overrides content-visibility shows it and makes it focusable (the panel itself stays unfocusable and unexposed).
 - Try to scroll to the fragment doesn't retry while the target is in a panel whose tab hasn't been parsed yet; it relies on the fragment being processed after parsing.
 - Leaving the strip is implemented only in sequential focus navigation (Tab and Shift+Tab); spatial navigation and other focus movers don't skip the other tabs.
 - The panel-stop check walks the panel's subtree each time focusability is asked; there is no cache.
@@ -90,8 +90,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/tabs-element-v2 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/tabs-element-v2 dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/tabs-element-v2.patch
 ```
@@ -226,7 +226,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+**Since the last version**
+
+- New: an inactive panel takes up no room, whatever padding, border, and margin the page gives every panel.
 
 ## Feedback
 

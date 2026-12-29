@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2026-12-29: it applied, built, and passed 147 of 147 tests |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | **Built; passed 157 of 159 tests on 2026-12-29.** See the Checks table and the results page. |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 147/147 proposal tests; web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 1416 tests ran as expected, 10 didn't: 6 of them also fail without the feature. New failures: fast/events/pointerevents/synthesized-middle-click-svg-anchor-use-counter.html, fast/events/pointerevents/synthesized-middle-click-area-use-counter.html, fast/events/pointerevents/synthesized-middle-click-use-counter.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 1410 tests ran as expected, 9 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-click.html, fast/events/open-window-from-another-frame.html. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 157/159 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected. Two proposal tests didn't pass, both about selecting text: in this one-off build's browser, dragging over the text selected nothing. They passed when the last version of the patch was tested, on Chromium 82d80ef58c. 1 couldn't be fully checked, because of a precondition: edge-cases.html. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -62,7 +62,8 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 **Style**
 
 - `:delegate-hover` and `:delegate-active` match the target, found again when the hover or active element changes and at each rendering update, with the style there is: style is never forced for them.
-- The UA style sheet gives an area `cursor: pointer`, and `auto` to an empty area and the parts that don't delegate, with no specificity.
+- `:delegates` matches a click area whose target is a link with an `href` or an enabled button, by the DOM alone. The areas that style has asked about are kept in a weak map, and checked again when the pointer moves and at each rendering update, if the DOM has changed since.
+- The UA style sheet gives an area that matches `:delegates` `cursor: pointer`, and `auto` to the parts that don't delegate, with no specificity.
 
 ### Not implemented yet
 
@@ -73,6 +74,8 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 - Blink keeps no FnLock, Hyper, Super or SymbolLock state, so `getModifierState()` is false for them on both the click and the delegated click.
 - Blink gives every `<summary>` activation behavior. A `<summary>` that isn't its details' first one is treated as having none, as in HTML, so a click on it still delegates.
 - One subtest of `edge-cases.html`, for a MathML link in an area, checks nothing, because MathML links don't work in this Chromium.
+- `:delegates` takes what is editable from `contenteditable` and `designMode`, not from `-webkit-user-modify`, which it can't read while style is being resolved.
+- After a change that needs no rendering update of its own, such as a new ID on the link, the cursor follows at the next update or pointer move.
 
 ## Before you start
 
@@ -95,8 +98,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/link-delegation 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/link-delegation dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```
@@ -139,6 +142,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/link-delegation/accessibility.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/baseline-passes.json`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/buttons.html`
+- `third_party/blink/web_tests/wpt_internal/link-delegation/delegates.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html`
 - `third_party/blink/web_tests/wpt_internal/link-delegation/events.html`
@@ -198,6 +202,13 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Adds the `:delegates` pseudo-class, uses it for the default cursor, and copies the changed tests from the proposal (147 to 159 subtests).
+
+- An area whose ID finds nothing no longer has the pointer, and one that script connected has it.
+- The delegation target is now found in two steps: the connected target, by the DOM, and then whether it is rendered, visible and not inert. The result is the same.
+
+**Earlier**
 
 Second version, after an independent review of 0794fa24328eb.
 

@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`rating-input.patch`](rating-input.patch) · <a href="rating-input.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=rating-input), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2026-12-29: it applied, built, and passed 234 of 234 tests |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | Verified 2026-12-29: it applied, built, and passed 242 of 242 tests |
 | Runtime flag | `RatingInput,ClearableAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 234/234 proposal tests; web_tests: All 31 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 334 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 303 tests ran as expected, 6 didn't: 5 of them also fail without the feature. New failures: external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 242/242 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 34 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -61,6 +61,7 @@ Adds `<input type=rating>`, a row of stars or other symbols the user picks a rat
 - It renders in a user-agent shadow tree as a row of symbols that share the content box equally at about 1.25em each, with no limit on the symbol count.
 - Each symbol is drawn twice, side by side: the empty part in `color`, and the filled part (value or preview minus i, clamped to 0..1, never rounded) in `accent-color`. That is a UA gold for `auto`, and `Highlight` and `GrayText` in forced colors.
 - The new `::rating-symbol` pseudo-element styles every symbol. `content` takes a string or an image (anything else is the star), and `color`, `accent-color`, the font and `opacity` apply.
+- The new `::rating-fill` pseudo-element styles the filled part of every symbol, inside its `::rating-symbol`. `content`, `color` and `opacity` apply, and by default it takes the symbol and its opacity from `::rating-symbol` and its color from `accent-color`.
 - `html.css` lightens it to 0.6 opacity during a preview.
 
 **The clear button**
@@ -79,10 +80,8 @@ Adds `<input type=rating>`, a row of stars or other symbols the user picks a rat
 
 - Assistive technologies don't get the checked radio (or the first) as the focused item while the rating has focus (the spec's implicit aria-activedescendant), and a read-only rating has no accessible description of its value ("3.7 of 5", "No rating"). Activating a radio sets its rating.
 - The radio and clear-button names ("3 of 5", "Clear rating") are new English strings with no translations, and aren't rebuilt when the element's language changes.
-- `::clear-icon` always exists in the shadow tree and is hidden while the button isn't shown; the spec has it exist only while shown, so getComputedStyle(el, '::clear-icon') returns a style then too.
 - Inherited properties other than color, accent-color, the font and opacity (for example visibility or text-shadow) also reach the symbols and the clear icon from `::rating-symbol` and `::clear-icon`.
 - With accent-color: auto the fill is a fixed gold (#e8a317), not a color chosen to contrast with the empty color.
-- A translucent fill doesn't show the empty symbol under it: the two parts are clipped side by side (REQUIREMENTS ambiguity 13, not tested).
 - No dragging (optional in the spec); a press released on another symbol is a click where it's released, and there's no touch-action.
 - A rating with a huge max (say 1e9) builds that many symbols and radios, as the spec sets no limit; the counts are only clamped to an int.
 - Not verified by building: the new FormControlType value also needed cases in components/autofill (form_autofill_util.cc), components/optimization_guide (page_content_proto_util.cc) and chrome/browser/ui/autofill (autofill_context_menu_utils.cc); any other exhaustive switch over blink::mojom::FormControlType, CSSSelector::PseudoType or PseudoId outside the files searched would break the build. The CSSSampleId 1030 for rating-preview was picked above the other patches' ids (up to 1020) and must stay unique across stacked patches.
@@ -108,8 +107,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/rating-input 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/rating-input dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/rating-input.patch
 ```
@@ -148,12 +147,14 @@ The patch changes these files:
 - `third_party/blink/renderer/core/events/input_event.cc`
 - `third_party/blink/renderer/core/events/input_event.h`
 - `third_party/blink/renderer/core/html/build.gni`
+- `third_party/blink/renderer/core/html/forms/html_form_control_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
 - `third_party/blink/renderer/core/html/forms/input_type.cc`
 - `third_party/blink/renderer/core/html/forms/input_type.h`
 - `third_party/blink/renderer/core/html/forms/input_type_names.json5`
+- `third_party/blink/renderer/core/html/forms/input_type_view.h`
 - `third_party/blink/renderer/core/html/forms/rating_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/rating_input_type.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
@@ -181,6 +182,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/rating-input/manual/steps.js`
 - `third_party/blink/web_tests/wpt_internal/rating-input/pointer.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/preview.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/rating-fill.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/accent-color-ref.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/accent-color.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/clear-icon-default-ref.html`
@@ -211,6 +213,10 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-lighter.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-none-ref.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/preview-none.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/rating-fill-content-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/rating-fill-content.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/rating-fill-ref.html`
+- `third_party/blink/web_tests/wpt_internal/rating-input/reftests/rating-fill.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-content-fallback-ref.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-content-fallback.html`
 - `third_party/blink/web_tests/wpt_internal/rating-input/reftests/symbol-image-ref.html`
@@ -274,35 +280,11 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Brought up to the proposal's new tests, with fixes for stacking with other patches.
+Adds the `::rating-fill` pseudo-element and the `:clearable` pseudo-class, and copies the changed tests from the proposal (234 to 242 subtests).
 
-**Third patch (2026-12-23)**
-
-- For the proposal's new tests (71 to 234 subtests) after review merge a2d05d3 and the focus rule (d3d7438):
-  - Picking moved from mousedown to the click (the user's own, in the content box; the slot fires the clear button's beforeinput `deleteContent`, a new `InputEvent` type).
-  - A hover preview with `:preview` and the rating-preview property, which ends on readonly, disabled and `rating-preview: none`.
-  - `::rating-symbol` and `::clear-icon` (new pseudo-element and `PseudoId` plumbing, element-backed in the shadow tree, drawn by a `::before` from a shadow-tree style sheet, content normalized in `AdjustStyle`).
-  - The fill color from accent-color.
-  - No 100-symbol cap.
-  - required no longer hides the clear button.
-  - Arrow keys depend only on direction, not the writing mode.
-  - Radios and a clear button for assistive technologies (list attribute now respected).
-  - `stepDown()` from no rating leaves no rating.
-- The spec's focus rule (a click on the symbols or the label focuses the rating unless it is disabled, on every platform) needs no code: Blink focuses a mouse-focusable input on mousedown on every platform, read-only included, never a disabled one, and a label click focuses its control.
-- Resynced `wpt_internal` byte for byte with the proposal's tests (now with reftests/, resources/, manual/) and extended `edge-cases.html` (no cap, the beforeinput, required with the clear button, content fallback).
-
-**Stacking fix (2026-12-23)**
-
-- The clearable IDL attribute, the `::clear-icon` plumbing (`kPseudoClearIcon`, `kPseudoIdClearIcon`, -internal-clear-icon, `DOM.pdl`, the selector parser and its gate), `deleteContent` and its AX intent are now byte-identical hunks shared with the clearable-attribute patch, gated on the shared `ClearableAttribute` feature, which the flag lists too; rating-only behavior stays on `RatingInput`.
-- Blink ignored `content: inherit`, so the symbols and `::clear-icon` drew nothing; a hunk shared byte for byte with clearable-attribute (gated on `ClearableAttribute`) now lets content inherit.
-
-**Since the last test run**
-
-- The symbols are made when the element is in a document, so a rating made by script with a huge maximum no longer hangs the page before it's inserted.
-
-**Since then, in the tests only**
-
-- `dragging.html` waits until the pointer is at the last point instead of counting its moves, which a slow browser can merge.
+- It is a new element inside the filled copy of each symbol.
+- The box that clips that copy is now `-internal-rating-fill-part`.
+- `:clearable` matches a rating while its clear button is shown; its code is shared byte for byte with clearable-attribute.
 
 ## Feedback
 

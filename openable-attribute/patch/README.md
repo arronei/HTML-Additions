@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`openable-attribute.patch`](openable-attribute.patch) · <a href="openable-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=openable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2026-12-29: it applied, built, and passed 126 of 126 tests |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
+| Status | Verified 2026-12-29: it applied, built, and passed 127 of 127 tests |
 | Runtime flag | `OpenableAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests; web_tests: All 7 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 612 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 605 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 127/127 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 7 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -57,6 +57,7 @@ Prototypes the `openable` attribute: any HTML element but `details`, `dialog`, `
 
 ### Not implemented yet
 
+- `visibility: hidden-until-found` isn't used: the user agent style sheet does the same with other declarations, so this patch works on its own. The differences: a page that sets `display: contents` or `table` on a closed element with `hidden="until-found"` shows its contents, a transition on padding or size runs when it opens, and `getComputedStyle()` gives another `visibility`.
 - No tests of the patch's own beyond the proposal's (moveBefore between trees, accessibility, invalidation of `:open` in `:has()`).
 - The per-element state (pending source, opener, toggle tracker) lives in a side table, not `ElementRareData`.
 - Group lookups walk the whole tree.
@@ -86,8 +87,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/openable-attribute 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/openable-attribute dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/openable-attribute.patch
 ```
@@ -120,6 +121,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/openable_element.cc`
 - `third_party/blink/renderer/core/html/openable_element.h`
 - `third_party/blink/renderer/core/html/openable_options.idl`
+- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
@@ -138,7 +140,6 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/resources/openable.js`
 - `third_party/blink/web_tests/wpt_internal/openable-attribute/revealing.html`
 - `tools/metrics/histograms/enums.xml`
-- `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
 
 ## Build
 
@@ -187,12 +188,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-**Second patch (2026-12-24): spec bca92da**
+**Since the last version**
 
-- **Accessibility:** a button inside its target, such as a close button, is no longer exposed as expanded or as controlling the target; its command still works.
-- **Tests:** `wpt_internal` resynced (126 subtests).
-
-First patch.
+- New: a closed element with `hidden="until-found"` takes up no room, whatever its padding, border, and margin.
 
 ## Feedback
 

@@ -9,7 +9,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`toggle-button.patch`](toggle-button.patch) · <a href="toggle-button.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toggle-button), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
 | Status | Verified 2026-12-29: it applied, built, and passed 110 of 110 tests |
 | Runtime flag | `ToggleButton` |
 
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 110/110 proposal tests; web_tests: All 12 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 117 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 105 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 110/110 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -57,7 +57,7 @@ Adds toggle buttons to `<button>`, gated on `ToggleButton`, implied by HTMLAddit
 
 **Default styles**
 
-- UA styles for the pressed and mixed states (`appearance` off, inset or dashed border) are behind `@supports blink-feature(ToggleButton) or blink-feature(HTMLAdditions)`.
+- UA styles for the pressed and mixed states (`appearance` off; filled with the accent color, or a dashed border) are behind `@supports blink-feature(ToggleButton) or blink-feature(HTMLAdditions)`.
 
 **Accessibility**
 
@@ -67,7 +67,8 @@ Adds toggle buttons to `<button>`, gated on `ToggleButton`, implied by HTMLAddit
 ### Not implemented yet
 
 - **More Built-in Commands state.** A toggle button with a built-in `commandfor` command exposes the target's state for the base commands `toggle-muted` (muted), `play-pause` (playing) and `toggle-fullscreen` (fullscreen element), which are behind `HTMLCommandActionsV2`. The proposal's shorter names `mute` and `fullscreen` work only if the More Built-in Commands patch maps them to the same `CommandEventType` values.
-- **Rendering.** The pressed and mixed states turn the native appearance off (`appearance: none`) and use the spec's sketch (inset border and tint; dashed border). There is no painter change, so a pressed toggle button looks like a CSS-drawn button, not a native one. In forced colors mode only the border style tells the states apart; no extra mark such as an outline is added.
+- **Rendering.** The pressed and mixed states turn the native appearance off (`appearance: none`). There is no painter change, so a pressed toggle button looks like a CSS-drawn button, not a native one. If a page sets the background of all its buttons but not their text color, a pressed one still gets `AccentColorText`.
+- **Forced colors.** A pressed button has `forced-color-adjust: none` with `Highlight` and `HighlightText`, as a selected option has, so a page's own colors for its border and for elements inside it aren't forced.
 - **Form owner changes without an insertion or an attribute change** (a form removed or its ID changed, `form` attribute retargeted, `moveBefore()`) are checked in a microtask, in tree order, so that buttons that join at the same time see each other in tree order. Attribute changes and insertions are checked at once.
 - **Legacy activation path.** Toggling runs in `RunActivationBehavior()`, the path used while `CleanUpActivationBehavior` (stable) is on. With that killswitch off, buttons don't toggle.
 - **Not in the spec yet, so not done:** restoring the state on reload or history navigation (open issue), copying the reset state to a clone or clearing it when a button stops being a toggle button (ambiguity 10), and excluding a button that is the first child of a `select` (ambiguity 13). An author `role` other than `button` still gets the native toggle button's state only if the ARIA role allows it (ambiguity 9).
@@ -95,8 +96,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/toggle-button 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
+git checkout -b incubator/toggle-button dc3b9634bb4664b52211370ae928274251ffc280
 gclient sync
 python3 path/to/apply-patches.py path/to/toggle-button.patch
 ```
@@ -124,6 +125,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
 - `third_party/blink/renderer/core/html/parser/html_document_parser_fastpath.cc`
+- `third_party/blink/renderer/core/html/resources/forced_colors.css`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.cc`
@@ -203,14 +205,10 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-First patch.
+**Since the last version**
 
-- **Accessibility notification for command state.** When a media element's muted or paused state changes, or the fullscreen element changes, toggle buttons in the target's tree scope whose `commandfor` target it is get a checked-state-changed notification, so a screen reader doesn't announce a stale state.
-- Toggle buttons in a shadow tree that point out of it aren't found yet.
-
-**Since then**
-
-- When pressed buttons of one group are inserted together, the first in tree order stays pressed. Before, it gave way to a later one.
+- New default look: a pressed button is filled with the system's accent color, and a mixed one has a dashed border in that color. Disabled ones are gray.
+- In forced colors mode a pressed button is filled with `Highlight`.
 
 ## Feedback
 

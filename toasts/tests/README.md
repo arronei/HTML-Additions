@@ -43,12 +43,12 @@ the focus. A file whose name ends in `.optional.html` tests what the spec only r
 
 ## Expected failures with the polyfill
 
-99 of the 144 subtests pass with the polyfill. The other 45 are in [expected-failures.json](../polyfill/expected-failures.json), and
+101 of the 147 subtests pass with the polyfill. The other 46 are in [expected-failures.json](../polyfill/expected-failures.json), and
 [REQUIREMENTS.md](REQUIREMENTS.md#expected-failures-with-the-polyfill) gives the reason for each. None is a limit of script.
 
 | Kind | Subtests | What fails |
 | --- | --- | --- |
-| Polyfill gap (possible, not done) | 35 | `::toasts`, which the polyfill doesn't read (13, toasts-box.html); the default role (5, showing.html and accessibility.html); the corner in other directions and writing modes (5, stack.html); a toast moves in the document while a modal dialog is open, and a click or a press in one dismisses a dialog that isn't modal (3, modal.html); a `dialog` element that is a toast takes the focus, and toasts in shadow trees (3, showing.html); the Tab order after a button that shows a toast (keyboard.html); controls in closed shadow trees, and fullscreen (3, stack.html); changes of digits, and of an image's text alternative (2, clock.html). |
+| Polyfill gap (possible, not done) | 36 | `::toasts`, which the polyfill doesn't read (14, toasts-box.html); the default role (5, showing.html and accessibility.html); the corner in other directions and writing modes (5, stack.html); a toast moves in the document while a modal dialog is open, and a click or a press in one dismisses a dialog that isn't modal (3, modal.html); a `dialog` element that is a toast takes the focus, and toasts in shadow trees (3, showing.html); the Tab order after a button that shows a toast (keyboard.html); controls in closed shadow trees, and fullscreen (3, stack.html); changes of digits, and of an image's text alternative (2, clock.html). |
 | Polyfill bug (wrong) | 10 | A toast in an inert part of the page is usable over a modal dialog (modal.html); focus is lost when a change of the attribute hides a toast, <kbd>Escape</kbd> hides a toast before the menu or dialog that is open in it, and the page scrolls when the focus goes back (4, keyboard.html); a toast that gains or loses its controls keeps its first time (2, controls.html and controls.optional.html); toasts cover a menu that is inside one, are displayed too early in a frame, and keep free a line of the wrong size (3, stack.html). |
 
 ## Manual tests

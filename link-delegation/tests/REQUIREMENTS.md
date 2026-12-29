@@ -17,7 +17,7 @@ Summary: 71 requirements.
 - **0 gaps**
 - **3 untestable**
 
-Before this work there were 48 subtests. Now there are 157, in eight files. None passes in a browser without the feature, so
+Before this work there were 48 subtests. Now there are 159, in eight files. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -91,7 +91,7 @@ Before this work there were 48 subtests. Now there are 157, in eight files. None
 | LD-67 | [#connected-target](https://arronei.github.io/HTML-Additions/link-delegation/spec/#connected-target) | A connected target is a link with an `href` or an enabled button, found by the ID or set by script. | delegates.html: ":delegates does not match an area without a target", ":delegates matches an area that script connected" | automated | covered |
 | LD-68 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It doesn't match an element that isn't a click area. | delegates.html: ":delegates does not match an element that is not a click area" | automated | covered |
 | LD-69 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It doesn't depend on how the target is styled. | delegates.html: ":delegates does not depend on how the target is styled" | automated | covered |
-| LD-70 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | Style follows a change to the page at the next update of the rendering at the latest. | delegates.html: "styles for :delegates follow changes to the page", "styles for :delegates follow a button that is disabled" | automated | covered |
+| LD-70 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | Style follows a change to the page at the next update of the rendering at the latest. | delegates.html: "styles for :delegates follow changes to the page", "styles for :delegates follow a button that is disabled", "styles for :delegates follow a change made in a requestAnimationFrame callback in the same frame", "asking matches() between a change and the next frame does not keep the old style" | automated | covered |
 | LD-71 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It is a pseudo-class with no arguments. | delegates.html: ":delegates parses" | automated | covered |
 
 ## Changes to existing subtests
@@ -101,7 +101,7 @@ without the feature fails at once instead of timing out, and four files have a l
 
 ## Expected failures with the polyfill
 
-129 of 157 subtests pass with the polyfill. The 28 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
+129 of 159 subtests pass with the polyfill. The 30 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
 [reference model](#mutation-check) passes 18 of them, all but those for `:delegates`, which are newer than it, the first one by handing listeners a stand-in for the event.
 
 **Limit of script** (1): no script could make it so.
@@ -111,7 +111,7 @@ without the feature fails at once instead of timing out, and four files have a l
 **Polyfill gap** (25): script could do it, and the polyfill doesn't.
 
 - rendering.html ":delegate-hover", ":delegate-active", ":delegate-hover follows the innermost area", ":delegate-hover changes with the target while the pointer stays", ":delegate-active follows the press", and "the pseudo-classes parse": the polyfill sets attributes instead. Style sheets and selectors could be rewritten.
-- delegates.html, all 10: the polyfill has no `:delegates`, and gives the pointer to an area whose ID is wrong.
+- delegates.html, all 12: the polyfill has no `:delegates`, and gives the pointer to an area whose ID is wrong.
 - events.html "stopping propagation does not stop the delegation", "a click that is stopped at the window is delegated", and "clicks that do not bubble": the polyfill works in a listener on `window`, which these clicks don't reach. It could wrap `stopPropagation()` and `dispatchEvent()`.
 - buttons.html "the button, not the press in the area, closes the popover", "selecting text in the area leaves the popover open", and "a press and a release that are not both in the area leave the popover open": the browser closes the popover at the press or the release, and the polyfill then sends no click to the button. It could open the popover again.
 - delegation.html "a ::scroll-button() in the area keeps its click": the browser reports a click on the scroller. Its place on the page could be compared.

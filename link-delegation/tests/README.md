@@ -31,7 +31,7 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [delegates.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/delegates.html) | `:delegates`: which areas match, by ID and by script, how styles follow the page, and the default cursor of areas with and without a target. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/accessibility.html) | The area keeps its role, gets no name, and isn't a tab stop, and the keyboard uses the target. |
 
-No subtest passes in a browser without the feature. With the polyfill, 129 of the 147 subtests pass.
+No subtest passes in a browser without the feature. With the polyfill, 129 of the 159 subtests pass.
 [REQUIREMENTS.md](REQUIREMENTS.md#expected-failures-with-the-polyfill) says why the other 18 don't.
 
 ## Manual tests

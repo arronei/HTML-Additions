@@ -113,6 +113,30 @@
   }, 'styles for :delegates follow changes to the page');
 
   promise_test(async (t) => {
+    const $ = fixture(t, `<style>#p { block-size: 10px; } #p:delegates { block-size: 20px; }</style><p id="p" activates="a">P</p><a id="a" href="#a">A</a>`);
+    await rendered();
+    assert_equals($('p').offsetHeight, 20, `precondition: an area with a target ${SPEC}`);
+    const sizes = [];
+    const observer = new ResizeObserver(([entry]) => sizes.push(entry.contentRect.height));
+    t.add_cleanup(() => observer.disconnect());
+    observer.observe($('p'));
+    await rendered();
+    assert_array_equals(sizes, [20], 'precondition: the first size is reported');
+    // Nothing here asks for style, so the frame that follows this callback has to find the change.
+    await new Promise((resolve) => requestAnimationFrame(() => { $('a').removeAttribute('href'); resolve(new Promise((next) => requestAnimationFrame(next))); }));
+    assert_array_equals(sizes, [20, 10], `the same frame is laid out without the target ${SPEC}`);
+  }, 'styles for :delegates follow a change made in a requestAnimationFrame callback in the same frame');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#p { color: rgb(1, 2, 3); } #p:delegates { color: rgb(4, 5, 6); }</style><p id="p" activates="a">P</p><a id="a" href="#a">A</a>`);
+    await rendered();
+    $('a').removeAttribute('href');
+    assert_false(delegates($('p')), `matches() after the change ${SPEC}`);
+    await rendered();
+    assert_equals(getComputedStyle($('p')).color, 'rgb(1, 2, 3)', `the style is updated too ${SPEC}`);
+  }, 'asking matches() between a change and the next frame does not keep the old style');
+
+  promise_test(async (t) => {
     const $ = fixture(t, '<style>#p:delegates { color: rgb(4, 5, 6); }</style><p id="p" activates="b">P</p><fieldset id="f"><button type="button" id="b">B</button></fieldset>');
     const matches = async () => { await rendered(); return getComputedStyle($('p')).color === 'rgb(4, 5, 6)'; };
     assert_true(await matches(), `an area for a button ${SPEC}`);

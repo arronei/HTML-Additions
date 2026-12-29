@@ -185,6 +185,43 @@
   }, 'a toast that fades out keeps its place until its transition ends');
 
   promise_test(async (t) => {
+    const $ = page(t, '.slow { transition: overlay 100s allow-discrete !important; }', '<div id="a" popover="toast">A</div><div id="b" popover="toast" class="slow">B</div>');
+    await show($('a'), $('b'));
+    assert_true(isShown($('b')), 'precondition: the toast is displayed');
+    $('b').hidePopover();
+    await rendered();
+    assert_equals(getComputedStyle($('b')).display, 'none', 'with a transition for overlay alone, display: none applies at once');
+    assert_false(isShown($('b')), 'so the toast is gone');
+    near(rectOf($('a')).bottom, innerHeight - 16, 'and takes no room in the stack');
+  }, 'a toast with a transition for overlay alone goes at once');
+
+  promise_test(async (t) => {
+    const $ = page(t, '#in { container-type: size; } html.none::toasts { display: none; }', '<div id="in"><div id="a" popover="toast">A</div></div><div id="b" popover="toast">B</div>');
+    await show($('a'), $('b'));
+    inOrder($('a'), $('b'), 'a toast in a size container is in the stack like others');
+    $('in').style.width = '10px';
+    document.documentElement.className = 'none';
+    t.add_cleanup(() => document.documentElement.removeAttribute('class'));
+    await rendered();
+    assert_false(isShown($('a')) || isShown($('b')), 'without the box, neither is rendered');
+    $('in').style.width = '20px';
+    document.documentElement.className = '';
+    await rendered();
+    assert_true(isShown($('a')) && isShown($('b')), 'and both are again once it is there');
+    inOrder($('a'), $('b'), 'in the same order');
+  }, 'a toast in a size container is in ::toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, '#a { z-index: auto; margin-block-end: -30px; } #in { position: relative; z-index: 5; block-size: 60px; } #b { block-size: 60px; }',
+      '<div id="a" popover="toast"><div id="in">A</div></div><div id="b" popover="toast">B</div>');
+    await show($('a'), $('b'));
+    const a = rectOf($('a'));
+    const b = rectOf($('b'));
+    assert_less_than(b.top + 2, a.bottom - 2, 'precondition: the toasts overlap');
+    assert_equals(document.elementFromPoint(b.right - 4, (b.top + a.bottom) / 2), $('b'), 'a z-index inside a toast stays in that toast');
+  }, 'each displayed toast is a stacking context');
+
+  promise_test(async (t) => {
     const $ = page(t, '.slow { transition: overlay 100s allow-discrete, display 100s allow-discrete !important; }', '<div id="a" popover="toast" class="slow">A</div>');
     await show($('a'));
     const { top } = rectOf($('a'));

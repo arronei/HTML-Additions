@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>confirm attribute: the ::confirm pseudo-element</title>
+<title>confirm attribute: the ::confirm pseudo-elements</title>
 <link rel="help" href="https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling">
 <meta name="timeout" content="long">
 <script src="/resources/testharness.js"></script>
@@ -12,6 +12,14 @@
 <style>
   #st-inherit { font-size: 20px; letter-spacing: 3px; font-family: monospace; --st-custom: green; }
   #st-author.danger::confirm { border-radius: 16px; padding: 24px; background-color: rgb(1, 2, 3); }
+  #st-parts-inherit::confirm { letter-spacing: 4px; }
+  #st-parts-inherit::confirm-message { word-spacing: 5px; }
+  .parts::confirm-message { font-weight: 700; }
+  .parts::confirm-cancel { background-color: rgb(4, 5, 6); justify-self: start; }
+  .parts::confirm-accept { background-color: rgb(7, 8, 9); padding-top: 11px; }
+  #st-focus::confirm-cancel:focus, #st-focus::confirm-accept:focus { background-color: rgb(10, 11, 12); }
+  #st-hidden::confirm-cancel { display: none; }
+  #st-hidden::confirm-accept:focus { background-color: rgb(10, 11, 12); }
 </style>
 <body>
 <script>
@@ -23,7 +31,7 @@
     el.click();
     assert_prompt_open('button.click()');
     try {
-      fn();
+      await fn();
     } finally {
       await press(ESC);
       assert_equals(await answer, 'decline', 'Esc declines (#asking-steps)');
@@ -37,11 +45,13 @@
   }, '::confirm and ::confirm::backdrop parse');
 
   test(() => {
-    assert_true(CSS.supports('selector(::confirm)'), 'precondition: ::confirm parses (#styling)');
-    for (const selector of ['::confirm::confirm-message', '::confirm::confirm-cancel', '::confirm::confirm-accept', '::confirm-message']) {
-      assert_false(CSS.supports(`selector(${selector})`), `${selector} doesn't parse: the prompt's contents aren't exposed to selectors, and the names in "For later" are placeholders (#styling, #later-parts)`);
+    for (const part of ['::confirm-message', '::confirm-cancel', '::confirm-accept']) {
+      assert_true(CSS.supports(`selector(${part})`), `${part} is a pseudo-element selector (#the-pseudo-elements)`);
+      assert_true(CSS.supports(`selector(button.danger${part})`), `${part} with a compound selector before it (#the-pseudo-elements)`);
+      assert_true(CSS.supports(`selector(${part}:hover)`), `${part} with a pseudo-class after it (#the-pseudo-elements)`);
+      assert_false(CSS.supports(`selector(::confirm${part})`), `${part} can't follow ::confirm (#the-pseudo-elements)`);
     }
-  }, 'the prompt\'s contents aren\'t exposed to selectors');
+  }, 'the pseudo-elements for the message and the buttons parse');
 
   promise_test(async (t) => {
     const $ = fixture(t, `<button type="button" id="st-ua" style="font-size: 16px" confirm="Delete?">Delete</button>`);
@@ -63,6 +73,10 @@
       assert_equals(style.backgroundColor, expected.backgroundColor, 'background-color: Canvas (#styling)');
       assert_equals(style.color, expected.color, 'color: CanvasText (#styling)');
       canvas.remove();
+      assert_equals(style.display, 'grid', 'display: grid (#user-agent-styles)');
+      assert_equals(style.gridTemplateColumns.split(' ').length, 2, 'two columns (#user-agent-styles)');
+      assert_equals(style.rowGap, '16px', 'gap: 1em 0.5em (#user-agent-styles)');
+      assert_equals(style.columnGap, '8px', 'gap: 1em 0.5em (#user-agent-styles)');
     });
   }, 'the user agent style sheet styles ::confirm like a modal dialog');
 
@@ -87,4 +101,76 @@
       assert_equals(style.backgroundColor, 'rgb(1, 2, 3)', 'background-color from the author rule (#styling)');
     });
   }, 'author rules for ::confirm style the prompt');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-parts-ua" confirm="Delete?">Delete</button><button type="button" id="st-plain">Plain</button>`);
+    await withPromptOpen(t, $('st-parts-ua'), () => {
+      const message = getComputedStyle($('st-parts-ua'), '::confirm-message');
+      assert_equals(message.display, 'block', '::confirm-message has display: block (#user-agent-styles)');
+      assert_equals(message.whiteSpace, 'pre-line', 'white-space: pre-line (#user-agent-styles)');
+      assert_equals(message.gridColumnStart, '1', 'grid-column: 1 / -1 (#user-agent-styles)');
+      assert_equals(message.gridColumnEnd, '-1', 'grid-column: 1 / -1 (#user-agent-styles)');
+      const cancel = getComputedStyle($('st-parts-ua'), '::confirm-cancel');
+      const accept = getComputedStyle($('st-parts-ua'), '::confirm-accept');
+      // A user agent may show the confirm button first, and then the rule is on that button.
+      assert_array_equals([cancel.justifySelf, accept.justifySelf].sort(), ['auto', 'end'], 'justify-self: end on the button that is shown first (#user-agent-styles)');
+      const plain = getComputedStyle($('st-plain'));
+      for (const [name, style] of [['::confirm-cancel', cancel], ['::confirm-accept', accept]]) {
+        for (const property of ['appearance', 'fontSize', 'paddingTop', 'paddingLeft', 'borderTopStyle', 'borderTopWidth', 'backgroundColor', 'color', 'textAlign', 'boxSizing']) {
+          assert_equals(style[property], plain[property], `${name} has the ${property} of a button element (#user-agent-styles)`);
+        }
+      }
+    });
+  }, 'the user agent style sheet styles the message and the buttons');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-parts-inherit" confirm="Delete?">Delete</button>`);
+    await withPromptOpen(t, $('st-parts-inherit'), () => {
+      const message = getComputedStyle($('st-parts-inherit'), '::confirm-message');
+      assert_equals(message.letterSpacing, '4px', '::confirm-message inherits from ::confirm (#the-pseudo-elements)');
+      assert_equals(message.wordSpacing, '5px', 'an author rule sets word-spacing on it (#the-pseudo-elements)');
+      assert_equals(getComputedStyle($('st-parts-inherit'), '::confirm').wordSpacing, '0px', 'and not on ::confirm (#the-pseudo-elements)');
+    });
+  }, 'the message inherits from ::confirm');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-parts" class="parts" confirm="Delete?">Delete</button>`);
+    await withPromptOpen(t, $('st-parts'), () => {
+      assert_equals(getComputedStyle($('st-parts'), '::confirm-message').fontWeight, '700', '::confirm-message (#the-pseudo-elements)');
+      const cancel = getComputedStyle($('st-parts'), '::confirm-cancel');
+      assert_equals(cancel.backgroundColor, 'rgb(4, 5, 6)', '::confirm-cancel (#the-pseudo-elements)');
+      assert_equals(cancel.justifySelf, 'start', 'an author rule wins over the user agent style sheet (#user-agent-styles)');
+      const accept = getComputedStyle($('st-parts'), '::confirm-accept');
+      assert_equals(accept.backgroundColor, 'rgb(7, 8, 9)', '::confirm-accept (#the-pseudo-elements)');
+      assert_equals(accept.paddingTop, '11px', 'an author rule wins over the rules for button elements (#user-agent-styles)');
+      $('st-parts').classList.remove('parts');
+      assert_not_equals(accept.backgroundColor, 'rgb(7, 8, 9)', 'the rule stops matching when the element loses the class (#the-pseudo-elements)');
+    });
+  }, 'author rules style the message and the buttons');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-focus" confirm="Delete?">Delete</button>`);
+    await withPromptOpen(t, $('st-focus'), async () => {
+      const cancel = getComputedStyle($('st-focus'), '::confirm-cancel');
+      const accept = getComputedStyle($('st-focus'), '::confirm-accept');
+      assert_equals(cancel.backgroundColor, 'rgb(10, 11, 12)', '::confirm-cancel:focus matches when the prompt opens (#asking-steps, #the-pseudo-elements)');
+      assert_not_equals(accept.backgroundColor, 'rgb(10, 11, 12)', '::confirm-accept:focus doesn\'t (#the-pseudo-elements)');
+      await press(TAB);
+      assert_equals(accept.backgroundColor, 'rgb(10, 11, 12)', '::confirm-accept:focus matches after Tab (#the-pseudo-elements)');
+      assert_not_equals(cancel.backgroundColor, 'rgb(10, 11, 12)', 'and ::confirm-cancel:focus no longer does (#the-pseudo-elements)');
+    });
+  }, 'pseudo-classes after the buttons match by the state of each button');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-hidden" confirm="Delete?">Delete</button>`);
+    const seen = eventsAt(t, $('st-hidden'));
+    await withPromptOpen(t, $('st-hidden'), async () => {
+      assert_equals(getComputedStyle($('st-hidden'), '::confirm-cancel').display, 'none', 'precondition: the author rule hides the cancel button (#the-pseudo-elements)');
+      assert_not_equals(getComputedStyle($('st-hidden'), '::confirm-accept').backgroundColor, 'rgb(10, 11, 12)', 'the confirm button doesn\'t have focus (#asking-steps)');
+      await press(ENTER);
+      await settle();
+      assert_equals(seen.length, 0, 'Enter doesn\'t answer (#asking-steps)');
+      assert_true(pageIsInert(), 'the prompt is still open (#asking-steps)');
+    });
+  }, 'focus doesn\'t start on the confirm button when the cancel button is hidden');
 </script>

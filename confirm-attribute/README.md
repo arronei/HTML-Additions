@@ -19,13 +19,13 @@ runs:
 - The element fires `confirm` or `decline` when the user answers, so a plain `type=button` can use it too.
 - `button.confirmMessage` reflects the attribute. It isn't `button.confirm`, so `onclick="return confirm('…')"` still
   works.
-- Authors style the prompt with `::confirm` and `::confirm::backdrop`.
+- Authors style the prompt with `::confirm` and `::confirm::backdrop`, and what is in it with `::confirm-message`,
+  `::confirm-cancel`, and `::confirm-accept`.
 - If the attribute is removed or the element is disabled while its prompt is open, the prompt closes as declined.
 - A link opened in a new tab or window (modifier key, middle click, context menu) asks first in the page the link is
   in, and opens only after the user confirms.
 - `click()` and `requestSubmit(button)` ask too; `form.submit()` doesn't.
-- Left for later, each with a sketch in the spec: styling the message and the buttons, author labels for the buttons
-  (such as "Keep editing"), and choosing which button starts with focus.
+- Left for later, each with a sketch in the spec: author labels for the buttons (such as "Keep editing"), and choosing which button starts with focus.
 
 | Folder | Contents |
 | --- | --- |
@@ -37,7 +37,7 @@ runs:
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 12 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 8 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 13 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 8 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

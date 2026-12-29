@@ -24,6 +24,7 @@ cards and table rows that should act as one big link or button and still have ot
 - **Nothing can loop.** A click is delegated at most once, and always to a link or a button. An area is never a
   target, and a target is never an area, so circular references are harmless.
 - **Nothing changes for the keyboard or for assistive technology.** The link or button is what they use.
+- `:delegates` matches an area that has a link or button to go to. Only those get the hand by default, and a page can style just them.
 - `:delegate-hover` and `:delegate-active` match the target while the pointer is over, or presses, one of its areas.
 - In script, `area.activatesElement = link` connects an element that has no ID.
 
@@ -43,7 +44,7 @@ the area and a link inside it with an attribute each. The spec
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 21 automated checks read NOT SUPPORTED, the check of behavior the feature mustn't change reads UNCHANGED, and the 10 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 22 automated checks read NOT SUPPORTED, the check of behavior the feature mustn't change reads UNCHANGED, and the 10 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 ## License and credit

@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Link delegation: :delegates</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/delegation.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const SPEC = '(#the-delegates-pseudo-class)';
+  // Throws in a browser that doesn't know the selector, so every test that uses it fails there.
+  const delegates = (element) => element.matches(':delegates');
+  const cursor = (element) => getComputedStyle(element).cursor;
+
+  test(() => {
+    assert_true(CSS.supports('selector(:delegates)'), `:delegates ${SPEC}`);
+    assert_true(CSS.supports('selector(tr:not(:delegates):has(:delegates))'), `in :not() and :has() ${SPEC}`);
+    assert_false(CSS.supports('selector(:delegates())'), `it takes no argument ${SPEC}`);
+    assert_false(CSS.supports('selector(::delegates)'), `it is not a pseudo-element ${SPEC}`);
+  }, ':delegates parses');
+
+  test((t) => {
+    const $ = fixture(t, `<div id="link" activates="a"><b id="in">B</b></div><p id="button" activates="b">P</p><p id="none">P</p>
+      <a id="a" href="#a">A</a><button type="button" id="b">B</button>`);
+    assert_true(delegates($('link')), `an area for a link ${SPEC}`);
+    assert_true(delegates($('button')), `an area for a button ${SPEC}`);
+    assert_false(delegates($('in')), `an element in an area ${SPEC}`);
+    assert_false(delegates($('none')), `an element without the attribute ${SPEC}`);
+    assert_false(delegates($('a')), `the target ${SPEC}`);
+  }, ':delegates matches an area with a target, and not what is in it');
+
+  test((t) => {
+    const $ = fixture(t, `<p id="works" activates="a">P</p><p id="empty" activates="">P</p><p id="missing" activates="nowhere">P</p><p id="text" activates="t">P</p>
+      <p id="hrefless" activates="h">P</p><p id="disabled" activates="d">P</p><p id="fieldset" activates="f">P</p><p id="area" activates="works">P</p>
+      <i id="t">T</i><a id="h">H</a><button type="button" id="d" disabled>D</button><fieldset disabled><button type="button" id="f">F</button></fieldset>
+      <a id="a" href="#a">A</a>`);
+    assert_true(delegates($('works')), `precondition: an area for a link ${SPEC}`);
+    for (const [id, what] of Object.entries({ empty: 'an empty attribute', missing: 'an ID that nothing has', text: 'the ID of other content',
+      hrefless: 'a link with no href', disabled: 'a disabled button', fieldset: 'a button in a disabled fieldset', area: 'another area' })) {
+      assert_false(delegates($(id)), `${what} (#connected-target)`);
+    }
+  }, ':delegates does not match an area without a target');
+
+  test((t) => {
+    const $ = fixture(t, `<p id="works" activates="a">P</p><a id="link" href="#l" activates="a">L</a><a id="bare" activates="a">N</a><input id="field" activates="a">
+      <button type="button" id="button" activates="a"><b id="in-button" activates="a">B</b></button><label><b id="in-label" activates="a">L</b></label>
+      <div id="editor" contenteditable activates="a"><p id="in-editor" activates="a">E</p><p id="island" contenteditable="false" activates="a">I</p></div>
+      <details id="details" activates="a"><summary id="summary" activates="a">S</summary></details><a id="a" href="#a">A</a>`);
+    for (const id of ['works', 'island', 'details']) assert_true(delegates($(id)), `#${id} is a click area (#click-area)`);
+    for (const id of ['link', 'bare', 'field', 'button', 'in-button', 'in-label', 'editor', 'in-editor', 'summary']) {
+      assert_false(delegates($(id)), `#${id} is not a click area (#click-area)`);
+    }
+  }, ':delegates does not match an element that is not a click area');
+
+  test((t) => {
+    const $ = fixture(t, '<p id="area">P</p><a href="#a">A</a>');
+    const link = $('area').nextElementSibling;
+    assert_false(delegates($('area')), `precondition: no attribute ${SPEC}`);
+    $('area').activatesElement = link;
+    assert_equals($('area').getAttribute('activates'), '', 'the attribute is empty (#idl)');
+    assert_true(delegates($('area')), `script connected a link ${SPEC}`);
+    assert_equals(cursor($('area')), 'pointer', 'so the area has a pointer (#rendering)');
+    $('area').activatesElement = null;
+    assert_false(delegates($('area')), `script disconnected it ${SPEC}`);
+    assert_not_equals(cursor($('area')), 'pointer', 'and the pointer is gone (#rendering)');
+  }, ':delegates matches an area that script connected');
+
+  test((t) => {
+    const $ = fixture(t, `<p id="none" activates="n">P</p><p id="hidden" activates="h">P</p><p id="inert" activates="i">P</p>
+      <a id="n" href="#n" style="display: none">N</a><a id="h" href="#h" style="visibility: hidden">H</a><a id="i" href="#i" inert>I</a>`);
+    for (const id of ['none', 'hidden', 'inert']) assert_true(delegates($(id)), `#${id}: how the target is styled doesn't count ${SPEC}`);
+  }, ':delegates does not depend on how the target is styled');
+
+  test((t) => {
+    const $ = fixture(t, '<div id="outer"></div><p id="same" activates="a">P</p><a id="a" href="#a">A</a>');
+    const root = $('outer').attachShadow({ mode: 'open' });
+    root.innerHTML = '<p id="other" activates="a">P</p><p id="own" activates="s">P</p><a id="s" href="#s">S</a>';
+    assert_true(delegates($('same')), `a target in the same tree ${SPEC}`);
+    assert_false(delegates(root.getElementById('other')), `an ID in another tree ${SPEC}`);
+    assert_true(delegates(root.getElementById('own')), `a target in the same shadow tree ${SPEC}`);
+  }, ':delegates in a shadow tree');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<style>#row { color: rgb(1, 2, 3); } #row:delegates { color: rgb(4, 5, 6); } #row:delegates > i { color: rgb(7, 8, 9); }
+      #wrap { color: rgb(0, 0, 0); } #wrap:has(:delegates) { color: rgb(10, 11, 12); }</style><div id="place"></div>
+      <div id="wrap"><div id="row" activates="a"><i id="cell">C</i></div></div>`);
+    const state = async () => { await rendered(); return ['row', 'cell', 'wrap'].map((id) => getComputedStyle($(id)).color.match(/\d+/)[0]).join(); };
+    const on = '4,7,10';
+    const off = '1,1,0';
+    assert_equals(await state(), off, `there is no link yet ${SPEC}`);
+    const link = document.createElement('a');
+    link.href = '#a';
+    link.id = 'a';
+    $('place').append(link);
+    assert_equals(await state(), on, `a link is added ${SPEC}`);
+    link.removeAttribute('href');
+    assert_equals(await state(), off, `it loses its href ${SPEC}`);
+    link.href = '#a';
+    assert_equals(await state(), on, `and gets it back ${SPEC}`);
+    link.id = 'z';
+    assert_equals(await state(), off, `its ID changes ${SPEC}`);
+    $('row').setAttribute('activates', 'z');
+    assert_equals(await state(), on, `the attribute names the new ID ${SPEC}`);
+    link.remove();
+    assert_equals(await state(), off, `the link is removed ${SPEC}`);
+    $('row').activatesElement = link;
+    $('place').append(link);
+    assert_equals(await state(), on, `script connects it ${SPEC}`);
+    $('row').removeAttribute('activates');
+    assert_equals(await state(), off, `the attribute is removed ${SPEC}`);
+  }, 'styles for :delegates follow changes to the page');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, '<style>#p:delegates { color: rgb(4, 5, 6); }</style><p id="p" activates="b">P</p><fieldset id="f"><button type="button" id="b">B</button></fieldset>');
+    const matches = async () => { await rendered(); return getComputedStyle($('p')).color === 'rgb(4, 5, 6)'; };
+    assert_true(await matches(), `an area for a button ${SPEC}`);
+    $('b').disabled = true;
+    assert_false(await matches(), `the button is disabled ${SPEC}`);
+    $('b').disabled = false;
+    assert_true(await matches(), `and enabled ${SPEC}`);
+    $('f').disabled = true;
+    assert_false(await matches(), `its fieldset is disabled ${SPEC}`);
+  }, 'styles for :delegates follow a button that is disabled');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div id="outer" activates="a"><b id="text">T</b><p id="broken" activates="nowhere">B</p><p id="inner" activates="b">I</p></div>
+      <p id="alone" activates="nowhere">P</p><p id="late" activates="c">P</p><a id="a" href="#a">A</a><button type="button" id="b">B</button>`);
+    assert_equals(cursor($('text')), 'pointer', 'in an area with a target (#rendering)');
+    assert_equals(cursor($('inner')), 'pointer', 'in an inner area with a target (#rendering)');
+    assert_equals(cursor($('broken')), 'auto', 'in an inner area whose ID is wrong (#rendering)');
+    assert_equals(cursor($('alone')), 'auto', 'in an area whose ID is wrong (#rendering)');
+    assert_equals(cursor($('late')), 'auto', 'in an area whose target is not there yet (#rendering)');
+    $('a').insertAdjacentHTML('afterend', '<a id="c" href="#c">C</a>');
+    await rendered();
+    assert_equals(cursor($('late')), 'pointer', 'when it is there (#rendering)');
+  }, 'the default cursor is a pointer only in an area with a target');
+</script>

@@ -27,8 +27,8 @@ it sets on the link or button:
 
 ## Run the tests
 
-Open `test.html` in a browser. All 6 tests pass in Chrome. Of the 147 conformance subtests in [tests/](../tests/), 129 pass with
-the polyfill. The other 18 are listed in [expected-failures.json](expected-failures.json), and each has a reason below. Run
+Open `test.html` in a browser. All 6 tests pass in Chrome. Of the 157 conformance subtests in [tests/](../tests/), 129 pass with
+the polyfill. The other 28 are listed in [expected-failures.json](expected-failures.json), and each has a reason below. Run
 `node tools/run-tests.mjs --polyfill link-delegation` from the repository root.
 
 ## Where the polyfill differs from the spec
@@ -37,6 +37,7 @@ the polyfill. The other 18 are listed in [expected-failures.json](expected-failu
    stays trusted".
 2. **Pseudo-classes.** *A polyfill gap.* `:delegate-hover` and `:delegate-active` are attributes instead, which change when the pointer moves
    and not when the page does. Fails the six subtests for them in rendering.html.
+   There is no `:delegates`, so an area whose ID is wrong has a pointer too. Fails the 10 subtests in delegates.html.
 3. **Stopped clicks.** *A polyfill gap.* The delegation happens in a `click` listener on `window`, so a page that calls
    `stopPropagation()` stops it, and a click from script that doesn't bubble never gets there. Fails events.html "stopping propagation does not
    stop the delegation", "a click that is stopped at the window is delegated", and "clicks that do not bubble".

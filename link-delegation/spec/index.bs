@@ -176,15 +176,25 @@ An element is a <dfn export>click area</dfn> if all of these are true:
     button already belongs to that link or button.
 * It is neither an [=editing host=] nor [=editable=]. In an editor, a click places the cursor.
 
-<div algorithm="delegation target">
-    The <dfn export>delegation target</dfn> of a [=click area=] |area| is the result of these steps:
+<div algorithm="connected target">
+    The <dfn export>connected target</dfn> of a [=click area=] |area| is the result of these steps:
 
     1. Let |target| be the result of running |area|'s [=get the attr-associated element=], for its
         {{HTMLElement/activatesElement}} attribute.
 
     1. If |target| is neither a <{button}> element nor an <{a}> element with an <{a/href}> attribute, return null.
 
-    1. If |target| is not [=being rendered=], is [=inert=], or is [=actually disabled=], or the [=computed value=] of its <code>visibility</code> property is
+    1. If |target| is [=actually disabled=], return null.
+
+    1. Return |target|.
+</div>
+
+<div algorithm="delegation target">
+    The <dfn export>delegation target</dfn> of a [=click area=] |area| is the result of these steps:
+
+    1. Let |target| be the [=connected target=] of |area|. If it is null, return null.
+
+    1. If |target| is not [=being rendered=] or is [=inert=], or the [=computed value=] of its <code>visibility</code> property is
         not <code>visible</code>, return null.
 
     1. Return |target|.
@@ -192,7 +202,7 @@ An element is a <dfn export>click area</dfn> if all of these are true:
 
 An ID that belongs to anything else, another [=click area=] included, therefore gives null.
 
-Note: The third step rules out a target that is not rendered, is invisible, is [=inert=], or is a disabled button. The user couldn't use such a target
+Note: These steps rule out a target that is not rendered, is invisible, is [=inert=], or is a disabled button. The user couldn't use such a target
 without the area, so the area would be the only way to it. One that is only
 <a href="https://arronei.github.io/HTML-Additions/hidden-visually/spec/">visually hidden</a> still works, and so does one with
 <code>tabindex="-1"</code>, though the area is then for the pointer only.
@@ -445,18 +455,45 @@ A [=click area=] has no box of its own and no new layout. User agents are expect
 
 <pre highlight=css>
 /* These have no specificity, so controls keep the cursors that they have. */
-:where([activates]) { cursor: pointer; }
-:where([activates=""]) { cursor: auto; }
+:where(:delegates) { cursor: pointer; }
 
 /* The parts of an area that don't delegate. */
+:where(:delegates [activates]:not(:delegates)) { cursor: auto; }
 :where([activates] :is([tabindex], :popover-open, :modal, :fullscreen):not([activates])) { cursor: auto; }
 :where([activates], [activates] *):where(a:not(:any-link), [contenteditable]:not([contenteditable="false" i])) { cursor: auto; }
 </pre>
 
 The last two rules follow [[#finding-the-area]]. Built-in controls such as links, buttons, and text fields have a cursor of their own, also when they have the attribute.
 
-Issue: Selectors can't tell whether an area has a [=delegation target=], so an area whose ID is wrong still gets the pointer, and one
-connected by script, whose attribute is empty, doesn't. See [[#open-issues]].
+So an area whose ID is wrong doesn't get the pointer, and one that script connected does. See [[#the-delegates-pseudo-class]].
+
+<h3 id=the-delegates-pseudo-class>Styling the areas that work: '':delegates''</h3>
+
+The <dfn selector export>:delegates</dfn> pseudo-class matches a [=click area=] whose [=connected target=] is not null, wherever the pointer is. It matches the
+area itself, not the elements in it.
+
+It doesn't depend on how the target is styled. An area whose link is there but has <code>display: none</code>, is invisible, or is [=inert=] still matches, though a click in it
+does nothing. If it stopped matching, a rule that hides the target of an area that matches would make it match and not match by turns.
+
+A change to the page takes effect in style at the latest when the user agent next updates the rendering.
+
+<div class=example id=example-delegates>
+    Only some rows of this table have a link. A page can style just those:
+
+    <xmp highlight=html>
+    <style>
+      tr:delegates:hover { background: lightyellow; }
+    </style>
+    <tr activates="order-7">
+      <td><a id="order-7" href="/orders/7">Order 7</a>
+      <td>Shipped
+    <tr activates="order-8">
+      <td>Order 8
+      <td>Being entered
+    </xmp>
+
+    The first row gets a pointer and a yellow background. The second names a link that isn't there, so it looks like plain text, as it should: a click in it does nothing.
+</div>
 
 <h3 id=pseudo-classes>Styling the target from its areas</h3>
 
@@ -508,7 +545,7 @@ Authors should:
 1. Add <{html-global/activates}> to the global attributes, and {{HTMLElement/activatesElement}} to {{HTMLElement}}.
 1. Give each [=click area=] the [=activation behavior=] in [[#activation]], and add the steps in [[#light-dismiss]] to light dismiss.
 1. Leave <{html-global/activates}> out of the attributes that the sanitizer's default configuration allows.
-1. Add `:delegate-hover` and `:delegate-active` to the pseudo-classes, and the rules in [[#rendering]] to the default style sheet.
+1. Add `:delegates`, `:delegate-hover`, and `:delegate-active` to the pseudo-classes, and the rules in [[#rendering]] to the default style sheet.
 
 
 <h2 id=security-privacy>Security and privacy considerations</h2>
@@ -522,7 +559,7 @@ allowed:
 * **Where a click goes.** The user agent can show the address, as in [[#other-ways]], which it can't for a script.
 * **Limits.** An ID only finds a target in the same [=tree=], so markup can't reach into a shadow tree or another document.
 
-`:delegate-hover` and `:delegate-active` tell a page nothing that <code>:hover</code> on the area doesn't.
+`:delegate-hover` and `:delegate-active` tell a page nothing that <code>:hover</code> on the area doesn't. `:delegates` tells it nothing that it can't read from its own markup.
 
 
 <h2 id=alternate-proposals>Alternate proposals</h2>
@@ -606,6 +643,11 @@ for clicks on links would miss it, and the page would load where it should have 
 The link could match <code>:hover</code> while the pointer is in its area, as a control does for its <{label}>. Then no pseudo-class would be needed, but a page couldn't turn it off or tell the two apart. Open UI
 <a href="https://github.com/openui/open-ui/issues/1255">decided on separate pseudo-classes</a>.
 
+<h3 id=alt-attribute-selector>Only the attribute selector</h3>
+
+<code>[activates]</code> selects every area without anything new. But it can't tell an ID that finds a link from one that finds nothing, and script that sets
+{{HTMLElement/activatesElement}} leaves the attribute empty, as it is on a part that is left out of its area. So the pointer would be wrong for both.
+
 <h3 id=alt-outer-area>Falling back to the outer area</h3>
 
 When the innermost area has no target, the click could go to the next area around it. A mistyped ID in a quoted post would then
@@ -617,8 +659,6 @@ open the wrong post, and an empty attribute couldn't be used to leave out a part
 Issue: <strong>Double-clicking a word.</strong> Users who select a word with a double click follow the link with the first one. Waiting for a second click would make every click slower. Is there something better?
 
 Issue: <strong>Two clicks.</strong> Scripts that count clicks on the document count a delegated click twice, as with a <{label}>. Should the second event say which area it came from?
-
-Issue: <strong>Knowing whether an area has a target.</strong> Should there be a pseudo-class for an area with a [=delegation target=], for the cursor in [[#rendering]] and for authors?
 
 Issue: <strong>Focus.</strong> A click on a link focuses it in some browsers. Should a delegated one? It matters if the page stays. When a button opens a dialog, closing the dialog puts focus back where it was, and
 after a delegated click that isn't the button.

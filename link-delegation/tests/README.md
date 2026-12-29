@@ -28,6 +28,7 @@ repository's test runner or a web-platform-tests server, not from this site. [Te
 | [nesting.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/nesting.html) | Areas inside areas and inside controls, empty and broken attributes, and every kind of circular reference. |
 | [events.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/events.html) | The click the link gets: when, with which properties, for which events, `preventDefault()`, `stopPropagation()`, `click()`, the middle and right buttons, new tabs, `target`, and focus. |
 | [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/rendering.html) | The default cursor, `:delegate-hover`, and `:delegate-active`. |
+| [delegates.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/delegates.html) | `:delegates`: which areas match, by ID and by script, how styles follow the page, and the default cursor of areas with and without a target. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/accessibility.html) | The area keeps its role, gets no name, and isn't a tab stop, and the keyboard uses the target. |
 
 No subtest passes in a browser without the feature. With the polyfill, 129 of the 147 subtests pass.

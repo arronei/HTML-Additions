@@ -1,4 +1,4 @@
-From c3640c5bc180ec62988317472513d1924fe65619 Mon Sep 17 00:00:00 2001
+From 0fb14b8842ba73cc505c176f06f917459b964ef3 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 17:49:42 -0800
 Subject: [PATCH] [WPI] The openable attribute
@@ -25,12 +25,12 @@ Experimental Web Platform features flag turns on.
  .../renderer/core/html/openable_element.h     |  85 +++
  .../renderer/core/html/openable_options.idl   |  14 +
  .../parser/html_document_parser_fastpath.cc   |  10 +
- .../renderer/core/html/resources/html.css     |  25 +
+ .../renderer/core/html/resources/html.css     |  39 ++
  .../modules/accessibility/ax_node_object.cc   |  11 +
  .../modules/accessibility/ax_object.cc        |  23 +
  .../platform/runtime_enabled_features.json5   |   6 +
  .../wpt_internal/openable-attribute/README.md |  32 ++
- .../openable-attribute/REQUIREMENTS.md        |  74 +++
+ .../openable-attribute/REQUIREMENTS.md        |  81 +++
  .../openable-attribute/baseline-passes.json   |   1 +
  .../openable-attribute/commands.html          | 168 ++++++
  .../openable-attribute/events.html            | 281 +++++++++
@@ -39,10 +39,10 @@ Experimental Web Platform features flag turns on.
  .../wpt_internal/openable-attribute/idl.html  | 112 ++++
  .../manual/openable-manual.html               |  64 +++
  .../openable-attribute/manual/steps.js        |  44 ++
- .../openable-attribute/rendering.html         | 189 +++++++
+ .../openable-attribute/rendering.html         | 199 +++++++
  .../openable-attribute/resources/openable.js  |  44 ++
  .../openable-attribute/revealing.html         | 168 ++++++
- 33 files changed, 2447 insertions(+), 1 deletion(-)
+ 33 files changed, 2478 insertions(+), 1 deletion(-)
  create mode 100644 third_party/blink/renderer/core/html/html_element_openable.idl
  create mode 100644 third_party/blink/renderer/core/html/openable_element.cc
  create mode 100644 third_party/blink/renderer/core/html/openable_element.h
@@ -1150,10 +1150,10 @@ index e4a7447ae7f91..e067216f6c13f 100644
          SkipWhitespace();
        }
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0de5c4..c296809d2e5c3 100644
+index 222825f0de5c4..7c600adb519d8 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
-@@ -2129,6 +2129,31 @@ dialog[open], [popover]:popover-open {
+@@ -2129,6 +2129,45 @@ dialog[open], [popover]:popover-open {
      display: block;
  }
  
@@ -1166,12 +1166,26 @@ index 222825f0de5c4..c296809d2e5c3 100644
 +        display: none;
 +    }
 +
-+    /* The box stays, so its text can be searched, but its contents aren't
-+       rendered. */
++    /* Nothing of the box is left on the page, but its text can be searched.
++       These declarations do what the spec's visibility: hidden-until-found does,
++       so the patch works without the one that adds that value, except with
++       display: contents or table, which show the contents. */
 +    [openable][hidden="until-found" i]:not(details, dialog, input, select, [open], embed,
 +        caption, colgroup, col, thead, tbody, tfoot, tr, td, th,
 +        area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title) {
 +        display: block;
++        content-visibility: hidden !important;
++        position: absolute !important;
++        inline-size: 0 !important;
++        min-inline-size: 0 !important;
++        block-size: 0 !important;
++        min-block-size: 0 !important;
++        margin: 0 !important;
++        border: none !important;
++        padding: 0 !important;
++        outline: none !important;
++        box-shadow: none !important;
++        transition: none !important;
 +    }
 +
 +    /* HTMLElement maps hidden="until-found" to content-visibility: hidden only
@@ -1281,7 +1295,7 @@ index 90770fa9e1fa2..a061dd0da1a01 100644
        // This will be shipped in M142, and it can be removed in M144.
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/README.md b/third_party/blink/web_tests/wpt_internal/openable-attribute/README.md
 new file mode 100644
-index 0000000000000..ae8852ba6230a
+index 0000000000000..a481e4993bca3
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/README.md
 @@ -0,0 +1,32 @@
@@ -1310,7 +1324,7 @@ index 0000000000000..ae8852ba6230a
 +| [revealing.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/revealing.html) | Links to a fragment, text fragments, slotted content, `beforematch` listeners, and `hidden="until-found"`. |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/openable-attribute/tests/idl.html) | The IDL attributes and the three methods. |
 +
-+No subtest passes in a browser without the feature. With the polyfill, 121 of the 126 subtests pass.
++No subtest passes in a browser without the feature. With the polyfill, 122 of the 127 subtests pass.
 +[The polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec) says why the other 5 don't.
 +
 +## Manual test
@@ -1319,19 +1333,26 @@ index 0000000000000..ae8852ba6230a
 +without the feature, each step fails at once with its buttons disabled. No one has run it yet, because no browser implements the spec.
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/openable-attribute/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..f77b1980edfc5
+index 0000000000000..95c601db6765f
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/REQUIREMENTS.md
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,81 @@
 +# Openable attribute: requirements and tests
 +
 +The testable requirements in the [Openable Attribute spec](https://arronei.github.io/HTML-Additions/openable-attribute/spec/), section by section, with the
 +subtests that check them. The introduction, most of the alternatives, and the open issues have no rows.
 +
-+How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input), **manual** (a person, with the page in
-+[manual/](manual/) or the [native demo](../demo/)).
++How it's checked:
 +
-+Summary: 44 requirements. **42 covered**, **2 partly**, **0 gaps**.
++- **automated** (testharness.js, no input)
++- **testdriver** (real mouse and keyboard input)
++- **manual** (a person, with the page in [manual/](manual/) or the [native demo](../demo/))
++
++Summary: 44 requirements.
++
++- **42 covered**
++- **2 partly**
++- **0 gaps**
 +
 +| ID | Section | Requirement | Test and subtest | How | Status |
 +| --- | --- | --- | --- | --- | --- |
@@ -1366,7 +1387,7 @@ index 0000000000000..f77b1980edfc5
 +| OA-29 | [#revealing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing) | Find-in-page finds closed text only with `hidden=until-found`. | manual/openable-manual.html steps 4 and 5 | manual | partly: needs a person |
 +| OA-30 | [#revealing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing) | A text fragment opens a closed element with `hidden=until-found`. | revealing.html: "A text fragment opens an element with hidden=until-found" | testdriver | covered |
 +| OA-31 | [#rendering](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#rendering) | A closed element isn't rendered, and an open one has its own display. Author styles win. | rendering.html: "Table parts and list items open with their own display", "An author display value shows a closed element" | automated | covered |
-+| OA-32 | [#rendering](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#rendering) | With `hidden=until-found` a closed element keeps its box and hides its contents, except for table parts. | rendering.html: "hidden=until-found describes the closed state only", "Table parts and embed have no box while closed, with hidden=until-found", "hidden=until-found in capitals", "Elements that are never rendered get no box" | automated | covered |
++| OA-32 | [#rendering](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#rendering) | With `hidden=until-found` a closed element hides its contents and takes up no space, and table parts have no box at all. | rendering.html: "hidden=until-found describes the closed state only", "A closed element with hidden=until-found takes up no space", "Table parts and embed have no box while closed, with hidden=until-found", "hidden=until-found in capitals", "Elements that are never rendered get no box" | automated | covered |
 +| OA-33 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | `openable` and `openableGroup` reflect the attributes. There is no `open` member. | idl.html: "openable and openableGroup reflect their attributes", "There is no open IDL attribute", "Reflection keeps the value as it is" | automated | covered |
 +| OA-34 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | The methods set the state, with a source, and `toggleOpenable()` returns it. | idl.html: "openOpenable() and closeOpenable()", "toggleOpenable()", "The source option", "The methods work outside a document", "The source and force options together", "toggleOpenable() on an element that stops being openable" | automated | covered |
 +| OA-35 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | They throw a `NotSupportedError` on an element that isn't openable. | idl.html: "The methods throw on an element that is not openable" | automated | covered |
@@ -1382,7 +1403,7 @@ index 0000000000000..f77b1980edfc5
 +
 +## Changes to existing subtests
 +
-+None. The review of 2026-12-25 only added subtests.
++None. The reviews of 2026-12-25 and 2026-12-29 only added subtests.
 +
 +## What the polyfill can't pass
 +
@@ -2503,10 +2524,10 @@ index 0000000000000..70e4566974dfc
 +}
 diff --git a/third_party/blink/web_tests/wpt_internal/openable-attribute/rendering.html b/third_party/blink/web_tests/wpt_internal/openable-attribute/rendering.html
 new file mode 100644
-index 0000000000000..e5e084b8062da
+index 0000000000000..31baadebcf33d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/openable-attribute/rendering.html
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,199 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Openable attribute: the attributes and how they render</title>
@@ -2605,6 +2626,16 @@ index 0000000000000..e5e084b8062da
 +    assert_equals(getComputedStyle($('b')).display, 'table-row-group', 'an open table part is rendered (#rendering)');
 +    assert_equals(getComputedStyle($('s')).display, 'inline', 'an open inline element is inline again (#rendering)');
 +  }, 'hidden=until-found describes the closed state only');
++
++  test((t) => {
++    assert_feature();
++    const $ = fixture(t, `<style>.space { display: flow-root; padding: 40px; border: 10px solid; margin: 30px; min-block-size: 100px; }</style>
++      <div id="box" style="display: flow-root"><div id="o" class="space" openable hidden="until-found">O</div></div>`);
++    assert_false(shown($('o')), 'it is closed');
++    assert_equals($('box').offsetHeight, 0, 'nothing of its box is left, whatever its padding, border, and margin (#rendering)');
++    $('o').setAttribute('open', '');
++    assert_greater_than_equal($('box').offsetHeight, 260, 'an open one has them all');
++  }, 'A closed element with hidden=until-found takes up no space');
 +
 +  // Elements of many kinds: with and without boxes of their own, form controls, a media element, an unknown and a custom element.
 +  for (const name of ['div', 'span', 'section', 'ul', 'table', 'form', 'fieldset', 'textarea', 'button', 'output', 'img', 'canvas', 'iframe', 'label', 'summary', 'unknown', 'x-panel']) {

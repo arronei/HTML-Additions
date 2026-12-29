@@ -1,4 +1,4 @@
-From 4b91f0a0e92704e173e058921450ea86ff836ec2 Mon Sep 17 00:00:00 2001
+From 79be52afc162dc1271fabc800451831ac53f5c59 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 13:17:10 -0800
 Subject: [PATCH] [WPI] Link delegation: the activates attribute
@@ -11,20 +11,20 @@ the first click's dispatch. The press and the release must both find the
 area, and a press that selected text doesn't count. A middle click goes to
 a link as auxclick and doesn't start autoscroll. An area for a button
 counts as that button for popover light dismiss. Adds :delegate-hover and
-:delegate-active on the target, the UA cursor rules, and the link's
-address and context menu commands over an area. Tests are in
+:delegate-active on the target, :delegates on an area that has one, the UA
+cursor rules, and the link's address and context menu commands over an area. Tests are in
 web_tests/wpt_internal/link-delegation/.
 
 Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 
 This version has no runtime flag: the feature is always on.
 ---
- .../blink/renderer/core/css/css_selector.cc   |  24 +
- .../blink/renderer/core/css/css_selector.h    |   3 +
- .../rule_invalidation_data_visitor.cc         |   3 +
- .../renderer/core/css/selector_checker.cc     |  11 +
- .../blink/renderer/core/dom/document.cc       |   4 +
- .../blink/renderer/core/dom/element.cc        |   4 +
+ .../blink/renderer/core/css/css_selector.cc   |  31 +
+ .../blink/renderer/core/css/css_selector.h    |   4 +
+ .../rule_invalidation_data_visitor.cc         |   4 +
+ .../renderer/core/css/selector_checker.cc     |  15 +
+ .../blink/renderer/core/dom/document.cc       |  14 +
+ .../blink/renderer/core/dom/element.cc        |   9 +
  .../core/dom/events/event_dispatcher.cc       |  12 +
  third_party/blink/renderer/core/dom/node.cc   |   6 +
  .../blink/renderer/core/html/build.gni        |   2 +
@@ -32,29 +32,30 @@ This version has no runtime flag: the feature is always on.
  .../blink/renderer/core/html/html_element.cc  |  10 +
  .../blink/renderer/core/html/html_element.h   |   5 +
  .../blink/renderer/core/html/html_element.idl |   4 +
- .../renderer/core/html/link_delegation.cc     | 594 ++++++++++++++++++
- .../renderer/core/html/link_delegation.h      | 104 +++
+ .../renderer/core/html/link_delegation.cc     | 733 ++++++++++++++++++
+ .../renderer/core/html/link_delegation.h      | 118 +++
  .../renderer/core/html/resources/html.css     |  44 ++
  .../core/input/mouse_event_manager.cc         |  16 +
  .../renderer/core/page/chrome_client_impl.cc  |  10 +
  .../core/page/context_menu_controller.cc      |  16 +
- .../wpt_internal/link-delegation/README.md    |  44 ++
- .../link-delegation/REQUIREMENTS.md           | 137 ++++
+ .../wpt_internal/link-delegation/README.md    |  45 ++
+ .../link-delegation/REQUIREMENTS.md           | 152 ++++
  .../link-delegation/accessibility.html        |  61 ++
  .../link-delegation/baseline-passes.json      |   1 +
- .../wpt_internal/link-delegation/buttons.html | 205 ++++++
- .../link-delegation/delegation.html           | 496 +++++++++++++++
- .../link-delegation/edge-cases.html           | 252 ++++++++
- .../wpt_internal/link-delegation/events.html  | 353 +++++++++++
- .../wpt_internal/link-delegation/idl.html     | 140 +++++
+ .../wpt_internal/link-delegation/buttons.html | 205 +++++
+ .../link-delegation/delegates.html            | 163 ++++
+ .../link-delegation/delegation.html           | 496 ++++++++++++
+ .../link-delegation/edge-cases.html           | 252 ++++++
+ .../wpt_internal/link-delegation/events.html  | 353 +++++++++
+ .../wpt_internal/link-delegation/idl.html     | 140 ++++
  .../manual/assistive-technology-manual.html   |  49 ++
- .../manual/other-ways-manual.html             |  71 +++
+ .../manual/other-ways-manual.html             |  71 ++
  .../link-delegation/manual/steps.js           |  45 ++
  .../wpt_internal/link-delegation/nesting.html | 134 ++++
- .../link-delegation/rendering.html            | 167 +++++
- .../link-delegation/resources/delegation.js   | 111 ++++
+ .../link-delegation/rendering.html            | 167 ++++
+ .../link-delegation/resources/delegation.js   | 111 +++
  .../link-delegation/resources/opened.html     |  12 +
- 35 files changed, 3152 insertions(+)
+ 36 files changed, 3512 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.cc
  create mode 100644 third_party/blink/renderer/core/html/link_delegation.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/README.md
@@ -62,6 +63,7 @@ This version has no runtime flag: the feature is always on.
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/accessibility.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/baseline-passes.json
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/buttons.html
+ create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/delegates.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/edge-cases.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/events.html
@@ -75,20 +77,21 @@ This version has no runtime flag: the feature is always on.
  create mode 100644 third_party/blink/web_tests/wpt_internal/link-delegation/resources/opened.html
 
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..b5f3f4ef87516 100644
+index 79f07052f9900..13db9415b37ca 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
-@@ -498,6 +498,9 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
+@@ -498,6 +498,10 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
      case kPseudoCurrent:
      case kPseudoDecrement:
      case kPseudoDefault:
 +    // WPI: link delegation.
 +    case kPseudoDelegateActive:
 +    case kPseudoDelegateHover:
++    case kPseudoDelegates:
      case kPseudoDefined:
      case kPseudoDialogInTopLayer:
      case kPseudoDir:
-@@ -875,6 +878,18 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
+@@ -875,6 +879,21 @@ CSSSelector::PseudoType CSSSelector::NameToPseudoType(
      pseudo_type_map = std::begin(kPseudoTypeWithoutArgumentsMap);
      pseudo_type_map_end = std::end(kPseudoTypeWithoutArgumentsMap);
    }
@@ -98,7 +101,10 @@ index 79f07052f9900..b5f3f4ef87516 100644
 +  if (!has_arguments) {
 +    std::string_view delegate_name = base::as_string_view(name.Span8());
 +    if (delegate_name == "delegate-hover" ||
-+        delegate_name == "delegate-active") {
++        delegate_name == "delegate-active" || delegate_name == "delegates") {
++      if (delegate_name == "delegates") {
++        return CSSSelector::kPseudoDelegates;
++      }
 +      return delegate_name == "delegate-hover"
 +                 ? CSSSelector::kPseudoDelegateHover
 +                 : CSSSelector::kPseudoDelegateActive;
@@ -107,66 +113,71 @@ index 79f07052f9900..b5f3f4ef87516 100644
    DCHECK(name.Is8Bit());
    std::string_view latin1_name = base::as_string_view(name.Span8());
    const NameToPseudoStruct* match =
-@@ -1136,6 +1151,9 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
+@@ -1136,6 +1155,10 @@ void CSSSelector::UpdatePseudoType(AtomicString value,
      case kPseudoCurrent:
      case kPseudoDecrement:
      case kPseudoDefault:
 +    // WPI: link delegation.
 +    case kPseudoDelegateActive:
 +    case kPseudoDelegateHover:
++    case kPseudoDelegates:
      case kPseudoDefined:
      case kPseudoDialogInTopLayer:
      case kPseudoDir:
-@@ -2022,6 +2040,9 @@ bool CSSSelector::IsAllowedAfterPart() const {
+@@ -2022,6 +2045,10 @@ bool CSSSelector::IsAllowedAfterPart() const {
      case kPseudoPictureInPicture:
      case kPseudoPlaying:
      case kPseudoXrOverlay:
 +    // WPI: link delegation.
 +    case kPseudoDelegateActive:
 +    case kPseudoDelegateHover:
++    case kPseudoDelegates:
      case kPseudoDefined:
      case kPseudoDir:
      case kPseudoFutureCue:
-@@ -2314,6 +2335,9 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
+@@ -2314,6 +2341,10 @@ bool CSSSelector::SupportsPseudoStateChange(PseudoType type) {
      case CSSSelector::kPseudoBuffering:
      case CSSSelector::kPseudoChecked:
      case CSSSelector::kPseudoDefault:
 +    // WPI: link delegation.
 +    case CSSSelector::kPseudoDelegateActive:
 +    case CSSSelector::kPseudoDelegateHover:
++    case CSSSelector::kPseudoDelegates:
      case CSSSelector::kPseudoDefined:
      case CSSSelector::kPseudoDialogInTopLayer:
      case CSSSelector::kPseudoDir:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..355627ccb1b2d 100644
+index 3390bef3e9234..6f731dfe21790 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
-@@ -258,6 +258,9 @@ class CORE_EXPORT CSSSelector {
+@@ -258,6 +258,10 @@ class CORE_EXPORT CSSSelector {
      kPseudoCurrent,
      kPseudoDecrement,
      kPseudoDefault,
 +    // WPI: link delegation.
 +    kPseudoDelegateActive,
 +    kPseudoDelegateHover,
++    kPseudoDelegates,
      kPseudoDetailsContent,
      kPseudoDialogInTopLayer,
      kPseudoDisabled,
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..b5a63941f29f3 100644
+index e363eba9e8107..b32fc4c750fd4 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-@@ -69,6 +69,9 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
+@@ -69,6 +69,10 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
      case CSSSelector::kPseudoAutofillPreviewed:
      case CSSSelector::kPseudoAutofillSelected:
      case CSSSelector::kPseudoHover:
 +    // WPI: link delegation.
 +    case CSSSelector::kPseudoDelegateActive:
 +    case CSSSelector::kPseudoDelegateHover:
++    case CSSSelector::kPseudoDelegates:
      case CSSSelector::kPseudoDrag:
      case CSSSelector::kPseudoFocus:
      case CSSSelector::kPseudoFocusVisible:
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 7fc990ba92956..443af65fccc3d 100644
+index 7fc990ba92956..981b70dc3e431 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
 @@ -86,6 +86,7 @@
@@ -177,17 +188,18 @@ index 7fc990ba92956..443af65fccc3d 100644
  #include "third_party/blink/renderer/core/html/html_slot_element.h"
  #include "third_party/blink/renderer/core/html/media/html_audio_element.h"
  #include "third_party/blink/renderer/core/html/media/html_media_element.h"
-@@ -703,6 +704,9 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
+@@ -703,6 +704,10 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
      case CSSSelector::kPseudoCurrent:
      case CSSSelector::kPseudoDecrement:
      case CSSSelector::kPseudoDefault:
 +    // WPI: link delegation.
 +    case CSSSelector::kPseudoDelegateActive:
 +    case CSSSelector::kPseudoDelegateHover:
++    case CSSSelector::kPseudoDelegates:
      case CSSSelector::kPseudoDetailsContent:
      case CSSSelector::kPseudoDialogInTopLayer:
      case CSSSelector::kPseudoDisabled:
-@@ -2659,6 +2663,13 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
+@@ -2659,6 +2664,16 @@ bool SelectorChecker::CheckPseudoClass(const SelectorCheckingContext& context,
          return slot->HasFlattenedAssignedNodesNoRecalc();
        }
        return false;
@@ -198,11 +210,14 @@ index 7fc990ba92956..443af65fccc3d 100644
 +      return LinkDelegation::MatchesDelegateHover(element);
 +    case CSSSelector::kPseudoDelegateActive:
 +      return LinkDelegation::MatchesDelegateActive(element);
++    // A click area that has a target.
++    case CSSSelector::kPseudoDelegates:
++      return LinkDelegation::MatchesDelegates(element);
      case CSSSelector::kPseudoHover: {
        if (mode_ == kResolvingStyle &&
            !result.HasFlag(MatchFlag::kPrecomputedHoverMatch)) {
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index 975bdf096b6c0..e810de74ea66c 100644
+index 975bdf096b6c0..2f501d04d85d2 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -282,6 +282,7 @@
@@ -213,7 +228,24 @@ index 975bdf096b6c0..e810de74ea66c 100644
  #include "third_party/blink/renderer/core/html/media/lazy_load_media_observer.h"
  #include "third_party/blink/renderer/core/html/menu_safe_triangle.h"
  #include "third_party/blink/renderer/core/html/nesting_level_incrementer.h"
-@@ -9393,6 +9394,9 @@ void Document::UpdateHoverActiveState(bool is_active,
+@@ -2892,6 +2893,16 @@ void Document::UpdateStyleAndLayoutTreeForThisDocument() {
+ 
+   ViewTransitionUtils::WillUpdateStyleAndLayoutTree(*this);
+ 
++  // WPI: link delegation. A change anywhere in the DOM can change
++  // which areas match :delegates, so that is found before the test of whether
++  // style needs an update.
++  if (LinkDelegation::HasAreasToUpdate(*this)) {
++    if (IsSlotAssignmentDirty()) {
++      GetSlotAssignmentEngine().RecalcSlotAssignments();
++    }
++    LinkDelegation::UpdateAreas(*this);
++  }
++
+   bool needs_slot_assignment = IsSlotAssignmentDirty();
+   bool has_pending_animation_recalcs =
+       GetStyleEngine().HasPendingAnimationStyleRecalcs();
+@@ -9393,6 +9404,9 @@ void Document::UpdateHoverActiveState(bool is_active,
  
    UpdateActiveState(is_active, update_active_chain, inner_element_in_document);
    UpdateHoverState(inner_element_in_document);
@@ -224,10 +256,18 @@ index 975bdf096b6c0..e810de74ea66c 100644
  
  void Document::ClearActiveState() {
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 31202e2644b58..32094f82f42a1 100644
+index 31202e2644b58..e382743d0909c 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
-@@ -567,6 +567,10 @@ bool IsElementReflectionAttribute(const QualifiedName& name) {
+@@ -243,6 +243,7 @@
+ #include "third_party/blink/renderer/core/html/html_style_element.h"
+ #include "third_party/blink/renderer/core/html/html_table_rows_collection.h"
+ #include "third_party/blink/renderer/core/html/html_template_element.h"
++#include "third_party/blink/renderer/core/html/link_delegation.h"
+ #include "third_party/blink/renderer/core/html/menu_safe_triangle.h"
+ #include "third_party/blink/renderer/core/html/parser/fragment_parser.h"
+ #include "third_party/blink/renderer/core/html/parser/html_element_stack.h"
+@@ -567,6 +568,10 @@ bool IsElementReflectionAttribute(const QualifiedName& name) {
    if (name == html_names::kAriaDetailsAttr) {
      return true;
    }
@@ -238,6 +278,17 @@ index 31202e2644b58..32094f82f42a1 100644
    if (name == html_names::kAriaErrormessageAttr) {
      return true;
    }
+@@ -4151,6 +4156,10 @@ void Element::AttributeChangedWithInvalidations(
+     const AttributeModificationParams& params) {
+   AttributeChanged(params);
+   GetDocument().IncDOMTreeVersion();
++  // WPI: link delegation (:delegates).
++  if (params.name == html_names::kActivatesAttr) {
++    LinkDelegation::ActivatesChanged(*this);
++  }
+   GetDocument().NotifyAttributeChanged(*this, params.name, params.old_value,
+                                        params.new_value);
+   InvalidateNodeListCachesInAncestors(&params.name, this, nullptr);
 diff --git a/third_party/blink/renderer/core/dom/events/event_dispatcher.cc b/third_party/blink/renderer/core/dom/events/event_dispatcher.cc
 index 0dbf4f9507baf..ec64a7b882cb1 100644
 --- a/third_party/blink/renderer/core/dom/events/event_dispatcher.cc
@@ -386,10 +437,10 @@ index 2574682d6beab..d98d63749b06d 100644
  
 diff --git a/third_party/blink/renderer/core/html/link_delegation.cc b/third_party/blink/renderer/core/html/link_delegation.cc
 new file mode 100644
-index 0000000000000..4cfa9a2b96de3
+index 0000000000000..a321667d48d83
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/link_delegation.cc
-@@ -0,0 +1,594 @@
+@@ -0,0 +1,733 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -398,6 +449,8 @@ index 0000000000000..4cfa9a2b96de3
 +// https://arronei.github.io/HTML-Additions/link-delegation/spec/
 +
 +#include "third_party/blink/renderer/core/html/link_delegation.h"
++
++#include <optional>
 +
 +#include "third_party/blink/public/common/input/web_pointer_properties.h"
 +#include "third_party/blink/renderer/bindings/core/v8/v8_pointer_event_init.h"
@@ -432,6 +485,8 @@ index 0000000000000..4cfa9a2b96de3
 +#include "third_party/blink/renderer/core/page/frame_tree.h"
 +#include "third_party/blink/renderer/core/style/computed_style.h"
 +#include "third_party/blink/renderer/core/svg/svg_a_element.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
++#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 +#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 +#include "third_party/blink/renderer/platform/heap/member.h"
 +#include "third_party/blink/renderer/platform/supplementable.h"
@@ -512,6 +567,51 @@ index 0000000000000..4cfa9a2b96de3
 +  Element* Active() const { return active_.Get(); }
 +  bool HasAny() const { return hover_ || active_; }
 +
++  // Remembers what :delegates was for an element with the attribute when a
++  // selector asked. Later changes are found by UpdateAreas(), so that every
++  // rule that depends on the area is invalidated. Between two updates, script
++  // can change the page and ask again, as with matches(): then some styles may
++  // have been made with the one answer and some with the other.
++  void AddArea(Element& element, bool delegates) {
++    const Answer answer = delegates ? Answer::kYes : Answer::kNo;
++    auto result = areas_.insert(&element, answer);
++    if (!result.is_new_entry && result.stored_value->value != answer) {
++      result.stored_value->value = Answer::kBoth;
++      dom_tree_version_.reset();
++    }
++  }
++
++  bool HasAreasToUpdate() const {
++    return !areas_.empty() &&
++           dom_tree_version_ != GetSupplementable()->DomTreeVersion();
++  }
++
++  void UpdateAreas(bool (*delegates)(const Element&)) {
++    if (!HasAreasToUpdate()) {
++      return;
++    }
++    Document& document = *GetSupplementable();
++    dom_tree_version_ = document.DomTreeVersion();
++    HeapVector<Member<Element>> changed;
++    HeapVector<Member<Element>> gone;
++    for (auto& [element, was] : areas_) {
++      if (!element->isConnected() || element->GetDocument() != document ||
++          !element->FastHasAttribute(html_names::kActivatesAttr)) {
++        gone.push_back(element.Get());
++        continue;
++      }
++      const Answer is = delegates(*element) ? Answer::kYes : Answer::kNo;
++      if (is != was) {
++        was = is;
++        changed.push_back(element.Get());
++      }
++    }
++    areas_.RemoveAll(gone);
++    for (Element* element : changed) {
++      element->PseudoStateChanged(CSSSelector::kPseudoDelegates);
++    }
++  }
++
 +  void Set(Element* hover, Element* active) {
 +    Update(hover_, hover, CSSSelector::kPseudoDelegateHover);
 +    Update(active_, active, CSSSelector::kPseudoDelegateActive);
@@ -520,10 +620,13 @@ index 0000000000000..4cfa9a2b96de3
 +  void Trace(Visitor* visitor) const override {
 +    visitor->Trace(hover_);
 +    visitor->Trace(active_);
++    visitor->Trace(areas_);
 +    Supplement<Document>::Trace(visitor);
 +  }
 +
 + private:
++  enum class Answer : uint8_t { kNo, kYes, kBoth };
++
 +  static void Update(WeakMember<Element>& current,
 +                     Element* target,
 +                     CSSSelector::PseudoType pseudo) {
@@ -542,10 +645,51 @@ index 0000000000000..4cfa9a2b96de3
 +
 +  WeakMember<Element> hover_;
 +  WeakMember<Element> active_;
++  // The elements with the attribute, and whether they matched :delegates.
++  HeapHashMap<WeakMember<Element>, Answer> areas_;
++  // The version of the DOM that `areas_` was last checked for.
++  std::optional<uint64_t> dom_tree_version_;
 +};
 +
 +const char LinkDelegationPointerStates::kSupplementName[] =
 +    "LinkDelegationPointerStates";
++
++// Whether `element` is a click area with a connected target. Style isn't read,
++// as this runs while style is being resolved, so what is editable comes from
++// the contenteditable attributes and not from `user-modify`.
++bool Delegates(const Element& element) {
++  if (!element.IsHTMLElement() ||
++      !element.FastHasAttribute(html_names::kActivatesAttr) ||
++      !LinkDelegation::ConnectedTarget(element)) {
++    return false;
++  }
++  std::optional<bool> editable;
++  for (const Node* node = &element; node;
++       node = FlatTreeTraversal::Parent(*node)) {
++    const auto* ancestor = DynamicTo<Element>(node);
++    if (!ancestor) {
++      continue;
++    }
++    if (LinkDelegation::IsBuiltInControl(*ancestor)) {
++      return false;
++    }
++    const auto* html_ancestor = DynamicTo<HTMLElement>(ancestor);
++    if (html_ancestor && !editable) {
++      switch (html_ancestor->contentEditableNormalized()) {
++        case ContentEditableType::kInherit:
++          break;
++        case ContentEditableType::kNotContentEditable:
++          editable = false;
++          break;
++        case ContentEditableType::kContentEditable:
++        case ContentEditableType::kPlaintextOnly:
++          editable = true;
++          break;
++      }
++    }
++  }
++  return !editable.value_or(element.GetDocument().InDesignMode());
++}
 +
 +// The ScopedUserClick of the click being dispatched, if any.
 +LinkDelegation::ScopedUserClick* g_current_user_click = nullptr;
@@ -725,7 +869,7 @@ index 0000000000000..4cfa9a2b96de3
 +}
 +
 +// static
-+HTMLElement* LinkDelegation::DelegationTarget(const Element& area) {
++HTMLElement* LinkDelegation::ConnectedTarget(const Element& area) {
 +  const auto* html_area = DynamicTo<HTMLElement>(area);
 +  if (!html_area) {
 +    return nullptr;
@@ -741,19 +885,25 @@ index 0000000000000..4cfa9a2b96de3
 +                   target->FastHasAttribute(html_names::kHrefAttr))) {
 +    return nullptr;
 +  }
-+  if (!target->isConnected()) {
++  if (!target->isConnected() || (button && button->IsDisabledFormControl())) {
 +    return nullptr;
 +  }
-+  // Rendered, not inert, not disabled, and visible.
++  return target;
++}
++
++// static
++HTMLElement* LinkDelegation::DelegationTarget(const Element& area) {
++  HTMLElement* target = ConnectedTarget(area);
++  if (!target) {
++    return nullptr;
++  }
++  // Rendered, not inert, and visible.
 +  const LayoutObject* layout_object = target->GetLayoutObject();
 +  if (!layout_object) {
 +    return nullptr;
 +  }
 +  const ComputedStyle& style = layout_object->Style();
 +  if (style.IsInert() || style.Visibility() != EVisibility::kVisible) {
-+    return nullptr;
-+  }
-+  if (button && button->IsDisabledFormControl()) {
 +    return nullptr;
 +  }
 +  return target;
@@ -888,6 +1038,9 @@ index 0000000000000..4cfa9a2b96de3
 +  }
 +  LinkDelegationPointerStates* states =
 +      LinkDelegationPointerStates::FromIfExists(document);
++  if (states) {
++    states->UpdateAreas(&Delegates);
++  }
 +  Element* hover = TargetForPointer(document.HoverElement());
 +  Element* active = TargetForPointer(document.GetActiveElement());
 +  if (!states) {
@@ -916,6 +1069,9 @@ index 0000000000000..4cfa9a2b96de3
 +                           MayBeInClickArea(document->GetActiveElement());
 +    LinkDelegationPointerStates* states =
 +        LinkDelegationPointerStates::FromIfExists(*document);
++    if (states) {
++      states->UpdateAreas(&Delegates);
++    }
 +    if (!may_match && !(states && states->HasAny())) {
 +      continue;
 +    }
@@ -943,6 +1099,40 @@ index 0000000000000..4cfa9a2b96de3
 +  LinkDelegationPointerStates* states =
 +      LinkDelegationPointerStates::FromIfExists(element.GetDocument());
 +  return states && states->Active() == &element;
++}
++
++// static
++bool LinkDelegation::MatchesDelegates(const Element& element) {
++  if (!element.IsHTMLElement() ||
++      !element.FastHasAttribute(html_names::kActivatesAttr)) {
++    return false;
++  }
++  const bool delegates = Delegates(element);
++  if (element.isConnected() && element.GetDocument().IsActive()) {
++    LinkDelegationPointerStates::From(element.GetDocument())
++        .AddArea(const_cast<Element&>(element), delegates);
++  }
++  return delegates;
++}
++
++// static
++bool LinkDelegation::HasAreasToUpdate(const Document& document) {
++  const LinkDelegationPointerStates* states =
++      LinkDelegationPointerStates::FromIfExists(
++          const_cast<Document&>(document));
++  return states && states->HasAreasToUpdate();
++}
++
++// static
++void LinkDelegation::UpdateAreas(Document& document) {
++  LinkDelegationPointerStates::From(document).UpdateAreas(&Delegates);
++}
++
++// static
++void LinkDelegation::ActivatesChanged(Element& element) {
++  if (element.isConnected()) {
++    element.PseudoStateChanged(CSSSelector::kPseudoDelegates);
++  }
 +}
 +
 +LinkDelegation::ScopedUserClick::ScopedUserClick(const Event& click,
@@ -986,10 +1176,10 @@ index 0000000000000..4cfa9a2b96de3
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/link_delegation.h b/third_party/blink/renderer/core/html/link_delegation.h
 new file mode 100644
-index 0000000000000..2f2c97fb31de5
+index 0000000000000..1ad8eb1499cfa
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/link_delegation.h
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,118 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1030,6 +1220,10 @@ index 0000000000000..2f2c97fb31de5
 +  // Reads the computed style of the target, so the caller brings style up to
 +  // date where it can.
 +  static HTMLElement* DelegationTarget(const Element& area);
++  // The element that `area` names or that script set, if it is a link or an
++  // enabled button. It may not be rendered.
++  // https://arronei.github.io/HTML-Additions/link-delegation/spec/#connected-target
++  static HTMLElement* ConnectedTarget(const Element& area);
 +
 +  // The element whose activation behavior runs for `event`, dispatched at
 +  // `node`: the first click area on the event's path. Called before dispatch,
@@ -1060,6 +1254,16 @@ index 0000000000000..2f2c97fb31de5
 +  static void UpdatePointerStatesInFrameTree(LocalFrame& local_root);
 +  static bool MatchesDelegateHover(const Element&);
 +  static bool MatchesDelegateActive(const Element&);
++
++  // :delegates matches a click area that has a target, by the DOM alone: a
++  // selector can't depend on how the target is styled. The areas that style
++  // has asked about are checked again before each style update that follows a
++  // change to the DOM. That needs the slot assignments to be up to date.
++  static bool MatchesDelegates(const Element&);
++  static bool HasAreasToUpdate(const Document&);
++  static void UpdateAreas(Document&);
++  // The activates attribute of the element was set, changed, or removed.
++  static void ActivatesChanged(Element&);
 +
 +  // Keeps the press and the release of a click that the user makes with a
 +  // pointing device, for the activation behavior of the area it is in.
@@ -1095,7 +1299,7 @@ index 0000000000000..2f2c97fb31de5
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_LINK_DELEGATION_H_
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0de5c4..3628b111d8def 100644
+index 222825f0de5c4..119cb73536549 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -1984,6 +1984,50 @@ a:-webkit-any-link:focus-visible {
@@ -1110,11 +1314,11 @@ index 222825f0de5c4..3628b111d8def 100644
 + * rule isn't in the universal bucket.
 + * TODO: arronei: no rule for a :fullscreen element in an area, which can't be
 + * keyed on a tag or an attribute. */
-+  :where([activates]:not(a, area, button, embed, iframe, input, label, select, textarea, audio[controls], video[controls], img[usemap])) {
++  :where([activates]:delegates) {
 +      cursor: pointer;
 +  }
 +
-+  :where([activates=""]) {
++  :where([activates]:delegates [activates]:not(:delegates)) {
 +      cursor: auto;
 +  }
 +
@@ -1270,10 +1474,10 @@ index a12f095ba4f7c..d42a66a84a5b5 100644
        data.node_bounds = ComputeNodeBounds(url_element, selected_frame);
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/README.md b/third_party/blink/web_tests/wpt_internal/link-delegation/README.md
 new file mode 100644
-index 0000000000000..760315dbd9c98
+index 0000000000000..3ea7acc896058
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/README.md
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,45 @@
 +# Link delegation: tests
 +
 +Conformance tests for the [Link Delegation spec](../spec/), for browsers that implement it. They test the spec, not the
@@ -1304,9 +1508,10 @@ index 0000000000000..760315dbd9c98
 +| [nesting.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/nesting.html) | Areas inside areas and inside controls, empty and broken attributes, and every kind of circular reference. |
 +| [events.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/events.html) | The click the link gets: when, with which properties, for which events, `preventDefault()`, `stopPropagation()`, `click()`, the middle and right buttons, new tabs, `target`, and focus. |
 +| [rendering.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/rendering.html) | The default cursor, `:delegate-hover`, and `:delegate-active`. |
++| [delegates.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/delegates.html) | `:delegates`: which areas match, by ID and by script, how styles follow the page, and the default cursor of areas with and without a target. |
 +| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/accessibility.html) | The area keeps its role, gets no name, and isn't a tab stop, and the keyboard uses the target. |
 +
-+No subtest passes in a browser without the feature. With the polyfill, 129 of the 147 subtests pass.
++No subtest passes in a browser without the feature. With the polyfill, 129 of the 159 subtests pass.
 +[REQUIREMENTS.md](REQUIREMENTS.md#expected-failures-with-the-polyfill) says why the other 18 don't.
 +
 +## Manual tests
@@ -1320,22 +1525,30 @@ index 0000000000000..760315dbd9c98
 +| [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/link-delegation/tests/manual/assistive-technology-manual.html) | With a screen reader or the accessibility inspector: that a card is exposed as it would be without the attribute, and that the link still is. |
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/link-delegation/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..d5bb9eced3689
+index 0000000000000..102dcf228d00c
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/link-delegation/REQUIREMENTS.md
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,152 @@
 +# Link Delegation: requirements and tests
 +
 +Every testable requirement in [Link Delegation](https://arronei.github.io/HTML-Additions/link-delegation/spec/), section by section, with the subtests that
 +check it: definitions, algorithm steps, the IDL, rendering, accessibility, and the notes that follow from them. The introduction, the alternatives, and the open
 +issues have no rows.
 +
-+How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input, or accessibility queries), **manual** (a person,
-+with a page in [manual/](manual/) or the [native demo](../demo/)).
++How it's checked:
 +
-+Summary: 65 requirements. **61 covered**, **1 partly**, **0 gaps**, **3 untestable**.
++- **automated** (testharness.js, no input)
++- **testdriver** (real mouse and keyboard input, or accessibility queries)
++- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 +
-+Before this work there were 48 subtests. Now there are 147, in seven files. None passes in a browser without the feature, so
++Summary: 71 requirements.
++
++- **67 covered**
++- **1 partly**
++- **0 gaps**
++- **3 untestable**
++
++Before this work there were 48 subtests. Now there are 159, in eight files. None passes in a browser without the feature, so
 +[baseline-passes.json](baseline-passes.json) is empty.
 +
 +| ID | Section | Requirement | Test and subtest | How | Status |
@@ -1393,7 +1606,7 @@ index 0000000000000..d5bb9eced3689
 +| LD-51 | [#idl](https://arronei.github.io/HTML-Additions/link-delegation/spec/#idl) | The setter takes an `HTMLElement` or null, and writes an empty attribute or removes it. | idl.html: "the setter connects a link that has no ID", "the setter throws for an element that is not an HTML element", "the setter converts its value as a nullable HTMLElement" | automated | covered |
 +| LD-52 | [#idl](https://arronei.github.io/HTML-Additions/link-delegation/spec/#idl) | An element that script set is returned only while it is in the area's tree or one around it, and until the attribute changes. | idl.html: "shadow trees limit which element is returned", "an element that script set and that is removed is not returned", "changing the attribute disconnects an element that script set" | automated | covered |
 +| LD-53 | [#idl](https://arronei.github.io/HTML-Additions/link-delegation/spec/#idl) | [CEReactions]. | idl.html: "the setter runs custom element reactions" | automated | covered |
-+| LD-54 | [#rendering](https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering) | The default style sheet: a pointer in an area, and `auto` in an empty one and in the parts that don't delegate. | rendering.html: "the default cursor", "the default cursor on the parts that do not delegate", "controls keep their cursors" | automated | covered |
++| LD-54 | [#rendering](https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering) | The default style sheet: a pointer in an area with a target, and `auto` in the parts that don't delegate, such as an inner area without a target. | delegates.html: "the default cursor is a pointer only in an area with a target"; rendering.html: "the default cursor", "the default cursor on the parts that do not delegate", "controls keep their cursors" | automated | covered |
 +| LD-55 | [#rendering](https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering) | They are default styles, and an area has no box or layout of its own. | rendering.html: "the page can change the cursor", "an area looks like any other element" | automated | covered |
 +| LD-56 | [#pseudo-classes](https://arronei.github.io/HTML-Additions/link-delegation/spec/#pseudo-classes) | `:delegate-hover` matches the target while the pointer is on a node whose area has it as its target, for links and buttons. | rendering.html: ":delegate-hover", ":delegate-hover follows the innermost area" | testdriver | covered |
 +| LD-57 | [#pseudo-classes](https://arronei.github.io/HTML-Additions/link-delegation/spec/#pseudo-classes) | It follows changes to the area and the target. | rendering.html: ":delegate-hover changes with the target while the pointer stays" | testdriver | covered |
@@ -1405,6 +1618,12 @@ index 0000000000000..d5bb9eced3689
 +| LD-63 | [#accessibility](https://arronei.github.io/HTML-Additions/link-delegation/spec/#accessibility) | It isn't exposed as clickable or as related to the target. A click from assistive technology is delegated. | manual/assistive-technology-manual.html | manual | covered |
 +| LD-64 | [#security-privacy](https://arronei.github.io/HTML-Additions/link-delegation/spec/#security-privacy) | An ID finds no target in another tree. | idl.html: "shadow trees limit which element is returned"; delegation.html: "an area in a shadow tree" | automated, testdriver | covered |
 +| LD-65 | [#security-privacy](https://arronei.github.io/HTML-Additions/link-delegation/spec/#security-privacy) | The sanitizer's default configuration removes the attribute. | idl.html: "the default sanitizer removes the attribute" | automated | covered |
++| LD-66 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | `:delegates` matches a click area with a connected target, and not the target or what is in the area. | delegates.html: ":delegates matches an area with a target, and not what is in it", ":delegates in a shadow tree" | automated | covered |
++| LD-67 | [#connected-target](https://arronei.github.io/HTML-Additions/link-delegation/spec/#connected-target) | A connected target is a link with an `href` or an enabled button, found by the ID or set by script. | delegates.html: ":delegates does not match an area without a target", ":delegates matches an area that script connected" | automated | covered |
++| LD-68 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It doesn't match an element that isn't a click area. | delegates.html: ":delegates does not match an element that is not a click area" | automated | covered |
++| LD-69 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It doesn't depend on how the target is styled. | delegates.html: ":delegates does not depend on how the target is styled" | automated | covered |
++| LD-70 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | Style follows a change to the page at the next update of the rendering at the latest. | delegates.html: "styles for :delegates follow changes to the page", "styles for :delegates follow a button that is disabled", "styles for :delegates follow a change made in a requestAnimationFrame callback in the same frame", "asking matches() between a change and the next frame does not keep the old style" | automated | covered |
++| LD-71 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It is a pseudo-class with no arguments. | delegates.html: ":delegates parses" | automated | covered |
 +
 +## Changes to existing subtests
 +
@@ -1413,16 +1632,17 @@ index 0000000000000..d5bb9eced3689
 +
 +## Expected failures with the polyfill
 +
-+129 of 147 subtests pass with the polyfill. The 18 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
-+[reference model](#mutation-check) passes all of them, the first one by handing listeners a stand-in for the event.
++129 of 159 subtests pass with the polyfill. The 30 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
++[reference model](#mutation-check) passes 18 of them, all but those for `:delegates`, which are newer than it, the first one by handing listeners a stand-in for the event.
 +
 +**Limit of script** (1): no script could make it so.
 +
 +- events.html "a click by the user stays trusted": an event that script dispatches is never trusted.
 +
-+**Polyfill gap** (15): script could do it, and the polyfill doesn't.
++**Polyfill gap** (25): script could do it, and the polyfill doesn't.
 +
 +- rendering.html ":delegate-hover", ":delegate-active", ":delegate-hover follows the innermost area", ":delegate-hover changes with the target while the pointer stays", ":delegate-active follows the press", and "the pseudo-classes parse": the polyfill sets attributes instead. Style sheets and selectors could be rewritten.
++- delegates.html, all 12: the polyfill has no `:delegates`, and gives the pointer to an area whose ID is wrong.
 +- events.html "stopping propagation does not stop the delegation", "a click that is stopped at the window is delegated", and "clicks that do not bubble": the polyfill works in a listener on `window`, which these clicks don't reach. It could wrap `stopPropagation()` and `dispatchEvent()`.
 +- buttons.html "the button, not the press in the area, closes the popover", "selecting text in the area leaves the popover open", and "a press and a release that are not both in the area leave the popover open": the browser closes the popover at the press or the release, and the polyfill then sends no click to the button. It could open the popover again.
 +- delegation.html "a ::scroll-button() in the area keeps its click": the browser reports a click on the scroller. Its place on the page could be compared.
@@ -1434,8 +1654,8 @@ index 0000000000000..d5bb9eced3689
 +
 +## Mutation check
 +
-+The polyfill can't do everything, so the wrong implementations are variants of a reference model that can: a script, loaded by no page here, that passes all 147
-+subtests.
++The polyfill can't do everything, so the wrong implementations are variants of a reference model that can: a script, loaded by no page here, that passed all 147
++subtests before delegates.html. That file was checked with a stand-in for the selector, and has no wrong implementations here yet.
 +
 +113 wrong implementations, all caught. With two of them, `activate-only` and `no-modifiers`, a link leads the page away from its tests, which stops the run of events.html (and of
 +delegation.html). The names are those in the model, which is kept outside this repository.
@@ -1745,6 +1965,175 @@ index 0000000000000..aba1fcf84c5d9
 +    await press($('area'));
 +    assert_equals(clicks.length, 1, 'a click goes to the button (#activation)');
 +  }, 'a middle click is not delegated to a button');
++</script>
+diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/delegates.html b/third_party/blink/web_tests/wpt_internal/link-delegation/delegates.html
+new file mode 100644
+index 0000000000000..037b3ddd4a674
+--- /dev/null
++++ b/third_party/blink/web_tests/wpt_internal/link-delegation/delegates.html
+@@ -0,0 +1,163 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Link delegation: :delegates</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/delegation.js"></script>
++<body>
++<script>
++  'use strict';
++
++  const SPEC = '(#the-delegates-pseudo-class)';
++  // Throws in a browser that doesn't know the selector, so every test that uses it fails there.
++  const delegates = (element) => element.matches(':delegates');
++  const cursor = (element) => getComputedStyle(element).cursor;
++
++  test(() => {
++    assert_true(CSS.supports('selector(:delegates)'), `:delegates ${SPEC}`);
++    assert_true(CSS.supports('selector(tr:not(:delegates):has(:delegates))'), `in :not() and :has() ${SPEC}`);
++    assert_false(CSS.supports('selector(:delegates())'), `it takes no argument ${SPEC}`);
++    assert_false(CSS.supports('selector(::delegates)'), `it is not a pseudo-element ${SPEC}`);
++  }, ':delegates parses');
++
++  test((t) => {
++    const $ = fixture(t, `<div id="link" activates="a"><b id="in">B</b></div><p id="button" activates="b">P</p><p id="none">P</p>
++      <a id="a" href="#a">A</a><button type="button" id="b">B</button>`);
++    assert_true(delegates($('link')), `an area for a link ${SPEC}`);
++    assert_true(delegates($('button')), `an area for a button ${SPEC}`);
++    assert_false(delegates($('in')), `an element in an area ${SPEC}`);
++    assert_false(delegates($('none')), `an element without the attribute ${SPEC}`);
++    assert_false(delegates($('a')), `the target ${SPEC}`);
++  }, ':delegates matches an area with a target, and not what is in it');
++
++  test((t) => {
++    const $ = fixture(t, `<p id="works" activates="a">P</p><p id="empty" activates="">P</p><p id="missing" activates="nowhere">P</p><p id="text" activates="t">P</p>
++      <p id="hrefless" activates="h">P</p><p id="disabled" activates="d">P</p><p id="fieldset" activates="f">P</p><p id="area" activates="works">P</p>
++      <i id="t">T</i><a id="h">H</a><button type="button" id="d" disabled>D</button><fieldset disabled><button type="button" id="f">F</button></fieldset>
++      <a id="a" href="#a">A</a>`);
++    assert_true(delegates($('works')), `precondition: an area for a link ${SPEC}`);
++    for (const [id, what] of Object.entries({ empty: 'an empty attribute', missing: 'an ID that nothing has', text: 'the ID of other content',
++      hrefless: 'a link with no href', disabled: 'a disabled button', fieldset: 'a button in a disabled fieldset', area: 'another area' })) {
++      assert_false(delegates($(id)), `${what} (#connected-target)`);
++    }
++  }, ':delegates does not match an area without a target');
++
++  test((t) => {
++    const $ = fixture(t, `<p id="works" activates="a">P</p><a id="link" href="#l" activates="a">L</a><a id="bare" activates="a">N</a><input id="field" activates="a">
++      <button type="button" id="button" activates="a"><b id="in-button" activates="a">B</b></button><label><b id="in-label" activates="a">L</b></label>
++      <div id="editor" contenteditable activates="a"><p id="in-editor" activates="a">E</p><p id="island" contenteditable="false" activates="a">I</p></div>
++      <details id="details" activates="a"><summary id="summary" activates="a">S</summary></details><a id="a" href="#a">A</a>`);
++    for (const id of ['works', 'island', 'details']) assert_true(delegates($(id)), `#${id} is a click area (#click-area)`);
++    for (const id of ['link', 'bare', 'field', 'button', 'in-button', 'in-label', 'editor', 'in-editor', 'summary']) {
++      assert_false(delegates($(id)), `#${id} is not a click area (#click-area)`);
++    }
++  }, ':delegates does not match an element that is not a click area');
++
++  test((t) => {
++    const $ = fixture(t, '<p id="area">P</p><a href="#a">A</a>');
++    const link = $('area').nextElementSibling;
++    assert_false(delegates($('area')), `precondition: no attribute ${SPEC}`);
++    $('area').activatesElement = link;
++    assert_equals($('area').getAttribute('activates'), '', 'the attribute is empty (#idl)');
++    assert_true(delegates($('area')), `script connected a link ${SPEC}`);
++    assert_equals(cursor($('area')), 'pointer', 'so the area has a pointer (#rendering)');
++    $('area').activatesElement = null;
++    assert_false(delegates($('area')), `script disconnected it ${SPEC}`);
++    assert_not_equals(cursor($('area')), 'pointer', 'and the pointer is gone (#rendering)');
++  }, ':delegates matches an area that script connected');
++
++  test((t) => {
++    const $ = fixture(t, `<p id="none" activates="n">P</p><p id="hidden" activates="h">P</p><p id="inert" activates="i">P</p>
++      <a id="n" href="#n" style="display: none">N</a><a id="h" href="#h" style="visibility: hidden">H</a><a id="i" href="#i" inert>I</a>`);
++    for (const id of ['none', 'hidden', 'inert']) assert_true(delegates($(id)), `#${id}: how the target is styled doesn't count ${SPEC}`);
++  }, ':delegates does not depend on how the target is styled');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="outer"></div><p id="same" activates="a">P</p><a id="a" href="#a">A</a>');
++    const root = $('outer').attachShadow({ mode: 'open' });
++    root.innerHTML = '<p id="other" activates="a">P</p><p id="own" activates="s">P</p><a id="s" href="#s">S</a>';
++    assert_true(delegates($('same')), `a target in the same tree ${SPEC}`);
++    assert_false(delegates(root.getElementById('other')), `an ID in another tree ${SPEC}`);
++    assert_true(delegates(root.getElementById('own')), `a target in the same shadow tree ${SPEC}`);
++  }, ':delegates in a shadow tree');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<style>#row { color: rgb(1, 2, 3); } #row:delegates { color: rgb(4, 5, 6); } #row:delegates > i { color: rgb(7, 8, 9); }
++      #wrap { color: rgb(0, 0, 0); } #wrap:has(:delegates) { color: rgb(10, 11, 12); }</style><div id="place"></div>
++      <div id="wrap"><div id="row" activates="a"><i id="cell">C</i></div></div>`);
++    const state = async () => { await rendered(); return ['row', 'cell', 'wrap'].map((id) => getComputedStyle($(id)).color.match(/\d+/)[0]).join(); };
++    const on = '4,7,10';
++    const off = '1,1,0';
++    assert_equals(await state(), off, `there is no link yet ${SPEC}`);
++    const link = document.createElement('a');
++    link.href = '#a';
++    link.id = 'a';
++    $('place').append(link);
++    assert_equals(await state(), on, `a link is added ${SPEC}`);
++    link.removeAttribute('href');
++    assert_equals(await state(), off, `it loses its href ${SPEC}`);
++    link.href = '#a';
++    assert_equals(await state(), on, `and gets it back ${SPEC}`);
++    link.id = 'z';
++    assert_equals(await state(), off, `its ID changes ${SPEC}`);
++    $('row').setAttribute('activates', 'z');
++    assert_equals(await state(), on, `the attribute names the new ID ${SPEC}`);
++    link.remove();
++    assert_equals(await state(), off, `the link is removed ${SPEC}`);
++    $('row').activatesElement = link;
++    $('place').append(link);
++    assert_equals(await state(), on, `script connects it ${SPEC}`);
++    $('row').removeAttribute('activates');
++    assert_equals(await state(), off, `the attribute is removed ${SPEC}`);
++  }, 'styles for :delegates follow changes to the page');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<style>#p { block-size: 10px; } #p:delegates { block-size: 20px; }</style><p id="p" activates="a">P</p><a id="a" href="#a">A</a>`);
++    await rendered();
++    assert_equals($('p').offsetHeight, 20, `precondition: an area with a target ${SPEC}`);
++    const sizes = [];
++    const observer = new ResizeObserver(([entry]) => sizes.push(entry.contentRect.height));
++    t.add_cleanup(() => observer.disconnect());
++    observer.observe($('p'));
++    await rendered();
++    assert_array_equals(sizes, [20], 'precondition: the first size is reported');
++    // Nothing here asks for style, so the frame that follows this callback has to find the change.
++    await new Promise((resolve) => requestAnimationFrame(() => { $('a').removeAttribute('href'); resolve(new Promise((next) => requestAnimationFrame(next))); }));
++    assert_array_equals(sizes, [20, 10], `the same frame is laid out without the target ${SPEC}`);
++  }, 'styles for :delegates follow a change made in a requestAnimationFrame callback in the same frame');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<style>#p { color: rgb(1, 2, 3); } #p:delegates { color: rgb(4, 5, 6); }</style><p id="p" activates="a">P</p><a id="a" href="#a">A</a>`);
++    await rendered();
++    $('a').removeAttribute('href');
++    assert_false(delegates($('p')), `matches() after the change ${SPEC}`);
++    await rendered();
++    assert_equals(getComputedStyle($('p')).color, 'rgb(1, 2, 3)', `the style is updated too ${SPEC}`);
++  }, 'asking matches() between a change and the next frame does not keep the old style');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<style>#p:delegates { color: rgb(4, 5, 6); }</style><p id="p" activates="b">P</p><fieldset id="f"><button type="button" id="b">B</button></fieldset>');
++    const matches = async () => { await rendered(); return getComputedStyle($('p')).color === 'rgb(4, 5, 6)'; };
++    assert_true(await matches(), `an area for a button ${SPEC}`);
++    $('b').disabled = true;
++    assert_false(await matches(), `the button is disabled ${SPEC}`);
++    $('b').disabled = false;
++    assert_true(await matches(), `and enabled ${SPEC}`);
++    $('f').disabled = true;
++    assert_false(await matches(), `its fieldset is disabled ${SPEC}`);
++  }, 'styles for :delegates follow a button that is disabled');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<div id="outer" activates="a"><b id="text">T</b><p id="broken" activates="nowhere">B</p><p id="inner" activates="b">I</p></div>
++      <p id="alone" activates="nowhere">P</p><p id="late" activates="c">P</p><a id="a" href="#a">A</a><button type="button" id="b">B</button>`);
++    assert_equals(cursor($('text')), 'pointer', 'in an area with a target (#rendering)');
++    assert_equals(cursor($('inner')), 'pointer', 'in an inner area with a target (#rendering)');
++    assert_equals(cursor($('broken')), 'auto', 'in an inner area whose ID is wrong (#rendering)');
++    assert_equals(cursor($('alone')), 'auto', 'in an area whose ID is wrong (#rendering)');
++    assert_equals(cursor($('late')), 'auto', 'in an area whose target is not there yet (#rendering)');
++    $('a').insertAdjacentHTML('afterend', '<a id="c" href="#c">C</a>');
++    await rendered();
++    assert_equals(cursor($('late')), 'pointer', 'when it is there (#rendering)');
++  }, 'the default cursor is a pointer only in an area with a target');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html b/third_party/blink/web_tests/wpt_internal/link-delegation/delegation.html
 new file mode 100644

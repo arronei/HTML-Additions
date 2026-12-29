@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=rating-input), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2026-12-26: it applied, built, and passed 234 of 234 tests |
+| Status | Verified 2026-12-29: it applied, built, and passed 234 of 234 tests |
 | Runtime flag | `RatingInput,ClearableAttribute` |
 
 ## Checks
@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 234/234 proposal tests; web_tests: All 31 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 334 tests ran as expected, 6 didn't: 6 of them also fail without the feature. The patch's own tests ran again on 2026-12-26, in this build and in the Default one, after a fix in the test files. Chromium's tests ran on the version before; the engine code is the same. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 303 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Passed: 334 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 303 tests ran as expected, 6 didn't: 5 of them also fail without the feature. New failures: external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

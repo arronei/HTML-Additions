@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/toggle-button`.
 
-Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 25 tests: 23 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/toggle-button/manual/appearance-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/toggle-button/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/toggle-button/manual/appearance-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>23 passed</summary>
 
@@ -30,18 +30,18 @@ Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `toggle-button/tests/reftests/mixed-pressed.html` (1/1 subtests)
 - `toggle-button/tests/reftests/mixed.html` (1/1 subtests)
 - `toggle-button/tests/reftests/pressed.html` (1/1 subtests)
+- `wpt_internal/toggle-button/reftests/disabled-pressed.html`
 - `wpt_internal/toggle-button/reftests/mixed.html`
 - `wpt_internal/toggle-button/reftests/disabled-mixed-pressed.html`
-- `wpt_internal/toggle-button/reftests/disabled-pressed.html`
 - `wpt_internal/toggle-button/reftests/disabled-mixed.html`
-- `wpt_internal/toggle-button/reftests/pressed.html`
 - `wpt_internal/toggle-button/reftests/mixed-pressed.html`
-- `wpt_internal/toggle-button/edge-cases.html`
+- `wpt_internal/toggle-button/reftests/pressed.html`
 - `wpt_internal/toggle-button/idl.html`
-- `wpt_internal/toggle-button/toggle.html`
 - `wpt_internal/toggle-button/accessibility.html`
-- `wpt_internal/toggle-button/groups.html`
+- `wpt_internal/toggle-button/toggle.html`
 - `wpt_internal/toggle-button/forms.html`
+- `wpt_internal/toggle-button/groups.html`
+- `wpt_internal/toggle-button/edge-cases.html`
 
 </details>
 
@@ -51,7 +51,7 @@ Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 121 tests: 117 passed, 2 skipped, 2 known failures.
 
@@ -93,123 +93,123 @@ Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 <details markdown="1"><summary>117 passed</summary>
 
+- `wpt_internal/toggle-button/idl.html`
+- `wpt_internal/toggle-button/groups.html`
 - `wpt_internal/toggle-button/accessibility.html`
+- `wpt_internal/toggle-button/forms.html`
+- `wpt_internal/toggle-button/toggle.html`
+- `wpt_internal/toggle-button/edge-cases.html`
+- `wpt_internal/toggle-button/reftests/pressed.html`
 - `wpt_internal/toggle-button/reftests/disabled-mixed-pressed.html`
 - `wpt_internal/toggle-button/reftests/disabled-pressed.html`
-- `wpt_internal/toggle-button/reftests/disabled-mixed.html`
-- `wpt_internal/toggle-button/reftests/mixed-pressed.html`
 - `wpt_internal/toggle-button/reftests/mixed.html`
-- `wpt_internal/toggle-button/reftests/pressed.html`
-- `wpt_internal/toggle-button/idl.html`
-- `wpt_internal/toggle-button/forms.html`
-- `wpt_internal/toggle-button/edge-cases.html`
-- `wpt_internal/toggle-button/toggle.html`
-- `wpt_internal/toggle-button/groups.html`
-- `external/wpt/html-aam/roles-generic.html`
-- `external/wpt/html-aam/roles.html`
-- `external/wpt/html-aam/roles-generic.tentative.html`
-- `external/wpt/html-aam/hidden-names.html`
-- `external/wpt/html-aam/roles-contextual.tentative.html`
+- `wpt_internal/toggle-button/reftests/mixed-pressed.html`
+- `wpt_internal/toggle-button/reftests/disabled-mixed.html`
+- `external/wpt/html-aam/roles-contextual.html`
 - `external/wpt/html-aam/optgroup-name.tentative.html`
+- `external/wpt/html-aam/hidden-names.html`
+- `external/wpt/html-aam/area-role.html`
+- `external/wpt/html-aam/roles.html`
 - `external/wpt/html-aam/names.html`
+- `external/wpt/html-aam/roles-generic.html`
+- `external/wpt/html-aam/figure-name-no-figcaption.tentative.html`
+- `external/wpt/html-aam/img-src-srcset-roles.tentative.html`
+- `external/wpt/html-aam/optgroup-role.tentative.html`
+- `external/wpt/html-aam/roles-contextual.tentative.html`
+- `external/wpt/html-aam/table-roles.html`
+- `external/wpt/html-aam/dir-role.tentative.html`
+- `external/wpt/html-aam/roles-generic.tentative.html`
+- `external/wpt/html-aam/roles-dynamic-switch.window.html`
+- `external/wpt/html-aam/summary.html`
 - `external/wpt/html-aam/aside-in-prefixed-article.html`
 - `external/wpt/html-aam/roles-minimum.tentative.html`
-- `external/wpt/html-aam/dir-role.tentative.html`
-- `external/wpt/html-aam/roles-contextual.html`
-- `external/wpt/html-aam/accname-computation-by-element/area.html`
-- `external/wpt/html-aam/accname-computation-by-element/tr-td-th.tentative.html`
-- `external/wpt/html-aam/accname-computation-by-element/table.html`
-- `external/wpt/html-aam/accname-computation-by-element/fieldset.html`
-- `external/wpt/html-aam/accname-computation-by-element/input-button-submit-reset.html`
-- `external/wpt/html-aam/accname-computation-by-element/button.html`
-- `external/wpt/html-aam/accname-computation-by-element/img.html`
-- `external/wpt/html-aam/accname-computation-by-element/inputs-with-placeholders.html`
-- `external/wpt/html-aam/accname-computation-by-element/section-and-grouping-elements.html`
 - `external/wpt/html-aam/accname-computation-by-element/a.html`
 - `external/wpt/html-aam/accname-computation-by-element/summary.html`
+- `external/wpt/html-aam/accname-computation-by-element/table.html`
+- `external/wpt/html-aam/accname-computation-by-element/area.html`
+- `external/wpt/html-aam/accname-computation-by-element/input-button-submit-reset.html`
+- `external/wpt/html-aam/accname-computation-by-element/inputs-with-placeholders.html`
+- `external/wpt/html-aam/accname-computation-by-element/img.html`
 - `external/wpt/html-aam/accname-computation-by-element/figure.html`
-- `external/wpt/html-aam/accname-computation-by-element/output.html`
-- `external/wpt/html-aam/accname-computation-by-element/iframe.html`
 - `external/wpt/html-aam/accname-computation-by-element/input-image.html`
+- `external/wpt/html-aam/accname-computation-by-element/fieldset.html`
+- `external/wpt/html-aam/accname-computation-by-element/section-and-grouping-elements.html`
+- `external/wpt/html-aam/accname-computation-by-element/button.html`
+- `external/wpt/html-aam/accname-computation-by-element/tr-td-th.tentative.html`
+- `external/wpt/html-aam/accname-computation-by-element/iframe.html`
+- `external/wpt/html-aam/accname-computation-by-element/output.html`
 - `external/wpt/html-aam/accname-computation-by-element/phrasing-elements.html`
-- `external/wpt/html-aam/area-role.html`
-- `external/wpt/html-aam/summary.html`
-- `external/wpt/html-aam/figure-name-no-figcaption.tentative.html`
-- `external/wpt/html-aam/optgroup-role.tentative.html`
-- `external/wpt/html-aam/roles-dynamic-switch.window.html`
-- `external/wpt/html-aam/img-src-srcset-roles.tentative.html`
-- `external/wpt/html-aam/table-roles.html`
 - `external/wpt/html-aam/heading/invalid-nesting.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
 - `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
 - `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
 - `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
 - `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-2.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-event-realm.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/form-attribute-detach-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
 - `external/wpt/html/semantics/forms/resetting-a-form/reset-form.html`
 - `external/wpt/html/semantics/forms/resetting-a-form/reset-event.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-event-realm.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-2.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/form-attribute-detach-crash.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
+- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children-jssubmit.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-events.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
 - `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
 
 </details>
 
@@ -219,7 +219,7 @@ Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 107 tests: 105 passed, 2 known failures.
 
@@ -259,111 +259,111 @@ Ran 2026-12-26 23:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 <details markdown="1"><summary>105 passed</summary>
 
-- `external/wpt/html-aam/aside-in-prefixed-article.html`
-- `external/wpt/html-aam/roles-minimum.tentative.html`
-- `external/wpt/html-aam/area-role.html`
-- `external/wpt/html-aam/dir-role.tentative.html`
-- `external/wpt/html-aam/roles-generic.html`
-- `external/wpt/html-aam/optgroup-name.tentative.html`
-- `external/wpt/html-aam/roles-dynamic-switch.window.html`
-- `external/wpt/html-aam/heading/invalid-nesting.html`
-- `external/wpt/html-aam/figure-name-no-figcaption.tentative.html`
-- `external/wpt/html-aam/accname-computation-by-element/inputs-with-placeholders.html`
-- `external/wpt/html-aam/accname-computation-by-element/iframe.html`
-- `external/wpt/html-aam/accname-computation-by-element/table.html`
-- `external/wpt/html-aam/accname-computation-by-element/summary.html`
-- `external/wpt/html-aam/accname-computation-by-element/output.html`
-- `external/wpt/html-aam/accname-computation-by-element/area.html`
-- `external/wpt/html-aam/accname-computation-by-element/section-and-grouping-elements.html`
-- `external/wpt/html-aam/accname-computation-by-element/a.html`
-- `external/wpt/html-aam/accname-computation-by-element/img.html`
-- `external/wpt/html-aam/accname-computation-by-element/fieldset.html`
-- `external/wpt/html-aam/accname-computation-by-element/figure.html`
-- `external/wpt/html-aam/accname-computation-by-element/phrasing-elements.html`
-- `external/wpt/html-aam/accname-computation-by-element/tr-td-th.tentative.html`
-- `external/wpt/html-aam/accname-computation-by-element/input-image.html`
-- `external/wpt/html-aam/accname-computation-by-element/input-button-submit-reset.html`
-- `external/wpt/html-aam/accname-computation-by-element/button.html`
-- `external/wpt/html-aam/roles-generic.tentative.html`
-- `external/wpt/html-aam/roles-contextual.tentative.html`
-- `external/wpt/html-aam/names.html`
-- `external/wpt/html-aam/roles.html`
-- `external/wpt/html-aam/roles-contextual.html`
-- `external/wpt/html-aam/summary.html`
-- `external/wpt/html-aam/optgroup-role.tentative.html`
-- `external/wpt/html-aam/hidden-names.html`
-- `external/wpt/html-aam/table-roles.html`
-- `external/wpt/html-aam/img-src-srcset-roles.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-event-realm.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-form.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-2.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-event.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/form-attribute-detach-crash.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
 - `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
 - `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
-- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-setcustomvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits.html`
+- `external/wpt/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-activate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validity.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-children.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-events.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-untrusted-key-event.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-menu-historical.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-checkvalidity.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-activate-keyup-prevented.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-events.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-willvalidate-readonly-attribute.html`
 - `external/wpt/html/semantics/forms/the-button-element/button-submit-remove-children-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-button-element/button-type.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/form-attribute-detach-crash.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-event.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-event-realm.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-2.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-form.html`
+- `external/wpt/html/semantics/forms/the-button-element/active-onblur.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validationmessage.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-validation.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html`
+- `external/wpt/html/semantics/forms/the-button-element/button-labels.html`
+- `external/wpt/html-aam/optgroup-name.tentative.html`
+- `external/wpt/html-aam/heading/invalid-nesting.html`
+- `external/wpt/html-aam/table-roles.html`
+- `external/wpt/html-aam/accname-computation-by-element/output.html`
+- `external/wpt/html-aam/accname-computation-by-element/input-image.html`
+- `external/wpt/html-aam/accname-computation-by-element/section-and-grouping-elements.html`
+- `external/wpt/html-aam/accname-computation-by-element/summary.html`
+- `external/wpt/html-aam/accname-computation-by-element/button.html`
+- `external/wpt/html-aam/accname-computation-by-element/iframe.html`
+- `external/wpt/html-aam/accname-computation-by-element/figure.html`
+- `external/wpt/html-aam/accname-computation-by-element/tr-td-th.tentative.html`
+- `external/wpt/html-aam/accname-computation-by-element/img.html`
+- `external/wpt/html-aam/accname-computation-by-element/input-button-submit-reset.html`
+- `external/wpt/html-aam/accname-computation-by-element/inputs-with-placeholders.html`
+- `external/wpt/html-aam/accname-computation-by-element/table.html`
+- `external/wpt/html-aam/accname-computation-by-element/a.html`
+- `external/wpt/html-aam/accname-computation-by-element/phrasing-elements.html`
+- `external/wpt/html-aam/accname-computation-by-element/fieldset.html`
+- `external/wpt/html-aam/accname-computation-by-element/area.html`
+- `external/wpt/html-aam/roles-contextual.html`
+- `external/wpt/html-aam/roles-minimum.tentative.html`
+- `external/wpt/html-aam/figure-name-no-figcaption.tentative.html`
+- `external/wpt/html-aam/aside-in-prefixed-article.html`
+- `external/wpt/html-aam/roles-dynamic-switch.window.html`
+- `external/wpt/html-aam/roles-contextual.tentative.html`
+- `external/wpt/html-aam/roles.html`
+- `external/wpt/html-aam/dir-role.tentative.html`
+- `external/wpt/html-aam/hidden-names.html`
+- `external/wpt/html-aam/names.html`
+- `external/wpt/html-aam/img-src-srcset-roles.tentative.html`
+- `external/wpt/html-aam/roles-generic.tentative.html`
+- `external/wpt/html-aam/area-role.html`
+- `external/wpt/html-aam/optgroup-role.tentative.html`
+- `external/wpt/html-aam/roles-generic.html`
+- `external/wpt/html-aam/summary.html`
 
 </details>
 

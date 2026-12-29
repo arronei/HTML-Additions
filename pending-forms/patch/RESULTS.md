@@ -4,38 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 16 tests ran as expected. 2 didn't, singlesubmit.html and submitting.html, because Chromium's own test server sends the headers of a slow answer at once; the same checks pass in the proposal's tests.
+**Passed**: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: All 19 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/pending-forms`.
 
-Ran 2026-12-29 19:30 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-29 20:05 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-35 tests: 33 passed, 2 failed.
+37 tests: 37 passed.
 
-### Didn't pass or didn't run
-
-- `wpt_internal/pending-forms/singlesubmit.html`: **failed** (FAIL). Fails only on Chromium's own test server, which sends the headers of a slow answer at once, so the navigation is over when the test looks. The same checks pass in the proposal's tests, whose server holds back the whole answer.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FATAL:third_party/blink/renderer/core/navigation_api/navigation_api.cc:798] Check failed: !ongoing_api_method_tracker_.
-  #6 blink::NavigationApi::DispatchNavigateEvent()
-  #7 blink::History::StateObjectAdded()
-  #8 blink::History::pushState()
-  #9 blink::(anonymous namespace)::v8_history::PushStateOperationCallback()</pre>
-
-  </details>
-- `wpt_internal/pending-forms/submitting.html`: **failed** (FAIL). Fails only on Chromium's own test server, which sends the headers of a slow answer at once, so the navigation is over when the test looks. The same checks pass in the proposal's tests, whose server holds back the whole answer.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FATAL:third_party/blink/renderer/core/navigation_api/navigation_api.cc:798] Check failed: !ongoing_api_method_tracker_.
-  #6 blink::NavigationApi::DispatchNavigateEvent()
-  #7 blink::History::StateObjectAdded()
-  #8 blink::History::pushState()
-  #9 blink::(anonymous namespace)::v8_history::PushStateOperationCallback()</pre>
-
-  </details>
-
-<details markdown="1"><summary>33 passed</summary>
+<details markdown="1"><summary>37 passed</summary>
 
 - `pending-forms/tests/algorithm.html` (17/17 subtests)
 - `pending-forms/tests/blocking.html` (15/15 subtests)
@@ -44,11 +21,12 @@ Ran 2026-12-29 19:30 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `pending-forms/tests/intercept.html` (8/8 subtests)
 - `pending-forms/tests/message.html` (1/1 subtests)
 - `pending-forms/tests/navigation-over.https.html` (10/10 subtests)
+- `pending-forms/tests/real-navigations.https.html` (6/6 subtests)
 - `pending-forms/tests/refused.https.html` (7/7 subtests)
 - `pending-forms/tests/replaced.https.html` (11/11 subtests)
 - `pending-forms/tests/selector.html` (10/10 subtests)
-- `pending-forms/tests/singlesubmit.html` (9/9 subtests)
-- `pending-forms/tests/submitting.html` (12/12 subtests)
+- `pending-forms/tests/singlesubmit.html` (8/8 subtests)
+- `pending-forms/tests/submitting.html` (7/7 subtests)
 - `pending-forms/tests/targets-tab.https.html` (6/6 subtests)
 - `pending-forms/tests/targets.https.html` (17/17 subtests)
 - `pending-forms/tests/time-limit-start.html` (6/6 subtests)
@@ -62,9 +40,12 @@ Ran 2026-12-29 19:30 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `wpt_internal/pending-forms/intercept.html`
 - `wpt_internal/pending-forms/message.html`
 - `wpt_internal/pending-forms/navigation-over.https.html`
+- `wpt_internal/pending-forms/real-navigations.https.html`
 - `wpt_internal/pending-forms/refused.https.html`
 - `wpt_internal/pending-forms/replaced.https.html`
 - `wpt_internal/pending-forms/selector.html`
+- `wpt_internal/pending-forms/singlesubmit.html`
+- `wpt_internal/pending-forms/submitting.html`
 - `wpt_internal/pending-forms/targets-tab.https.html`
 - `wpt_internal/pending-forms/targets.https.html`
 - `wpt_internal/pending-forms/time-limit-start.html`

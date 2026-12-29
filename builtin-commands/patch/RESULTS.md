@@ -4,31 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 207/207 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 9 tests ran as expected. 2 didn't, print.html and pickers.html, because Chromium's own test runner doesn't print, and doesn't click inside a frame of another origin; the same checks pass in the proposal's tests.
+**Passed**: 207/207 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: All 11 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/builtin-commands`.
 
-Ran 2026-12-29 15:50 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-29 20:05 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-21 tests: 19 passed, 2 failed.
+21 tests: 21 passed.
 
-### Didn't pass or didn't run
-
-- `wpt_internal/builtin-commands/pickers.html`: **failed** (TIMEOUT). In Chromium's own test runner the click on a frame of another origin reaches the page around it, and the test waits forever. The same checks pass in the proposal's tests, which run in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Stops after 11 subtests, at &quot;show-picker shows a file picker in a cross-origin frame&quot;.</pre>
-
-  </details>
-- `wpt_internal/builtin-commands/print.html`: **failed** (FAIL). Chromium's own test runner doesn't print, so no beforeprint event comes. The same checks pass in the proposal's tests, which run in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>10 subtests, each:
-    expected 1 but got 0</pre>
-
-  </details>
-
-<details markdown="1"><summary>19 passed</summary>
+<details markdown="1"><summary>21 passed</summary>
 
 - `builtin-commands/tests/copy.https.html` (34/34 subtests)
 - `builtin-commands/tests/details.html` (14/14 subtests)
@@ -47,6 +31,8 @@ Ran 2026-12-29 15:50 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `wpt_internal/builtin-commands/fullscreen.html`
 - `wpt_internal/builtin-commands/idl.html`
 - `wpt_internal/builtin-commands/media.html`
+- `wpt_internal/builtin-commands/pickers.html`
+- `wpt_internal/builtin-commands/print.html`
 - `wpt_internal/builtin-commands/share.optional.https.html`
 - `wpt_internal/builtin-commands/steps.html`
 

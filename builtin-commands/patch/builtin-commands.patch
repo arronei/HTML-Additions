@@ -1,4 +1,4 @@
-From f7f8dba843acde197c35b1ab702f11b5ae10d6b1 Mon Sep 17 00:00:00 2001
+From 940d291fa4e0c09cbf0fb53a36945cf6aefd3c11 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:36:49 -0800
 Subject: [PATCH] [WPI] More built-in commands for button command
@@ -24,6 +24,7 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../renderer_host/render_frame_proxy_host.h   |   1 +
  content/public/test/fake_local_frame.cc       |   2 +
  content/public/test/fake_local_frame.h        |   1 +
+ .../web_test/renderer/web_frame_test_proxy.cc |  22 +-
  .../blink/public/mojom/frame/frame.mojom      |   5 +
  .../public/mojom/frame/remote_frame.mojom     |   7 +
  third_party/blink/renderer/core/dom/element.h |   5 +
@@ -42,6 +43,7 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../core/testing/fake_remote_frame_host.cc    |   2 +
  .../core/testing/fake_remote_frame_host.h     |   1 +
  .../platform/runtime_enabled_features.json5   |  14 +
+ ...remove-iframe-beforeprint-crash-child.html |   6 +-
  .../wpt_internal/builtin-commands/README.md   |  71 +++
  .../builtin-commands/REQUIREMENTS.md          | 390 ++++++++++++++
  .../builtin-commands/baseline-passes.json     |  11 +
@@ -54,14 +56,14 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../manual/accessibility-manual.html          | 149 ++++++
  .../manual/share-print-manual.html            | 132 +++++
  .../wpt_internal/builtin-commands/media.html  | 176 +++++++
- .../builtin-commands/pickers.html             | 139 +++++
+ .../builtin-commands/pickers.html             | 150 ++++++
  .../wpt_internal/builtin-commands/print.html  | 227 ++++++++
  .../builtin-commands/resources/commands.js    | 164 ++++++
  .../builtin-commands/resources/frame.html     |  13 +
  .../share.optional.https.html                 | 254 +++++++++
  .../wpt_internal/builtin-commands/steps.html  | 228 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 44 files changed, 4379 insertions(+), 5 deletions(-)
+ 46 files changed, 4414 insertions(+), 9 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/builtin_commands.cc
  create mode 100644 third_party/blink/renderer/core/html/builtin_commands.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/builtin-commands/README.md
@@ -198,6 +200,58 @@ index f724787d443cd..401edb5428274 100644
    void DidUpdateFramePolicy(const blink::FramePolicy& frame_policy) override;
    void PostMessageEvent(
        const std::optional<blink::RemoteFrameToken>& source_frame_token,
+diff --git a/content/web_test/renderer/web_frame_test_proxy.cc b/content/web_test/renderer/web_frame_test_proxy.cc
+index 66725b8ff1f61..3a2d08379b193 100644
+--- a/content/web_test/renderer/web_frame_test_proxy.cc
++++ b/content/web_test/renderer/web_frame_test_proxy.cc
+@@ -5,6 +5,7 @@
+ #include "content/web_test/renderer/web_frame_test_proxy.h"
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/to_string.h"
+ #include "components/plugins/renderer/plugin_placeholder.h"
+@@ -249,13 +250,28 @@ class TestWebLocalFrameObserver : public blink::WebLocalFrameObserver {
+     // the frame's size.
+     gfx::SizeF page_size_in_pixels(
+         frame_proxy_->GetLocalRootWebFrameWidget()->Size());
+-    if (page_size_in_pixels.IsEmpty()) {
++    if (page_size_in_pixels.IsEmpty() || print_in_progress_) {
+       return;
+     }
+-    blink::WebPrintParams print_params(page_size_in_pixels);
++    // WPI: like PrintRenderFrameHelper::ScriptedPrint() in Chrome, tell the page
++    // before and after printing. The listeners run script, which can remove the
++    // frame and with it delete `this`.
++    print_in_progress_ = true;
++    base::WeakPtr<TestWebLocalFrameObserver> weak_this =
++        weak_ptr_factory_.GetWeakPtr();
+     blink::WebLocalFrame* web_frame = GetWebLocalFrame();
++    web_frame->DispatchBeforePrintEvent(/*print_client=*/nullptr);
++    if (!weak_this) {
++      return;
++    }
++    blink::WebPrintParams print_params(page_size_in_pixels);
+     web_frame->PrintBegin(print_params, blink::WebNode());
+     web_frame->PrintEnd();
++    web_frame->DispatchAfterPrintEvent();
++    if (!weak_this) {
++      return;
++    }
++    print_in_progress_ = false;
+   }
+ 
+   void DidAddMessageToConsole(const blink::WebConsoleMessage& message,
+@@ -310,6 +326,8 @@ class TestWebLocalFrameObserver : public blink::WebLocalFrameObserver {
+ 
+   const raw_ptr<WebFrameTestProxy> frame_proxy_;
+   const raw_ptr<TestRunner> test_runner_;
++  bool print_in_progress_ = false;
++  base::WeakPtrFactory<TestWebLocalFrameObserver> weak_ptr_factory_{this};
+ };
+ 
+ }  // namespace
 diff --git a/third_party/blink/public/mojom/frame/frame.mojom b/third_party/blink/public/mojom/frame/frame.mojom
 index acb61014f755c..ccf934964d773 100644
 --- a/third_party/blink/public/mojom/frame/frame.mojom
@@ -1079,6 +1133,23 @@ index 90770fa9e1fa2..e52cedc49c6eb 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html b/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html
+index f682ec1ee4f47..af3bac0d39716 100644
+--- a/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html
++++ b/third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html
+@@ -20,8 +20,10 @@ let armed = false;
+ function trigger() {
+   if (!armed) return;
+   armed = false;
+-  top.print();
+-  top.finishTest();
++  // The beforeprint listener removes this frame, and then `top` is null.
++  const topWindow = top;
++  topWindow.print();
++  topWindow.finishTest();
+ }
+ 
+ username.addEventListener('input', trigger);
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/README.md b/third_party/blink/web_tests/wpt_internal/builtin-commands/README.md
 new file mode 100644
 index 0000000000000..cb69b07af43ea
@@ -3861,17 +3932,19 @@ index 0000000000000..6f79bfaf5c4c6
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html b/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
 new file mode 100644
-index 0000000000000..cac5aef978e7a
+index 0000000000000..ea40a7000c6b7
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/builtin-commands/pickers.html
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,150 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Built-in commands: show-picker</title>
++<meta name="timeout" content="long">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
 +<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-actions.js"></script>
 +<script src="/resources/testdriver-vendor.js"></script>
 +<script src="resources/commands.js"></script>
 +<body>
@@ -3964,6 +4037,7 @@ index 0000000000000..cac5aef978e7a
 +        document.getElementById('d').addEventListener('command', (event) => commands.push(event.command));
 +        document.querySelector('button').addEventListener('click', () => setTimeout(() =>
 +          parent.postMessage({ commands, origin, active: navigator.userActivation.isActive }, '*')));
++        addEventListener('pointermove', () => parent.postMessage('pointermove', '*'), { once: true });
 +        requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('painted', '*')));
 +      <\/script>`;
 +    const message = () => new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
@@ -3973,6 +4047,14 @@ index 0000000000000..cac5aef978e7a
 +    // The frame can be in another process, where a click reaches it only once both documents have painted.
 +    await painted;
 +    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++    // Then until the browser sends it input: the pointer moves over the frame, which activates nothing, until it says so.
++    let reached = false;
++    message().then((data) => { reached = data === 'pointermove'; });
++    for (let i = 0; i < 50 && !reached; i++) {
++      await new test_driver.Actions().pointerMove(i % 2 ? 10 : -10, 0, { origin: frame }).send();
++      await new Promise((resolve) => t.step_timeout(resolve, 50));
++    }
++    assert_true(reached, 'precondition: pointer input over the frame reaches its document');
 +    const answer = message();
 +    await test_driver.click(frame);
 +    const { commands, origin, active } = await answer;

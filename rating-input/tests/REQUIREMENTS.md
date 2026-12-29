@@ -15,17 +15,17 @@ How it's checked:
 - **reftest** (a page in [reftests/](reftests/) compared with a reference)
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 128 requirements.
+Summary: 135 requirements.
 
-- **107 covered**
+- **114 covered**
 - **1 covered by a proxy** (when `::clear-icon` exists)
 - **14 partly** (the reason is in the row; 12 are manual only, 8 of them because the radios, states, and descriptions
   in the accessibility tree are out of testdriver.js's reach)
 - **0 gaps**
 - **6 untestable** (authoring advice, requirements on authors and servers, and edits to other documents)
 
-The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 234 subtests in 30 files (216 in 12
-testharness.js files and 18 reftests) and two manual tests with 17 steps. **None passes without the feature**, so
+The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 241 subtests in 33 files (221 in 13
+testharness.js files and 20 reftests) and two manual tests with 17 steps. **None passes without the feature**, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 Touch and pen subtests ask testdriver.js for a touch or pen pointer. `tools/run-tests.mjs` sends those as mouse input; Chromium's own
@@ -163,6 +163,13 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | RI-126 | [#security-privacy](https://arronei.github.io/HTML-Additions/rating-input/spec/#security-privacy) | Servers must not assume the submitted value is a valid rating. | — | — | untestable: a requirement on servers |
 | RI-127 | [#more-examples](https://arronei.github.io/HTML-Additions/rating-input/spec/#more-examples) | The review and survey examples. | examples.html: "the first example: four stars out of five, required", "the review example", "the survey example" | testdriver | covered |
 | RI-128 | [#user-interaction](https://arronei.github.io/HTML-Additions/rating-input/spec/#user-interaction) | A click or tap on the symbols, or on the label, focuses the element unless it is disabled, on every platform. | pointer.html: "clicking a symbol selects its rating", "clicking the label focuses the rating without rating", "a click focuses a read-only rating, and not a disabled one" | testdriver | covered |
+| RI-129 | [#the-rating-fill-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-fill-pseudo-element) | `::rating-fill` parses, and a selector names it straight after the input. | rating-fill.html: "::rating-fill parses" | automated | covered |
+| RI-130 | [#the-rating-fill-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-fill-pseudo-element) | It exists in every symbol, also with nothing filled, and inherits `content`, `opacity`, and the font from `::rating-symbol`. | rating-fill.html: "the user agent style sheet for ::rating-fill", "::rating-fill takes author styles and inherits from ::rating-symbol" | automated | covered |
+| RI-131 | [#rendering](https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering) | The default fill color is the `accent-color` of `::rating-symbol`, and the `color` of `::rating-fill` replaces it. | rating-fill.html: "the default color of ::rating-fill is the accent-color of ::rating-symbol"; reftests/rating-fill.html | automated + reftest | covered |
+| RI-132 | [#the-rating-fill-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-fill-pseudo-element) | `content`, `color`, and `opacity` apply to the filled part only; other properties don't, and nothing changes how much is filled. | reftests/rating-fill.html | reftest | covered |
+| RI-133 | [#the-rating-fill-pseudo-element](https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-fill-pseudo-element) | `content` takes a string or an image; any other value is the content of `::rating-symbol`. | reftests/rating-fill-content.html | reftest | covered |
+| RI-134 | [#rendering](https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering) | The filled and empty parts meet and never overlap. | reftests/rating-fill.html (a clear filled part shows no empty symbol under it) | reftest | covered |
+| RI-135 | [#example-rating-fill](https://arronei.github.io/HTML-Additions/rating-input/spec/#example-rating-fill) | The example: solid stars over outlines. | rating-fill.html: "the ::rating-fill example" | automated | covered |
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -183,14 +190,14 @@ what the spec expects, with the section.
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill rating-input`: 175 of 234 subtests pass, and the 59 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 241 subtests pass, and the 66 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
   script call makes it do so for a click.
-- **Polyfill gaps** (52: script could, the polyfill doesn't):
-  - `:preview`, `rating-preview`, `::rating-symbol`, and `::clear-icon` don't exist (38: 11 in styling.html, all 13 in
-    preview.html, 2 in dragging.html, 2 in pointer.html, and 10 reftests).
+- **Polyfill gaps** (59: script could, the polyfill doesn't):
+  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, and `::clear-icon` don't exist (45: 11 in styling.html, all 13 in
+    preview.html, all 5 in rating-fill.html, 2 in dragging.html, 2 in pointer.html, and 12 reftests).
 
     A script would have to parse the page's style sheets itself, replace `matches()`, `CSS.supports()`,
     `getComputedStyle()`, and `cssRules`, and draw from the result. The reference model below does all of that but
@@ -284,8 +291,9 @@ Where the spec leaves a question open, the tests take the reading noted, or stay
 
    Most use a glyph as wide as its share, so both give the same. reftests/fill-default-symbol.html and
    reftests/fill-vertical.html draw half of the default star, which is narrower: there the two agree only when the
-   star is centered in its share, and the spec doesn't say that it is.
-5. **Images.** How an image symbol shows an empty and a filled part (as a mask, or as it is) isn't said. Only that it replaces the star is tested.
+   star is centered in its share, as the spec now says.
+5. **Images.** An image symbol looks the same in the empty and the filled part unless `::rating-fill` has an image of its own; the colors don't apply to
+   it. Only that it replaces the star is tested.
 6. **The box.** The style sheet doesn't reset the border, padding, and background an `input` has by default. The tests set their own.
 7. **Keys** with Ctrl, Alt, or Meta, and Enter (implicit submission) aren't mentioned. Not tested.
 8. **After a drag** ends on a symbol, is there a preview again at once, or only after a move to another rating, as after a click? Not tested.
@@ -294,4 +302,3 @@ Where the spec leaves a question open, the tests take the reading noted, or stay
 11. **A drag that ends on the clear button's slot**, or a press on it that is released on a symbol, in a browser without dragging. Not tested.
 12. **Where a drag starts.** The spec doesn't say that a drag has to start on the symbols, though the finger's does ("a finger that goes down on the symbols") and the example's too. dragging.html "a press that starts
    outside and is released on a symbol changes nothing" takes that reading.
-13. **The empty symbol under the filled part.** Both are drawn, one on top of the other, which shows only at the edges or through a translucent `accent-color`. What a translucent `accent-color` gives isn't said. Not tested.

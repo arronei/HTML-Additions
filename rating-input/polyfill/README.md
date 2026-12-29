@@ -33,7 +33,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom rating-input/polyfil
 ```
 
 All 14 tests pass in Chrome. Without the script tag, all 14 fail. The conformance tests in [tests/](../tests/) run
-with the polyfill: `node tools/run-tests.mjs --polyfill rating-input`, from the repository root. 175 of 234 pass; see
+with the polyfill: `node tools/run-tests.mjs --polyfill rating-input`, from the repository root. 175 of 241 pass; see
 [Expected failures in the conformance tests](#expected-failures-in-the-conformance-tests).
 
 ## Spec-to-code map
@@ -65,7 +65,7 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
 
 ## Where the polyfill differs from the spec
 
-1. **Styling.** There is no `::rating-symbol` or `::clear-icon`. `--rating-symbol` and `--rating-clear-icon` take text only, not `url()` images, and the
+1. **Styling.** There is no `::rating-symbol`, `::rating-fill`, or `::clear-icon`. `--rating-symbol` and `--rating-clear-icon` take text only, not `url()` images, and the
    drawing reads the input's `color`, `accent-color`, font, and `--rating-symbol` only when it redraws: on a value or
    attribute change, a form reset, page load, and a color scheme change. Inline `style` changes and `:hover` or
    `:focus` styles don't redraw it. An `auto` accent color is drawn gold, and forced colors mode isn't handled.
@@ -97,14 +97,14 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
 
 ### Expected failures in the conformance tests
 
-`node tools/run-tests.mjs --polyfill rating-input`: 175 of 234 subtests pass, and the 59 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 241 subtests pass, and the 66 in
 [expected-failures.json](expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
   script call makes it do so for a click.
-- **Polyfill gaps** (52: script could, the polyfill doesn't):
-  - `:preview`, `rating-preview`, `::rating-symbol`, and `::clear-icon` don't exist (38: 11 in styling.html, all 13 in preview.html, 2 in
-    dragging.html, 2 in pointer.html, and 10 reftests). A script would have to parse the page's style sheets itself, replace
+- **Polyfill gaps** (59: script could, the polyfill doesn't):
+  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, and `::clear-icon` don't exist (45: 11 in styling.html, all 13 in preview.html,
+    all 5 in rating-fill.html, 2 in dragging.html, 2 in pointer.html, and 12 reftests). A script would have to parse the page's style sheets itself, replace
     `matches()`, `CSS.supports()`, `getComputedStyle()`, and `cssRules`, and draw from the result. The reference model in
     [REQUIREMENTS.md](../tests/REQUIREMENTS.md#mutation-check) does all of that but
     `cssRules`, so it isn't impossible, but it isn't worth doing in a polyfill. The variables `--rating-symbol`, `--rating-clear-icon`, and
@@ -134,4 +134,4 @@ labels, `required`, `readonly`, `disabled`, and reset keep working, and changes 
 - **Accessibility.** Build the radios in the user agent shadow tree, so they are real children of the group, and
   expose the checked one as focused while the input has focus, as a `<select>` does with its selected option.
 - **Rendering.** `::rating-symbol` is a part-like pseudo-element, like `::file-selector-button`. Draw each symbol
-  twice, the second time clipped to its filled fraction.
+  twice, side by side: once clipped to its empty part, and once, with `::rating-fill` inside it, clipped to its filled part.

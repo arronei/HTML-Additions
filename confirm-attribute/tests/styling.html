@@ -12,13 +12,16 @@
 <style>
   #st-inherit { font-size: 20px; letter-spacing: 3px; font-family: monospace; --st-custom: green; }
   #st-author.danger::confirm { border-radius: 16px; padding: 24px; background-color: rgb(1, 2, 3); }
-  #st-parts-inherit::confirm { letter-spacing: 4px; }
+  #st-parts-inherit::confirm { letter-spacing: 4px; --st-part: blue; }
   #st-parts-inherit::confirm-message { word-spacing: 5px; }
   .parts::confirm-message { font-weight: 700; }
   .parts::confirm-cancel { background-color: rgb(4, 5, 6); justify-self: start; }
   .parts::confirm-accept { background-color: rgb(7, 8, 9); padding-top: 11px; }
   #st-focus::confirm-cancel:focus, #st-focus::confirm-accept:focus { background-color: rgb(10, 11, 12); }
   #st-hidden::confirm-cancel { display: none; }
+  #st-hidden::confirm:focus { background-color: rgb(13, 14, 15); }
+  #st-scroll::confirm-message { max-height: 2em; overflow: auto; }
+  #st-scroll::confirm-cancel:focus { background-color: rgb(10, 11, 12); }
   #st-hidden::confirm-accept:focus { background-color: rgb(10, 11, 12); }
 </style>
 <body>
@@ -49,6 +52,8 @@
       assert_true(CSS.supports(`selector(${part})`), `${part} is a pseudo-element selector (#the-pseudo-elements)`);
       assert_true(CSS.supports(`selector(button.danger${part})`), `${part} with a compound selector before it (#the-pseudo-elements)`);
       assert_true(CSS.supports(`selector(${part}:hover)`), `${part} with a pseudo-class after it (#the-pseudo-elements)`);
+      assert_true(CSS.supports(`selector(${part}::before)`), `${part} with ::before after it (#the-pseudo-elements)`);
+      assert_false(CSS.supports(`selector(${part}:first-child)`), `${part} with a structural pseudo-class (#the-pseudo-elements)`);
       assert_false(CSS.supports(`selector(::confirm${part})`), `${part} can't follow ::confirm (#the-pseudo-elements)`);
     }
   }, 'the pseudo-elements for the message and the buttons parse');
@@ -62,8 +67,8 @@
       assert_equals(style.borderTopStyle, 'solid', 'border: solid (#styling)');
       assert_equals(style.paddingTop, '16px', 'padding: 1em (#styling)');
       assert_equals(style.paddingInlineStart, '16px', 'padding: 1em (#styling)');
-      assert_equals(style.top, '0px', 'inset-block: 0 (#styling)');
-      assert_equals(style.bottom, '0px', 'inset-block: 0 (#styling)');
+      assert_equals(style.top, '0px', 'inset: 0 (#user-agent-styles)');
+      assert_equals(style.bottom, '0px', 'inset: 0 (#user-agent-styles)');
       assert_equals(style.maxInlineSize, 'calc(100% - 38px)', 'max-inline-size: calc(100% - 6px - 2em) (#styling)');
       assert_equals(style.maxBlockSize, 'calc(100% - 38px)', 'max-block-size: calc(100% - 6px - 2em) (#styling)');
       const canvas = document.createElement('div');
@@ -73,6 +78,7 @@
       assert_equals(style.backgroundColor, expected.backgroundColor, 'background-color: Canvas (#styling)');
       assert_equals(style.color, expected.color, 'color: CanvasText (#styling)');
       canvas.remove();
+      assert_equals(style.textAlign, 'start', 'text-align: start, and not the button\'s center (#user-agent-styles)');
       assert_equals(style.display, 'grid', 'display: grid (#user-agent-styles)');
       assert_equals(style.gridTemplateColumns.split(' ').length, 2, 'two columns (#user-agent-styles)');
       assert_equals(style.rowGap, '16px', 'gap: 1em 0.5em (#user-agent-styles)');
@@ -106,7 +112,6 @@
     const $ = fixture(t, `<button type="button" id="st-parts-ua" confirm="Delete?">Delete</button><button type="button" id="st-plain">Plain</button>`);
     await withPromptOpen(t, $('st-parts-ua'), () => {
       const message = getComputedStyle($('st-parts-ua'), '::confirm-message');
-      assert_equals(message.display, 'block', '::confirm-message has display: block (#user-agent-styles)');
       assert_equals(message.whiteSpace, 'pre-line', 'white-space: pre-line (#user-agent-styles)');
       assert_equals(message.gridColumnStart, '1', 'grid-column: 1 / -1 (#user-agent-styles)');
       assert_equals(message.gridColumnEnd, '-1', 'grid-column: 1 / -1 (#user-agent-styles)');
@@ -130,8 +135,11 @@
       assert_equals(message.letterSpacing, '4px', '::confirm-message inherits from ::confirm (#the-pseudo-elements)');
       assert_equals(message.wordSpacing, '5px', 'an author rule sets word-spacing on it (#the-pseudo-elements)');
       assert_equals(getComputedStyle($('st-parts-inherit'), '::confirm').wordSpacing, '0px', 'and not on ::confirm (#the-pseudo-elements)');
+      for (const part of ['::confirm-message', '::confirm-cancel', '::confirm-accept']) {
+        assert_equals(getComputedStyle($('st-parts-inherit'), part).getPropertyValue('--st-part').trim(), 'blue', `${part} inherits custom properties from ::confirm (#the-pseudo-elements)`);
+      }
     });
-  }, 'the message inherits from ::confirm');
+  }, 'the message and the buttons inherit from ::confirm');
 
   promise_test(async (t) => {
     const $ = fixture(t, `<button type="button" id="st-parts" class="parts" confirm="Delete?">Delete</button>`);
@@ -167,10 +175,20 @@
     await withPromptOpen(t, $('st-hidden'), async () => {
       assert_equals(getComputedStyle($('st-hidden'), '::confirm-cancel').display, 'none', 'precondition: the author rule hides the cancel button (#the-pseudo-elements)');
       assert_not_equals(getComputedStyle($('st-hidden'), '::confirm-accept').backgroundColor, 'rgb(10, 11, 12)', 'the confirm button doesn\'t have focus (#asking-steps)');
+      assert_equals(getComputedStyle($('st-hidden'), '::confirm').backgroundColor, 'rgb(13, 14, 15)', 'the prompt\'s box has it (#asking-steps)');
       await press(ENTER);
       await settle();
       assert_equals(seen.length, 0, 'Enter doesn\'t answer (#asking-steps)');
       assert_true(pageIsInert(), 'the prompt is still open (#asking-steps)');
     });
-  }, 'focus doesn\'t start on the confirm button when the cancel button is hidden');
+  }, 'focus starts on the prompt\'s box, not on the confirm button, when the cancel button is hidden');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<button type="button" id="st-scroll" confirm="Delete?">Delete</button>`);
+    $('st-scroll').setAttribute('confirm', 'One line of a long question.\n'.repeat(20));
+    await withPromptOpen(t, $('st-scroll'), () => {
+      assert_equals(getComputedStyle($('st-scroll'), '::confirm-message').overflowY, 'auto', 'precondition: the author rule makes the message scroll (#the-pseudo-elements)');
+      assert_equals(getComputedStyle($('st-scroll'), '::confirm-cancel').backgroundColor, 'rgb(10, 11, 12)', 'the cancel button has focus (#asking-steps)');
+    });
+  }, 'focus starts on the cancel button when the message scrolls');
 </script>

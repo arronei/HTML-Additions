@@ -44,8 +44,8 @@ Before this work the tests had 45 subtests in 6 files. In stock Chromium, 6 pass
 new-tab.html followed its link in the test's own tab (the key that declines a prompt pressed Enter on the focused
 link), which ended the run, so `--baseline` never finished.
 
-Now there are 118 subtests in 10 files and a reftest, and only 2, deliberate guards, pass without the feature; `node
-tools/run-tests.mjs --baseline confirm-attribute` runs to the end and exits 0. With the polyfill, 96 pass; the 22
+Now there are 119 subtests in 10 files and a reftest, and only 2, deliberate guards, pass without the feature; `node
+tools/run-tests.mjs --baseline confirm-attribute` runs to the end and exits 0. With the polyfill, 96 pass; the 23
 expected failures are [below](#polyfill-results).
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
@@ -127,13 +127,13 @@ https://arronei.github.io/HTML-Additions/confirm-attribute/spec/.
 | CA-70 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "It inherits from its originating element." | styling.html: "::confirm inherits from the element that asked" | automated | covered |
 | CA-71 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "The properties that apply to it are those that apply to a `dialog` element." | styling.html: "author rules for ::confirm style the prompt" (border-radius, padding, background), reftests/backdrop.html (opacity) | automated + reftest | partly: a sample of properties |
 | CA-72 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | `::confirm-message`, `::confirm-cancel`, and `::confirm-accept` represent the message and the two buttons. Their originating element is the element that asked, so they follow it and can't follow `::confirm`; author rules on them style the parts. | styling.html: "the pseudo-elements for the message and the buttons parse", "author rules style the message and the buttons" | automated | covered |
-| CA-73 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | The user agent rules for the parts: the message is a block that spans the grid with `white-space: pre-line`; the button shown first has `justify-self: end`; both buttons get the rules for `button` elements. | styling.html: "the user agent style sheet styles the message and the buttons"; [manual/prompt-manual.html](manual/prompt-manual.html) step 1 | automated + manual | covered |
-| CA-74 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | The user agent style sheet for `::confirm`: `position: fixed`, `inset-block: 0`, the max sizes, `overflow: auto`, `border: solid`, `padding: 1em`, Canvas and CanvasText, and the grid with two columns and `gap: 1em 0.5em`. | styling.html: "the user agent style sheet styles ::confirm like a modal dialog" | automated | covered |
+| CA-73 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | The user agent rules for the parts: the message spans the grid with `white-space: pre-line`; the button shown first has `justify-self: end`; both buttons get the rules for `button` elements. | styling.html: "the user agent style sheet styles the message and the buttons"; [manual/prompt-manual.html](manual/prompt-manual.html) step 1 | automated + manual | covered |
+| CA-74 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | The user agent style sheet for `::confirm`: `position: fixed`, `inset: 0`, the max sizes, `overflow: auto`, `border: solid`, `padding: 1em`, Canvas and CanvasText, `text-align: start`, and the grid with two columns and `gap: 1em 0.5em`. | styling.html: "the user agent style sheet styles ::confirm like a modal dialog" | automated | covered |
 | CA-75 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | `margin: auto`, with `inset-inline: 0` (from `inset: 0`), `width: fit-content`, and `height: fit-content`, which center the box; `::confirm::backdrop { background: rgba(0, 0, 0, 0.1) }`. | [manual/prompt-manual.html](manual/prompt-manual.html) step 4; native demo: "The styled prompt and its backdrop" (both for the backdrop) | manual | partly: the backdrop's computed style has no API (getComputedStyle takes one pseudo-element), and 10% black is within the reftest comparison's tolerance; where the box sits isn't checked |
-| CA-89 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | The boxes of the three parts are children of the `::confirm` box and inherit from it. | styling.html: "the message inherits from ::confirm" | automated | covered |
-| CA-90 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "Pseudo-classes such as `:hover`, `:active`, and `:focus-visible` can follow them, and match by the state of the part itself." | styling.html: "the pseudo-elements for the message and the buttons parse" (`:hover`), "pseudo-classes after the buttons match by the state of each button" (`:focus`) | testdriver | partly: a sample of pseudo-classes |
+| CA-89 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | The boxes of the three parts are children of the `::confirm` box and inherit from it. | styling.html: "the message and the buttons inherit from ::confirm" | automated | covered |
+| CA-90 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | The four are element-backed pseudo-elements: pseudo-classes other than structural ones can follow them, "and match by the state of the box itself"; pseudo-elements such as `::before` can follow them. | styling.html: "the pseudo-elements for the message and the buttons parse" (`:hover`), "pseudo-classes after the buttons match by the state of each button" (`:focus`) | testdriver | partly: a sample of pseudo-classes |
 | CA-91 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "The properties that apply to `::confirm-message` are those that apply to a `div` element, and the properties that apply to the two buttons are those that apply to a `button` element." | styling.html: "author rules style the message and the buttons" | automated | partly: a sample of properties |
-| CA-92 | [#asking-steps](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#asking-steps) | If the cancel button can't be focused, focus goes to the prompt's box, never to the confirm button. | styling.html: "focus doesn't start on the confirm button when the cancel button is hidden" | testdriver | covered |
+| CA-92 | [#asking-steps](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#asking-steps) | If the cancel button can't be focused, focus goes to the prompt's box, never to the confirm button. | styling.html: "focus starts on the prompt's box, not on the confirm button, when the cancel button is hidden", "focus starts on the cancel button when the message scrolls" | testdriver | covered |
 | CA-76 | [#changes-to-html](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-to-html) | Restates CA-1, CA-4, CA-12, CA-15 for the HTML Standard. | as those rows | automated | covered |
 | CA-77 | [#changes-to-html](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-to-html) | `confirm` is a translatable attribute. | — | — | untestable: translation tools have no web-exposed API |
 | CA-78 | [#changes-to-html](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-to-html) | The index of attributes and events, and a definition of `::confirm` in CSS Pseudo-Elements. | — | — | untestable: editorial |
@@ -162,7 +162,7 @@ The four that weren't guards checked only that nothing happened, which is also w
 does; each now first shows the feature working (a control element asks, or the page is inert because a prompt is
 open), so it fails without it.
 
-Now 2 of 118 pass in stock Chromium, both listed in [baseline-passes.json](baseline-passes.json) with a reason.
+Now 2 of 119 pass in stock Chromium, both listed in [baseline-passes.json](baseline-passes.json) with a reason.
 `node tools/run-tests.mjs --baseline confirm-attribute` exits 0.
 
 ## Changes to existing subtests (needs owner approval)
@@ -185,16 +185,17 @@ spec expects and where (most had none); that changes what a failure prints, not 
 ## Polyfill results
 
 `polyfill/expected-failures.json` didn't exist; it was created with `--update-expectations`, and updated the same way
-after review. Before this work the polyfill passed all 45 subtests. Now 96 of 118 pass. The 22 expected failures, each
+after review. Before this work the polyfill passed all 45 subtests. Now 96 of 119 pass. The 23 expected failures, each
 in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec), labeled as
 there:
 
-- **Limit of script** (difference 1, no `::confirm`): styling.html, all 10 subtests ("::confirm and ::confirm::backdrop
+- **Limit of script** (difference 1, no `::confirm`): styling.html, all 11 subtests ("::confirm and ::confirm::backdrop
   parse", "the pseudo-elements for the message and the buttons parse", "the user agent style sheet styles ::confirm
   like a modal dialog", "::confirm inherits from the element that asked", "author rules for ::confirm style the
-  prompt", "the user agent style sheet styles the message and the buttons", "the message inherits from ::confirm",
-  "author rules style the message and the buttons", "pseudo-classes after the buttons match by the state of each
-  button", "focus doesn't start on the confirm button when the cancel button is hidden"), and reftests/backdrop.html "looks like backdrop-ref.html".
+  prompt", "the user agent style sheet styles the message and the buttons", "the message and the buttons inherit from
+  ::confirm",  "author rules style the message and the buttons", "pseudo-classes after the buttons match by the state of each
+  button", "focus starts on the prompt's box, not on the confirm button, when the cancel button is hidden",
+  "focus starts on the cancel button when the message scrolls"), and reftests/backdrop.html "looks like backdrop-ref.html".
 - **Limit of script** (difference 9, untrusted events): events.html "confirm and decline are trusted events".
 - **Limit of script** (difference 10, user involvement): actions.html "a link the user clicked is followed as a
   user-initiated navigation after the user confirms"; submit.html "a form the user submitted with a click is submitted

@@ -1,4 +1,4 @@
-From 1735f062ea054583d76681ee8d3eac9dd4493003 Mon Sep 17 00:00:00 2001
+From 7617ef1af4d58e1fdf574335d7f40b6360b26e86 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:40:00 -0800
 Subject: [PATCH] [Project Incubator] The enabledby attribute, :dormant and
@@ -33,17 +33,19 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/forms/html_option_element.cc    |   5 +
  .../core/html/forms/listed_element.cc         |  13 +
  .../core/html/html_attribute_names.json5      |   2 +
- .../blink/renderer/core/html/html_element.cc  |  19 +
+ .../blink/renderer/core/html/html_element.cc  |  20 +
  .../blink/renderer/core/html/html_element.idl |   5 +
  .../renderer/core/html/resources/html.css     |   9 +
  .../blink/renderer/core/page/page_animator.cc |  17 +
  .../platform/runtime_enabled_features.json5   |  14 +
+ ...ent-instance-property-listing-expected.txt |   4 +
+ .../global-interface-listing-expected.txt     |  14 +
  .../enabledby-attribute/README.md             |  70 +++
  .../enabledby-attribute/REQUIREMENTS.md       | 391 ++++++++++++
  .../enabledby-attribute/accessibility.html    |  26 +
  .../enabledby-attribute/baseline-passes.json  |   5 +
  .../enabledby-attribute/conditions.html       | 475 +++++++++++++++
- .../enabledby-attribute/edge-cases.html       | 443 ++++++++++++++
+ .../enabledby-attribute/edge-cases.html       | 455 ++++++++++++++
  .../enabledby-attribute/events.html           | 505 +++++++++++++++
  .../enabledby-attribute/focus.html            | 284 +++++++++
  .../enabledby-attribute/forms.html            | 264 ++++++++
@@ -56,7 +58,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../enabledby-attribute/trees.html            | 154 +++++
  .../enabledby-attribute/user-input.html       | 113 ++++
  tools/metrics/histograms/enums.xml            |   2 +
- 41 files changed, 4141 insertions(+)
+ 43 files changed, 4172 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/forms/enabledby.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/enabledby.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/enabledby-attribute/README.md
@@ -92,10 +94,10 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..d59d9c81caed5 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -1067,7 +1069,7 @@ index 8d8520308276f..3de5404464bf8 100644
      "ondragend",
      "ondragenter",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad532..08f77dbcbccbb 100644
+index 1cdd4e64ad532..f4e87080ac4e2 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -106,6 +106,7 @@
@@ -1078,17 +1080,18 @@ index 1cdd4e64ad532..08f77dbcbccbb 100644
  #include "third_party/blink/renderer/core/html/forms/html_button_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_data_list_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
-@@ -641,6 +642,9 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
+@@ -641,6 +642,10 @@ const AttributeTriggers* HTMLElement::TriggersForAttributeName(
        {html_names::kOncutAttr, kNoWebFeature, event_type_names::kCut, nullptr},
        {html_names::kOndblclickAttr, kNoWebFeature, event_type_names::kDblclick,
         nullptr},
 +      // Project Incubator: the enabledby attribute.
 +      {html_names::kOndormantchangeAttr, kNoWebFeature,
-+       event_type_names::kDormantchange, nullptr},
++       event_type_names::kDormantchange, nullptr,
++       &RuntimeEnabledFeatures::EnabledbyAttributeEnabled},
        {html_names::kOndragAttr, kNoWebFeature, event_type_names::kDrag,
         nullptr},
        {html_names::kOndragendAttr, kNoWebFeature, event_type_names::kDragend,
-@@ -983,6 +987,10 @@ const AtomicString& HTMLElement::EventNameForAttributeName(
+@@ -983,6 +988,10 @@ const AtomicString& HTMLElement::EventNameForAttributeName(
  
  void HTMLElement::AttributeChanged(const AttributeModificationParams& params) {
    Element::AttributeChanged(params);
@@ -1099,7 +1102,7 @@ index 1cdd4e64ad532..08f77dbcbccbb 100644
    if (params.name == html_names::kDisabledAttr &&
        IsFormAssociatedCustomElement() &&
        params.old_value.IsNull() != params.new_value.IsNull()) {
-@@ -4322,6 +4330,12 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
+@@ -4322,6 +4331,12 @@ Node::InsertionNotificationRequest HTMLElement::InsertedInto(
      GetDocument().AddOverscrollCommandInvoker(*this);
    }
  
@@ -1112,7 +1115,7 @@ index 1cdd4e64ad532..08f77dbcbccbb 100644
    return kInsertionDone;
  }
  
-@@ -4367,6 +4381,11 @@ void HTMLElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -4367,6 +4382,11 @@ void HTMLElement::RemovedFrom(ContainerNode& insertion_point) {
            FastGetAttribute(html_names::kCommandAttr), GetExecutionContext()))) {
      GetDocument().RemoveOverscrollCommandInvoker(*this);
    }
@@ -1227,6 +1230,137 @@ index 90770fa9e1fa2..c04bbcc8033a1 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
+index 2608357129e1d..0cbbfd7077c4d 100644
+--- a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
++++ b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
+@@ -133,6 +133,8 @@ namespace http://www.w3.org/1999/xhtml
+     property draggable
+     property editContext
+     property elementTiming
++    property enabledBy
++    property enabledByElement
+     property enterKeyHint
+     property firstChild
+     property firstElementChild
+@@ -231,6 +233,7 @@ namespace http://www.w3.org/1999/xhtml
+     property oncuechange
+     property oncut
+     property ondblclick
++    property ondormantchange
+     property ondrag
+     property ondragend
+     property ondragenter
+@@ -1622,6 +1625,7 @@ namespace http://www.w3.org/2000/svg
+     property oncuechange
+     property oncut
+     property ondblclick
++    property ondormantchange
+     property ondrag
+     property ondragend
+     property ondragenter
+diff --git a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
+index b8cf61f2f52cc..ad42e07bd1f47 100644
+--- a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
++++ b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
+@@ -2081,6 +2081,7 @@ interface Document : Node
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondormantchange
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -2319,6 +2320,7 @@ interface Document : Node
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondormantchange
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -4060,6 +4062,8 @@ interface HTMLElement : Element
+     getter dir
+     getter draggable
+     getter editContext
++    getter enabledBy
++    getter enabledByElement
+     getter enterKeyHint
+     getter focusGroup
+     getter focusGroupRow
+@@ -4104,6 +4108,7 @@ interface HTMLElement : Element
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondormantchange
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -4220,6 +4225,8 @@ interface HTMLElement : Element
+     setter dir
+     setter draggable
+     setter editContext
++    setter enabledBy
++    setter enabledByElement
+     setter enterKeyHint
+     setter focusGroup
+     setter focusGroupRow
+@@ -4258,6 +4265,7 @@ interface HTMLElement : Element
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondormantchange
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -6330,6 +6338,7 @@ interface MathMLElement : Element
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondormantchange
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -6453,6 +6462,7 @@ interface MathMLElement : Element
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondormantchange
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -9001,6 +9011,7 @@ interface SVGElement : Element
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondormantchange
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -9126,6 +9137,7 @@ interface SVGElement : Element
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondormantchange
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -13985,6 +13997,7 @@ namespace console
+     getter ondevicemotion
+     getter ondeviceorientation
+     getter ondeviceorientationabsolute
++    getter ondormantchange
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -14227,6 +14240,7 @@ namespace console
+     setter ondevicemotion
+     setter ondeviceorientation
+     setter ondeviceorientationabsolute
++    setter ondormantchange
+     setter ondrag
+     setter ondragend
+     setter ondragenter
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/README.md b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/README.md
 new file mode 100644
 index 0000000000000..3fd980fc72fab
@@ -2226,10 +2360,10 @@ index 0000000000000..27e1f8f055ff5
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..047eb9cfe4aee
+index 0000000000000..728d3075d78c4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/edge-cases.html
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,455 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>enabledby attribute: edge cases</title>
@@ -2672,6 +2806,18 @@ index 0000000000000..047eb9cfe4aee
 +    assert_true(i.matches(':disabled'), 'disabled at once when it is removed');
 +    assert_false(i.willValidate, 'and barred from validation');
 +  }, 'ID changes and removals update the disabled state and style at once');
++
++  test((t) => {
++    t.add_cleanup(() => { delete window.handled; });
++    const div = document.createElement('div');
++    window.handled = [];
++    div.setAttribute('ondormantchange', 'handled.push(event.type)');
++    div.dispatchEvent(new Event('dormantchange'));
++    assert_array_equals(window.handled, ['dormantchange'], 'ondormantchange');
++    div.removeAttribute('ondormantchange');
++    div.dispatchEvent(new Event('dormantchange'));
++    assert_equals(window.handled.length, 1, 'ondormantchange removed');
++  }, 'the event handler attribute can be set and removed');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html b/third_party/blink/web_tests/wpt_internal/enabledby-attribute/events.html
 new file mode 100644
@@ -4695,10 +4841,10 @@ index 0000000000000..6c91a4d3f47e7
 +  }, 'a number field with input it can\'t parse is off until it holds a number');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -4706,7 +4852,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

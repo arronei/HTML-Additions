@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 13 tests ran as expected. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of two others were on. web_tests: 13 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -79,9 +79,7 @@ Adds the `confirm` attribute to buttons and links, which asks the user before th
 - "Open link in new tab" and other browser context menu commands, which run in the browser process, don't ask; only modifier-key and middle clicks do.
 - Only `removeChild()`/`remove()` and replacing all of an ancestor's children (`textContent`, `innerHTML`) close a prompt at once. Other removals (the parser, `replaceChild()`, `replaceWith()`) still close it in a task, so focus comes back and the page stops being inert a task later.
 - The `confirm` attribute isn't added to the browser's list of translatable attributes (that list lives in the translate component, outside Blink).
-- The `onconfirm` and `ondecline` content attributes work on HTML elements only, not on SVG or MathML elements (their event handler attributes come from a different table).
 - Only the `CleanUpActivationBehavior` path (shipped) asks for buttons and inputs; the legacy `DOMActivate` path doesn't.
-- `webexposed` global interface listings will need new baselines for `confirmMessage`, `onconfirm` and `ondecline`.
 - An animation of `::confirm` that is still kept after its prompt has closed gives `<html>` as its `effect.target`, not the element that asked.
 
 ## Before you start
@@ -168,6 +166,8 @@ The patch changes these files:
 - `third_party/blink/renderer/core/inspector/inspector_dom_agent.cc`
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/activation.html`
 - `third_party/blink/web_tests/wpt_internal/confirm-attribute/applies.html`
@@ -234,6 +234,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Event handler attributes.
+
+**What changed**
+
+- The `onconfirm` and `ondecline` attributes now work on SVG and MathML elements too, as other event handler attributes do. Before, only HTML elements had them. They still do nothing while the feature is off (`HTMLElement::TriggersForAttributeName()`).
+
+**Tests**
+
+- `edge-cases.html` adds a subtest for the event handler attributes on HTML, SVG and MathML elements.
+- Chromium's own lists of exposed interfaces and element properties (`web_tests/webexposed/`) have the patch's new names.
+
+**Before that**
 
 Adds the `::confirm` pseudo-element.
 

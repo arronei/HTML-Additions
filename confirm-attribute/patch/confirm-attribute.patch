@@ -1,4 +1,4 @@
-From dd20ac29e2b5fd759cdf07f992fbcd86c7a359e2 Mon Sep 17 00:00:00 2001
+From 87c60fb73494f8b64385e236978a0c45c366b987 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 17:07:17 -0800
 Subject: [PATCH] [Project Incubator] The confirm attribute on buttons and
@@ -53,18 +53,20 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/html_anchor_element.idl         |   1 +
  .../renderer/core/html/html_area_element.idl  |   1 +
  .../core/html/html_attribute_names.json5      |   3 +
- .../blink/renderer/core/html/html_element.cc  |  37 +
- .../blink/renderer/core/html/html_element.h   |  18 +
+ .../blink/renderer/core/html/html_element.cc  |  23 +
+ .../blink/renderer/core/html/html_element.h   |  16 +
  .../html/shadow/shadow_element_names.json5    |   5 +
  .../core/html/shadow/shadow_element_utils.cc  |   5 +
  .../core/inspector/inspector_dom_agent.cc     |   5 +
  .../core/style/computed_style_constants.h     |   1 +
  .../platform/runtime_enabled_features.json5   |  14 +
+ ...ent-instance-property-listing-expected.txt |   8 +
+ .../global-interface-listing-expected.txt     |  28 +
  .../confirm-attribute/actions.html            | 293 ++++++++
  .../confirm-attribute/activation.html         |  79 +++
  .../confirm-attribute/applies.html            | 156 +++++
  .../confirm-attribute/changes.html            | 282 ++++++++
- .../confirm-attribute/edge-cases.html         | 430 ++++++++++++
+ .../confirm-attribute/edge-cases.html         | 446 ++++++++++++
  .../confirm-attribute/events.html             | 132 ++++
  .../wpt_internal/confirm-attribute/idl.html   | 140 ++++
  .../manual/assistive-technology-manual.html   |  91 +++
@@ -79,7 +81,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../confirm-attribute/styling.html            |  90 +++
  .../confirm-attribute/submit.html             | 280 ++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 66 files changed, 3891 insertions(+), 9 deletions(-)
+ 68 files changed, 3927 insertions(+), 9 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.cc
  create mode 100644 third_party/blink/renderer/core/html/confirm_prompt.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
@@ -1838,7 +1840,7 @@ index 8d8520308276f..1f0d4f18ab042 100644
      "ondragend",
      "ondragenter",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad532..57e394f68ca14 100644
+index 1cdd4e64ad532..07b71bdc72208 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -102,6 +102,7 @@
@@ -1855,8 +1857,8 @@ index 1cdd4e64ad532..57e394f68ca14 100644
         nullptr},
 +      // Project Incubator: the confirm attribute's event handler, set only
 +      // while the feature is on.
-+      {html_names::kOnconfirmAttr, kNoWebFeature, kNoEvent,
-+       &HTMLElement::OnConfirmHandlerAttrChanged},
++      {html_names::kOnconfirmAttr, kNoWebFeature, event_type_names::kConfirm,
++       nullptr, &RuntimeEnabledFeatures::ConfirmAttributeEnabled},
        {html_names::kOncontentvisibilityautostatechangeAttr, kNoWebFeature,
         event_type_names::kContentvisibilityautostatechange, nullptr},
        {html_names::kOncontextlostAttr, kNoWebFeature,
@@ -1866,29 +1868,15 @@ index 1cdd4e64ad532..57e394f68ca14 100644
         nullptr},
 +      // Project Incubator: the confirm attribute's event handler, set only
 +      // while the feature is on.
-+      {html_names::kOndeclineAttr, kNoWebFeature, kNoEvent,
-+       &HTMLElement::OnConfirmHandlerAttrChanged},
++      {html_names::kOndeclineAttr, kNoWebFeature, event_type_names::kDecline,
++       nullptr, &RuntimeEnabledFeatures::ConfirmAttributeEnabled},
        {html_names::kOndragAttr, kNoWebFeature, event_type_names::kDrag,
         nullptr},
        {html_names::kOndragendAttr, kNoWebFeature, event_type_names::kDragend,
-@@ -3782,6 +3791,34 @@ bool HTMLElement::HandleCommandForActivation(UIEvent* activate_event) {
+@@ -3782,6 +3791,20 @@ bool HTMLElement::HandleCommandForActivation(UIEvent* activate_event) {
    return true;
  }
  
-+// Project Incubator: the onconfirm and ondecline content attributes.
-+// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-idl-attributes
-+void HTMLElement::OnConfirmHandlerAttrChanged(
-+    const AttributeModificationParams& params) {
-+  if (!RuntimeEnabledFeatures::ConfirmAttributeEnabled()) {
-+    return;
-+  }
-+  const AtomicString& event_type = params.name == html_names::kOndeclineAttr
-+                                       ? event_type_names::kDecline
-+                                       : event_type_names::kConfirm;
-+  SetElementAttributeEventListenerFromScriptBody(
-+      event_type, params.name, params.new_value, params.reason);
-+}
-+
 +// Project Incubator: the confirm attribute.
 +// https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#ask-for-confirmation
 +bool HTMLElement::AskForConfirmation(Event& activation_event) {
@@ -1907,7 +1895,7 @@ index 1cdd4e64ad532..57e394f68ca14 100644
    if (!IsInTreeScope() || IsDisabledFormControl()) {
      return nullptr;
 diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
-index 5eadf45e9f689..298b084435907 100644
+index 5eadf45e9f689..f649b797043e5 100644
 --- a/third_party/blink/renderer/core/html/html_element.h
 +++ b/third_party/blink/renderer/core/html/html_element.h
 @@ -405,6 +405,22 @@ class CORE_EXPORT HTMLElement : public Element {
@@ -1933,15 +1921,6 @@ index 5eadf45e9f689..298b084435907 100644
    Element* commandForElement() const;
    AtomicString command() const;
    void setCommand(const AtomicString& type);
-@@ -539,6 +555,8 @@ class CORE_EXPORT HTMLElement : public Element {
-   void OnContainerTimingAttrChanged(const AttributeModificationParams&);
-   void OnContainerTimingIgnoreAttrChanged(const AttributeModificationParams&);
-   void OnAutocorrectAttrChanged(const AttributeModificationParams&);
-+  // Project Incubator: the onconfirm and ondecline content attributes.
-+  void OnConfirmHandlerAttrChanged(const AttributeModificationParams&);
-   void OnRoleAttrChanged(const AttributeModificationParams&);
- 
-   int AdjustedOffsetForZoom(LayoutUnit);
 diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5 b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
 index 56c4bd5841dba..a3e9af54afe98 100644
 --- a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
@@ -2048,6 +2027,300 @@ index 90770fa9e1fa2..47f57951920b0 100644
      // Extra steps in HTML Agency Adoption algorithm to remove elements from the
      // formatting list when the internal loop reached the maximum number of
      // iterations. This shipped in M148 and the flag can be removed in M150.
+diff --git a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
+index 2608357129e1d..e2d7c99c9df4d 100644
+--- a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
++++ b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
+@@ -223,6 +223,7 @@ namespace http://www.w3.org/1999/xhtml
+     property onclose
+     property oncommand
+     property oncomplete
++    property onconfirm
+     property oncontentvisibilityautostatechange
+     property oncontextlost
+     property oncontextmenu
+@@ -231,6 +232,7 @@ namespace http://www.w3.org/1999/xhtml
+     property oncuechange
+     property oncut
+     property ondblclick
++    property ondecline
+     property ondrag
+     property ondragend
+     property ondragenter
+@@ -407,6 +409,7 @@ namespace http://www.w3.org/1999/xhtml
+     property writingSuggestions
+ html element a
+     property charset
++    property confirmMessage
+     property coords
+     property download
+     property hash
+@@ -439,6 +442,7 @@ html element acronym
+ html element address
+ html element area
+     property alt
++    property confirmMessage
+     property coords
+     property download
+     property hash
+@@ -566,6 +570,7 @@ html element button
+     property checkValidity
+     property command
+     property commandForElement
++    property confirmMessage
+     property disabled
+     property form
+     property formAction
+@@ -848,6 +853,7 @@ html element input
+     property checkValidity
+     property checked
+     property colorSpace
++    property confirmMessage
+     property createValueRange
+     property defaultChecked
+     property defaultIndeterminate
+@@ -1614,6 +1620,7 @@ namespace http://www.w3.org/2000/svg
+     property onclose
+     property oncommand
+     property oncomplete
++    property onconfirm
+     property oncontentvisibilityautostatechange
+     property oncontextlost
+     property oncontextmenu
+@@ -1622,6 +1629,7 @@ namespace http://www.w3.org/2000/svg
+     property oncuechange
+     property oncut
+     property ondblclick
++    property ondecline
+     property ondrag
+     property ondragend
+     property ondragenter
+diff --git a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
+index b8cf61f2f52cc..89ef9b09d0beb 100644
+--- a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
++++ b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
+@@ -2073,6 +2073,7 @@ interface Document : Node
+     getter onclose
+     getter oncommand
+     getter oncomplete
++    getter onconfirm
+     getter oncontentvisibilityautostatechange
+     getter oncontextlost
+     getter oncontextmenu
+@@ -2081,6 +2082,7 @@ interface Document : Node
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondecline
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -2311,6 +2313,7 @@ interface Document : Node
+     setter onclose
+     setter oncommand
+     setter oncomplete
++    setter onconfirm
+     setter oncontentvisibilityautostatechange
+     setter oncontextlost
+     setter oncontextmenu
+@@ -2319,6 +2322,7 @@ interface Document : Node
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondecline
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -3705,6 +3709,7 @@ interface HTMLAllCollection
+ interface HTMLAnchorElement : HTMLElement
+     attribute @@toStringTag
+     getter charset
++    getter confirmMessage
+     getter coords
+     getter download
+     getter hash
+@@ -3735,6 +3740,7 @@ interface HTMLAnchorElement : HTMLElement
+     method constructor
+     method toString
+     setter charset
++    setter confirmMessage
+     setter coords
+     setter download
+     setter hash
+@@ -3764,6 +3770,7 @@ interface HTMLAnchorElement : HTMLElement
+ interface HTMLAreaElement : HTMLElement
+     attribute @@toStringTag
+     getter alt
++    getter confirmMessage
+     getter coords
+     getter download
+     getter hash
+@@ -3791,6 +3798,7 @@ interface HTMLAreaElement : HTMLElement
+     method constructor
+     method toString
+     setter alt
++    setter confirmMessage
+     setter coords
+     setter download
+     setter hash
+@@ -3902,6 +3910,7 @@ interface HTMLButtonElement : HTMLElement
+     attribute @@toStringTag
+     getter command
+     getter commandForElement
++    getter confirmMessage
+     getter disabled
+     getter form
+     getter formAction
+@@ -3925,6 +3934,7 @@ interface HTMLButtonElement : HTMLElement
+     method setCustomValidity
+     setter command
+     setter commandForElement
++    setter confirmMessage
+     setter disabled
+     setter formAction
+     setter formEnctype
+@@ -4096,6 +4106,7 @@ interface HTMLElement : Element
+     getter onclose
+     getter oncommand
+     getter oncomplete
++    getter onconfirm
+     getter oncontentvisibilityautostatechange
+     getter oncontextlost
+     getter oncontextmenu
+@@ -4104,6 +4115,7 @@ interface HTMLElement : Element
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondecline
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -4250,6 +4262,7 @@ interface HTMLElement : Element
+     setter onclose
+     setter oncommand
+     setter oncomplete
++    setter onconfirm
+     setter oncontentvisibilityautostatechange
+     setter oncontextlost
+     setter oncontextmenu
+@@ -4258,6 +4271,7 @@ interface HTMLElement : Element
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondecline
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -4678,6 +4692,7 @@ interface HTMLInputElement : HTMLElement
+     getter autocomplete
+     getter checked
+     getter colorSpace
++    getter confirmMessage
+     getter defaultChecked
+     getter defaultIndeterminate
+     getter defaultValue
+@@ -4743,6 +4758,7 @@ interface HTMLInputElement : HTMLElement
+     setter autocomplete
+     setter checked
+     setter colorSpace
++    setter confirmMessage
+     setter defaultChecked
+     setter defaultIndeterminate
+     setter defaultValue
+@@ -6322,6 +6338,7 @@ interface MathMLElement : Element
+     getter onclose
+     getter oncommand
+     getter oncomplete
++    getter onconfirm
+     getter oncontentvisibilityautostatechange
+     getter oncontextlost
+     getter oncontextmenu
+@@ -6330,6 +6347,7 @@ interface MathMLElement : Element
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondecline
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -6445,6 +6463,7 @@ interface MathMLElement : Element
+     setter onclose
+     setter oncommand
+     setter oncomplete
++    setter onconfirm
+     setter oncontentvisibilityautostatechange
+     setter oncontextlost
+     setter oncontextmenu
+@@ -6453,6 +6472,7 @@ interface MathMLElement : Element
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondecline
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -8993,6 +9013,7 @@ interface SVGElement : Element
+     getter onclose
+     getter oncommand
+     getter oncomplete
++    getter onconfirm
+     getter oncontentvisibilityautostatechange
+     getter oncontextlost
+     getter oncontextmenu
+@@ -9001,6 +9022,7 @@ interface SVGElement : Element
+     getter oncuechange
+     getter oncut
+     getter ondblclick
++    getter ondecline
+     getter ondrag
+     getter ondragend
+     getter ondragenter
+@@ -9118,6 +9140,7 @@ interface SVGElement : Element
+     setter onclose
+     setter oncommand
+     setter oncomplete
++    setter onconfirm
+     setter oncontentvisibilityautostatechange
+     setter oncontextlost
+     setter oncontextmenu
+@@ -9126,6 +9149,7 @@ interface SVGElement : Element
+     setter oncuechange
+     setter oncut
+     setter ondblclick
++    setter ondecline
+     setter ondrag
+     setter ondragend
+     setter ondragenter
+@@ -13976,12 +14000,14 @@ namespace console
+     getter onclose
+     getter oncommand
+     getter oncomplete
++    getter onconfirm
+     getter oncontentvisibilityautostatechange
+     getter oncontextlost
+     getter oncontextmenu
+     getter oncontextrestored
+     getter oncuechange
+     getter ondblclick
++    getter ondecline
+     getter ondevicemotion
+     getter ondeviceorientation
+     getter ondeviceorientationabsolute
+@@ -14218,12 +14244,14 @@ namespace console
+     setter onclose
+     setter oncommand
+     setter oncomplete
++    setter onconfirm
+     setter oncontentvisibilityautostatechange
+     setter oncontextlost
+     setter oncontextmenu
+     setter oncontextrestored
+     setter oncuechange
+     setter ondblclick
++    setter ondecline
+     setter ondevicemotion
+     setter ondeviceorientation
+     setter ondeviceorientationabsolute
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/actions.html
 new file mode 100644
 index 0000000000000..a274e2551e8d0
@@ -2884,10 +3157,10 @@ index 0000000000000..a4ad2657dbaf9
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
 new file mode 100644
-index 0000000000000..a02e30636639e
+index 0000000000000..f38f2788bf225
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/confirm-attribute/edge-cases.html
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,446 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>confirm attribute: edge cases</title>
@@ -3317,6 +3590,22 @@ index 0000000000000..a02e30636639e
 +      'a change made by a decline listener is noticed in the same or the next rendering update');
 +    assert_false(pageIsInert(), 'no prompt is left open');
 +  }, 'a decline listener that makes another element unable to ask');
++
++  test((t) => {
++    t.add_cleanup(() => { delete window.handled; });
++    for (const [namespace, name] of [['http://www.w3.org/1999/xhtml', 'div'], ['http://www.w3.org/2000/svg', 'g'], ['http://www.w3.org/1998/Math/MathML', 'mrow']]) {
++      for (const type of ['confirm', 'decline']) {
++        const el = document.createElementNS(namespace, name);
++        window.handled = [];
++        el.setAttribute(`on${type}`, 'handled.push(event.type)');
++        el.dispatchEvent(new Event(type));
++        assert_array_equals(window.handled, [type], `on${type} on ${name}`);
++        el.removeAttribute(`on${type}`);
++        el.dispatchEvent(new Event(type));
++        assert_equals(window.handled.length, 1, `on${type} removed from ${name}`);
++      }
++    }
++  }, 'the event handler attributes on HTML, SVG and MathML elements');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/confirm-attribute/events.html b/third_party/blink/web_tests/wpt_internal/confirm-attribute/events.html
 new file mode 100644

@@ -4,11 +4,11 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches. Six of their features were on as well; toolbar-element's was off. web_tests: 13 tests ran as expected.
+**Passed**: 113/113 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of two others were on. web_tests: 13 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/confirm-attribute`.
 
-Ran 2026-12-27 00:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-27 08:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
 24 tests: 24 passed.
 
@@ -22,9 +22,9 @@ Ran 2026-12-27 00:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `confirm-attribute/tests/idl.html` (19/19 subtests)
 - `confirm-attribute/tests/new-tab.html` (6/6 subtests)
 - `confirm-attribute/tests/prompt.html` (15/15 subtests)
+- `confirm-attribute/tests/reftests/backdrop.html` (1/1 subtests)
 - `confirm-attribute/tests/styling.html` (5/5 subtests)
 - `confirm-attribute/tests/submit.html` (16/16 subtests)
-- `confirm-attribute/tests/reftests/backdrop.html` (1/1 subtests)
 - `wpt_internal/confirm-attribute/actions.html`
 - `wpt_internal/confirm-attribute/activation.html`
 - `wpt_internal/confirm-attribute/applies.html`
@@ -45,7 +45,7 @@ Ran 2026-12-27 00:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -53,7 +53,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -96,4 +96,4 @@ After a test failed, these tests were changed instead of the code. Each says why
   - Why: The spec renamed the event; this follows the spec, not the code.
   - Spec: If confirmed is false, then fire an event named decline at element, with the bubbles attribute initialized to true, and return.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

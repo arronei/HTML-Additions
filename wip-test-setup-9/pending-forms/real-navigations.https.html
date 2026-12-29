@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Pending forms: forms that really navigate</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/pending-forms/spec/#the-singlesubmit-attribute">
+<meta name="timeout" content="long">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/helpers.js"></script>
+<body>
+<script>
+  'use strict';
+  // resources/server-sw.js answers these forms, so the browser waits for the first byte until the test answers.
+  promise_setup(async () => {
+    await page_loaded;
+    await start_server();
+  });
+
+  promise_test(async (t) => {
+    const to = server(t);
+    const $ = fixture(t, `<iframe name="target-frame"></iframe>
+      <form id="f" action="resources/server" target="target-frame">${to.field}<button id="b">Go</button></form>`);
+    $('b').click();
+    const request = await to.request();
+    assert_equals($('f').submitting, true, 'while the frame loads');
+    request.answer(HTML_PAGE);
+    await no_longer_submitting($('f'), 'the submission is over');
+  }, 'a form whose target is a frame is submitting until the frame has its new document');
+
+  promise_test(async (t) => {
+    const { to, form, button } = await framed_form(t);
+    button.click();
+    const request = await to.request();
+    assert_equals(form.submitting, true, 'while waiting for the response');
+    request.answer(NO_CONTENT);
+    await no_longer_submitting(form, 'the submission is over');
+    assert_false(form.matches(':submitting'), 'and the page is still there');
+  }, 'a 204 response ends the submission');
+
+  promise_test(async (t) => {
+    const { to, form, button } = await framed_form(t);
+    button.click();
+    const request = await to.request();
+    assert_equals(form.submitting, true, 'while waiting for the response');
+    request.answer(DOWNLOAD);
+    await no_longer_submitting(form, 'the submission is over');
+  }, 'a response that is a download ends the submission');
+
+  promise_test(async (t) => {
+    const { to, window: view, form, button } = await framed_form(t);
+    button.click();
+    await to.request();
+    assert_equals(form.submitting, true, 'while waiting for the response');
+    view.stop();
+    await no_longer_submitting(form, 'the submission is over');
+    assert_equals(form.isConnected, true, 'the page is still there');
+  }, 'stopping the navigation ends the submission');
+
+  promise_test(async (t) => {
+    const { to, window: view, form, button } = await framed_form(t, '');
+    button.click();
+    await to.request();
+    button.click();
+    await to.request(2);
+    assert_equals(form.submitting, true, 'the second submission replaced the first, and is still going');
+    view.stop();
+    await no_longer_submitting(form, 'the submission is over');
+  }, 'without the attribute, a second submission replaces the first');
+
+  promise_test(async (t) => {
+    const { to, form, button } = await framed_form(t);
+    const submits = count_submits(form);
+    button.click();
+    const request = await to.request();
+    button.click();
+    assert_equals(submits.length, 1, 'blocked while the browser waits');
+    request.answer(NO_CONTENT);
+    await no_longer_submitting(form, 'the submission is over');
+    button.click();
+    assert_equals(submits.length, 2, 'and not after the 204 response');
+  }, 'a form that really navigates is blocked, and unblocked when the page stays');
+</script>

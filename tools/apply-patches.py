@@ -17,8 +17,8 @@ import tempfile
 INSERT_CONFLICT = re.compile(
     r"^<<<<<<< [^\n]*\n(.*?)^\|\|\|\|\|\|\| [^\n]*\n^=======\n(.*?)^>>>>>>> [^\n]*\n", re.M | re.S)
 LIST_ENTRY = re.compile(r"^(?=(?:interface|namespace|html element|svg element) )", re.M)   # each has indented lines under it
-# The line end between two words of a wrapped comment or a split string, in a patch.
-WRAP = r'(\s*"?\r?\n[+ -]?\s*(?://+|#|\*|")?\s*)'
+# The old name with a line end in it, in a wrapped comment or a split string: both lines are added, removed or kept.
+WRAPPED = re.compile(r'^([+ -]?)([^\n]*)\bProject([ \t]*"?\r?\n)(\1[ \t]*(?://+|#|\*|")?[ \t]*)Incubator', re.M)
 MARKER = re.compile(r"^(<<<<<<<|\|\|\|\|\|\|\||=======|>>>>>>>)( |$)", re.M)
 
 
@@ -32,9 +32,27 @@ def rename(patch):
     old = 'Project Incubator'
     head, start, body = patch.partition('\ndiff --git ')
     head = head.replace(f'[{old}]', '[WPI]').replace(old, 'Web Platform Incubator (WPI)', 1).replace(old, 'WPI')
-    head = re.sub(r'Project(\r?\n)Incubator', r'Web Platform\1Incubator', head)
-    body = body.replace(f'being explored by {old}.', 'being explored by Web Platform Incubator.').replace(old, 'WPI')
-    return head + start + re.sub(rf'Project{WRAP}Incubator', r'Web Platform\1Incubator', body)
+    head = re.sub(r'\bProject(\r?\n)Incubator', r'Web Platform\1Incubator', head)
+    return head + start + rename_code(body)
+
+
+def rename_code(text):
+    text = text.replace('being explored by Project Incubator.', 'being explored by Web Platform Incubator.')
+    return WRAPPED.sub(r'\1\2Web Platform\3\4Incubator', text.replace('Project Incubator', 'WPI'))
+
+
+def rename_base(patch):
+    """A patch that builds on another one names that one's files by hash in its index lines, and `git am -3` merges from
+    them. Where such a file is in this repository with the old name, adds it with the new name and names that instead."""
+    def base(m):
+        blob = subprocess.run(["git", "cat-file", "blob", m[1]], capture_output=True)
+        text = blob.stdout.decode("utf-8", "surrogateescape")
+        if blob.returncode or b"\0" in blob.stdout or rename_code(text) == text:
+            return m[0]
+        new = subprocess.run(["git", "hash-object", "-w", "--stdin"], capture_output=True, check=True,
+                             input=rename_code(text).encode("utf-8", "surrogateescape")).stdout.decode()
+        return f"index {new.strip()}.."
+    return re.sub(r"^index (?!0+\.)([0-9a-f]+)\.\.", base, patch, flags=re.M)
 
 
 def is_shared(theirs, ours):
@@ -79,14 +97,18 @@ def resolve_insertions(path):
 
 
 def apply(patch):
-    with open(patch, encoding="utf-8", errors="surrogateescape", newline="") as f:
-        text = f.read()
+    try:
+        with open(patch, encoding="utf-8", errors="surrogateescape", newline="") as f:
+            text = f.read()
+    except OSError as e:
+        print(f"{patch}: conflict needs a person, or git stopped for another reason:\n{e}")
+        return False
     with tempfile.TemporaryDirectory() as tmp:
         file = patch
         if rename(text) != text:
             file = f"{tmp}/renamed.patch"
             with open(file, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
-                f.write(rename(text))
+                f.write(rename_base(rename(text)))
         am = git("-c", "merge.conflictStyle=diff3", "am", "-3", file)
     if am.returncode == 0:
         return True

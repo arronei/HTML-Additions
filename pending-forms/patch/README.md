@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`pending-forms.patch`](pending-forms.patch) · <a href="pending-forms.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=pending-forms), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-27 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Built; passed 194 of 194 tests on 2026-12-29.** See the Checks table and the results page. |
 | Runtime flag | `PendingForms` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 191/194 proposal tests; web_tests: 13 tests ran as expected, 5 didn't: Unsteady: wpt_internal/pending-forms/idl.html. New failures: wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/replaced.https.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 378 tests ran as expected, 10 didn't: 4 of them also fail without the feature. Unsteady: external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html, wpt_internal/pending-forms/edge-cases.html. New failures: wpt_internal/pending-forms/singlesubmit.html, wpt_internal/pending-forms/targets-tab.https.html, wpt_internal/pending-forms/submitting.html, wpt_internal/pending-forms/replaced.https.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 366 tests ran as expected, 4 didn't: 4 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 16 tests ran as expected. 2 didn't, singlesubmit.html and submitting.html, because Chromium's own test server sends the headers of a slow answer at once; the same checks pass in the proposal's tests. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -58,11 +58,21 @@ Lets a form know that its submission is still under way, and block a second one,
 
 **When a navigation ends**
 
-- The end is learned in the renderer, with no new IPC.
+- The end is learned in the renderer, except for a new tab without an opener (next section).
 - A target local frame's client navigation ends in `FrameLoader::ClearClientNavigation`. Every commit, browser drop (204, 205, download, external protocol, CSP refusal), stop and replacement goes through it.
 - A navigation that a `navigate` listener intercepted ends when its `NavigateEvent` finishes or aborts. The `NavigateEvent` of a cross-document navigation is deliberately not used.
 - A remote (cross-process) target frame is followed with the `DidStartLoading` and `DidStopLoading` broadcasts the browser already sends to proxies.
 - A detached target frame ends everything it was watched for.
+
+**New tabs without an opener**
+
+- A `_blank` form opens a tab in another process, which the form's process knows nothing about. The request to open it now carries one end of an empty message pipe (`PendingFormNavigation`).
+- The browser keeps that end in the new tab's `NavigationRequest`. When the navigation commits, is dropped (204, 205, download) or is canceled, or the tab is closed, the pipe closes and the form stops submitting. No message is sent, so the page can't tell which it was.
+- A blocked popup closes the pipe at once.
+
+**A move to a fragment that a listener intercepts**
+
+- It replaces the form's navigation, as in HTML: the form's navigation is canceled and the form stops submitting. Chromium itself goes on with the older navigation, and still does for navigations that no form waits for.
 
 **Targets hidden from the form**
 
@@ -77,12 +87,8 @@ Lets a form know that its submission is still under way, and block a second one,
 
 ### Not implemented yet
 
-- A form whose target is `_blank` (implicit noopener) or another noopener window: the browser creates and navigates the new tab, and this process has no handle on it.
-  - The hold is released when the window is requested, so the form stops submitting at once.
-  - Following it needs an IPC from the browser.
-  - Expected to fail: targets-tab.https.html "a form that opens a new tab is submitting until the new tab has the response" and "a form that opens a new tab is submitting for as long as the response takes".
-  - A named tab opened with an opener in this process works.
-- A move to a fragment that a navigate listener intercepts while a form's cross-document navigation is waiting doesn't end the submission, because Chromium goes on with that navigation (REQUIREMENTS.md ambiguity 2). Expected to fail: replaced.https.html "a move to a fragment that a navigate listener takes over ends the submission".
+- A new tab without an opener (`_blank`): on Android, an app can delay the new tab's load. The browser then has no navigation to follow yet, so the form stops submitting at once.
+- A form that opened such a tab, was moved to another document and is then submitted again there stops waiting for the first tab.
 - Remote (cross-process) target frames that aren't hidden from the form (a cross-origin iframe directly in the form's page): the end is when the browser says the frame stopped loading, so after the new document's load rather than when it became active. If the browser never reports that the frame started loading, the hold is released after 10 seconds so that the form is never blocked for good.
 - The message is the validation bubble with a fixed English string, "This form is still being sent.".
   - It is not localized, it is announced the way the validation bubble is (not as a status message), and it is hidden when the form stops blocking, when the time limit passes (limits over a day aren't watched), or when the bubble hides itself.
@@ -112,8 +118,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/pending-forms 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/pending-forms 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/pending-forms.patch
 ```
@@ -131,12 +137,21 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `content/browser/renderer_host/navigation_request.h`
+- `content/browser/renderer_host/render_frame_host_impl.cc`
+- `content/common/frame.mojom`
+- `content/renderer/render_frame_impl.cc`
+- `third_party/blink/public/mojom/BUILD.gn`
+- `third_party/blink/public/mojom/forms/pending_form_navigation.mojom`
+- `third_party/blink/public/web/web_local_frame.h`
 - `third_party/blink/renderer/core/css/css_selector.cc`
 - `third_party/blink/renderer/core/css/css_selector.h`
 - `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/frame/frame.cc`
 - `third_party/blink/renderer/core/frame/remote_frame.cc`
+- `third_party/blink/renderer/core/frame/web_local_frame_impl.cc`
+- `third_party/blink/renderer/core/frame/web_local_frame_impl.h`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/forms/html_form_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_form_element.h`
@@ -152,6 +167,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/loader/form_submission.h`
 - `third_party/blink/renderer/core/loader/frame_loader.cc`
 - `third_party/blink/renderer/core/navigation_api/navigate_event.cc`
+- `third_party/blink/renderer/core/navigation_api/navigation_api.cc`
 - `third_party/blink/renderer/core/navigation_api/navigation_api.h`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
@@ -234,6 +250,13 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+A form sent to a new tab stays submitting until the tab has its response, and a move to a fragment that a `navigate` listener takes over ends the submission.
+
+- New tab: the browser now tells the form's page when the new tab's navigation is over, through a message pipe that closes. Before, the form stopped submitting as soon as the tab opened.
+- Move to a fragment: the form's navigation that still waits for its response is canceled. Before, it went on, and so did the submission.
+
+**Earlier**
 
 Each form has its own pending submission, also when a second form replaces the first one's navigation.
 

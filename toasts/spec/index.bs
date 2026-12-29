@@ -19,6 +19,7 @@ Assume Explicit For: yes
 </pre>
 
 <pre class=link-defaults>
+spec:html; type:element; text:body
 spec:html; type:element; text:button
 spec:html; type:element; text:dialog
 spec:html; type:element; text:output
@@ -256,7 +257,11 @@ list=], in order, the user agent must make the toast [=toast/displayed=] if eith
     without covering them, and, if it [=toast/has controls=], there is still room after it for a toast
     with one line of text.
 
-What fits includes the user agent's own space between toasts and at the edge of the viewport. The
+What fits is measured along the block axis of the document's [=principal writing mode=]. The room is
+the size of the viewport, less the insets, margin, border, and padding of <code>::toasts</code> on that
+axis, where <code>auto</code> counts as zero. Each toast takes its own size with its margins, and the
+used <code>row-gap</code> of <code>::toasts</code> is between them. This counts the toasts as one after
+another, however the page lays out <code>::toasts</code>. The
 line of text is one in the user agent's default style for a toast, at the root element's font size.
 A toast that is [=toast/displayed=] stays displayed even if it no longer fits, for example because the
 window became smaller.
@@ -293,7 +298,8 @@ than a phone does.
 
 <h3 id=placement>Where toasts appear</h3>
 
-The [=toast/displayed=] toasts of a document form one stack at an edge of the viewport. By default:
+The [=toast/displayed=] toasts of a document form one stack at an edge of the viewport. The stack is a
+box, <code>::toasts</code>, that pages can style ([[#the-toasts-pseudo-element]]). By default:
 
 * the stack is at the block-end, inline-end corner of the viewport, by the [=principal writing mode=]
     of the document, whatever the writing mode of a toast;
@@ -305,6 +311,60 @@ The [=toast/displayed=] toasts of a document form one stack at an edge of the vi
 modal dialogs, popovers, and fullscreen elements that were shown after them, with one exception: a
 popover, dialog, or fullscreen element that is a [=shadow-including descendant=] of a toast and isn't a
 toast itself, such as a menu that one of its buttons opens, is painted above the toasts.
+
+<h3 id=the-toasts-pseudo-element>The box of the stack: the <code>::toasts</code> pseudo-element</h3>
+
+The <dfn selector>::toasts</dfn> pseudo-element is the box that the [=toast/displayed=] toasts of a
+document are in. Its [=originating element=] is the [=document element=], and it is generated while the
+document has a [=toast/displayed=] toast. On any other element it matches nothing.
+
+Like <code>::backdrop</code>, it is in the document's <a href="https://drafts.csswg.org/css-position-4/#top-layer">top layer</a> and isn't a child of an element's
+box. It inherits from the [=document element=], except that <code>writing-mode</code> and
+<code>direction</code> inherit the document's [=principal writing mode=], which can come from the
+<{body}> element. All properties apply to it.
+
+The boxes of the [=toast/displayed=] toasts are children of the <code>::toasts</code> box, in the order in
+which the toasts were [=toast/displayed=], wherever the toasts are in the document. This moves boxes
+only:
+
+* The toasts don't move in the document, and inherit from their parent element as before, not from
+    <code>::toasts</code>.
+* A [=toast/displayed=] toast is in flow in <code>::toasts</code>. Its <code>position</code> property
+    computes to <code>relative</code>, its inset properties to <code>auto</code>, and its
+    <code>float</code> property to <code>none</code>. Its <code>display</code> value is
+    [=blockified=], with <code>contents</code> treated as <code>block</code>. So a page places the stack
+    by styling <code>::toasts</code>, and not by styling each toast.
+* A toast that is no longer [=popover/showing=], but is still rendered because its
+    <code>overlay</code> property is in transition, keeps its place in <code>::toasts</code> until the
+    transition ends. <code>::toasts</code> is generated until then too.
+
+Whether a toast is [=toast/displayed=] doesn't depend on <code>::toasts</code> being rendered. If a page
+gives it <code>display: none</code>, the user sees no toasts, but they are still announced, and still
+[=toast/time out=].
+
+<div class=example id=example-move-the-stack>
+    A page has its own bar at the bottom, and wants its toasts at the top, in the middle, with the newest
+    one nearest the edge again:
+
+    <xmp highlight=css>
+    ::toasts {
+      inset-block: 1em auto;
+      inset-inline: 0;
+      max-inline-size: none;
+      flex-direction: column-reverse;
+      align-items: center;
+    }
+    </xmp>
+
+    A page that only has to make room for that bar can keep the corner:
+
+    <xmp highlight=css>
+    ::toasts { inset-block-end: 5em; gap: 1em; }
+    </xmp>
+</div>
+
+Note: The default style sheet gives <code>::toasts</code> <code>pointer-events: none</code>, so a click
+between two toasts, or beside a short one, reaches the page. The toasts don't inherit that.
 
 <h3 id=modal>Toasts and modal dialogs</h3>
 
@@ -490,11 +550,33 @@ hid, isn't added.
 
 <h2 id=default-style-sheet>The default style sheet, and the CSS it needs</h2>
 
-*This section is non-normative.*
+User agents are expected to use these rules, as in the Rendering section of [[!HTML]]:
 
-Every element is a box, and what a user agent draws for this feature should be something its default
-style sheet can say. CSS comes after the HTML is settled, so this is only a first list of what
-exists and what would be new.
+<xmp highlight=css>
+[popover="toast" i] {
+  margin: 0;
+  max-width: min(30em, 100%);
+}
+
+::toasts {
+  position: fixed;
+  inset: auto;
+  inset-block-end: 1em;
+  inset-inline-end: 1em;
+  max-inline-size: calc(100% - 2em);
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 0.5em;
+  pointer-events: none;
+  overlay: auto !important;
+}
+</xmp>
+
+The rest of this section is non-normative.
+
+What a user agent draws for this feature should be something its default style sheet can say. This
+is what exists in CSS, and what is new.
 
 <table class=data>
     <thead>
@@ -502,14 +584,13 @@ exists and what would be new.
     <tbody>
         <tr>
             <td>A toast is a small box that isn't in the middle of the page, as other popovers are
-            <td><code>[popover=toast i]:popover-open { position: fixed; margin: 0; inset: auto; width: fit-content; max-width: min(30em, 100%); }</code>
+            <td><code>margin</code> and <code>max-width</code>, as above, with the rules for every popover
             <td>Exists.
         <tr>
             <td>Toasts form one stack, and move when one comes or goes
-            <td>A box in the top layer that contains the displayed toasts and lays them out, such as
-                <code>::toasts { position: fixed; inset-block-end: 1em; inset-inline-end: 1em; display: flex; flex-direction: column; align-items: end; gap: .5em; }</code>
-            <td>New. Each element in the top layer is laid out alone, and nothing contains several
-                of them. Authors would move the stack by styling this box.
+            <td>The <code>::toasts</code> rule above
+            <td>New: [[#the-toasts-pseudo-element]]. Without it, each element in the top layer is laid out
+                alone, and nothing contains several of them.
         <tr>
             <td>Toasts are above later dialogs and popovers
             <td>An order for the top layer
@@ -555,8 +636,8 @@ To integrate this specification into the HTML Standard [[!HTML]], make these cha
     and no dialog inside that toast is open, remember the toast as the target of the
     <code>pointerdown</code>, or forget it on <code>pointerup</code>, and return without closing a dialog. The
     dialog pointerdown target can then be a toast, as well as a dialog or null.
-1. Keep displayed toasts after everything else in the top layer, in the order in which they were
-    displayed, except for popovers, dialogs, and fullscreen elements that are descendants of a toast and
+1. Keep <code>::toasts</code>, with the displayed toasts in it, after everything else in the top layer,
+    except for popovers, dialogs, and fullscreen elements that are descendants of a toast and
     aren't toasts.
 1. In the definition of [=blocked by a modal dialog=], except the document's displayed toasts and
     their descendants.
@@ -806,7 +887,8 @@ Issue: <strong>Links and the clock.</strong> A toast with a link has a control, 
 that wanted for a link that only gives more information?
 
 Issue: <strong>Covering the page.</strong> The stack can cover a button at the bottom of the page, or
-the field that has focus. Should it move away from the focused element, or should
+the field that has focus. A page can move the stack with <code>::toasts</code>, but has to know that it
+is in the way. Should it move away from the focused element, or should
 <code>scroll-padding</code> follow it?
 
 Issue: <strong>Toasts inside other popovers.</strong> A toast inside an <code>auto</code> popover or a
@@ -818,5 +900,7 @@ user's setting? Could the <code>toggle</code> event fire at a time that doesn't 
 Issue: <strong>Fullscreen.</strong> Should toasts appear over a fullscreen element, as specified, or
 wait? A film and a game may want different answers.
 
-Issue: <strong>Moving the stack.</strong> Authors will want it at another edge. That needs a box that
-CSS doesn't have yet. See [[#default-style-sheet]].
+Issue: <strong>Other layouts of the stack.</strong> What fits is counted as if the toasts were one after
+another. A page that lays out <code>::toasts</code> as a grid with two columns, or puts the toasts on top of
+each other as a pile of cards, gets fewer toasts at a time than would fit. Should the user agent lay the
+toasts out to see what fits?

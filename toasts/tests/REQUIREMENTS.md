@@ -5,7 +5,7 @@ section, with the subtests that check it. It covers explicit "must" statements a
 states as plain declaratives: definitions, algorithm steps, timing, placement, and the accessibility mapping.
 
 Rows marked "Derived from HTML" follow from the definition of a toast and the HTML Standard. The introduction, the
-default style sheet, "For later", and "Alternate proposals" are not normative and have no rows, except where a
+table under the default style sheet, "For later", and "Alternate proposals" are not normative and have no rows, except where a
 normative section relies on an example.
 
 [Changes to HTML](https://arronei.github.io/HTML-Additions/toasts/spec/#changes-to-html) has none of its own: what it
@@ -19,16 +19,16 @@ How it's checked:
 - **reftest**
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 113 requirements.
+Summary: 125 requirements.
 
-- **94 covered**
+- **106 covered**
 - **0 proxy**
 - **15 partly** (announcements, the browser's key, the user's setting, past toasts, and leaving the window need a
   person)
 - **0 gaps**
 - **4 untestable** (advice to authors, and rules with nothing to observe)
 
-Before this work there were 21 subtests, none of which passed in a browser without the feature. Now there are 127: 125 in ten testharness.js files and 2
+Before this work there were 21 subtests, none of which passed in a browser without the feature. Now there are 144: 142 in eleven testharness.js files and 2
 reftests. Still none passes without the feature.
 
 Subtest names are quoted exactly.
@@ -79,6 +79,18 @@ Subtest names are quoted exactly.
 | TO-42 | [#placement](https://arronei.github.io/HTML-Additions/toasts/spec/#placement) | Displayed toasts are painted above everything else in the top layer: modal dialogs, their backdrops, and popovers that were shown after them. | reftests/above-dialog.html: "looks like above-dialog-ref.html"; stack.html: "toasts are above popovers and dialogs that are shown later, whatever they cover"; modal.html: "toasts are above a modal dialog and can be used" | reftest, automated | covered |
 | TO-43 | [#placement](https://arronei.github.io/HTML-Additions/toasts/spec/#placement) | The same above a fullscreen element. | stack.html: "a toast is above an element that goes fullscreen" | testdriver | covered (open issue; tested as written) |
 | TO-44 | [#placement](https://arronei.github.io/HTML-Additions/toasts/spec/#placement) | The exception: a popover, dialog, or fullscreen element that is a shadow-including descendant of a toast, and isn't a toast itself, is painted above the toasts, also above ones that are displayed after it. | stack.html: "a menu inside a toast is above the toasts", "a modal dialog inside a toast is above the toasts", "a fullscreen element inside a toast is above the toasts" | testdriver, automated | covered |
+| TO-114 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | `::toasts` is generated on the document element, and on any other element it matches nothing. | toasts-box.html: "a page can move the stack to another edge", "::toasts on another element matches nothing" | automated | covered |
+| TO-115 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | It inherits from the document element, and follows changes there. | toasts-box.html: "::toasts inherits from the document element" | automated | covered |
+| TO-116 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | Its `writing-mode` and `direction` are those of the principal writing mode, which can come from `body`. | stack.html: "the corner in a page whose body has style="direction: rtl"", "the corner in a page whose body has style="writing-mode: vertical-rl"" | automated | covered |
+| TO-117 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | The boxes of displayed toasts are children of the `::toasts` box, which is their containing block, in the order in which they were displayed. | toasts-box.html: "::toasts is the containing block of the toasts", "a page can move the stack to another edge", "a page can center the stack" | automated | covered |
+| TO-118 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | The toasts don't move in the document, and inherit from their parent element, not from `::toasts`. | toasts-box.html: "toasts inherit from their parent element, not from ::toasts" | automated | covered |
+| TO-119 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | `position` of a displayed toast computes to `relative`, its insets to `auto`, and `float` to `none`, so its own placement doesn't take it out of the stack. | toasts-box.html: "a displayed toast is in flow in ::toasts, whatever its own position" | automated | covered |
+| TO-120 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | Its `display` value is blockified, and `contents` is treated as `block`. | toasts-box.html: "the display value of a displayed toast is blockified" | automated | covered |
+| TO-121 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | A toast that isn't showing any more, but is still rendered because `overlay` is in transition, keeps its place until that ends, and `::toasts` stays until then too. | toasts-box.html: "a toast that fades out keeps its place until its transition ends", "::toasts stays until the last toast has faded out" | automated | covered |
+| TO-122 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | All properties apply to `::toasts`, also when its style changes while toasts are displayed. | toasts-box.html: "the space around and between toasts is that of ::toasts", "a change of the style of ::toasts moves the displayed toasts" | automated | covered |
+| TO-123 | [#the-toasts-pseudo-element](https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element) | With `display: none` on `::toasts`, no toast is rendered, and toasts are displayed all the same. | toasts-box.html: "display: none on ::toasts hides the toasts" | automated | covered (that hidden toasts are still announced and time out isn't checked) |
+| TO-124 | [#waiting](https://arronei.github.io/HTML-Additions/toasts/spec/#waiting) | What fits is the viewport less the insets, margin, border, and padding of `::toasts`, with its `row-gap` between the toasts. | toasts-box.html: "the insets of ::toasts count for what fits", "the gap of ::toasts counts for what fits" | automated | covered for the insets and the gap |
+| TO-125 | [#default-style-sheet](https://arronei.github.io/HTML-Additions/toasts/spec/#default-style-sheet) | The rules of the default style sheet: the corner, 1em from the edges, .5em between toasts, and no pointer events on the box itself. | toasts-box.html: "the default style of ::toasts", "the empty parts of ::toasts let clicks through" | automated | covered |
 | TO-45 | [#modal](https://arronei.github.io/HTML-Additions/toasts/spec/#modal) | While a modal dialog blocks the document, displayed toasts aren't inert because of it: they can be pointed at and focused, shown before or after the dialog, and with a dialog over a dialog. | modal.html: "toasts are above a modal dialog and can be used", "only toasts escape a modal dialog, also with a dialog over a dialog" | automated, testdriver | covered (open issue; tested as written) |
 | TO-46 | [#modal](https://arronei.github.io/HTML-Additions/toasts/spec/#modal) | The same is true while an element is fullscreen: a displayed toast isn't inert because of it, so what is in it can be focused and pressed. | stack.html: "a toast can be used while an element is fullscreen" | testdriver | covered (open issue; tested as written) |
 | TO-47 | [#modal](https://arronei.github.io/HTML-Additions/toasts/spec/#modal) | They "can be read": what is in them is exposed to assistive technologies. | accessibility.html: "a modal dialog doesn't hide what is in a toast from assistive technologies" | testdriver | covered |
@@ -160,7 +172,7 @@ of one word with a button:
 | clock.html | T + 5 seconds | 11 |
 | controls.html | C, and at most 52 seconds | 26 |
 | controls.optional.html | the longer of C and T + 20 | 26 |
-| the other eight | 17 seconds in all, whatever the times are | 17 |
+| the other nine | 19 seconds in all, whatever the times are | 19 |
 
 - **controls.html** has to see a toast with a button go. web-platform-tests gives a file with the `long` timeout 60
   seconds, so it waits for 50.
@@ -217,10 +229,10 @@ The questions about existing subtests that were here are settled: the 20 seconds
 
 ## Expected failures with the polyfill
 
-95 of 127 subtests pass with the polyfill. The 32 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
-[reference model](#mutation-check) passes all 127, so none is a **limit of script**.
+99 of 144 subtests pass with the polyfill. The 45 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
+[reference model](#mutation-check) passes all 127 that there were before toasts-box.html, so none of those is a **limit of script**. In toasts-box.html, 13 fail.
 
-**Polyfill gap** (22): script could do it, and the polyfill doesn't.
+**Polyfill gap** (35): script could do it, and the polyfill doesn't.
 
 - showing.html "a toast's default role is status" (listed before), and accessibility.html "an element with no role of
   its own is a status when it is a toast", "a toast keeps a role of its own" (for the plain toast it compares with),
@@ -236,6 +248,8 @@ The questions about existing subtests that were here are settled: the 20 seconds
 - showing.html "a toast in a shadow tree", and "buttons and attribute changes work for a toast in a shadow tree": the style sheet and the observers are only the document's. `attachShadow()` could be wrapped to add them.
 - keyboard.html "Tab reaches a toast's controls at its place in the document, also when a button showed it": the browser shows it, with the button as its trigger. The polyfill could
   show it without one.
+- toasts-box.html, 13 of its 17 subtests: the polyfill doesn't read `::toasts` rules, which browsers drop from style sheets. It could
+  parse the style sheets itself, and lay the toasts out by them.
 - stack.html "a button in a closed shadow tree counts as a control": `attachShadow()` could be wrapped.
 - stack.html "the corner in a page with dir="rtl"", and with `style="writing-mode: vertical-rl"` and `style="writing-mode: vertical-lr; direction: rtl"`, and "the corner in a page whose body has style="direction: rtl"" and `style="writing-mode: vertical-rl"`: the corner is always the
   bottom right one. The script could read the page's direction and writing mode.
@@ -260,7 +274,7 @@ Both failures listed before this work are polyfill gaps. The polyfill's README h
 ## Mutation check
 
 Wrong implementations were made from a reference model: a separate script, outside this repository, that began as a
-copy of the polyfill and passes all 127 subtests, in a window of 1024 × 768 and one of 800 × 600.
+copy of the polyfill and passes all 127 subtests that there were before toasts-box.html, in a window of 1024 × 768 and one of 800 × 600.
 
 It looks at every toast in every frame, writes a `role` attribute, and overrides `parentNode` and `source`, which a
 real page would notice. Each row is one tempting mistake.
@@ -417,7 +431,7 @@ mistake can't be made with a script: a toast painted above a fullscreen element 
 
 Chromium makes everything outside a fullscreen element inert, so the model can't tell.
 
-The other way round, five versions of the model that conform and differ from it pass all 127, so the tests don't ask
+The other way round, five versions of the model that conform and differ from it pass all of those 127, so the tests don't ask
 for more than the spec does there: toasts with a padding of 16 by 24 pixels, a shortest time of 10 seconds and one of
 18, 1.2 seconds a word, and 35 seconds more for a button.
 

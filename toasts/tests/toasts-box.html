@@ -1,0 +1,196 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popover=toast: the ::toasts box</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/toasts/spec/#the-toasts-pseudo-element">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/toasts.js"></script>
+<style>[popover] { transition: none; }</style>
+<body>
+<script>
+  'use strict';
+
+  const near = (actual, expected, message) => assert_approx_equals(actual, expected, 1, message);
+  const two = '<div id="a" popover="toast">A</div><div id="b" popover="toast">B</div>';
+  const page = (t, css, html = two) => fixture(t, `<style>${css}</style>${html}`);
+  const inOrder = (first, second, message) => assert_less_than_equal(rectOf(first).bottom, rectOf(second).top, message);
+
+  promise_test(async (t) => {
+    const $ = page(t, '');
+    await show($('a'), $('b'));
+    const style = getComputedStyle(document.documentElement, '::toasts');
+    const expected = { position: 'fixed', display: 'flex', flexDirection: 'column', rowGap: '8px', pointerEvents: 'none' };
+    for (const [name, value] of Object.entries(expected)) assert_equals(style[name], value, `${name} in the default style sheet (#default-style-sheet)`);
+    near(rectOf($('b')).bottom, innerHeight - 16, 'the stack is 1em from the block-end edge');
+    near(rectOf($('b')).right, document.documentElement.clientWidth - 16, 'and from the inline-end edge');
+    near(rectOf($('b')).top - rectOf($('a')).bottom, 8, 'with .5em between the toasts');
+  }, 'the default style of ::toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, '::toasts { inset-block: 10px auto; flex-direction: column-reverse; }');
+    await show($('a'), $('b'));
+    near(rectOf($('b')).top, 10, 'the stack is at the top, with the newest toast nearest the edge (#example-move-the-stack)');
+    inOrder($('b'), $('a'), 'and the older one beyond it');
+    $('b').hidePopover();
+    await rendered();
+    near(rectOf($('a')).top, 10, 'which closes the gap');
+  }, 'a page can move the stack to another edge');
+
+  promise_test(async (t) => {
+    const $ = page(t, '::toasts { inset-inline: 0; max-inline-size: none; align-items: center; }',
+      '<div id="a" popover="toast">A</div><div id="b" popover="toast">A longer message</div>');
+    await show($('a'), $('b'));
+    for (const id of ['a', 'b']) {
+      const { left, right } = rectOf($(id));
+      near((left + right) / 2, document.documentElement.clientWidth / 2, `${id} is in the middle`);
+    }
+  }, 'a page can center the stack');
+
+  promise_test(async (t) => {
+    const $ = page(t, '::toasts { inset-block-end: 20px; row-gap: 40px; padding-block-end: 30px; }');
+    await show($('a'), $('b'));
+    near(rectOf($('b')).bottom, innerHeight - 50, 'the inset and the padding of the box move the stack');
+    near(rectOf($('b')).top - rectOf($('a')).bottom, 40, 'and its row-gap is between the toasts');
+  }, 'the space around and between toasts is that of ::toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, '::toasts { inline-size: 200px; }', '<div id="a" popover="toast" style="box-sizing: border-box; width: 50%">A</div>');
+    await show($('a'));
+    near(rectOf($('a')).width, 100, 'a percentage is one of the ::toasts box, because the toast\'s box is a child of it');
+  }, '::toasts is the containing block of the toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, '');
+    await show($('a'), $('b'));
+    const before = ['a', 'b'].map((id) => rectOf($(id)));
+    for (const css of ['position: absolute; inset: 0 auto auto 0', 'position: fixed; top: 0', 'position: static', 'position: sticky; bottom: 100px', 'float: left']) {
+      $('a').style = css;
+      await rendered();
+      assert_equals(getComputedStyle($('a')).position, 'relative', `position computes to relative with "${css}"`);
+      assert_equals(getComputedStyle($('a')).cssFloat, 'none', 'and float to none');
+      ['a', 'b'].forEach((id, i) => {
+        near(rectOf($(id)).top, before[i].top, `the toasts stay in the stack with "${css}": ${id}`);
+        near(rectOf($(id)).left, before[i].left, `also along the other axis: ${id}`);
+      });
+    }
+  }, 'a displayed toast is in flow in ::toasts, whatever its own position');
+
+  promise_test(async (t) => {
+    const $ = page(t, '#a { display: contents; } #b { display: inline-flex; }');
+    await show($('a'), $('b'));
+    assert_equals(getComputedStyle($('a')).display, 'block', 'contents is treated as block');
+    assert_equals(getComputedStyle($('b')).display, 'flex', 'and other values are blockified');
+  }, 'the display value of a displayed toast is blockified');
+
+  promise_test(async (t) => {
+    const $ = page(t, '::toasts { font-size: 50px; letter-spacing: 7px; } #parent { letter-spacing: 3px; }', `<div id="parent">${two}</div>`);
+    const size = getComputedStyle($('parent')).fontSize;
+    await show($('a'));
+    assert_equals(getComputedStyle($('a')).fontSize, size, 'the toast doesn\'t inherit from ::toasts');
+    assert_equals(getComputedStyle($('a')).letterSpacing, '3px', 'but from its parent element');
+    assert_equals($('a').parentNode, $('parent'), 'where it still is');
+    near(rectOf($('a')).bottom, innerHeight - 50, 'and 1em in the box is that of the box');
+  }, 'toasts inherit from their parent element, not from ::toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, ':root { --edge: 60px; } ::toasts { inset-block-end: var(--edge); }');
+    await show($('a'));
+    near(rectOf($('a')).bottom, innerHeight - 60, '::toasts inherits from the document element');
+    document.documentElement.style.setProperty('--edge', '90px');
+    t.add_cleanup(() => document.documentElement.removeAttribute('style'));
+    await rendered();
+    near(rectOf($('a')).bottom, innerHeight - 90, 'and follows it');
+  }, '::toasts inherits from the document element');
+
+  promise_test(async (t) => {
+    const $ = page(t, 'html.up::toasts { inset-block-end: 100px; }');
+    await show($('a'), $('b'));
+    const { bottom } = rectOf($('b'));
+    document.documentElement.className = 'up';
+    t.add_cleanup(() => document.documentElement.removeAttribute('class'));
+    await rendered();
+    near(rectOf($('b')).bottom, innerHeight - 100, 'a rule that starts to match moves the toasts that are displayed');
+    inOrder($('a'), $('b'), 'all of them');
+    document.documentElement.className = '';
+    await rendered();
+    near(rectOf($('b')).bottom, bottom, 'and back');
+  }, 'a change of the style of ::toasts moves the displayed toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, 'body::toasts, #a::toasts, div::toasts { inset-block-end: 200px; }');
+    await show($('a'));
+    near(rectOf($('a')).bottom, innerHeight - 16, 'the originating element is the document element, and no other');
+  }, '::toasts on another element matches nothing');
+
+  promise_test(async (t) => {
+    const $ = page(t, 'html.none::toasts { display: none; }');
+    document.documentElement.className = 'none';
+    t.add_cleanup(() => document.documentElement.removeAttribute('class'));
+    await show($('a'), $('b'));
+    assert_false(isShown($('a')) || isShown($('b')), 'without the box, no toast is rendered');
+    assert_true(isOpen($('a')) && isOpen($('b')), 'but they are showing');
+    document.documentElement.className = '';
+    await rendered();
+    assert_true(isShown($('a')) && isShown($('b')), 'and are rendered once the box is');
+    inOrder($('a'), $('b'), 'in the same order');
+  }, 'display: none on ::toasts hides the toasts');
+
+  promise_test(async (t) => {
+    const $ = page(t, 'html, body { height: 100%; }', '<div id="a" popover="toast">A much longer message than the other</div><div id="b" popover="toast">B</div>');
+    await show($('a'), $('b'));
+    const [a, b] = ['a', 'b'].map((id) => rectOf($(id)));
+    const at = (x, y) => document.elementFromPoint(x, y);
+    assert_equals(hitTest($('a')), $('a'), 'a toast can be clicked');
+    assert_false([$('a'), $('b')].includes(at(b.left - 10, (b.top + b.bottom) / 2)), 'beside a short toast is no toast');
+    assert_equals(at(b.left - 10, (b.top + b.bottom) / 2), document.body, 'a click there reaches the page');
+    assert_equals(at(b.left + 2, (a.bottom + b.top) / 2), document.body, 'and so does one between two toasts');
+  }, 'the empty parts of ::toasts let clicks through');
+
+  promise_test(async (t) => {
+    const box = (id) => `<div id="${id}" popover="toast" style="box-sizing: border-box; height: 20vh">${id}</div>`;
+    const $ = page(t, '::toasts { inset-block-end: 50vh; }', ['a', 'b', 'c', 'd'].map(box).join(''));
+    const all = ['a', 'b', 'c', 'd'].map($);
+    await show(...all);
+    assert_equals(ids(all.filter(isShown)), 'a b', 'the inset of ::toasts leaves half of the viewport, which has room for two (#waiting)');
+    $('a').hidePopover();
+    await rendered();
+    assert_equals(ids(all.filter(isShown)), 'b c', 'and the next one comes when one goes');
+  }, 'the insets of ::toasts count for what fits');
+
+  promise_test(async (t) => {
+    const box = (id) => `<div id="${id}" popover="toast" style="box-sizing: border-box; height: 20vh">${id}</div>`;
+    const $ = page(t, '::toasts { inset-block-end: 0; row-gap: 30vh; }', ['a', 'b', 'c'].map(box).join(''));
+    const all = ['a', 'b', 'c'].map($);
+    await show(...all);
+    assert_equals(ids(all.filter(isShown)), 'a b', 'the gap counts too: a third toast would need 120vh (#waiting)');
+  }, 'the gap of ::toasts counts for what fits');
+
+  promise_test(async (t) => {
+    const $ = page(t, '.slow { transition: overlay 100s allow-discrete, display 100s allow-discrete !important; }',
+      '<div id="a" popover="toast">A</div><div id="b" popover="toast" class="slow">B</div><div id="c" popover="toast">C</div>');
+    await show($('a'), $('b'));
+    const before = ['a', 'b'].map((id) => rectOf($(id)).top);
+    $('b').hidePopover();
+    await rendered();
+    assert_false(isOpen($('b')), 'the toast is hidden');
+    assert_true(isShown($('b')), 'and is still rendered during its transition');
+    ['a', 'b'].forEach((id, i) => near(rectOf($(id)).top, before[i], `so it keeps its place in the stack: ${id}`));
+    await show($('c'));
+    inOrder($('b'), $('c'), 'and a toast that is displayed later comes after it');
+    $('b').classList.remove('slow');
+    $('b').getAnimations().forEach((animation) => animation.finish());
+    await rendered();
+    assert_false(isShown($('b')), 'when the transition ends, it goes');
+    near(rectOf($('c')).top - rectOf($('a')).bottom, 8, 'and the others close the gap');
+  }, 'a toast that fades out keeps its place until its transition ends');
+
+  promise_test(async (t) => {
+    const $ = page(t, '.slow { transition: overlay 100s allow-discrete, display 100s allow-discrete !important; }', '<div id="a" popover="toast" class="slow">A</div>');
+    await show($('a'));
+    const { top } = rectOf($('a'));
+    $('a').hidePopover();
+    await rendered();
+    assert_true(isShown($('a')), 'the last toast is rendered during its transition');
+    near(rectOf($('a')).top, top, 'where it was, so ::toasts is still there');
+  }, '::toasts stays until the last toast has faded out');
+</script>

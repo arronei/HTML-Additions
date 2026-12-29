@@ -124,7 +124,7 @@ No existing subtest was renamed, and no expected value was changed, loosened, or
 | --- | --- | --- | --- |
 | All 34 | Many assertions had no message, or one that named no section. | Each says what the spec expects and names its section. The assertions are the same. | A failure should read as a to-do. |
 | accessibility.html "the three states look different" | A function of its own collected the computed styles. | It calls `look()` in resources/toggle.js, which collects the same properties with their names. | Two new subtests need it too. |
-| accessibility.html "the three states look different" (**open question to the owner**) | It asks for three different computed styles. | Unchanged. | It is stricter than the spec.<br><br>The "must" in #rendering is that the states *look* different, and the default style sheet is "a sketch", so a browser that draws the states natively, with the same computed style, conforms and fails this subtest.<br><br>The six reftests check the look itself. Should the subtest stay, go, or should the spec's style sheet become normative? |
+| accessibility.html "the three states look different" (**open question to the owner**) | It asks for three different computed styles. | Unchanged. | It is stricter than the spec.<br><br>The "must" in #rendering is that the states *look* different, and the default style sheet is only expected, so a browser that draws the states natively, with the same computed style, conforms and fails this subtest.<br><br>The six reftests check the look itself. Should the subtest stay, go, or should the spec's style sheet become normative? |
 | groups.html (file) | No testdriver.js, and an empty body. | It loads testdriver.js, and four buttons (`#parsed`) are in the page's markup. | For two new subtests: the Tab key, and the rule for markup while the page is parsed. No other subtest uses those buttons or their group. |
 
 ## Expected failures with the polyfill
@@ -279,19 +279,9 @@ their numbers.
 
    Recommended: keep it, because the page would otherwise change with the order in which it is built, and say so in a
    note.
-8. **The default look** (**Owner**; also an open issue). The "must" asks for a difference without color, also in
-   forced colors. The sketch does that barely for pressed: in forced colors the background is lost, and what is left
-   is an inset border 2 pixels wide, whose sides differ only in lightness.
-
-   In a dark color scheme white text on the tint has a contrast of about 3.2:1 in Chromium, under the 4.5:1 that WCAG
-   asks for.
-
-   Also, HTML gives buttons `appearance: auto`, and an engine that draws them natively may ignore the border and
-   background of its own style sheet (Chromium does), so these rules alone can draw nothing.
-
-   Recommended: say that the states must be visible with the native appearance too, and add a mark that survives
-   forced colors, such as `outline: 2px solid; outline-offset: -4px`. On a disabled button in Chromium, the sketch's
-   mixed state differs from not pressed only in a pale dashed border.
+8. **Settled: the default look** (owner's decision, 2026-12-29). A pressed button is filled with the accent color, and a mixed
+   one has a dashed border in that color. In forced colors mode the fill is `Highlight`, from the user's own palette.
+   Without color, a thin line inside a pressed button and the dashed border of a mixed one tell the states apart.
 
    The reftests ask only for a visible difference, whatever makes it. The existing subtest "the three states look
    different" asks for more: a difference in the computed style (see [the approval

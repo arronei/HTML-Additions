@@ -35,7 +35,7 @@ another control. The spec recommends the 20 as a least time, and leaves the rest
 ## Run the tests
 
 Open `test.html` in a browser. All 14 tests pass in Chrome 159. The conformance tests in [../tests/](../tests/) run with
-the polyfill too: `node tools/run-tests.mjs --polyfill toasts` passes 99 of 144 subtests in about 90 seconds. The 45 that
+the polyfill too: `node tools/run-tests.mjs --polyfill toasts` passes 101 of 147 subtests in about 90 seconds. The 46 that
 fail are the expected failures in [expected-failures.json](expected-failures.json), and each has a reason in the
 [differences](#where-the-polyfill-differs-from-the-spec) below.
 
@@ -120,4 +120,4 @@ doesn't) or a *polyfill bug* (wrong). None of the failures is a limit of script.
 23. **English.** "Has controls" and the list of past toasts aren't localized.
 24. **Windows.** Typing in the browser's own address bar holds the toasts, because script can't tell that from another window. In a frame, the clock stops when the page is hidden, but not when another window has the focus.
 25. **`::toasts`.** *A polyfill gap.* Browsers drop rules with a pseudo-element they don't know, so the polyfill doesn't see them, and every toast is placed by itself. A page
-    moves the stack by styling each toast. The script could parse the style sheets. Fails 13 of the 17 subtests in toasts-box.html.
+    moves the stack by styling each toast. The script could parse the style sheets. Fails 14 of the 20 subtests in toasts-box.html.

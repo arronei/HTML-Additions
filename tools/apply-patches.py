@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply one or more Project Incubator patches to a Chromium checkout.
+"""Apply one or more Web Platform Incubator patches to a Chromium checkout.
 
 Usage, from Chromium's src folder:  python3 apply-patches.py path/to/a.patch [path/to/b.patch ...]
 

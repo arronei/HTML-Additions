@@ -4,27 +4,19 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 236/236 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. 2 more subtests check something optional, that one undo brings the cleared text back; the patch doesn't do that, and they aren't counted. web_tests: New failures: wpt_internal/clearable-attribute/keyboard.html. 20 of the patch's 21 own web test files pass. That file fails only on two optional checks: undo does not bring the cleared text back in one step.
+**Passed**: 236/236 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. 2 more subtests check something optional, that one undo brings the cleared text back; the patch doesn't do that, and they aren't counted. web_tests: 21 tests ran as expected, 1 couldn't be checked here (precondition failed).
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/clearable-attribute`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-26 20:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-21 tests: 20 passed, 1 failed.
+42 tests: 41 passed, 1 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/clearable-attribute/keyboard.html`: **failed** (FAIL). Subtests failed in Chromium's own test runner.
-  <details><summary>Log excerpt</summary>
+- `wpt_internal/clearable-attribute/keyboard.html`: **skipped**. Couldn't be checked here: every subtest that didn't pass had a failed precondition (PRECONDITION_FAILED).
 
-  <pre>[PRECONDITION_FAILED] a text control: clearing is one step in the undo history (should)
-    one undo should bring the whole value back (a &quot;should&quot;, #clearing); the value is &quot;&quot;
-  [PRECONDITION_FAILED] a textarea: clearing is one step in the undo history (should)
-    one undo should bring the whole value back (a &quot;should&quot;, #clearing); the value is &quot;&quot;</pre>
-
-  </details>
-
-<details markdown="1"><summary>20 passed</summary>
+<details markdown="1"><summary>41 passed</summary>
 
 - `clearable-attribute/tests/accessibility.html` (4/4 subtests)
 - `clearable-attribute/tests/clear.html` (20/20 subtests)
@@ -37,15 +29,36 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `clearable-attribute/tests/idl.html` (13/13 subtests)
 - `clearable-attribute/tests/keyboard.html` (8/10 subtests)
 - `clearable-attribute/tests/pointer.html` (14/14 subtests)
-- `clearable-attribute/tests/reftests/clear-icon-color.html` (1/1 subtests)
-- `clearable-attribute/tests/reftests/clear-icon-select.html` (1/1 subtests)
-- `clearable-attribute/tests/reftests/clear-icon.html` (1/1 subtests)
-- `clearable-attribute/tests/reftests/slot.html` (1/1 subtests)
 - `clearable-attribute/tests/select.html` (24/24 subtests)
 - `clearable-attribute/tests/slot.html` (8/8 subtests)
 - `clearable-attribute/tests/styling.html` (8/8 subtests)
 - `clearable-attribute/tests/textarea.html` (9/9 subtests)
 - `clearable-attribute/tests/types.html` (31/31 subtests)
+- `clearable-attribute/tests/reftests/clear-icon-color.html` (1/1 subtests)
+- `clearable-attribute/tests/reftests/clear-icon-select.html` (1/1 subtests)
+- `clearable-attribute/tests/reftests/clear-icon.html` (1/1 subtests)
+- `clearable-attribute/tests/reftests/slot.html` (1/1 subtests)
+- `wpt_internal/clearable-attribute/accessibility.html`
+- `wpt_internal/clearable-attribute/clear.html`
+- `wpt_internal/clearable-attribute/click-hides-button.html`
+- `wpt_internal/clearable-attribute/edge-cases.html`
+- `wpt_internal/clearable-attribute/events.html`
+- `wpt_internal/clearable-attribute/examples.html`
+- `wpt_internal/clearable-attribute/file-list.html`
+- `wpt_internal/clearable-attribute/file-selector-button.html`
+- `wpt_internal/clearable-attribute/file.html`
+- `wpt_internal/clearable-attribute/files.html`
+- `wpt_internal/clearable-attribute/idl.html`
+- `wpt_internal/clearable-attribute/pointer.html`
+- `wpt_internal/clearable-attribute/reftests/clear-icon-color.html`
+- `wpt_internal/clearable-attribute/reftests/clear-icon-select.html`
+- `wpt_internal/clearable-attribute/reftests/clear-icon.html`
+- `wpt_internal/clearable-attribute/reftests/slot.html`
+- `wpt_internal/clearable-attribute/select.html`
+- `wpt_internal/clearable-attribute/slot.html`
+- `wpt_internal/clearable-attribute/styling.html`
+- `wpt_internal/clearable-attribute/textarea.html`
+- `wpt_internal/clearable-attribute/types.html`
 
 </details>
 
@@ -90,5 +103,6 @@ The patch writer's review against Chromium's security guidelines.
 - That adds no new power: a page can already make the file control show any name by setting input.files to files it made, draw text in the control with input[type=file]::before, or replace the control with its own; the names a file control draws are not a trusted record of what the user picked, the OS file picker is.
 - The remove and clear buttons act only on trusted input, behind a cancelable beforeinput, and can only remove files, never add one or open the picker.
 - Conditions: (1) the html.css comment now says the !important only matches the control's own rule (done); (2) the spec's Security and privacy considerations should say drawn names and ::file-list/::file-item are author-stylable presentation, not a trusted indicator (done in the spec, d41dc69).
+- The last change, which makes the file control's extra boxes only when the attribute is there, had an independent review: ok.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

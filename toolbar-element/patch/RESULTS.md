@@ -4,31 +4,19 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 169/200 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 10 tests ran as expected, 1 didn't: New failures: wpt_internal/toolbar-element/more-menu.html
+**Passed**: 203/203 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches and all their features on. 1 more subtest needs CSS Fit Priority, which wasn't in the build, so it couldn't run and isn't counted. web_tests: 11 tests ran as expected, 1 couldn't be checked here (precondition failed).
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/toolbar-element`.
 
-Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-27 00:50 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-12 tests: 10 passed, 2 failed.
+24 tests: 23 passed, 1 skipped.
 
 ### Didn't pass or didn't run
 
-- `toolbar-element/tests/more-menu.html`: **failed** (5/36 subtests). Subtests failed in Chrome.
-  <details><summary>Log excerpt</summary>
+- `wpt_internal/toolbar-element/more-menu.html`: **skipped**. Couldn't be checked here: every subtest that didn't pass had a failed precondition (PRECONDITION_FAILED).
 
-  <pre>(31 failures left out)</pre>
-
-  </details>
-- `wpt_internal/toolbar-element/more-menu.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  (left out: 31 failures of the overflow=&quot;menu&quot; gap)</pre>
-
-  </details>
-
-<details markdown="1"><summary>10 passed</summary>
+<details markdown="1"><summary>23 passed</summary>
 
 - `toolbar-element/tests/accessibility.html` (11/11 subtests)
 - `toolbar-element/tests/current-item.html` (8/8 subtests)
@@ -38,8 +26,21 @@ Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `toolbar-element/tests/items.html` (19/19 subtests)
 - `toolbar-element/tests/keyboard.html` (25/25 subtests)
 - `toolbar-element/tests/more-fields.html` (18/18 subtests)
+- `toolbar-element/tests/more-menu-several.html` (4/4 subtests)
+- `toolbar-element/tests/more-menu.html` (35/36 subtests)
 - `toolbar-element/tests/orientation.html` (22/22 subtests)
 - `toolbar-element/tests/target.html` (26/26 subtests)
+- `wpt_internal/toolbar-element/accessibility.html`
+- `wpt_internal/toolbar-element/current-item.html`
+- `wpt_internal/toolbar-element/disabled.html`
+- `wpt_internal/toolbar-element/element.html`
+- `wpt_internal/toolbar-element/fields.html`
+- `wpt_internal/toolbar-element/items.html`
+- `wpt_internal/toolbar-element/keyboard.html`
+- `wpt_internal/toolbar-element/more-fields.html`
+- `wpt_internal/toolbar-element/more-menu-several.html`
+- `wpt_internal/toolbar-element/orientation.html`
+- `wpt_internal/toolbar-element/target.html`
 
 </details>
 
@@ -47,25 +48,33 @@ Ran 2026-12-26 14:00 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Passed**: 807 tests ran as expected, 3 didn't: 1 of them also fails with every proposal feature off, and native-picker-size, which was in the same build, causes the other two.
+**Passed**: 3022 tests ran as expected, 11 didn't: 8 of them also fail with every proposal feature off, 2 failed once and then passed 15 of 15 times, and 1 passes though Chromium expects it to fail. Not compared with Chromium without the patches.
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-26 10:30 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-27 01:05 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-3 tests: 3 known failures.
+11 tests: 11 known failures.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/interaction/focus/sequential-focus-navigation-starting-point.tentative.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal caused it.
-- `accessibility/native-select-activedescendant.html`: **known failure** (FAIL). Caused by the native-picker-size patch, which was in the same build, not by this one.
-- `accessibility/role-attribute.html`: **known failure** (FAIL). Caused by the native-picker-size patch, which was in the same build, not by this one.
+- `external/wpt/html/interaction/focus/sequential-focus-navigation-starting-point.tentative.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-mouse-behavior.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/forms/the-select-element/customizable-select/select-click-drag-option.optional.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/forms/the-select-element/customizable-select/select-click-option-overlap.optional.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/forms/the-select-element/customizable-select/select-pick-option-dirtiness.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/forms/the-select-element/customizable-select/select-picker-hover-after-picking.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/popovers/popover-focus-source-contenteditable.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `external/wpt/html/semantics/popovers/popover-hide-inactive-document.html`: **known failure** (FAIL). Also fails with every proposal feature off in this build, so no proposal that is switched on causes it.
+- `accessibility/noscript-name-contribution.html`: **known failure** (CRASH). Happened once; it then passed 15 of 15 runs alone and every run of its folder, so it is unsteady in this build.
+- `accessibility/aria-owns-deferred-restore-cycle-check.html`: **known failure** (TIMEOUT). Happened once; it then passed 15 of 15 runs alone and every run of its folder, so it is unsteady in this build.
+- `external/wpt/html/semantics/forms/the-select-element/customizable-select/select-base-appearance-ordering.html`: **known failure** (PASS). Passes, though Chromium expects it to fail (crbug.com/522747103). It also passed in the same way in a build without the toolbar feature on.
 
 ## Performance
 
@@ -87,5 +96,8 @@ The patch writer's review against Chromium's security guidelines.
 - `Focus()` and `scrollIntoViewWithOptions()` run script (focus events); the code rechecks `isConnected()` and the document afterwards and relies on conservative stack scanning for locals.
 - Disabled propagation runs under `EventDispatchForbiddenScope`, as the fieldset code does; the disabled count is kept balanced across attribute changes and `DidMoveToNewDocument`.
 - No script runs during style or layout: the keys read computed style at key press time only.
+- More menu: the shadow tree is a user agent one, its events are retargeted to the toolbar, and the menu fires no toggle events, so a page can't reach the inner button or menu.
+- What fits is decided after layout and changes only slot assignment and attributes in the user agent shadow tree; no script runs there. Focus moves and closing the menu run in tasks, which check again that everything is connected.
+- Changes that put more in the menu always go through, and others stop after six frames in a row, so sizes that depend on each other can't loop.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

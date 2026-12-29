@@ -1,25 +1,42 @@
 # Pending forms: requirements and tests
 
-Every testable requirement in the [Pending Forms spec](https://arronei.github.io/HTML-Additions/pending-forms/spec/), section by section, with the
-subtests that check it. It covers explicit "must" statements and the requirements that the spec states as plain declaratives: definitions, algorithm steps,
-the IDL, and the notes that follow from them. Rows marked "Derived" follow from the definitions and the HTML Standard. The introduction (but for its double click), "When to use the attribute",
-the comparison with `:navigation-source`, "Changes to HTML", "For later", and "Alternate proposals" are not normative and have no rows. "Interaction with
-other features" isn't either, but what it says follows from the rest, so it has two. The open issues have none: the tests check what the normative text says
-today, and a row that an open issue could change says so. IDs from PF-91 on were added later, so they aren't in order.
+Every testable requirement in the [Pending Forms spec](https://arronei.github.io/HTML-Additions/pending-forms/spec/),
+section by section, with the subtests that check it. It covers explicit "must" statements and the requirements that
+the spec states as plain declaratives: definitions, algorithm steps, the IDL, and the notes that follow from them.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+Rows marked "Derived" follow from the definitions and the HTML Standard. The introduction (but for its double click),
+"When to use the attribute", the comparison with `:navigation-source`, "Changes to HTML", "For later", and "Alternate
+proposals" are not normative and have no rows.
 
-Summary: 99 requirements. **81 covered**, **0 proxy**, **15 partly** (the user's Stop button, `beforeunload`, `mailto:`, the message, the computer's clock, and what assistive
-technology is told need a person), **0 gaps**, **3 untestable** (advice and requirements for authors, and another proposal).
+"Interaction with other features" isn't either, but what it says follows from the rest, so it has two. The open issues
+have none: the tests check what the normative text says today, and a row that an open issue could change says so. IDs
+from PF-91 on were added later, so they aren't in order.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse and keyboard input)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 99 requirements.
+
+- **81 covered**
+- **0 proxy**
+- **15 partly** (the user's Stop button, `beforeunload`, `mailto:`, the message, the computer's clock, and what
+  assistive technology is told need a person)
+- **0 gaps**
+- **3 untestable** (advice and requirements for authors, and another proposal)
 
 Before this work there were 28 subtests in 4 files, none of which passed in a browser without the feature. Now there are 194 in 17 files, and
 still none does.
 
-How the tests tell that a navigation is over: except in the older subtests, no time is guessed. In `*.https.html` files a service worker
-([resources/server-sw.js](resources/server-sw.js)) holds each response until the test lets it go, and in the others a `navigate` listener or a promise does the
-same. "The form is still submitting" is checked after a pause, which a correct browser passes however long it takes. "The form has stopped submitting" is
-polled for up to ten seconds, which only a browser that fails uses up; after the first such failure in a file, for up to three.
+How the tests tell that a navigation is over: except in the older subtests, no time is guessed. In `*.https.html`
+files a service worker ([resources/server-sw.js](resources/server-sw.js)) holds each response until the test lets it
+go, and in the others a `navigate` listener or a promise does the same.
+
+"The form is still submitting" is checked after a pause, which a correct browser passes however long it takes. "The
+form has stopped submitting" is polled for up to ten seconds, which only a browser that fails uses up; after the first
+such failure in a file, for up to three.
 
 Subtest names are quoted exactly. A `\n` in one is a line feed.
 
@@ -142,26 +159,38 @@ No existing subtest was renamed, and no assertion was changed, loosened, or remo
 | submitting.html, singlesubmit.html, wait-until.html (files) | The normal timeout. | `<meta name="timeout" content="long">`. | More subtests, and slower answers. |
 | resources/helpers.js `fixture()`, `hold_navigations()` | The first removed its HTML after a subtest. The second stopped listening, then finished the navigations it held. | The first also cancels navigations for 20 ms after that. The second finishes the navigations first, and stops listening 20 ms later. | After a failed subtest, a form's navigation could still start. It took the test page away and ended the run, and hid the failure. Nothing changes for a subtest that passes. |
 | resources/helpers.js (rest) | — | New functions at the end. | For the new subtests. |
-| manual/message-manual.html | One page with four forms and two notes for a screen reader, with no Pass and Fail. | Thirteen steps with a Pass and Fail button each, which check first that the browser has the feature. Every check of the old page is still there: the double click, focus, the time limit, and the held key here, the Back button in over-manual.https.html, and the screen reader in assistive-technology-manual.html. | A manual page has to be able to report a result, and mustn't let a tester pass a browser that doesn't have the feature. |
+| manual/message-manual.html | One page with four forms and two notes for a screen reader, with no Pass and Fail. | Thirteen steps with a Pass and Fail button each, which check first that the browser has the feature.<br><br>Every check of the old page is still there: the double click, focus, the time limit, and the held key here, the Back button in over-manual.https.html, and the screen reader in assistive-technology-manual.html. | A manual page has to be able to report a result, and mustn't let a tester pass a browser that doesn't have the feature. |
 
 ## Expected failures with the polyfill
 
 137 of 194 subtests pass with the polyfill, among them the 28 that were here before. 50 fail and are in [expected-failures.json](../polyfill/expected-failures.json). Another 7 depend
 on timing, and are in [varying-results.json](../polyfill/varying-results.json), which the runner never writes.
 
-**Limit of script** (0). The [reference model](#mutation-check), which is a script, passes every subtest. For some responses the tests' own server tells it what a browser
-would know, so for those this proves less. But each of them asks only that the state ends within a few seconds, and a guess is enough for that: a set time, which the
-polyfill already uses for new tabs. What really is impossible for a script, to know that another origin's response was a download, no subtest can tell from a good guess.
+**Limit of script** (0). The [reference model](#mutation-check), which is a script, passes every subtest. For some
+responses the tests' own server tells it what a browser would know, so for those this proves less.
+
+But each of them asks only that the state ends within a few seconds, and a guess is enough for that: a set time, which
+the polyfill already uses for new tabs.
+
+What really is impossible for a script, to know that another origin's response was a download, no subtest can tell
+from a good guess.
 
 **Polyfill gap** (27, and the 7 that vary): script could do it, and the polyfill doesn't.
 
-- targets.https.html, 12 subtests. It watches a target frame only for its `load` event, and another target only with a timer:
-  "a form that targets a frame can be used again when the new document is active, before it has loaded", "a 204 response in the target frame ends the submission",
-  "a 205 response in the target frame ends the submission", "a download in the target frame ends the submission", "stopping the target frame ends the submission",
-  "another navigation of the target frame ends the submission", "removing the target frame ends the submission", "a submission that only moves the target frame to a fragment is over at once",
-  "a navigation that the target frame's page takes over lasts until its handler has finished", "a form that targets its parent is submitting until the parent's navigation is over",
-  "a 204 response in a target frame of another origin ends the submission", and "a download in a target frame of another origin ends the submission". In a frame of the same origin
-  it could watch the document and the Navigation API, and for the others it could use a timer, as for a new tab.
+- targets.https.html, 12 subtests.
+
+  It watches a target frame only for its `load` event, and another target only with a timer: "a form that targets a
+  frame can be used again when the new document is active, before it has loaded", "a 204 response in the target frame
+  ends the submission", "a 205 response in the target frame ends the submission", "a download in the target frame ends
+  the submission", "stopping the target frame ends the submission", "another navigation of the target frame ends the
+  submission", "removing the target frame ends the submission", "a submission that only moves the target frame to a
+  fragment is over at once", "a navigation that the target frame's page takes over lasts until its handler has
+  finished", "a form that targets its parent is submitting until the parent's navigation is over", "a 204 response in
+  a target frame of another origin ends the submission", and "a download in a target frame of another origin ends the
+  submission".
+
+  In a frame of the same origin it could watch the document and the Navigation API, and for the others it could use a
+  timer, as for a new tab.
 - targets-tab.https.html "a form that opens a new tab is submitting for as long as the response takes": it guesses that a new tab has its response after one second. A script can't know, but a longer guess would pass.
 - refused.https.html "a navigation that sandboxing refuses ends the submission": the target is `_top`, which it doesn't watch at all.
 - refused.https.html "a submission ends while its form is out of the document": `:navigation-source` can't match there, so it can't see the end. A timer could.
@@ -172,11 +201,18 @@ polyfill already uses for new tabs. What really is impossible for a script, to k
   a submission starts when `formdata` fires, which Chromium doesn't do here, so the promises are lost.
 - selector.html "only the form and the submit button that was pressed match": a canceled submission that a user or `dispatchEvent()` started begins in a task of its own, a moment late. It could begin as the last
   listener returns. With `dispatchEvent()`, as here, the test always looks too early.
-- blocking.html "a press on one submit button blocks them all: button", "a press on one submit button blocks them all: submit", "a press on one submit button blocks them all: image",
-  "a press on one submit button blocks them all: outside", and "Enter in the only field of a form without a button is ignored"; selector.html "the default button matches after Enter in a field";
-  and wait-until.html "waitUntil() can be called later in the dispatch of the event": the same, after a real press, so whether the test looks too early depends on the machine. These are the seven that vary. In 22 runs, "the default button matches after Enter in a field" and
-  "Enter in the only field of a form without a button is ignored" passed 9 times each, and the one in wait-until.html passed twice, on a busy machine. The four on a press on one submit button lose the same race and
-  haven't passed yet, but on another machine they could.
+- blocking.html "a press on one submit button blocks them all: button", "a press on one submit button blocks them all:
+  submit", "a press on one submit button blocks them all: image", "a press on one submit button blocks them all:
+  outside", and "Enter in the only field of a form without a button is ignored"; selector.html "the default button
+  matches after Enter in a field"; and wait-until.html "waitUntil() can be called later in the dispatch of the event":
+  the same, after a real press, so whether the test looks too early depends on the machine.
+
+  These are the seven that vary. In 22 runs, "the default button matches after Enter in a field" and "Enter in the
+  only field of a form without a button is ignored" passed 9 times each, and the one in wait-until.html passed twice,
+  on a busy machine.
+
+  The four on a press on one submit button lose the same race and haven't passed yet, but on another machine they
+  could.
 - selector.html ":submitting is a pseudo-class without arguments": it translates neither `CSS.supports()` nor constructed style sheets.
 - selector.html "whether a button matches follows its form owner and its type" and "a button that moves into another form that is submitting doesn't match there": it doesn't watch either.
 - blocking.html "a form in a shadow tree works the same": it doesn't listen there.
@@ -184,11 +220,17 @@ polyfill already uses for new tabs. What really is impossible for a script, to k
 
 **Polyfill bug** (23): the polyfill does something the spec rules out.
 
-- A navigation that ends quickly leaves the form submitting forever (10). The polyfill looks every 50 ms whether the button matches `:navigation-source`, and if it never sees it match, it never sees it stop:
-  navigation-over.https.html "a 204 response ends the submission, and the form can be submitted again", "a 205 response ends the submission, and the form can be submitted again",
-  "a download ends the submission, and the form can be submitted again", "a download ends the submission when it starts, not when it is complete", "a POST is submitting until its response arrives too", and
-  "a 204 response doesn't end a submission that waits for a promise too"; replaced.https.html "another form's submission ends this one's" and "form.submit() submits a form that blocks new submissions, and replaces its navigation";
-  refused.https.html "a navigation that Content Security Policy refuses ends the submission" and "a navigation that is refused because the page is moving through its history ends the submission".
+- A navigation that ends quickly leaves the form submitting forever (10).
+
+  The polyfill looks every 50 ms whether the button matches `:navigation-source`, and if it never sees it match, it
+  never sees it stop: navigation-over.https.html "a 204 response ends the submission, and the form can be submitted
+  again", "a 205 response ends the submission, and the form can be submitted again", "a download ends the submission,
+  and the form can be submitted again", "a download ends the submission when it starts, not when it is complete", "a
+  POST is submitting until its response arrives too", and "a 204 response doesn't end a submission that waits for a
+  promise too"; replaced.https.html "another form's submission ends this one's" and "form.submit() submits a form that
+  blocks new submissions, and replaces its navigation"; refused.https.html "a navigation that Content Security Policy
+  refuses ends the submission" and "a navigation that is refused because the page is moving through its history ends
+  the submission".
 - An aborted `signal` counts as the end of the navigation (3): replaced.https.html "history.replaceState() during a submission doesn't end it", "history.pushState() during a submission doesn't end it", and
   "a move to a fragment during a submission doesn't end it".
 - intercept.html "an intercepted move to a fragment lasts until its handler has finished": every move to a fragment counts as over at once.
@@ -201,12 +243,18 @@ polyfill already uses for new tabs. What really is impossible for a script, to k
 
 ## Mutation check
 
-The polyfill fails too many subtests to be a starting point, so the wrong implementations were made from a reference model instead: a separate script, outside this
-repository, that does what the tests can see of the spec and passes all 194 subtests. It isn't a whole implementation: it shows no message, tells assistive technology nothing, and tracks
-only the kinds of navigation that the tests start. Where a script can't know what a browser does, such as that a response is a
-download, the tests' server tells it. So the model shows that the tests can be passed and agree with each other, not that they are right, nor that a script could do all of this: a mistake that
-the model and the tests share goes unseen. The independent review found one (a second submission to another target ended the first), and both are fixed. Each row is one
-tempting mistake, run against every test:
+The polyfill fails too many subtests to be a starting point, so the wrong implementations were made from a reference
+model instead: a separate script, outside this repository, that does what the tests can see of the spec and passes all
+194 subtests.
+
+It isn't a whole implementation: it shows no message, tells assistive technology nothing, and tracks only the kinds of
+navigation that the tests start. Where a script can't know what a browser does, such as that a response is a download,
+the tests' server tells it.
+
+So the model shows that the tests can be passed and agree with each other, not that they are right, nor that a script
+could do all of this: a mistake that the model and the tests share goes unseen. The independent review found one (a
+second submission to another target ended the first), and both are fixed. Each row is one tempting mistake, run
+against every test:
 
 | Wrong implementation | Subtests that fail | For example |
 | --- | --- | --- |
@@ -295,34 +343,49 @@ tempting mistake, run against every test:
 | A closed tab leaves the form submitting | 1 | targets-tab.https.html "closing the tab ends the submission" |
 | A new submission after the limit ends the older one, also when both only wait for promises | 2 | time-limit-start.html "the time limit counts from the start of the last submission that is still pending" |
 
-84 wrong implementations, all caught. A correct one that differs from the model, in which a form that Content Security Policy refuses gets an error page, as in HTML, passes everything. A few navigated the test page away at first, which stopped the run instead of failing: that is why the helpers now keep the page
-(see [the changes](#changes-to-existing-subtests-needs-owner-approval)). The model passed every subtest in three runs: one as usual, one
-in the 800 by 600 viewport of Chromium's own test runner, and one with all processor cores busy.
+84 wrong implementations, all caught. A correct one that differs from the model, in which a form that Content Security
+Policy refuses gets an error page, as in HTML, passes everything.
+
+A few navigated the test page away at first, which stopped the run instead of failing: that is why the helpers now
+keep the page (see [the changes](#changes-to-existing-subtests-needs-owner-approval)).
+
+The model passed every subtest in three runs: one as usual, one in the 800 by 600 viewport of Chromium's own test
+runner, and one with all processor cores busy.
 
 ## Ambiguities
 
-Where the spec contradicts itself, is silent, or leaves something to the implementer. "Tested as written" means that a subtest follows the literal text and
-changes if the text does. **Owner** marks a question about what the feature should do, which only the spec owner can settle. The others have an answer that
-follows from the rest of the spec or from HTML, and need only wording.
+Where the spec contradicts itself, is silent, or leaves something to the implementer. "Tested as written" means that a
+subtest follows the literal text and changes if the text does.
+
+**Owner** marks a question about what the feature should do, which only the spec owner can settle. The others have an
+answer that follows from the rest of the spec or from HTML, and need only wording.
 
 The spec has settled the earlier ones: when the target goes away, what `pushState()`, `replaceState()`, fragments, and going back do, a new tab's first document, a press that
 continues an earlier one, the life of the message, a document that goes away during `submit`, two submissions after the limit, the clock, what an author's `aria-disabled` does, a planned navigation that
 never runs, and how the submit algorithm learns that a press continues an earlier one.
 
-1. **A refusal by Content Security Policy.** #submission-over lists it with the refusals that leave the page. In HTML, a navigation that `form-action` blocks is
-   treated as a network error, which shows an error document. Browsers block it and stay. The submission is over either way, and the test checks only that, and that no request was made.
-   Recommended: no change here; the difference is HTML's to fix.
+1. **A refusal by Content Security Policy.** #submission-over lists it with the refusals that leave the page. In HTML,
+   a navigation that `form-action` blocks is treated as a network error, which shows an error document.
+
+   Browsers block it and stay. The submission is over either way, and the test checks only that, and that no request
+   was made. Recommended: no change here; the difference is HTML's to fix.
 2. **Where Chromium doesn't follow HTML.** No change to the spec is needed.
    - HTML returns when the action isn't a valid URL; Chromium navigates to `about:blank#blocked`. Tested as in HTML, because the spec lists it ("when the action isn't a valid URL").
    - HTML constructs the entry list, which fires `formdata`, before it looks whether the method is `dialog`; Chromium fires none there. The test accepts both: if `formdata` fires, the form must be submitting.
-   - HTML gives each *form* one planned navigation. Chromium keeps one for each *frame* that is navigated, so when two forms are submitted in one task, the first
-     navigation never starts, though no submission of the same form removed it. In HTML both start, and the second replaces the first. The end is the same, and the test accepts both. Chromium also
-     stops the frame's current navigation when the new one is planned, not when it starts, and the tests accept that too.
+   - HTML gives each *form* one planned navigation. Chromium keeps one for each *frame* that is navigated, so when two
+     forms are submitted in one task, the first navigation never starts, though no submission of the same form removed
+     it.
+
+     In HTML both start, and the second replaces the first. The end is the same, and the test accepts both. Chromium
+     also stops the frame's current navigation when the new one is planned, not when it starts, and the tests accept
+     that too.
    - In HTML, a move to a fragment that a `navigate` listener intercepts becomes the ongoing navigation, which stops the form's. Chromium 159 goes on with the form's navigation, and its document arrives. Tested as in HTML
      (PF-92). A Chromium that implements this feature fails that subtest until its navigation follows HTML.
 3. **What the page learns from a new tab** (**Owner**; an open issue). Whether a page may learn when a new tab got its response at all. Tested as written: the form is submitting until then.
-4. **Rejected promises** (**Owner**; an open issue). "When *promise* is fulfilled or rejected" doesn't say whether a rejection that nothing else handles is
-   still reported. The tests handle every rejection, so either answer passes. Recommended: "react to *promise*" as `ExtendableEvent.waitUntil()` does with its
-   own copy, which leaves the reporting to the page's promise. A page would otherwise lose the only sign of a bug in its listener.
+4. **Rejected promises** (**Owner**; an open issue). "When *promise* is fulfilled or rejected" doesn't say whether a
+   rejection that nothing else handles is still reported. The tests handle every rejection, so either answer passes.
+
+   Recommended: "react to *promise*" as `ExtendableEvent.waitUntil()` does with its own copy, which leaves the
+   reporting to the page's promise. A page would otherwise lose the only sign of a bug in its listener.
 5. **Left to the owner** (**Owner**; open issues in the spec): whether a download is over when it starts or when it is complete (tested as written: when it starts), and whether a page needs a selector for
    "accepts submissions again" once the limit has passed.

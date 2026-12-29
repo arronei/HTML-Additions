@@ -48,16 +48,18 @@ async function pressAndMove(input, fractions, sample = () => {}) {
   const samples = [];
   let failure = null; // What `sample` threw, if it did.
   let pressed = false;
-  let moves = 0;
+  let arrived = !rest.length; // Whether the pointer has reached the last point. Slow browsers may merge moves.
+  const box = input.getBoundingClientRect();
+  const last = box.left + box.width / 2 + offsetTo(input, fractions.at(-1));
   const listeners = new AbortController();
   const listen = (type, listener) => addEventListener(type, listener, { capture: true, signal: listeners.signal });
   listen('pointerdown', () => { pressed = true; });
-  listen('pointermove', () => { if (pressed) moves++; });
+  listen('pointermove', (event) => { if (pressed && Math.abs(event.clientX - last) <= 2) arrived = true; });
   listen('pointerup', () => { pressed = false; });
   const frame = () => {
     if (listeners.signal.aborted) return;
     try {
-      if (pressed && !failure && moves >= rest.length) samples.push(sample());
+      if (pressed && !failure && arrived) samples.push(sample());
     } catch (error) {
       failure = error;
     }

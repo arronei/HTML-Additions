@@ -1,7 +1,7 @@
-From 9b97d8df413c4accb5ce8116e68556a6d385c3ec Mon Sep 17 00:00:00 2001
+From b1eee22cf117de32b60870ac4a7831fa652a20e1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:48:39 -0800
-Subject: [PATCH] [Project Incubator] JSON templates
+Subject: [PATCH] [WPI] JSON templates
 
 Adds json, data and reload() on template, and template, templateElement,
 templateKey (for the key attribute) and bindAttrs (a DOMTokenList) on HTML elements. A template with json
@@ -26,7 +26,7 @@ count if its tag had a duplicate attribute or an attribute holding
 Gated on JsonTemplates, implied by HTMLAdditions. Tests in
 wpt_internal/json-templates.
 
-Not upstreamed: an experiment published by Project Incubator.
+Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 ---
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
@@ -74,12 +74,12 @@ Not upstreamed: an experiment published by Project Incubator.
  .../resources/sw/host-windows-1252.html       |  25 +
  .../json-templates/resources/sw/host.html     |  25 +
  .../json-templates/resources/sw/worker.js     |  60 ++
- .../wpt_internal/json-templates/security.html | 348 +++++++
+ .../wpt_internal/json-templates/security.html | 349 +++++++
  .../json-templates/shadow-and-documents.html  | 184 ++++
  .../json-templates/template-for.html          |  70 ++
  .../json-templates/when-to-render.html        | 231 +++++
  tools/metrics/histograms/enums.xml            |   2 +
- 51 files changed, 5197 insertions(+)
+ 51 files changed, 5198 insertions(+)
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.cc
  create mode 100644 third_party/blink/renderer/core/html/json_template_loader.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/json-templates/README.md
@@ -131,7 +131,7 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index 0fdfe4ba40fcf..d59d9c81caed5 100644
+index 0fdfe4ba40fcf..1a2e12d59367a 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
 @@ -4163,6 +4163,13 @@
@@ -141,7 +141,7 @@ index 0fdfe4ba40fcf..d59d9c81caed5 100644
 +  {
 +    "name": "enable-html-additions",
 +    "owners": [ "//third_party/blink/renderer/OWNERS" ],
-+    // Project Incubator: turns on the HTML Additions proposals patched into
++    // WPI: turns on the HTML Additions proposals patched into
 +    // this build. Never upstreamed, so it doesn't expire.
 +    "expiry_milestone": -1
 +  },
@@ -149,7 +149,7 @@ index 0fdfe4ba40fcf..d59d9c81caed5 100644
      "name": "enable-http-headers-injection",
      "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 47919e80f5d33..393be8af0f3fd 100644
+index 47919e80f5d33..7d8b98e64047e 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
 @@ -2684,6 +2684,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
@@ -159,21 +159,21 @@ index 47919e80f5d33..393be8af0f3fd 100644
 +inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
 +inline constexpr char kHTMLAdditionsDescription[] =
 +    "Turns on the HTML Additions proposals patched into this build: new HTML "
-+    "elements and attributes being explored by Project Incubator. See "
++    "elements and attributes being explored by Web Platform Incubator. See "
 +    "https://arronei.github.io/HTML-Additions/";
 +
  inline constexpr char
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 31202e2644b58..885e45f70573e 100644
+index 31202e2644b58..a050613c7ab68 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
 @@ -594,6 +594,11 @@ bool IsElementReflectionAttribute(const QualifiedName& name) {
    if (name == html_names::kSelectedcontentelementAttr) {
      return true;
    }
-+  // Project Incubator: JSON templates (templateElement).
++  // WPI: JSON templates (templateElement).
 +  // https://arronei.github.io/HTML-Additions/json-templates/
 +  if (name == html_names::kTemplateAttr) {
 +    return RuntimeEnabledFeatures::JsonTemplatesEnabled();
@@ -182,14 +182,14 @@ index 31202e2644b58..885e45f70573e 100644
  }
  
 diff --git a/third_party/blink/renderer/core/frame/csp/content_security_policy.cc b/third_party/blink/renderer/core/frame/csp/content_security_policy.cc
-index 19d206dad8276..0df616023496e 100644
+index 19d206dad8276..bdf966063e6e8 100644
 --- a/third_party/blink/renderer/core/frame/csp/content_security_policy.cc
 +++ b/third_party/blink/renderer/core/frame/csp/content_security_policy.cc
 @@ -248,6 +248,16 @@ bool ContentSecurityPolicy::ContainsDanglingMarkupSignal(
    static const char kScriptString[] = "<SCRIPT";
    static const char kStyleString[] = "<STYLE";
    static const char kLinkString[] = "<LINK";
-+  // Project Incubator: JSON templates. Template start tags count too, now
++  // WPI: JSON templates. Template start tags count too, now
 +  // that a template's nonce lets it load data.
 +  // https://arronei.github.io/HTML-Additions/json-templates/spec/#changes-to-csp
 +  if (RuntimeEnabledFeatures::JsonTemplatesEnabled()) {
@@ -216,7 +216,7 @@ index 4f06276fb30f3..17cfb9e814891 100644
    "lazy_load_frame_observer.h",
    "link_manifest.cc",
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index 8d8520308276f..4c8b6e362fbe7 100644
+index 8d8520308276f..b62f43b8bd25c 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -34,6 +34,7 @@
@@ -231,7 +231,7 @@ index 8d8520308276f..4c8b6e362fbe7 100644
      "is",
      "ismap",
      "itemprop",
-+    // Project Incubator: JSON templates.
++    // WPI: JSON templates.
 +    // https://arronei.github.io/HTML-Additions/json-templates/
 +    "json",
 +    "key",
@@ -242,13 +242,13 @@ index 8d8520308276f..4c8b6e362fbe7 100644
      "switch",
      "tabindex",
      "target",
-+    // Project Incubator: JSON templates.
++    // WPI: JSON templates.
 +    "template",
      "text",
      "title",
      "toolautosubmit",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad532..69a4ac0e59e5c 100644
+index 1cdd4e64ad532..9e263a4207bfc 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -129,6 +129,7 @@
@@ -263,7 +263,7 @@ index 1cdd4e64ad532..69a4ac0e59e5c 100644
      return;
    }
  
-+  // Project Incubator: JSON templates.
++  // WPI: JSON templates.
 +  // https://arronei.github.io/HTML-Additions/json-templates/spec/#when-to-render
 +  if (RuntimeEnabledFeatures::JsonTemplatesEnabled()) {
 +    if (params.name == html_names::kTemplateAttr) {
@@ -293,7 +293,7 @@ index 1cdd4e64ad532..69a4ac0e59e5c 100644
    return FastGetAttribute(html_names::kTitleAttr);
  }
  
-+// Project Incubator: JSON templates.
++// WPI: JSON templates.
 +// https://arronei.github.io/HTML-Additions/json-templates/spec/#bindattrs-idl-attribute
 +DOMTokenList* HTMLElement::bindAttrs() {
 +  return JsonTemplateLoader::BindAttrsFor(*this);
@@ -306,11 +306,11 @@ index 1cdd4e64ad532..69a4ac0e59e5c 100644
      GetDocument().AddOverscrollCommandInvoker(*this);
    }
  
-+  // Project Incubator: JSON templates. A host renders when it becomes
++  // WPI: JSON templates. A host renders when it becomes
 +  // connected. A template with json that becomes browsing-context connected
 +  // loads its data, and a template that becomes connected renders its hosts.
 +  // (This is here rather than in an HTMLTemplateElement::InsertedInto()
-+  // override, which another Project Incubator patch adds.)
++  // override, which another WPI patch adds.)
 +  // https://arronei.github.io/HTML-Additions/json-templates/spec/#when-to-render
 +  // https://arronei.github.io/HTML-Additions/json-templates/spec/#loading-json-data
 +  if (RuntimeEnabledFeatures::JsonTemplatesEnabled() &&
@@ -330,14 +330,14 @@ index 1cdd4e64ad532..69a4ac0e59e5c 100644
  }
  
 diff --git a/third_party/blink/renderer/core/html/html_element.h b/third_party/blink/renderer/core/html/html_element.h
-index 5eadf45e9f689..74fddae31edf4 100644
+index 5eadf45e9f689..96389a32ead46 100644
 --- a/third_party/blink/renderer/core/html/html_element.h
 +++ b/third_party/blink/renderer/core/html/html_element.h
 @@ -172,6 +172,10 @@ class CORE_EXPORT HTMLElement : public Element {
    bool translate() const;
    void setTranslate(bool);
  
-+  // Project Incubator: JSON templates. The bindAttrs IDL attribute.
++  // WPI: JSON templates. The bindAttrs IDL attribute.
 +  // https://arronei.github.io/HTML-Additions/json-templates/
 +  DOMTokenList* bindAttrs();
 +
@@ -345,14 +345,14 @@ index 5eadf45e9f689..74fddae31edf4 100644
    void setDir(const AtomicString&);
  
 diff --git a/third_party/blink/renderer/core/html/html_element.idl b/third_party/blink/renderer/core/html/html_element.idl
-index 2574682d6beab..6e687d28a749a 100644
+index 2574682d6beab..a590e83f1e0c6 100644
 --- a/third_party/blink/renderer/core/html/html_element.idl
 +++ b/third_party/blink/renderer/core/html/html_element.idl
 @@ -91,6 +91,13 @@
      [RuntimeEnabled=ContainerTiming, CEReactions, Reflect=containertiming, Measure] attribute DOMString containerTiming;
      [RuntimeEnabled=ContainerTiming, CEReactions, Reflect=containertimingignore, Measure] attribute boolean containerTimingIgnore;
  
-+    // Project Incubator: JSON templates.
++    // WPI: JSON templates.
 +    // https://arronei.github.io/HTML-Additions/json-templates/
 +    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect] attribute DOMString template;
 +    [RuntimeEnabled=JsonTemplates, CEReactions, Reflect=template] attribute Element? templateElement;
@@ -363,7 +363,7 @@ index 2574682d6beab..6e687d28a749a 100644
      [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementInnerText, ImplementedAs=innerTextForBinding] attribute ([LegacyNullToEmptyString] DOMString or TrustedScript) innerText;
      [CEReactions, RaisesException=Setter, MeasureAs=HTMLElementOuterText] attribute [LegacyNullToEmptyString] DOMString outerText;
 diff --git a/third_party/blink/renderer/core/html/html_template_element.cc b/third_party/blink/renderer/core/html/html_template_element.cc
-index b091436da03ec..258a8c2f11682 100644
+index b091436da03ec..f59c9a549b440 100644
 --- a/third_party/blink/renderer/core/html/html_template_element.cc
 +++ b/third_party/blink/renderer/core/html/html_template_element.cc
 @@ -33,6 +33,8 @@
@@ -409,7 +409,7 @@ index b091436da03ec..258a8c2f11682 100644
      patch_->DidRemoveTemplateElement();
      patch_ = nullptr;
    }
-+  // Project Incubator: JSON templates. A template with json that becomes
++  // WPI: JSON templates. A template with json that becomes
 +  // browsing-context disconnected updates its JSON data, which aborts the
 +  // fetch and forgets the data. One without json keeps the data script gave
 +  // it.
@@ -466,7 +466,7 @@ index b091436da03ec..258a8c2f11682 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_template_element.h b/third_party/blink/renderer/core/html/html_template_element.h
-index 0e562d39405ed..a42478143ede9 100644
+index 0e562d39405ed..916737c151ae4 100644
 --- a/third_party/blink/renderer/core/html/html_template_element.h
 +++ b/third_party/blink/renderer/core/html/html_template_element.h
 @@ -39,7 +39,12 @@
@@ -486,7 +486,7 @@ index 0e562d39405ed..a42478143ede9 100644
    bool HasNonInBodyInsertionMode() const override { return true; }
  
    void Trace(Visitor*) const override;
-+  // Project Incubator: JSON templates. json is a URL.
++  // WPI: JSON templates. json is a URL.
 +  bool IsURLAttribute(const Attribute&) const override;
  
    DocumentFragment* content() const;
@@ -495,7 +495,7 @@ index 0e562d39405ed..a42478143ede9 100644
    }
    void SetTemplateContentNamespace(const AtomicString& ns);
  
-+  // Project Incubator: JSON templates.
++  // WPI: JSON templates.
 +  // https://arronei.github.io/HTML-Additions/json-templates/
 +  // The template's JSON data, or null.
 +  JsonTemplateList* JsonData() const;
@@ -519,7 +519,7 @@ index 0e562d39405ed..a42478143ede9 100644
    bool closed_normally_ = false;
  };
 diff --git a/third_party/blink/renderer/core/html/html_template_element.idl b/third_party/blink/renderer/core/html/html_template_element.idl
-index 589b261e62f39..a93f6b8fc6691 100644
+index 589b261e62f39..24a8d5fb40e0b 100644
 --- a/third_party/blink/renderer/core/html/html_template_element.idl
 +++ b/third_party/blink/renderer/core/html/html_template_element.idl
 @@ -61,4 +61,10 @@
@@ -527,7 +527,7 @@ index 589b261e62f39..a93f6b8fc6691 100644
      [CEReactions, Reflect, ReflectOnly=("", "no-referrer", "no-referrer-when-downgrade", "same-origin", "origin", "strict-origin", "origin-when-cross-origin", "strict-origin-when-cross-origin", "unsafe-url"), ReflectMissing="", ReflectInvalid="", RuntimeEnabled=DeclarativeFragment] attribute DOMString? referrerPolicy;
      [Reflect, RuntimeEnabled=DeclarativeFragment] attribute DOMString integrity;
 +
-+    // Project Incubator: JSON templates.
++    // WPI: JSON templates.
 +    // https://arronei.github.io/HTML-Additions/json-templates/
 +    [CEReactions, Reflect, URL, RuntimeEnabled=JsonTemplates] attribute USVString json;
 +    [CEReactions, CallWith=ScriptState, RaisesException=Setter, RuntimeEnabled=JsonTemplates] attribute any data;
@@ -1457,7 +1457,7 @@ index 0000000000000..da52f9644cfe5
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/json_template_loader.h b/third_party/blink/renderer/core/html/json_template_loader.h
 new file mode 100644
-index 0000000000000..2e36b2d3de15f
+index 0000000000000..bf51eb8d23667
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/json_template_loader.h
 @@ -0,0 +1,126 @@
@@ -1495,7 +1495,7 @@ index 0000000000000..2e36b2d3de15f
 +class ScriptState;
 +class ThreadableLoader;
 +
-+// Project Incubator: JSON templates.
++// WPI: JSON templates.
 +// https://arronei.github.io/HTML-Additions/json-templates/
 +//
 +// A template's JSON data: an immutable list. Each load, and each value given
@@ -1588,14 +1588,14 @@ index 0000000000000..2e36b2d3de15f
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_JSON_TEMPLATE_LOADER_H_
 diff --git a/third_party/blink/renderer/core/script/script_loader.h b/third_party/blink/renderer/core/script/script_loader.h
-index c8b21d9429937..f1d68c365ea77 100644
+index c8b21d9429937..048f503c533c5 100644
 --- a/third_party/blink/renderer/core/script/script_loader.h
 +++ b/third_party/blink/renderer/core/script/script_loader.h
 @@ -98,8 +98,17 @@ class CORE_EXPORT ScriptLoader final : public ResourceFinishObserver,
    // Unlike scheduling state, CSP provenance survives preparing a non-empty
    // script while it is disconnected in its parser document.
    bool IsParserInsertedForCSP() const {
-+    // Project Incubator: JSON templates. A script in a rendered copy of a
++    // WPI: JSON templates. A script in a rendered copy of a
 +    // template counts as parser-inserted.
 +    // https://arronei.github.io/HTML-Additions/json-templates/spec/#scripts-in-copies
 +    if (from_json_template_) {
@@ -1603,7 +1603,7 @@ index c8b21d9429937..f1d68c365ea77 100644
 +    }
      return parser_inserted_ || was_parser_inserted_for_csp_;
    }
-+  // Project Incubator: JSON templates. Sets the script's "from a template",
++  // WPI: JSON templates. Sets the script's "from a template",
 +  // which cloning doesn't copy.
 +  void SetFromJsonTemplate() { from_json_template_ = true; }
    bool AlreadyStarted() const { return already_started_; }
@@ -1613,7 +1613,7 @@ index c8b21d9429937..f1d68c365ea77 100644
    // `parser_inserted_` was cleared for scheduling.
    bool was_parser_inserted_for_csp_ = false;
  
-+  // Project Incubator: JSON templates. "From a template".
++  // WPI: JSON templates. "From a template".
 +  // https://arronei.github.io/HTML-Additions/json-templates/spec/#script-from-a-template
 +  bool from_json_template_ = false;
 +
@@ -1621,14 +1621,14 @@ index c8b21d9429937..f1d68c365ea77 100644
    // initially true. ...</spec>
    bool force_async_ = true;
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 90770fa9e1fa2..a6e2e22150c1f 100644
+index 90770fa9e1fa2..c071efe46e60c 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -4111,6 +4111,13 @@
        status: "experimental",
        base_feature: "none",
      },
-+    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // WPI: the Enable HTML Additions switch in chrome://flags.
 +    // Turns on every HTML Additions proposal patched into this build.
 +    // https://arronei.github.io/HTML-Additions/
 +    {
@@ -1642,7 +1642,7 @@ index 90770fa9e1fa2..a6e2e22150c1f 100644
      {
        name: "JavaScriptSourcePhaseImports",
      },
-+    // Project Incubator: JSON templates: the json, template and key attributes render JSON data into template copies.
++    // WPI: JSON templates: the json, template and key attributes render JSON data into template copies.
 +    // https://arronei.github.io/HTML-Additions/json-templates/
 +    {
 +      name: "JsonTemplates",
@@ -4935,15 +4935,16 @@ index 0000000000000..2340d9b846eeb
 +});
 diff --git a/third_party/blink/web_tests/wpt_internal/json-templates/security.html b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
 new file mode 100644
-index 0000000000000..c62377f03a327
+index 0000000000000..5de791871f048
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/json-templates/security.html
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,349 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>JSON templates: data can't add behavior</title>
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#binding-values">
 +<link rel="help" href="https://arronei.github.io/HTML-Additions/json-templates/spec/#security-privacy">
++<meta name="timeout" content="long">
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
 +<script src="resources/fixture.js"></script>

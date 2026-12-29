@@ -2,29 +2,29 @@
 
 This folder holds a Chromium patch that implements [Link delegation](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 145 of 147 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-27: it applied, built, and passed 147 of 147 tests |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 145/147 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 5 tests ran as expected, 3 didn't: New failures: wpt_internal/link-delegation/delegation.html, wpt_internal/link-delegation/edge-cases.html, wpt_internal/link-delegation/events.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 1413 tests ran as expected, 6 didn't: 4 of them also fail with every proposal feature off, and json-templates, which was in the same build, causes the other two. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 147/147 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of six others were on. web_tests: 7 tests ran as expected, 1 couldn't be checked here (precondition failed). | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 1418 tests ran as expected (1396 passed, 22 didn't), 9 didn't: 6 of them also fail without the feature. Unsteady: fast/events/pointerevents/synthesized-middle-click-use-counter.html, which leaks as often with every proposal off (93 of 100 runs) as with only this feature on (93 of 100), so nothing points to this patch. Chromium without the patches was not tested. The check is not counted as passed until it runs again. Run with main's own test files for this version; its engine code is the same as the build's. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 1412 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-latching.html. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -72,8 +72,7 @@ Makes an element with `activates` a click area whose clicks go to a link or a bu
 - With pointer capture, the release node is the one the browser reports, the captured element (REQUIREMENTS.md ambiguity 3).
 - Blink keeps no FnLock, Hyper, Super or SymbolLock state, so `getModifierState()` is false for them on both the click and the delegated click.
 - Blink gives every `<summary>` activation behavior. A `<summary>` that isn't its details' first one is treated as having none, as in HTML, so a click on it still delegates.
-- Two of the proposal's tests (selecting text in the area) couldn't check anything in this run, because no text was selected.
-- In the patch's own web tests, five failures come from Chromium's test runner: it can't click inside a shadow tree, or mix keys with the mouse. The proposal's tests cover the same behavior in Chrome and pass. Three aren't explained yet: a click on a list box in the area, a link with a `target`, and a middle or plain click in the area after one on an image map, which passed in an earlier run.
+- One subtest of `edge-cases.html`, for a MathML link in an area, checks nothing, because MathML links don't work in this Chromium.
 
 ## Before you start
 
@@ -96,13 +95,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/link-delegation dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/link-delegation 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.

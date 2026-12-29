@@ -5,14 +5,23 @@ section by section, with the subtests that check it. It covers explicit "must" s
 states as plain declaratives: tables, algorithm steps, the IDL, the user agent style sheet rule, and the notes that
 follow from them.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js input, accessibility, or
-permissions), **reftest** (a screenshot compared with a reference), **proxy** (an automated test through a
-non-standard API that stands in for the real feature; the file is `.tentative`), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 129 requirements. **111 covered**, **1 covered by a proxy** (find-in-page), **10 partly** (manual only: a
-test page can't set the reader's regional settings, preferred languages, or time zone, or see a tooltip, a description,
-or speech), **1 gap** (the `Content-Language` header), **6 untestable** (authoring and editorial statements, and options).
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js input, accessibility, or permissions)
+- **reftest** (a screenshot compared with a reference)
+- **proxy** (an automated test through a non-standard API that stands in for the real feature; the file is
+  `.tentative`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 129 requirements.
+
+- **111 covered**
+- **1 covered by a proxy** (find-in-page)
+- **10 partly** (manual only: a test page can't set the reader's regional settings, preferred languages, or time zone,
+  or see a tooltip, a description, or speech)
+- **1 gap** (the `Content-Language` header)
+- **6 untestable** (authoring and editorial statements, and options)
 
 Subtest names are quoted exactly. "(guard)" marks a subtest in [baseline-passes.json](baseline-passes.json), which
 passes without the feature on purpose. Every other subtest fails in a browser without the feature.
@@ -194,11 +203,14 @@ says is wrong.
 
 60 broken copies of the polyfill, each with one plausible mistake (relative days counted as 24-hour periods, units
 always converted, the measurement system taken from `lang`, the last option winning, a date read in the reader's time
-zone, the value rounded to a double, and so on), were run against these tests. All 60 are caught. 52 are caught by a
-browser that prefers only `en-US`, in UTC. The other eight show only to other readers, which is why the tests should
-also run with other languages and time zones ([README.md](README.md#other-readers)): the UK treated as metric, no
-borrowed region, a region borrowed across scripts, US units never converted, local dates and times read in the
-reader's zone or as UTC, and the UTC date used for a far moment or for the `date` keyword.
+zone, the value rounded to a double, and so on), were run against these tests.
+
+All 60 are caught. 52 are caught by a browser that prefers only `en-US`, in UTC.
+
+The other eight show only to other readers, which is why the tests should also run with other languages and time zones
+([README.md](README.md#other-readers)): the UK treated as metric, no borrowed region, a region borrowed across
+scripts, US units never converted, local dates and times read in the reader's zone or as UTC, and the UTC date used
+for a far moment or for the `date` keyword.
 
 An independent review ran 30 more. Two weren't caught: seconds of `00.0` shown, and the fraction digit of `15.0` left
 out. Both are caught now, by dates.html: "Seconds are shown when they are not zero, with as many fraction digits as were

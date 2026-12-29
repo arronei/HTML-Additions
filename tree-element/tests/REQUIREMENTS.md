@@ -1,16 +1,26 @@
 # Tree element: requirements and tests
 
-Every testable requirement in the [Tree Element spec](https://arronei.github.io/HTML-Additions/tree-element/spec/), section by
-section, with the subtests that check it: explicit "must" statements, and what the spec states as plain declaratives
-(definitions, algorithm steps, the IDL, events, the style sheet, the accessibility mapping). "For later", the alternate proposals,
-and the open issues aren't rows. The table follows the spec as of 2026-12-23. Selecting items and the current item are a second document,
-[Tree selection](../../tree-selection/), with tests of its own.
+Every testable requirement in the [Tree Element spec](https://arronei.github.io/HTML-Additions/tree-element/spec/),
+section by section, with the subtests that check it: explicit "must" statements, and what the spec states as plain
+declaratives (definitions, algorithm steps, the IDL, events, the style sheet, the accessibility mapping).
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js clicks, keys, and accessibility
-queries, run by `tools/run-tests.mjs`), **reftest** (a page that must look like its reference), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+"For later", the alternate proposals, and the open issues aren't rows. The table follows the spec as of 2026-12-23.
+Selecting items and the current item are a second document, [Tree selection](../../tree-selection/), with tests of its
+own.
 
-Summary: 122 requirements. **109 covered**, **8 partly** (by eye, or in part), **0 gaps**, **5 untestable**.
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js clicks, keys, and accessibility queries, run by `tools/run-tests.mjs`)
+- **reftest** (a page that must look like its reference)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 122 requirements.
+
+- **109 covered**
+- **8 partly** (by eye, or in part)
+- **0 gaps**
+- **5 untestable**
 
 Before this work there were 47 subtests in 8 files. Now there are 173 in 17 files (4 of them reftests), and 3 manual pages. None
 passes in a browser without the feature, before or after, so [baseline-passes.json](baseline-passes.json) is empty. With the polyfill
@@ -261,10 +271,14 @@ subtest that its original passes. 58 change the reference model described below;
 ## What was run against what
 
 - **The polyfill** passes 133 of the 173.
-- **A reference model**, a scratch script, passed 168 of the 172 there were before the spec changes of 2026-12-23, so it hasn't run the 4 subtests added with them. It swaps `tree`, `branch`, and `leaf` for custom elements with shadow trees, whose
-  parts play `::tree-toggle` and `::tree-group`, and rewrites the tests' selectors and `tree-level()` to match. So it proves that the
-  assertions agree with each other and with one reading of the spec, not that a browser's own pseudo-elements pass them. The 4 it
-  didn't pass are the next one and the 3 that moved to the polyfill's tests.
+- **A reference model**, a scratch script, passed 168 of the 172 there were before the spec changes of 2026-12-23, so
+  it hasn't run the 4 subtests added with them.
+
+  It swaps `tree`, `branch`, and `leaf` for custom elements with shadow trees, whose parts play `::tree-toggle` and
+  `::tree-group`, and rewrites the tests' selectors and `tree-level()` to match.
+
+  So it proves that the assertions agree with each other and with one reading of the spec, not that a browser's own
+  pseudo-elements pass them. The 4 it didn't pass are the next one and the 3 that moved to the polyfill's tests.
 - **Never seen to pass anywhere**: events.html "the events of a click are trusted". The independent review
   checked it apart from the flag: with `event.isTrusted` replaced by a constant, the model passes the rest of it, and Chrome's own `toggle` events are trusted.
 - The model also passes the same 168 in an 800 by 600 viewport, the size of Chromium's web test runner, with `toggle` tasks that run at

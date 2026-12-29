@@ -1,33 +1,51 @@
 # The matchvalue attribute: requirements and tests
 
-Every testable requirement in the [Matchvalue Attribute spec](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/),
-section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
-states as plain declaratives: definitions, algorithm steps, the IDL, the validity state, and the interactions that
-follow from them. Rows from the non-normative "Interaction with other features" section are marked as derived: they
-follow from the normative text and HTML's constraint validation, and the spec states them as intended behavior.
+Every testable requirement in the [Matchvalue Attribute
+spec](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard input, run by
-`tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions,
+algorithm steps, the IDL, the validity state, and the interactions that follow from them.
+
+Rows from the non-normative "Interaction with other features" section are marked as derived: they follow from the
+normative text and HTML's constraint validation, and the spec states them as intended behavior.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard input, run by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
 Behavior the spec allows but doesn't require (a "may") that script can see is tested in
 [validation-message.optional.html](validation-message.optional.html): a browser that fails that file still conforms.
 
-Summary: 70 requirements. **58 covered** (1 of them a "may", in the optional file), **5 partly** (the accessibility mappings, the announced message, and
-autofill have no web-exposed or WebDriver API, so they are manual, and "the same feedback whether or not the page has
-script" can't be checked with script), **0 gaps**, **7 untestable** (authoring requirements, a server requirement,
-an optional "may", and editorial integration into the HTML Standard). The intro's "User agents that don't support this
-specification ignore the attribute" describes browsers without the feature and isn't a row.
+Summary: 70 requirements.
+
+- **58 covered** (1 of them a "may", in the optional file)
+- **5 partly** (the accessibility mappings, the announced message, and autofill have no web-exposed or WebDriver API,
+  so they are manual, and "the same feedback whether or not the page has script" can't be checked with script)
+- **0 gaps**
+- **7 untestable** (authoring requirements, a server requirement, an optional "may", and editorial integration into
+  the HTML Standard)
+
+The intro's "User agents that don't support this specification ignore the attribute" describes browsers without the
+feature and isn't a row.
 
 Before this work the tests had 43 subtests, 3 of which passed in a browser without the feature (see
 [Subtests that pass in a browser without the feature](#subtests-that-pass-in-a-browser-without-the-feature)). Now
 there are 122 (each case of a loop counts as a subtest), and only 1, a deliberate guard, passes without the feature.
 
 The spec changed after that work (2026-12-22): the mismatch message may name the matched control, there is a
-type-to-confirm example, and a non-normative "For later" section. No behavior that was required before changed: a
-read-only or disabled matched control was already compared (MV-47), and naming is optional (MV-69). The one new
-requirement is the fallback in MV-70, which a message that never names anything meets. That added MV-68 to MV-70 and
-10 subtests (112 to 122), 3 of them in the optional file. The "For later" and "Alternate proposals" sections add no
-rows: they are non-normative, and what they say about today's behavior (the comparison is exact, a disabled matched
-control is compared) is MV-23 and MV-47.
+type-to-confirm example, and a non-normative "For later" section.
+
+No behavior that was required before changed: a read-only or disabled matched control was already compared (MV-47),
+and naming is optional (MV-69). The one new requirement is the fallback in MV-70, which a message that never names
+anything meets.
+
+That added MV-68 to MV-70 and 10 subtests (112 to 122), 3 of them in the optional file.
+
+The "For later" and "Alternate proposals" sections add no rows: they are non-normative, and what they say about
+today's behavior (the comparison is exact, a disabled matched control is compared) is MV-23 and MV-47.
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
 "matchvalue applies to type=${type}". "(guard)" marks a subtest in [baseline-passes.json](baseline-passes.json).
@@ -42,7 +60,7 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | MV-6 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | The ID is looked up in the matching control's own tree (its root): not across a shadow boundary either way, and inside a disconnected tree; "An ID only finds an element in the same tree" (#other-features, Shadow trees). | trees.html: "an ID finds the matched control only in the matching control's own tree", "in a tree that isn't connected, the ID is looked up in that tree" | automated | covered |
 | MV-7 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | Step 1, by element: the element set through `matchValueElement` is used instead of the ID while it is a descendant of one of the input's shadow-including ancestors, including a control outside the form or in a shadow host's tree; otherwise there is none (detached, another document, a deeper shadow tree), and it counts again once back. | trees.html: "matchValueElement can name a control in a shadow-including ancestor's tree", "matchValueElement naming a control in another tree gives no matched control", "the element set through matchValueElement is the matched control while it is in a shadow-including ancestor's tree"; validity.html: "matchValueElement sets the matched control, even outside the form" | automated | covered |
 | MV-8 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | Step 2: "If target is null … return null": no attribute, an empty value, an ID no element has. | validity.html: "there is no mismatch without a matched control" (#d, #e); trees.html: "the ID is matched exactly: case-sensitively and without trimming" (its loop includes `matchvalue=""`: no mismatch, `matchValueElement` null), "the matched control is found by ID only, not by name" | automated | covered |
-| MV-9 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | Step 2: "… or is element … return null", by ID and by `matchValueElement`. | validity.html: "an element is never its own matched control", "there is no mismatch without a matched control" (#c); idl.html: "the matchValueElement getter returns the element even when it can't be the matched control" (the `confirm` case) | automated | covered, as far as it is observable: an element's value always equals its own, so `valueMismatch` is false with or without this step, and the subtests can't tell. Only the getter half is observable: `matchValueElement` still returns the element itself, which idl.html checks |
+| MV-9 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | Step 2: "… or is element … return null", by ID and by `matchValueElement`. | validity.html: "an element is never its own matched control", "there is no mismatch without a matched control" (#c); idl.html: "the matchValueElement getter returns the element even when it can't be the matched control" (the `confirm` case) | automated | covered, as far as it is observable: an element's value always equals its own, so `valueMismatch` is false with or without this step, and the subtests can't tell.<br><br>Only the getter half is observable: `matchValueElement` still returns the element itself, which idl.html checks |
 | MV-10 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | Step 2: "… or is not a matchable element, then return null": other input types, `textarea`, `select`, `output`, `button`, `div`, by ID or by element; when the first element with the ID isn't matchable, there is no matched control even if a later one is. | validity.html: "an element that isn't a matchable element is never the matched control", "there is no mismatch without a matched control" (#a, #b); trees.html: "when the first element with the ID isn't matchable, there is no matched control, even if a later one is"; live-updates.html: "inserting or removing the matched control, or an earlier element with its ID, restyles the matching control at once" | automated | covered |
 | MV-11 | [#the-matched-control](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control) | Step 3: "Return target." | every subtest that expects a mismatch, for example validity.html: "different values are a value mismatch" | automated | covered |
 | MV-12 | [#the-idl-attributes](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-idl-attributes) | The partial interface adds `matchValue` and `matchValueElement` to `HTMLInputElement`; feature detection `"matchValue" in HTMLInputElement.prototype` (#example-idl). | idl.html: "the IDL attributes exist", "the attributes have the IDL types and read-only-ness the spec gives them", "no interface other than HTMLInputElement and ValidityState gains the new members" (guard) | automated | covered |
@@ -102,17 +120,20 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | MV-66 | [#example-comparisons](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-comparisons) | The comparison table and the email example: `hunter2`/`hunter2` no; `hunter2`/`Hunter2`, `hunter2`/empty, empty/`hunter2` yes; empty/empty no; `" a@example.com"` matches `"a@example.com"` in two email fields. | validity.html: the six loop cases "${JSON.stringify(pw)} and ${JSON.stringify(confirm)} ${expected ? 'mismatch' : 'match'}", "equal values are valid", "values are compared after value sanitization" | automated | covered |
 | MV-67 | [#example-email](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-email) | The email example: "the Email state's sanitization trims both values, and `required` on the first field makes both fields required in effect": with `required` on the first field only, the form never submits with an empty confirmation field (the first field's `valueMissing` while it is empty, a value mismatch once it is filled in), and submits once both hold the same address. | form-submission.html: "required on the first of two email fields makes both required in effect" | automated | covered |
 | MV-68 | [#example-type-to-confirm](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-type-to-confirm) | The type-to-confirm example: the name sits in a read-only field, "which is still compared, so the button does nothing until the user has typed it exactly" (no submission, `invalid` at the matching control only, for nothing typed, another case, a trailing space, or part of the name), and "The same works with a `disabled` first field." | form-submission.html: "the type-to-confirm example: with a ${attribute} first field, the button submits only once its value is typed exactly" (2: `readonly`, `disabled`; the example's markup and its button's click); validity.html: "a read-only matched control is still compared, as in the type-to-confirm example"; native demo: 3 checks and "“Delete project” does nothing until you type the project name", by eye | automated + manual | covered |
-| MV-69 | [#the-validitystate-flag](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag), [#a11y](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#a11y) | Optional: "The message may name the matched control, using its accessible name, such as "This doesn't match New password." User agents are not required to"; "A user agent may also say which field to compare with, by naming the matched control from its label". If it does, the name is the current matched control's, as it is now. | validation-message.optional.html: "the mismatch message names the matched control from its label" (a label around the control, and one with `for`), "the mismatch message names the current matched control after matchvalue changes", "the mismatch message uses the matched control's accessible name as it is now"; native demo: "Optional: the message may name “New password”, and never names anything else", by eye; [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) step 2 (either message passes) | automated (optional) + manual | covered (a "may", in an .optional file: a browser whose message never names the field fails the file and conforms). Names come from a `label` only and are short, because the spec's open issue leaves long names and names from `aria-label` or `placeholder` undecided |
+| MV-69 | [#the-validitystate-flag](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag), [#a11y](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#a11y) | Optional: "The message may name the matched control, using its accessible name, such as "This doesn't match New password." User agents are not required to"; "A user agent may also say which field to compare with, by naming the matched control from its label".<br><br>If it does, the name is the current matched control's, as it is now. | validation-message.optional.html: "the mismatch message names the matched control from its label" (a label around the control, and one with `for`), "the mismatch message names the current matched control after matchvalue changes", "the mismatch message uses the matched control's accessible name as it is now"; native demo: "Optional: the message may name “New password”, and never names anything else", by eye; [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) step 2 (either message passes) | automated (optional) + manual | covered (a "may", in an .optional file: a browser whose message never names the field fails the file and conforms).<br><br>Names come from a `label` only and are short, because the spec's open issue leaves long names and names from `aria-label` or `placeholder` undecided |
 | MV-70 | [#the-validitystate-flag](https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag) | User agents "must fall back to a message without a name when the matched control has no accessible name": the message is still not `""`, doesn't use the control's ID or `name` attribute in place of a name, and goes back to the unnamed message when the control loses its label, whether the label was there when the message was first read or added later. | validity.html: "the mismatch message is never empty, with or without a name for the matched control", "with no accessible name for the matched control, the mismatch message has no name: not its ID or its name attribute", "the mismatch message falls back to the message without a name when the matched control loses its label"; native demo: 2 checks | automated | covered (the only new "must" of the 2026-12-22 change; a user agent that never names the field meets it with its one message) |
 
 ## Subtests that pass in a browser without the feature
 
 `node tools/run-tests.mjs --baseline matchvalue-attribute`, run in a stock Chromium, fails if any subtest passes that
-isn't in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before this work, 3 of 43 subtests passed
-in stock Chromium, all in form-submission.html, and the proposal had no baseline-passes.json, so they were only
-warnings: "two empty controls submit", "novalidate skips the check", and "a matching control without a name is not
-submitted". All three now start by showing that the check is active, so they fail without the feature. Now 1 of 122
-passes, and it is the one listed, a deliberate no-regression guard:
+isn't in [baseline-passes.json](baseline-passes.json), or a listed one fails.
+
+Before this work, 3 of 43 subtests passed in stock Chromium, all in form-submission.html, and the proposal had no
+baseline-passes.json, so they were only warnings: "two empty controls submit", "novalidate skips the check", and "a
+matching control without a name is not submitted".
+
+All three now start by showing that the check is active, so they fail without the feature. Now 1 of 122 passes, and it
+is the one listed, a deliberate no-regression guard:
 
 | Subtest | Why it passes without the feature |
 | --- | --- |
@@ -124,9 +145,11 @@ subtest, that the feature is active (`assert_mismatch()`, or `:invalid` on an em
 ## Changes to existing subtests (needs owner approval)
 
 These subtests existed before this work. None was renamed, no assertion was removed or weakened, and cases that would
-have changed a subtest's meaning went into new subtests instead. Every assertion message was rewritten to say what the
-spec expects and which section says so, and the shared [resources/helpers.js](resources/helpers.js) replaced each
-file's copy of `fixture()` and `PAIR` (the fixtures are the same: a `<form>` wrapper, looked up by ID inside it).
+have changed a subtest's meaning went into new subtests instead.
+
+Every assertion message was rewritten to say what the spec expects and which section says so, and the shared
+[resources/helpers.js](resources/helpers.js) replaced each file's copy of `fixture()` and `PAIR` (the fixtures are the
+same: a `<form>` wrapper, looked up by ID inside it).
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -153,10 +176,11 @@ subtests in that file run with it, but none of their assertions reads the applie
 ## Polyfill limits and gaps found by the new subtests
 
 `polyfill/expected-failures.json` didn't exist (all 43 subtests passed with the polyfill); it was created with
-`--update-expectations`. Now 107 of 122 pass. Of the 15 expected failures, 8 are a real limit of a script, 4 are
-gaps or bugs in this polyfill that a script could fix, and 3 are optional behavior the polyfill doesn't do (a polyfill
-gap, though not a conformance failure); all are listed in the
-[polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
+`--update-expectations`. Now 107 of 122 pass.
+
+Of the 15 expected failures, 8 are a real limit of a script, 4 are gaps or bugs in this polyfill that a script could
+fix, and 3 are optional behavior the polyfill doesn't do (a polyfill gap, though not a conformance failure); all are
+listed in the [polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 
 Real limits of a script:
 
@@ -198,17 +222,22 @@ Listed for the editor; the spec is unchanged.
    mismatch as well, it doesn't say which message wins (HTML leaves the order to the user agent). The tests only check
    that the message isn't `""` then.
 2. **"At once."** #keeping-validity-current says the state "is defined at every moment" and user agents "must update"
-   the pseudo-classes when things change, but not by when. The tests read it as synchronous for `matches()` (style is
-   computed on demand), which is how every built-in constraint behaves; the "by the next frame" subtests are the weaker
-   reading. A sentence saying the update happens before the change's step returns would settle it.
+   the pseudo-classes when things change, but not by when.
+
+   The tests read it as synchronous for `matches()` (style is computed on demand), which is how every built-in
+   constraint behaves; the "by the next frame" subtests are the weaker reading.
+
+   A sentence saying the update happens before the change's step returns would settle it.
 3. **`[Reflect]` in the IDL.** The IDL block puts `[Reflect]` on `matchValue` but not on `matchValueElement`, though
    the prose says both reflect, and `[Reflect]` isn't a Web IDL extended attribute the HTML Standard defines today (it
    uses prose). Either both should carry it, or neither.
 4. **Custom elements.** `ElementInternals.validity` is a `ValidityState`, so it gains `valueMismatch`, but
    `ValidityStateFlags` doesn't, so a form-associated custom element can never report a value mismatch, and
-   `setValidity({ valueMismatch: true })` silently ignores the flag. The tests assume `valueMismatch` is false there.
-   #later-controls now says a custom element "would also need a way to set `valueMismatch` in `setValidity()`", which
-   is for later; the spec could say that until then the flag is always false for `ElementInternals`.
+   `setValidity({ valueMismatch: true })` silently ignores the flag.
+
+   The tests assume `valueMismatch` is false there. #later-controls now says a custom element "would also need a way
+   to set `valueMismatch` in `setValidity()`", which is for later; the spec could say that until then the flag is
+   always false for `ElementInternals`.
 5. **Getting a matched control "by ID" in the same tree vs. element references.** #the-content-attribute requires the ID
    to name an element "in the same tree", while #other-features allows `matchValueElement` to refer into a
    shadow-including ancestor's tree. Both follow from "get the attr-associated element", but the authoring requirement
@@ -218,25 +247,33 @@ Listed for the editor; the spec is unchanged.
    the confirmation field with what the user typed in the first one (a suggestion, not a fill) is allowed; the manual
    page treats an offer as a fail.
 7. **Disabled matched controls.** Still an open issue (#open-issues, #alt-disabled): a disabled or read-only matched
-   control is compared, and the question is now whether to skip the check for both, or "for `disabled` only". The
-   tests follow the current text (MV-47, MV-68). If the issue is resolved the other way, these change: "a disabled
-   matched control is still compared", the disabled-fieldset case of "a read-only matched control is still compared",
-   the `disabled` cases of "a read-only or disabled matched control is compared with its current value, exactly, at
-   every moment" and of the type-to-confirm subtest in form-submission.html, and the example's last sentence ("The
-   same works with a `disabled` first field").
+   control is compared, and the question is now whether to skip the check for both, or "for `disabled` only".
+
+   The tests follow the current text (MV-47, MV-68).
+
+   If the issue is resolved the other way, these change: "a disabled matched control is still compared", the
+   disabled-fieldset case of "a read-only matched control is still compared", the `disabled` cases of "a read-only or
+   disabled matched control is compared with its current value, exactly, at every moment" and of the type-to-confirm
+   subtest in form-submission.html, and the example's last sentence ("The same works with a `disabled` first field").
 8. **What "a message without a name" requires.** #the-validitystate-flag says user agents "must fall back to a message
-   without a name when the matched control has no accessible name". This is the one new "must", and it only binds a
-   user agent that names the field. It doesn't say whether the fallback is the same message as for any other unnamed
-   control, or only one with no name in it. The tests read it as: not `""`, the control's ID and `name` attribute
-   aren't used instead, and the message a control had before it was labelled comes back when the label is removed. It
-   also doesn't say whether the message may name the *matching* control ("Confirm password doesn't match"); nothing
+   without a name when the matched control has no accessible name".
+
+   This is the one new "must", and it only binds a user agent that names the field. It doesn't say whether the
+   fallback is the same message as for any other unnamed control, or only one with no name in it.
+
+   The tests read it as: not `""`, the control's ID and `name` attribute aren't used instead, and the message a
+   control had before it was labelled comes back when the label is removed.
+
+   It also doesn't say whether the message may name the *matching* control ("Confirm password doesn't match"); nothing
    tests that.
-9. **Accessible name or label.** The normative sentence says the message uses the matched control's "accessible name";
-   #a11y and the README say "from its label". An accessible name can also come from `aria-label`,
-   `aria-labelledby`, `title`, or `placeholder`, and the open issue "Which name the message uses" leaves
-   `aria-label` and `placeholder` undecided. So does a control with only a `placeholder` have "no accessible name" for
-   the "must" in 8? The tests avoid the question: the fallback subtests use controls with none of those, and the
-   optional subtests use a `label` element only.
+9. **Accessible name or label.** The normative sentence says the message uses the matched control's "accessible name"; #a11y and the README say "from its label".
+
+   An accessible name can also come from `aria-label`, `aria-labelledby`, `title`, or `placeholder`, and the open
+   issue "Which name the message uses" leaves `aria-label` and `placeholder` undecided. So does a control with only a
+   `placeholder` have "no accessible name" for the "must" in 8?
+
+   The tests avoid the question: the fallback subtests use controls with none of those, and the optional subtests use
+   a `label` element only.
 10. **The name is read when?** A name can change after a mismatch starts (a label edited, removed, or the
    `matchvalue` attribute pointed elsewhere). The tests assume `validationMessage` uses the matched control and its
    name as they are when it is read, like the rest of the state (#keeping-validity-current); the spec doesn't say.

@@ -3,10 +3,17 @@
 The testable requirements in the [Openable Attribute spec](https://arronei.github.io/HTML-Additions/openable-attribute/spec/), section by section, with the
 subtests that check them. The introduction, most of the alternatives, and the open issues have no rows.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input), **manual** (a person, with the page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 44 requirements. **42 covered**, **2 partly**, **0 gaps**.
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse and keyboard input)
+- **manual** (a person, with the page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 44 requirements.
+
+- **42 covered**
+- **2 partly**
+- **0 gaps**
 
 | ID | Section | Requirement | Test and subtest | How | Status |
 | --- | --- | --- | --- | --- | --- |

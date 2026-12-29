@@ -2,29 +2,29 @@
 
 This folder holds a Chromium patch that implements [JSON templates](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`json-templates.patch`](json-templates.patch) · <a href="json-templates.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=json-templates), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 263 of 263 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | Verified 2026-12-26: it applied, built, and passed 263 of 263 tests |
 | Runtime flag | `JsonTemplates` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 263/263 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: All 20 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No memory errors and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 330 of 330 tests ran as expected. 1 crash in Chromium's debug checks is in Chromium's own list of expected crashes. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: All 312 tests ran as expected. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 263/263 proposal tests; web_tests: All 20 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: All 330 tests ran as expected (329 passed, 1 didn't). Run with main's own test files for this version; its engine code is the same as the build's. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: All 310 tests ran as expected. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -115,13 +115,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/json-templates dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/json-templates 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/json-templates.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -294,6 +294,10 @@ Third patch (2026-12-23), brought up to the reviewed spec and tests (HTML-Additi
 - The template keeps its one data object when it moves to another document. Before, `data` returned a new object each time after the move.
 - The patch's own `edge-cases.html`: a script in a copy is made in a way that lets it run, the check for separate data objects per realm now follows the spec's one object, and there's a new subtest for the move.
 - The property for the `key` attribute is now `templateKey`, as in the spec. A `key` property on every HTML element hid a page's own `key` in event handler attributes. The attribute itself is still `key`.
+
+**Since then, in the tests only**
+
+- `security.html` has the long time limit. It ran out of time in the slow memory check when eight browsers ran at once.
 
 ## Feedback
 

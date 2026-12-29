@@ -1,18 +1,28 @@
 # Rating input: requirements and tests
 
-Every testable requirement in the [Rating Input Type spec](https://arronei.github.io/HTML-Additions/rating-input/spec/),
-section by section, with the subtests that check it: the "must" statements, and what the spec states as plain facts in its
-definitions, algorithms, tables, style sheet, IDL, and accessibility mapping. The alternate proposals and open issues describe
-other designs and aren't rows. The names `:preview` and `rating-preview` may still change; they are tested as written.
+Every testable requirement in the [Rating Input Type
+spec](https://arronei.github.io/HTML-Additions/rating-input/spec/), section by section, with the subtests that check
+it: the "must" statements, and what the spec states as plain facts in its definitions, algorithms, tables, style
+sheet, IDL, and accessibility mapping.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, or accessibility),
-**reftest** (a page in [reftests/](reftests/) compared with a reference), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+The alternate proposals and open issues describe other designs and aren't rows. The names `:preview` and
+`rating-preview` may still change; they are tested as written.
 
-Summary: 128 requirements. **107 covered**, **1 covered by a proxy** (when `::clear-icon` exists),
-**14 partly** (the reason is in the row; 12 are manual only, 8 of them because the radios, states, and descriptions in
-the accessibility tree are out of testdriver.js's reach), **0 gaps**, and **6 untestable** (authoring advice, requirements on
-authors and servers, and edits to other documents).
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard, pointer, or accessibility)
+- **reftest** (a page in [reftests/](reftests/) compared with a reference)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 128 requirements.
+
+- **107 covered**
+- **1 covered by a proxy** (when `::clear-icon` exists)
+- **14 partly** (the reason is in the row; 12 are manual only, 8 of them because the radios, states, and descriptions
+  in the accessibility tree are out of testdriver.js's reach)
+- **0 gaps**
+- **6 untestable** (authoring advice, requirements on authors and servers, and edits to other documents)
 
 The tests had 71 subtests in 6 files, and 20 of them passed in stock Chromium. Now there are 234 subtests in 30 files (216 in 12
 testharness.js files and 18 reftests) and two manual tests with 17 steps. **None passes without the feature**, so
@@ -179,11 +189,14 @@ what the spec expects, with the section.
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
   script call makes it do so for a click.
 - **Polyfill gaps** (52: script could, the polyfill doesn't):
-  - `:preview`, `rating-preview`, `::rating-symbol`, and `::clear-icon` don't exist (38: 11 in styling.html, all 13 in preview.html, 2 in
-    dragging.html, 2 in pointer.html, and 10 reftests). A script would have to parse the page's style sheets itself, replace
-    `matches()`, `CSS.supports()`, `getComputedStyle()`, and `cssRules`, and draw from the result. The reference model below does all of that but
-    `cssRules`, so it isn't impossible, but it isn't worth doing in a polyfill. The variables `--rating-symbol`, `--rating-clear-icon`, and
-    `--rating-preview` stand in.
+  - `:preview`, `rating-preview`, `::rating-symbol`, and `::clear-icon` don't exist (38: 11 in styling.html, all 13 in
+    preview.html, 2 in dragging.html, 2 in pointer.html, and 10 reftests).
+
+    A script would have to parse the page's style sheets itself, replace `matches()`, `CSS.supports()`,
+    `getComputedStyle()`, and `cssRules`, and draw from the result. The reference model below does all of that but
+    `cssRules`, so it isn't impossible, but it isn't worth doing in a polyfill.
+
+    The variables `--rating-symbol`, `--rating-clear-icon`, and `--rating-preview` stand in.
   - Attributes and members of a text input that don't apply to a rating still work (5): idl.html "the text selection members don't apply",
     "pattern, minlength, and maxlength are ignored", "a placeholder is reflected, but not shown", and "dirname doesn't apply";
     accessibility.html "a placeholder is a hint for other user agents, and does not name a rating".
@@ -204,14 +217,22 @@ what the spec expects, with the section.
 
 ## Mutation check
 
-The polyfill fails too many subtests to catch mutants, so a reference model was built in a scratch folder: the polyfill with its gaps and bugs
-fixed and the pseudo-classes, pseudo-elements, and property emulated. It passed 229 of the 233 subtests there were then, at 1024x768 and at
-Chromium's 800x600; it can't pass the two trusted-event subtests, "the styling examples' rules are kept", and the placeholder's
-accessible name. The last one passed in the Chromium build with the patch on 2026-12-18 ([results](../patch/RESULTS.md): accessibility.html 3 of 3).
-The other three have never passed as written. "input and change are trusted" passes with a native `type=range` in place of the rating, and the styling
-one with `::file-selector-button`, `::placeholder`, `:hover`, and `resize` in place of the new names, so what they check can pass. The clear button's
-trusted `beforeinput` has no such stand-in; in the model only its `isTrusted` values are wrong. Then 32 wrong implementations, each the model changed in one plausible way, were run
-against every test. Each one fails at least one subtest that the model passes:
+The polyfill fails too many subtests to catch mutants, so a reference model was built in a scratch folder: the
+polyfill with its gaps and bugs fixed and the pseudo-classes, pseudo-elements, and property emulated.
+
+It passed 229 of the 233 subtests there were then, at 1024x768 and at Chromium's 800x600; it can't pass the two
+trusted-event subtests, "the styling examples' rules are kept", and the placeholder's accessible name.
+
+The last one passed in the Chromium build with the patch on 2026-12-18 ([results](../patch/RESULTS.md):
+accessibility.html 3 of 3). The other three have never passed as written.
+
+"input and change are trusted" passes with a native `type=range` in place of the rating, and the styling one with
+`::file-selector-button`, `::placeholder`, `:hover`, and `resize` in place of the new names, so what they check can
+pass.
+
+The clear button's trusted `beforeinput` has no such stand-in; in the model only its `isTrusted` values are wrong.
+Then 32 wrong implementations, each the model changed in one plausible way, were run against every test. Each one
+fails at least one subtest that the model passes:
 
 | Wrong implementation | Subtests that fail | For example |
 | --- | --- | --- |
@@ -258,9 +279,12 @@ Where the spec leaves a question open, the tests take the reading noted, or stay
    glyph, but inside a tall content box, isn't tested.
 3. **Arrow keys in a vertical writing mode.** The table of keys depends only on the direction, so ArrowDown goes to the previous rating, although later
    symbols are further down. Tested as written.
-4. **"f of its width"**: the width of the symbol's share of the row, or of the glyph? The reftests take the share, because "The symbols share the content box equally". Most use a
-   glyph as wide as its share, so both give the same. reftests/fill-default-symbol.html and reftests/fill-vertical.html draw half of the default star, which is narrower: there the two agree only when the star is
-   centered in its share, and the spec doesn't say that it is.
+4. **"f of its width"**: the width of the symbol's share of the row, or of the glyph? The reftests take the share,
+   because "The symbols share the content box equally".
+
+   Most use a glyph as wide as its share, so both give the same. reftests/fill-default-symbol.html and
+   reftests/fill-vertical.html draw half of the default star, which is narrower: there the two agree only when the
+   star is centered in its share, and the spec doesn't say that it is.
 5. **Images.** How an image symbol shows an empty and a filled part (as a mask, or as it is) isn't said. Only that it replaces the star is tested.
 6. **The box.** The style sheet doesn't reset the border, padding, and background an `input` has by default. The tests set their own.
 7. **Keys** with Ctrl, Alt, or Meta, and Enter (implicit submission) aren't mentioned. Not tested.

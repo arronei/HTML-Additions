@@ -2,27 +2,27 @@
 
 This folder holds a Chromium patch that implements [Filterable select](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`filterable-select.patch`](filterable-select.patch) · <a href="filterable-select.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=filterable-select), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 116 of 117 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Built; passed 117 of 117 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `SelectFilterElement` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 116/117 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected, 1 didn't: New failures: wpt_internal/filterable-select/accessibility.html | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 117/117 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. The 3 in multiple.html ran with Chromium's own experimental feature CustomizableSelectMultiplePopup on as well; without it they fail. web_tests: 9 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -80,7 +80,9 @@ Adds the `<selectfilter>` element (`HTMLSelectFilterElement`), a text field in a
 - When the picker closes during node insertion or removal (popover teardown), emptying the filter and updating it run in a posted task.
 - Authors can't style the filter's clear button with `selectfilter[clearable]::clear-icon`: the button is in the inner input's shadow tree, one level further in, and gets the input's default cross.
 - `::no-matches` defaults to `content: "No matches"` in English (not localized, and it computes to the string rather than `normal`); the AX default name "Filter" is English too.
-- Accessibility is minimal: the inner `<input>`, which has the focus, is the `searchbox` and takes the host's name (labels, ARIA, placeholder or "Filter"); the host is a generic container. There is no `aria-activedescendant`/controls relation, no announcement of how many options are left or of `::no-matches`.
+- Accessibility is minimal: the `selectfilter` element is a `searchbox`, and so is its inner `<input>`, which has the focus and takes the same name (labels, ARIA, placeholder or "Filter"), so a screen reader that walks the page can meet one search field inside another.
+  - Assistive technology can set the text of the inner field, not of the element.
+  - There is no `aria-activedescendant`/controls relation, no announcement of how many options are left or of `::no-matches`.
 - The select's filter is recomputed only when a `selectfilter` is inserted or removed: wrapping an existing one in an `option`, `optgroup`, `button` or `selectedcontent` (or unwrapping it) doesn't rebuild the shadow tree.
 - The `::select-listbox` box exists whenever the select has a filter, also without base appearance (the spec has none then); a classic list box gets the same restructured shadow tree, as Chromium's prototype does.
 - Text changes deep inside an option (not direct children, not `label`) may not re-run matching until the next update of the filter.
@@ -91,7 +93,7 @@ Adds the `<selectfilter>` element (`HTMLSelectFilterElement`), a text field in a
 - When an option is removed from a select with a filter, every `optgroup` of the select gets its `:filtered` state invalidated.
 - A list box's `size` rows include the filter (the spec's open issue).
 - No tests of the patch's own beyond the proposal's copies in `wpt_internal/filterable-select`.
-- Nothing here was compiled or run: everything was checked by reading.
+- A drop-down `<select multiple size="1">` needs Chromium's own experimental feature `CustomizableSelectMultiplePopup`, which this patch doesn't turn on (the select-multiple patch does). Without it that select is a list box, and `multiple.html` fails.
 - **Performance:** the rendering-update check updates style and layout for each in-use filter every frame; removing an option rechecks every optgroup.
 - **Accessibility:** if the filter itself has no accessibility object, the field gets no name.
 
@@ -116,13 +118,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/filterable-select dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/filterable-select 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/filterable-select.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -162,6 +164,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/page/page_animator.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
+- `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/filterable-select/README.md`
 - `third_party/blink/web_tests/wpt_internal/filterable-select/REQUIREMENTS.md`
@@ -226,6 +229,8 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+The `selectfilter` element itself is now exposed as a search field, as the spec asks. Before, only its inner text field was, and the element was a generic container. It's marked as a text field with content, so its inner field, which has the focus, stays in the accessibility tree.
 
 First patch.
 

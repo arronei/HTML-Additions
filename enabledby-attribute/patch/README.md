@@ -2,29 +2,29 @@
 
 This folder holds a Chromium patch that implements [The `enabledby` attribute](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`enabledby-attribute.patch`](enabledby-attribute.patch) · <a href="enabledby-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=enabledby-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | Verified 2026-12-26: it applied, built, and passed 126 of 126 tests |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-27: it applied, built, and passed 126 of 126 tests |
 | Runtime flag | `EnabledbyAttribute` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests; web_tests: All 11 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 336 tests ran as expected, 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 325 tests ran as expected, 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of two others were on. web_tests: 11 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -74,16 +74,15 @@ Adds the `enabledby` global attribute on HTML elements, which keeps an element d
 
 ### Not implemented yet
 
-- Not verified by a build or a run: written by reading the code. In particular unverified: that every way a control's value, checkedness or selectedness changes reaches `SetNeedsValidityCheck()` or `HTMLOptionElement::SetSelectedState()` (the two places that tell the registry); a path that doesn't would leave `:dormant` styling and the disabled state stale until the next change, though `matches(':dormant')` is always current.
+- The conditions are checked again when `SetNeedsValidityCheck()` or `HTMLOptionElement::SetSelectedState()` runs. All tests pass with that, but if some way of changing a control calls neither, `:dormant` styling and the disabled state stay out of date until the next change. `matches(':dormant')` is always current.
 - Changes found during a lifecycle update (style or layout) are applied at the next microtask checkpoint, not synchronously.
 - The dormantchange and focus steps run in `PageAnimator::ServiceScriptedAnimations` after animation frame callbacks, so before the style and layout of that frame (the spec puts them just before the focus fixup rule, after them). They don't run for a document whose rendering is throttled or paused; while it isn't rendered, focus can stay on a disabled control in a dormant subtree, because the focus-clearing timer leaves that case to the rendering step.
 - In a tree that isn't connected, the ID an element names isn't watched: dormancy (`:dormant`) is right when read, but the controls' disabled state follows only control and attribute changes in that tree, not ID changes. Once the document has seen the attribute outside a connected tree, each control change in a disconnected tree walks that tree.
 - A form-associated custom element's own disabled state, and `<rangegroup>`, aren't counted when deciding whether a controlling element is disabled.
 - Dormancy isn't memoized, so long chains of nested `enabledby` are worked out again for each element that depends on them, and the registry rechecks every element with the attribute on each control change: fine for forms, untested at scale.
 - An `enabledByElement` set to an element (no ID) isn't watched for that element leaving the tree; dormancy is still right when read, but styling updates only on the next control change.
-- The `ondormantchange` content attribute is in HTMLElement's event handler table without a feature check (it only adds a listener for an event that doesn't fire with the feature off); SVG and MathML elements don't get the content attribute.
+- SVG and MathML elements get the `ondormantchange` content attribute too, as with every event handler attribute in Chromium. The spec names HTML elements only.
 - DevTools and the accessibility tree get no dormant-specific information beyond the disabled state and display; the controls relation from a controlling element to its dependents (spec #a11y, a should) isn't exposed.
-- The `webexposed` global interface listing baselines aren't updated for `enabledBy`/`enabledByElement`/`ondormantchange` (they appear when experimental features are on).
 
 ## Before you start
 
@@ -106,13 +105,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/enabledby-attribute dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/enabledby-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/enabledby-attribute.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -145,6 +144,8 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/page/page_animator.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/enabledby-attribute/accessibility.html`
@@ -210,6 +211,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Event handler attributes.
+
+**What changed**
+
+- The `ondormantchange` attribute no longer works while the feature is off (`HTMLElement::TriggersForAttributeName()`). It failed Chromium's `webexposed/event-handler-content-attributes.html` in every build with this patch.
+
+**Tests**
+
+- `edge-cases.html` adds a subtest for the event handler attribute.
+- Chromium's own lists of exposed interfaces and element properties (`web_tests/webexposed/`) have the patch's new names.
+
+**Before that**
 
 Resynced the proposal's tests to 8a53317 (22 new dormantchange subtests in `events.html`, plus new subtests in `conditions.html`, `forms.html` and `user-input.html`, and the tests' README, REQUIREMENTS and baseline files).
 

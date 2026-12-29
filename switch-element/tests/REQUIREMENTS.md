@@ -1,14 +1,26 @@
 # The Switch Element: requirements and tests
 
-Every testable requirement in [The Switch Element](https://arronei.github.io/HTML-Additions/switch-element/spec/), section by section, with the subtests
-that check it. It covers explicit "must" statements and the requirements that the spec states as plain declaratives:
-definitions, algorithm steps, the IDL, rendering, the accessibility mapping, and the notes that follow from them. The introduction and the alternatives are not
-normative and have no rows.
+Every testable requirement in [The Switch Element](https://arronei.github.io/HTML-Additions/switch-element/spec/),
+section by section, with the subtests that check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse, touch, and keyboard input, or
-accessibility queries), **reftest**, **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" statements and the requirements that the spec states as plain declaratives: definitions,
+algorithm steps, the IDL, rendering, the accessibility mapping, and the notes that follow from them.
 
-Summary: 120 requirements. **109 covered**, **8 partly** (what is left needs a person), **0 gaps**, **3 untestable**.
+The introduction and the alternatives are not normative and have no rows.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse, touch, and keyboard input, or accessibility queries)
+- **reftest**
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 120 requirements.
+
+- **109 covered**
+- **8 partly** (what is left needs a person)
+- **0 gaps**
+- **3 untestable**
 
 Before this work there were 48 subtests. Now there are 208: 199 in nine testharness.js files, and 9 reftests. None passes in a browser without the
 feature, so [baseline-passes.json](baseline-passes.json) is empty.
@@ -161,8 +173,28 @@ more: the [reference model](#mutation-check) passes 205, all but the first one h
 
 **Polyfill gap** (37): script could do it, and the polyfill doesn't.
 
-- idl.html "the setters run custom element reactions, and a defined class can be constructed"; switch-position.html "switch-position takes a number"; switch-position.html "the specified value is not clamped"; switch-position.html "the computed value is clamped"; switch-position.html "revert goes back to the thumb position of the state"; switch-position.html "switch-position is interpolated by computed value"; switch-position.html "the default transition runs unless the user prefers reduced motion"; rendering.html "::slider-thumb parses"; drag-position.html "a drag overrides an important declaration in the style attribute"; switch-position.html "switch-position() is valid wherever a number is": `switch-position` is a registered custom property, not a CSS property, and `::slider-thumb` is `::before`. The names are rewritten in `<style>` elements and in selectors that script uses, but not in `style` attributes, `CSS.supports()`, or `getComputedStyle()`, and the stand-in is not clamped and not reset by `revert`, and is taken to be valid everywhere. The interfaces aren't classes that a page can extend, and the setters aren't `[CEReactions]`.
-- forms.html "switches are submitted in tree order with the other controls"; forms.html "a real submission has the switches in tree order"; forms.html "a switch is a listed element"; forms.html "constraint validation"; forms.html "the parser sets the form owner"; idl.html "a switch is in form.elements"; idl.html "custom validity"; idl.html "the validation members"; idl.html "the members of the interfaces"; idl.html "labels is a live NodeList": the `formdata` listener appends at the end, and it could rebuild the list in order. `form.elements`, the form owner that the parser gives, a live `labels`, and constraint validation could be done with wrapped getters.
+- idl.html "the setters run custom element reactions, and a defined class can be constructed"; switch-position.html
+  "switch-position takes a number"; switch-position.html "the specified value is not clamped"; switch-position.html
+  "the computed value is clamped"; switch-position.html "revert goes back to the thumb position of the state";
+  switch-position.html "switch-position is interpolated by computed value"; switch-position.html "the default
+  transition runs unless the user prefers reduced motion"; rendering.html "::slider-thumb parses"; drag-position.html
+  "a drag overrides an important declaration in the style attribute"; switch-position.html "switch-position() is valid
+  wherever a number is": `switch-position` is a registered custom property, not a CSS property, and `::slider-thumb`
+  is `::before`.
+
+  The names are rewritten in `<style>` elements and in selectors that script uses, but not in `style` attributes,
+  `CSS.supports()`, or `getComputedStyle()`, and the stand-in is not clamped and not reset by `revert`, and is taken
+  to be valid everywhere.
+
+  The interfaces aren't classes that a page can extend, and the setters aren't `[CEReactions]`.
+- forms.html "switches are submitted in tree order with the other controls"; forms.html "a real submission has the
+  switches in tree order"; forms.html "a switch is a listed element"; forms.html "constraint validation"; forms.html
+  "the parser sets the form owner"; idl.html "a switch is in form.elements"; idl.html "custom validity"; idl.html "the
+  validation members"; idl.html "the members of the interfaces"; idl.html "labels is a live NodeList": the `formdata`
+  listener appends at the end, and it could rebuild the list in order.
+
+  `form.elements`, the form owner that the parser gives, a live `labels`, and constraint validation could be done with
+  wrapped getters.
 - activation.html "stopping the click's propagation does not stop the events"; activation.html "a click on a switch that is not connected changes the state and fires no input or change": the polyfill works in a listener on `window`, which a stopped or disconnected click doesn't reach. It could wrap `click()` and `dispatchEvent()`.
 - state.html "the state follows the attribute at once"; state.html "a clone copies the state and the dirty flag"; state.html "cloning an ancestor copies the state too": a `MutationObserver` sees a changed attribute a microtask late, and only in the document, and only `cloneNode()` on the switch itself copies the state. More DOM methods could be wrapped.
 - accessibility.html "a switch needs no attributes to be exposed and focusable": the role and `tabindex` are written as real attributes, which the page can see.
@@ -187,10 +219,13 @@ forms.html "switches are submitted in tree order with the other controls", and i
 
 ## Mutation check
 
-The polyfill fails 67 subtests, so wrong implementations were made from a reference model instead: a separate script, outside this
-repository, that wraps the DOM methods and does everything the spec asks but trusted events. It passes 207 of 208, in a window of 1024x768 and of 800x600.
-The last one, activation.html "the events of a click and of Space are trusted", passes when the browser's own checkbox stands in for the switch.
-Each row is one tempting mistake, with a subtest that fails for it. A mistake was run only against the test files for its part of the spec:
+The polyfill fails 67 subtests, so wrong implementations were made from a reference model instead: a separate script,
+outside this repository, that wraps the DOM methods and does everything the spec asks but trusted events. It passes
+207 of 208, in a window of 1024x768 and of 800x600.
+
+The last one, activation.html "the events of a click and of Space are trusted", passes when the browser's own checkbox
+stands in for the switch. Each row is one tempting mistake, with a subtest that fails for it. A mistake was run only
+against the test files for its part of the spec:
 
 | Wrong implementation | A subtest that catches it |
 | --- | --- |
@@ -324,6 +359,12 @@ Where the spec is silent or leaves something to the implementer. None of these i
 1. **A page that cancels `pointerdown` or `mousedown`.** Nothing says whether that stops the thumb from being dragged. Recommended: say that it doesn't, or that it does.
 2. **A `click` event from script on a disabled switch.** `click()` does nothing, but nothing is said about `dispatchEvent(new MouseEvent('click'))`. Recommended: a note that says it is as for a checkbox.
 
-These were unclear in an earlier version of the spec, and are settled and tested now: the size of the sides across the line, what the distance of a drag is measured from and divided by, a thumb that comes first, a change of the state during a
-drag, which button drags, drag and drop, several `on` or `off` elements in a thumb, where `switch-position()` is valid, a thumb that doesn't travel, and when the thumb moves. For three of them the spec differs from HTML's checkbox on purpose, or says what HTML does: a canceled `click` puts the dirty flag back, which HTML doesn't do;
-Enter does nothing in a form with no submit button, as in HTML; and after a drag that ended early the release fires no `click`, where HTML handles the rest of the press "as if the user had not dragged the thumb".
+These were unclear in an earlier version of the spec, and are settled and tested now: the size of the sides across the
+line, what the distance of a drag is measured from and divided by, a thumb that comes first, a change of the state
+during a drag, which button drags, drag and drop, several `on` or `off` elements in a thumb, where `switch-position()`
+is valid, a thumb that doesn't travel, and when the thumb moves.
+
+For three of them the spec differs from HTML's checkbox on purpose, or says what HTML does: a canceled `click` puts
+the dirty flag back, which HTML doesn't do; Enter does nothing in a form with no submit button, as in HTML; and after
+a drag that ended early the release fires no `click`, where HTML handles the rest of the press "as if the user had not
+dragged the thumb".

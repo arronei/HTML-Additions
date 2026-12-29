@@ -2,27 +2,27 @@
 
 This folder holds a Chromium patch that implements [The `include` element](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`include-element.patch`](include-element.patch) · <a href="include-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=include-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 197 of 198 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | **Built; passed 198 of 198 tests on 2026-12-26.** See the Checks table and the results page. |
 | Runtime flag | `IncludeElement` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 197/198 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: New failures: wpt_internal/include-element/fragment-navigation.tentative.https.html. 21 of the patch's 22 own web test files pass. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 198/198 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches and all their features on. web_tests: 22 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -82,7 +82,7 @@ Adds the `include` element, which fetches an HTML fragment and puts it in the pa
 - Unsafe content is parsed in the page's document, not an inert one (so custom elements upgrade as before), so with #id, elements outside the target such as images can start loading.
 - Scoping covers style rules and @imports. At-rules with global names, such as @font-face and @keyframes, still apply to the whole page (an open issue in the spec). An author's own prelude-less @scope inside a scoped sheet is rooted at the style element's parent.
 - Inserting as the fragment arrives (optional in the spec) isn't done: the whole response is inserted at once.
-- Fragment navigation to an element inside an include that loads later (fragment-navigation.tentative.https.html) isn't implemented; the spec has no step for it.
+- Fragment navigation to an element inside an include that loads later happens when the include loads, unless the user has scrolled, the scroll position was restored from history, or the URL has changed. As with any fragment navigation, focus moves away from a field the user was typing in. It isn't done for a link clicked after the page has loaded, or for a text fragment (`:~:text=`).
 - A fragment that arrives while the parser is still adding the include's fallback children is inserted, and the parser may then add the rest of the fallback after it.
 - Which CSP directive governs the request is an open issue in the spec; the request uses the fetch request context (connect-src).
 
@@ -107,13 +107,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/include-element dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/include-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/include-element.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -135,6 +135,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/rule_set.h`
 - `third_party/blink/renderer/core/css/style_engine.cc`
+- `third_party/blink/renderer/core/frame/local_frame_view.cc`
 - `third_party/blink/renderer/core/frame/local_frame_view.h`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
@@ -250,6 +251,8 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+If the page's URL names an element inside an include that loads later, the page now scrolls to it, and it matches `:target`, when the include loads.
+
 Brought up to the spec and the 194-subtest tests of 37b8e86.
 
 **What changed**
@@ -279,7 +282,6 @@ Brought up to the spec and the 194-subtest tests of 37b8e86.
 **Since then**
 
 - Includes that came in a fragment from another origin load without credentials and without the HTTP cache, also when they are cloned or moved, or are nested deeper.
-- Not compiled yet.
 
 ## Feedback
 

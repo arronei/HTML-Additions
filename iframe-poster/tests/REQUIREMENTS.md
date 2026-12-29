@@ -1,22 +1,32 @@
 # Click-to-load iframes: requirements and tests
 
-Every testable requirement in the [Click-to-Load Iframes spec](https://arronei.github.io/HTML-Additions/iframe-poster/spec/), section by section, with the subtests that
-check it. It covers the explicit "must" statements and the requirements the spec states as plain declaratives: the
-algorithms, the definitions, the IDL, the user agent style sheet, and what follows from them. Rows marked "(derived)"
-come from the non-normative "Interaction with other features" section, and rows marked "(example-…)" from the
-examples: they follow from the normative text.
+Every testable requirement in the [Click-to-Load Iframes
+spec](https://arronei.github.io/HTML-Additions/iframe-poster/spec/), section by section, with the subtests that check
+it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js for real clicks and keys, and
-for the computed accessibility role and name, run by `tools/run-tests.mjs`), **service worker** (a worker that stands
-in for the server and logs every request, in the `.https` files), **reftest** (a screenshot compared with a reference;
-"mismatch" means it must differ), **manual** (a person, with a page in [manual/](manual/) or the
-[native demo](../demo/)).
+It covers the explicit "must" statements and the requirements the spec states as plain declaratives: the algorithms,
+the definitions, the IDL, the user agent style sheet, and what follows from them.
 
-Summary: 163 requirements. **141 covered**, **11 partly** (the part a page or a
-screenshot can't see is manual: taps and assistive technology, DNS lookups and preconnections, autoplay with sound,
-where the caption and the button sit, printing, and requests for `embed` and `object`), **1 gap** (IP-78:
-the spec's steps look wrong there, see Ambiguities), **10 untestable** (rules for authors, optional
-user settings and user agent UI, design claims).
+Rows marked "(derived)" come from the non-normative "Interaction with other features" section, and rows marked
+"(example-…)" from the examples: they follow from the normative text.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js for real clicks and keys, and for the computed accessibility role and name, run by
+  `tools/run-tests.mjs`)
+- **service worker** (a worker that stands in for the server and logs every request, in the `.https` files)
+- **reftest** (a screenshot compared with a reference; "mismatch" means it must differ)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 163 requirements.
+
+- **141 covered**
+- **11 partly** (the part a page or a screenshot can't see is manual: taps and assistive technology, DNS lookups and
+  preconnections, autoplay with sound, where the caption and the button sit, printing, and requests for `embed` and
+  `object`)
+- **1 gap** (IP-78: the spec's steps look wrong there, see Ambiguities)
+- **10 untestable** (rules for authors, optional user settings and user agent UI, design claims)
 
 The tests are 213 subtests in 25 files: 15 testharness files and 10 reftests. Before this work there were 66
 subtests in 9 files, no reftests, no manual pages, and no test saw a request.
@@ -27,7 +37,7 @@ Subtest names are quoted exactly. `${…}` templates in the sources are expanded
 | ID | Section | Requirement | Test and subtest | How | Status |
 | --- | --- | --- | --- | --- | --- |
 | IP-1 | [#the-interaction-keyword](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword) | On `iframe`, the `loading` keyword `interaction` is the **Interaction** state: "Don't load the frame until the user activates it, and show a facade until then." | waiting.html: "a parsed iframe with loading=interaction loads nothing", "an iframe inserted by script with loading=interaction loads nothing"; idl.html: "iframe loading knows the interaction keyword"; [reftests/no-poster.html](reftests/no-poster.html) (reftest) | automated, reftest | covered |
-| IP-2 | [#the-interaction-keyword](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword) | `loading` is an enumerated attribute: the keyword matches in any ASCII case, and near misses (`interactions`, ` interaction`, `click`, `interactive`, …) are not the keyword. | waiting.html: "near misses of the interaction keyword are not keywords: the frame loads at once"; idl.html: "iframe.loading returns interaction only for the keyword, in lowercase"; script.html: "setting loading to the interaction keyword again, in any case, keeps the iframe waiting" | automated | covered |
+| IP-2 | [#the-interaction-keyword](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword) | `loading` is an enumerated attribute: the keyword matches in any ASCII case, and near misses (`interactions`, <code>&#32;interaction</code>, `click`, `interactive`, …) are not the keyword. | waiting.html: "near misses of the interaction keyword are not keywords: the frame loads at once"; idl.html: "iframe.loading returns interaction only for the keyword, in lowercase"; script.html: "setting loading to the interaction keyword again, in any case, keeps the iframe waiting" | automated | covered |
 | IP-3 | [#the-interaction-keyword](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword) | "On an `img` element, `loading="interaction"` is an invalid value, and the attribute is in the Eager state … as it is today." | idl.html: "the interaction keyword is not valid on img", "an img with loading="interaction" loads at once, as an eager image does" (guard). The second is a guard. | automated | covered |
 | IP-4 | [#the-interaction-keyword](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword) | "The keyword is valid on `iframe` elements, and on `embed` and `object` elements". | embed-object.html: "embed.loading is limited to eager and interaction", "object.loading is limited to eager and interaction", "embed with loading="interaction" loads nothing and keeps its size", "object with loading="interaction" loads nothing and keeps its size" | automated | covered |
 | IP-5 | [#the-interaction-keyword](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#the-interaction-keyword) | Without the keyword an `iframe` loads as it does today (unchanged behavior). | waiting.html: "an iframe without loading=interaction loads as usual" (guard); origin.html: "without loading="interaction", another origin loads at once". The first is a guard. | automated | covered |
@@ -193,10 +203,12 @@ Subtest names are quoted exactly. `${…}` templates in the sources are expanded
 ## Subtests that pass in a browser without the feature
 
 `node tools/run-tests.mjs --baseline iframe-poster`, run in a stock Chromium, fails if any subtest passes that isn't
-in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before this work, 8 of 66 subtests passed in
-stock Chromium, 5 of them vacuously, there was no baseline-passes.json, and accessibility.html and activation.html
-ended in a harness timeout. Now 4 of 213 pass, and they are exactly the ones listed, each a deliberate no-regression
-guard:
+in [baseline-passes.json](baseline-passes.json), or a listed one fails.
+
+Before this work, 8 of 66 subtests passed in stock Chromium, 5 of them vacuously, there was no baseline-passes.json,
+and accessibility.html and activation.html ended in a harness timeout.
+
+Now 4 of 213 pass, and they are exactly the ones listed, each a deliberate no-regression guard:
 
 | Subtest | Why it passes without the feature |
 | --- | --- |
@@ -205,12 +217,14 @@ guard:
 | embed-object.html: "object without loading="interaction" loads at once" | Guard (existing): the same for `object`. |
 | idl.html: "an img with loading="interaction" loads at once, as an eager image does" | Guard (new): the spec says the keyword is invalid on `img` "as it is today", so the image loads at once with or without the feature. The subtest that says so through `img.loading` now has a precondition, so this one keeps the unchanged behavior covered. |
 
-The 5 existing subtests that passed vacuously, and no longer do, are in the next section. Every subtest that says
-something does *not* happen (nothing loads, no request, no activation, not a button, doesn't match) first shows, in the
-same subtest, that the feature is active: the element is waiting (`assert_waiting`), or a positive control passes
-(for example, with `allow="fullscreen"` one click does let the new document go fullscreen). The reftests can't pass
-without the feature: each test page shows a facade, which a browser without the feature never draws, and the mismatch
-tests compare two facades.
+The 5 existing subtests that passed vacuously, and no longer do, are in the next section.
+
+Every subtest that says something does *not* happen (nothing loads, no request, no activation, not a button, doesn't
+match) first shows, in the same subtest, that the feature is active: the element is waiting (`assert_waiting`), or a
+positive control passes (for example, with `allow="fullscreen"` one click does let the new document go fullscreen).
+
+The reftests can't pass without the feature: each test page shows a facade, which a browser without the feature never
+draws, and the mismatch tests compare two facades.
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -223,7 +237,7 @@ not finish there.
 | --- | --- | --- | --- |
 | accessibility.html: "a waiting iframe without a title is named with the host it will load from" | The name had to include `location.host`, which is the host **and the port** (`web-platform.test:8000`). | The name has to include `location.hostname`. A name with the port still passes. | Wrong by the spec. [#a11y](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y) says "a name that includes the host of the frame's URL, such as 'Load content from video.example'", and a URL's host has no port. A browser that follows the spec failed the old assertion on every test server that uses a port. |
 | accessibility.html: "a waiting iframe is a button named by its title", "a waiting iframe without a title is named with the host it will load from", "once loaded, the iframe is no longer a button", "a waiting iframe is in the sequential focus order" | Went straight to the role, the name, or the Tab key. In a browser without the feature the third one waited for a frame that had already loaded, and the file ended in a harness timeout. | Each first asserts that the iframe is waiting (`assert_waiting`: no document ran in it, and it still has `about:blank`). | "Once loaded … no longer a button" is a negative assertion: it must first show the feature is active. The others fail earlier and with a clearer message, and the file no longer times out. |
-| activation.html: every existing subtest (all 11 use the shared `waitingFrame()` helper, directly or through `clickAndReport()`) | The helper inserted the iframe and returned it. Without the feature the frame had already loaded, each subtest waited for a second load that never came, and the file ended in a harness timeout with most subtests not run. | The helper asserts that the iframe is waiting before it returns. | A harness timeout hides every result in the file. Subtests that say what the frame can't do ("the click does not let the frame open a popup", "without an allow attribute, no user activation carries into the frame", "iframe.click() loads the frame without passing activation", "canceling the click keeps the iframe waiting") are negative assertions and need the precondition. No assertion changed. |
+| activation.html: every existing subtest (all 11 use the shared `waitingFrame()` helper, directly or through `clickAndReport()`) | The helper inserted the iframe and returned it. Without the feature the frame had already loaded, each subtest waited for a second load that never came, and the file ended in a harness timeout with most subtests not run. | The helper asserts that the iframe is waiting before it returns. | A harness timeout hides every result in the file.<br><br>Subtests that say what the frame can't do ("the click does not let the frame open a popup", "without an allow attribute, no user activation carries into the frame", "iframe.click() loads the frame without passing activation", "canceling the click keeps the iframe waiting") are negative assertions and need the precondition. No assertion changed. |
 | embed-object.html: "a waiting embed keeps the src the author wrote", "a waiting object keeps the data the author wrote" | Only compared `getAttribute()` with what the test had set. Passed without the feature (vacuous). | First asserts that the element is waiting: no document ran in it. | Vacuous without the feature: an element that loaded at once also keeps its attribute. |
 | embed-object.html: "an embed or object with nothing to load does not wait" | Asserted that an `<object loading="interaction">` without `data` renders its fallback, and that neither element is a button. Passed without the feature. The fixture was one line with both elements. | Adds a control in the same subtest: an `object` with `data` and `loading="interaction"` is waiting and does **not** render its fallback. The fixture gained that control element; the original assertions are unchanged. | Vacuous without the feature, where no element ever waits. |
 | idl.html: "the interaction keyword is not valid on img" | Asserted `img.loading === "eager"` for `loading="interaction"`. Passed without the feature. | First asserts that `iframe.loading` returns `"interaction"` for the same value. | Vacuous without the feature, where the keyword is invalid everywhere. The unchanged behavior of `img` is now the guard "an img with loading="interaction" loads at once, as an eager image does". |
@@ -235,12 +249,15 @@ not finish there.
 
 ## The tests against the polyfill
 
-`node tools/run-tests.mjs --polyfill iframe-poster` passes about 150 of 213 (between 139 and 164, depending on the run). `polyfill/expected-failures.json`
-was regenerated with `--update-expectations`: **48 expected failures** (9 before), and
-[varying-results.json](../polyfill/varying-results.json), which the runner never writes, lists **25 subtests that pass
-in some runs and fail in others** (4 before). No test was dropped or weakened because the polyfill fails it. Each
-failure has one of three labels: **limit of script** (no script could do it), **polyfill gap** (a script could, this
-one doesn't), **polyfill bug** (the polyfill does the wrong thing).
+`node tools/run-tests.mjs --polyfill iframe-poster` passes about 150 of 213 (between 139 and 164, depending on the
+run).
+
+`polyfill/expected-failures.json` was regenerated with `--update-expectations`: **48 expected failures** (9 before),
+and [varying-results.json](../polyfill/varying-results.json), which the runner never writes, lists **25 subtests that
+pass in some runs and fail in others** (4 before). No test was dropped or weakened because the polyfill fails it.
+
+Each failure has one of three labels: **limit of script** (no script could do it), **polyfill gap** (a script could,
+this one doesn't), **polyfill bug** (the polyfill does the wrong thing).
 
 | Label | Test | Subtests | Why |
 | --- | --- | --- | --- |
@@ -254,7 +271,7 @@ one doesn't), **polyfill bug** (the polyfill does the wrong thing).
 | polyfill bug | reftests/poster-broken.html | the reftest | A poster that fails to load shows the browser's broken-image icon in the polyfill's facade. The spec draws the poster only if "the image is available". (The test's `::poster-button` rule is dropped too.) |
 | limit of script | requests.https.html | "a parsed iframe that waits sends no request for its URL until it is activated", "changing src while the iframe waits sends no request, and the first URL is never requested", "when a link navigates a waiting frame, the frame's own URL is never requested", "hovering over a waiting facade and focusing it send no request for its URL" | The browser sends the request for an iframe in the markup before any script sees the element; the polyfill can only cancel the load afterwards (polyfill README, 1). The hover subtest fails for the same request, not because of the hover. |
 | polyfill gap | requests.https.html | "iframes that script inserts send no request, and create no srcdoc document, while they wait" | For frames that script inserts, a script could hold `src` back by wrapping the DOM's insertion methods. The polyfill watches with a `MutationObserver`, which runs after the request has started. |
-| polyfill gap | requests.https.html | "the poster is fetched while the iframe waits, and not for an iframe that does not wait or has loaded", "the poster is fetched lazily: not for an iframe far from the viewport until it is scrolled near", "a poster that is slow to load does not delay the document's load event", "the poster of a waiting embed or object is fetched, and not when the element does not wait" | The polyfill requests the poster from the facade's own document (the frame's `about:blank`, or a `data:` SVG for `embed` and `object`). The page's service worker doesn't control those, so the test never sees the request and can't say when it was made. Requesting the poster from the page would close this. |
+| polyfill gap | requests.https.html | "the poster is fetched while the iframe waits, and not for an iframe that does not wait or has loaded", "the poster is fetched lazily: not for an iframe far from the viewport until it is scrolled near", "a poster that is slow to load does not delay the document's load event", "the poster of a waiting embed or object is fetched, and not when the element does not wait" | The polyfill requests the poster from the facade's own document (the frame's `about:blank`, or a `data:` SVG for `embed` and `object`).<br><br>The page's service worker doesn't control those, so the test never sees the request and can't say when it was made. Requesting the poster from the page would close this. |
 | limit of script | embed-object.html | "a waiting embed fetches nothing", "a waiting object fetches nothing", "a waiting embed keeps the src the author wrote", "a waiting object keeps the data the author wrote", "a waiting embed has no content navigable until it loads", "a waiting object has no content navigable until it loads" | Script can't stop the load of an `embed` or `object`, or draw in one, so the polyfill swaps `src`/`data` for an SVG image of the facade after the first request has gone out (polyfill README, 9). |
 | limit of script | activation-features.html | "a frame on another origin gets the activation for a named feature" | Script can't give user activation to a document. Chrome sometimes carries the click into a same-origin document, never into one on another origin (polyfill README, 5). |
 | limit of script | activation-features.html | "userActivation.isActive and hasBeenActive are false in a document that has a poster activation" | What Chrome carries over is ordinary activation, which `userActivation` reports. |
@@ -273,38 +290,70 @@ Results that vary (all limits of script):
 
 | Label | Tests | Subtests | Why |
 | --- | --- | --- | --- |
-| limit of script | activation-features.html, activation.html, target-activation.html | 21 | Every subtest that depends on whether the click's activation reaches the new document. The polyfill can't pass activation or limit it to named features. In Chrome the click lands in the frame's own document and is sometimes carried into the next same-origin document, whole; which happens depends on timing (polyfill README, 5). |
+| limit of script | activation-features.html, activation.html, target-activation.html | 21 | Every subtest that depends on whether the click's activation reaches the new document. The polyfill can't pass activation or limit it to named features.<br><br>In Chrome the click lands in the frame's own document and is sometimes carried into the next same-origin document, whole; which happens depends on timing (polyfill README, 5). |
 | limit of script | origin.html, target.html, embed-object-activation.html | 4 | A race the polyfill can't win every time: when the frame's current document is on another origin, or the resource is, the polyfill can't call `stop()` in it and replaces the load with a blank document, sometimes after the new document has started to run (polyfill README, 10). |
 
-The varying subtests are, by file: activation-features.html: "Enter on the facade passes its activation for a feature that allow names", "a canceled click passes no activation to a load that script starts afterwards", "a click event that script dispatches on the iframe from a real click on another element passes no activation", "a feature that allow does not name gets no activation, even when another feature is named", "a named feature that Permissions Policy does not enable in the frame gets no activation", "allow can name several features: with "autoplay; fullscreen" the new document can go fullscreen", "allow="fullscreen 'self'" names the feature", "allow="fullscreen 'src'" names the feature", "allow="fullscreen *" names the feature", "an API that consumes user activation uses up the poster activation", "click() on the iframe from a real click on another element passes no activation", "loading = "eager" set from a real click on another element passes no activation", "only the first document created in the frame gets the activation"; activation.html: "the click does not let the frame open a popup, which no feature in allow controls", "the click's user activation carries into the frame for a feature that allow names", "userActivation.isActive is false in the new document", "without an allow attribute, no user activation carries into the frame"; embed-object-activation.html: "a waiting object without a title is named with the host it will load from"; origin.html: "after activating a src on another origin, a srcdoc waits again", "after activation, a src on another origin of the same site waits again"; target-activation.html: "a form that the user submits into a waiting frame passes the activation for a feature that allow names", "a link that script clicks passes no activation into the waiting frame it targets", "window.open() with a waiting frame's name passes no activation, even from a real click", "without an allow attribute, a real click on a link passes no activation into the frame"; target.html: "after a link to another origin ends the wait, a src of the element's own first origin waits".
+The varying subtests are, by file:
+
+- activation-features.html: "Enter on the facade passes its activation for a feature that allow names", "a canceled
+  click passes no activation to a load that script starts afterwards", "a click event that script dispatches on the
+  iframe from a real click on another element passes no activation", "a feature that allow does not name gets no
+  activation, even when another feature is named", "a named feature that Permissions Policy does not enable in the
+  frame gets no activation", "allow can name several features: with "autoplay; fullscreen" the new document can go
+  fullscreen", "allow="fullscreen 'self'" names the feature", "allow="fullscreen 'src'" names the feature",
+  "allow="fullscreen *" names the feature", "an API that consumes user activation uses up the poster activation",
+  "click() on the iframe from a real click on another element passes no activation", "loading = "eager" set from a
+  real click on another element passes no activation", "only the first document created in the frame gets the
+  activation"
+- activation.html: "the click does not let the frame open a popup, which no feature in allow controls", "the click's
+  user activation carries into the frame for a feature that allow names", "userActivation.isActive is false in the new
+  document", "without an allow attribute, no user activation carries into the frame"
+- embed-object-activation.html: "a waiting object without a title is named with the host it will load from"
+- origin.html: "after activating a src on another origin, a srcdoc waits again", "after activation, a src on another
+  origin of the same site waits again"
+- target-activation.html: "a form that the user submits into a waiting frame passes the activation for a feature that
+  allow names", "a link that script clicks passes no activation into the waiting frame it targets", "window.open()
+  with a waiting frame's name passes no activation, even from a real click", "without an allow attribute, a real click
+  on a link passes no activation into the frame"
+- target.html: "after a link to another origin ends the wait, a src of the element's own first origin waits".
 
 Because the polyfill can't pass these tests, they were also run against a **reference model**: the unmodified polyfill
 plus a wrapper, kept outside the repository, that emulates what the polyfill can't do in a real page (the two
 selectors and the user agent rule, per-feature activation with its expiry and consumption, and, in a separate model,
-holding the request back). The model passes 188 of the 213 subtests, and the request model passes all 9 in
-requests.https.html. That is what shows these subtests can pass, and it is what the mutation check below ran
-against.
+holding the request back).
+
+The model passes 188 of the 213 subtests, and the request model passes all 9 in requests.https.html. That is what
+shows these subtests can pass, and it is what the mutation check below ran against.
 
 **Not yet passed by any implementation** (16 subtests; written from the spec text alone, so they need a first run
-against the Chromium patch): embed-object.html "a waiting embed/object fetches nothing", "… keeps the src/data the
-author wrote", "… has no content navigable until it loads" (6); focus.html "the waiting iframe element itself takes
-focus, and its about:blank document does not"; origin.html "after activating a src on another origin, a srcdoc waits
-again"; script.html "a sandboxed iframe waits, can be activated, and its sandbox applies when it loads"; waiting.html
-"an iframe in a document whose scripting is disabled waits too"; target.html "after a link to another origin ends the
-wait, a src of the link's origin loads at once" and "a link that targets a waiting object by name loads there and ends
-the wait"; activation.html "the click event that a real click fires at the facade is a trusted, cancelable click";
-idl.html "the poster setter converts its value to a USVString"; reftests/poster-broken.html and
-reftests/embed-object.html. Each fails in stock Chromium at an assertion about the feature, not on an error. (The
-origin.html subtest is in the varying list: it depends on a race the polyfill loses nearly every time, and passed in
-1 of 21 full polyfill runs. The model never passes it.)
+against the Chromium patch):
+
+- embed-object.html "a waiting embed/object fetches nothing", "… keeps the src/data the author wrote", "… has no
+  content navigable until it loads" (6)
+- focus.html "the waiting iframe element itself takes focus, and its about:blank document does not"
+- origin.html "after activating a src on another origin, a srcdoc waits again"
+- script.html "a sandboxed iframe waits, can be activated, and its sandbox applies when it loads"
+- waiting.html "an iframe in a document whose scripting is disabled waits too"
+- target.html "after a link to another origin ends the wait, a src of the link's origin loads at once" and "a link
+  that targets a waiting object by name loads there and ends the wait"
+- activation.html "the click event that a real click fires at the facade is a trusted, cancelable click"
+- idl.html "the poster setter converts its value to a USVString"
+- reftests/poster-broken.html and reftests/embed-object.html.
+
+Each fails in stock Chromium at an assertion about the feature, not on an error. (The origin.html subtest is in the
+varying list: it depends on a race the polyfill loses nearly every time, and passed in 1 of 21 full polyfill runs. The
+model never passes it.)
 
 ## Mutation check
 
 30 plausible wrong implementations were made by changing one behavior of the polyfill or of the reference model (in
 copies under /tmp; the polyfill in the repository was not touched). Every mutant makes at least one subtest fail that
-passes on the unchanged model. One mutant survived at first ("any click passes the activation, trusted or not"): the
-existing `click()` subtests ran while the page had no transient activation, where the mutant behaves correctly. Two
-subtests were added in activation-features.html that fire the script click from inside a real click on another
+passes on the unchanged model.
+
+One mutant survived at first ("any click passes the activation, trusted or not"): the existing `click()` subtests ran
+while the page had no transient activation, where the mutant behaves correctly.
+
+Two subtests were added in activation-features.html that fire the script click from inside a real click on another
 element, and they catch it.
 
 | Mutant | What it gets wrong | Caught by |
@@ -340,36 +389,52 @@ element, and they catch it.
 | C3-iframe-only-rule | The user agent rule and the pseudo-class cover iframe only, not embed and object. | rendering.html: "the user agent style sheet rule applies to a waiting embed and object" |
 | C4-author-origin-rule | The rule is an ordinary (author-level) rule rather than a user agent rule, so an author rule with lower specificity loses to it. | reftests/poster-contain.html: "looks like poster-contain-ref.html" and 1 more |
 
-An independent review ran 21 more mutants of its own (17 on the model, 4 on the request model). 19 were caught as
-the tests stood. One showed a weak subtest: "the poster is requested like an ordinary image, so it delays the load
-event" passed requests.https.html "a poster that is slow to load does not delay the document's load event", because
-the poster's request started after the page's load event had already fired, when nothing can delay it. The subtest now
-keeps the load event waiting with an ordinary image until the poster's request has started, and it catches the mutant.
+An independent review ran 21 more mutants of its own (17 on the model, 4 on the request model). 19 were caught as the
+tests stood.
+
+One showed a weak subtest: "the poster is requested like an ordinary image, so it delays the load event" passed
+requests.https.html "a poster that is slow to load does not delay the document's load event", because the poster's
+request started after the page's load event had already fired, when nothing can delay it.
+
+The subtest now keeps the load event waiting with an ordinary image until the poster's request has started, and it
+catches the mutant.
+
 The other survivor was "a canceled click keeps the element waiting but already records the user's agreement to the
-origin", so that a `src` of the same origin set after the canceled click loads without any activation. No subtest
-changed `src` after a canceled click; activation.html "a canceled click is not an activation: a src set afterwards
-still waits" was added and catches it.
+origin", so that a `src` of the same origin set after the canceled click loads without any activation.
+
+No subtest changed `src` after a canceled click; activation.html "a canceled click is not an activation: a src set
+afterwards still waits" was added and catches it.
 
 ## Ambiguities and possible problems in the spec
 
 Questions only the spec's owner can settle. The spec was not edited. Where a test had to pick a reading, it says so.
 
-1. **`loading` changed to `lazy`, then the frame loads.** [#changing-the-loading-attribute](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute)
-   step 1.1 sets interacted to true but leaves the activated origin null. By the letter of the will-wait steps, if
-   `loading` is later set back to `interaction`, the frame then waits again for *any* new `src`, same origin or not
-   (null is never "same origin"), while a frame loaded with `eager` loads a same-origin `src` at once. Should the
-   lazy path set the activated origin when the frame actually loads, or not set interacted at all? Not tested
-   (IP-78).
+1. **`loading` changed to `lazy`, then the frame loads.**
+   [#changing-the-loading-attribute](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute)
+   step 1.1 sets interacted to true but leaves the activated origin null.
+
+   By the letter of the will-wait steps, if `loading` is later set back to `interaction`, the frame then waits again
+   for *any* new `src`, same origin or not (null is never "same origin"), while a frame loaded with `eager` loads a
+   same-origin `src` at once.
+
+   Should the lazy path set the activated origin when the frame actually loads, or not set interacted at all? Not
+   tested (IP-78).
 2. **Does a focused waiting iframe match `:focus` and `:focus-visible`, and does it show a focus ring?**
-   [#activation](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation) makes the element a focusable
-   area, but in HTML today a navigable container never matches `:focus` (its content does). The earlier draft of
-   focus.html asserted `:focus`; that assertion was removed because the spec doesn't say it. The tests check
-   `document.activeElement`, the `focus` event, and that the frame's `about:blank` document doesn't have focus.
+   [#activation](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation) makes the element a
+   focusable area, but in HTML today a navigable container never matches `:focus` (its content does).
+
+   The earlier draft of focus.html asserted `:focus`; that assertion was removed because the spec doesn't say it. The
+   tests check `document.activeElement`, the `focus` event, and that the frame's `about:blank` document doesn't have
+   focus.
+
    The last one is a reading too: focus.html "the waiting iframe element itself takes focus, and its about:blank
    document does not" asserts that `contentDocument.hasFocus()` is false, from "Its content navigable has nothing to
-   focus". In HTML today, focusing a navigable container hands focus to its content document ("get the focusable
-   area"), and that document's `hasFocus()` is then true; the spec doesn't say that this step changes for a waiting
-   iframe. If the owner means the HTML behavior to stay, that assertion has to go.
+   focus".
+
+   In HTML today, focusing a navigable container hands focus to its content document ("get the focusable area"), and
+   that document's `hasFocus()` is then true; the spec doesn't say that this step changes for a waiting iframe.
+
+   If the owner means the HTML behavior to stay, that assertion has to go.
 3. **"The host" in the accessible name.** [#a11y](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#a11y)
    says the name "includes the host of the frame's URL". The tests read that as the URL's host, without the port, and
    accept a name that has the port as well. For `srcdoc`, `data:` and `blob:` URLs there is no host: what is the
@@ -377,9 +442,10 @@ Questions only the spec's owner can settle. The spec was not edited. Where a tes
 4. **"Started by the user activating a hyperlink or submitting a form"**
    ([#navigating-a-waiting-frame](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame)
    step 2). The tests read this as a trusted click on the link or the submit button: `link.click()` from script passes
-   nothing, even while the page has transient activation. The step itself only requires transient activation in the
-   source document, so the "started by the user" part carries the whole distinction. Is that the intent, and does
-   Enter in a text field that submits the form count?
+   nothing, even while the page has transient activation.
+
+   The step itself only requires transient activation in the source document, so the "started by the user" part
+   carries the whole distinction. Is that the intent, and does Enter in a text field that submits the form count?
 5. **Who consumes the page's activation?** A click on the facade copies the page's last activation timestamp into the
    frame. The page keeps its own transient activation, so the page and the frame can each use the same click once
    (for example the page opens a popup and the frame goes fullscreen). Intended? Not tested.
@@ -408,7 +474,11 @@ Questions only the spec's owner can settle. The spec was not edited. Where a tes
     (`moveBefore()`) counts as removal is not said.
 13. **User settings** ([#user-settings](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#user-settings)) have
     no test hook. If they are to be tested, WebDriver needs a way to set them.
-14. **Settled: a link finds a waiting `object` by name.** [#embed-and-object](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object)
-   now says that name lookup also considers a waiting `object` as if it had a content navigable with that name, and
-   that its navigable is created when it is chosen (owner's decision, 2026-12-22). So embed-object.html "a waiting object
-   has no content navigable until it loads" and target.html "a link that targets a waiting object by name…" both hold.
+14. **Settled: a link finds a waiting `object` by name.**
+
+    [#embed-and-object](https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object) now says that
+    name lookup also considers a waiting `object` as if it had a content navigable with that name, and that its
+    navigable is created when it is chosen (owner's decision, 2026-12-22).
+
+    So embed-object.html "a waiting object has no content navigable until it loads" and target.html "a link that
+    targets a waiting object by name…" both hold.

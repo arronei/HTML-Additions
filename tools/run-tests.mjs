@@ -33,8 +33,11 @@ const baseline = args.includes('--baseline');
 if (baseline && polyfill) throw new Error('--baseline runs without the polyfills, so it can\'t be combined with --polyfill.');
 const filters = args.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replaceAll('\\', '/').replace(/^\.\//, ''));
 
+// Archived proposals aren't maintained, so their tests run only when they're named.
+const archived = JSON.parse(await readFile(join(root, '_data/archived.json'), 'utf8')).map((proposal) => proposal.folder);
 const files = [];
 for (const proposal of await readdir(root)) {
+  if (!filters.length && archived.includes(proposal)) continue;
   const names = await readdir(join(root, proposal, 'tests')).catch(() => []);
   files.push(...names.filter((name) => name.endsWith('.html')).map((name) => `${proposal}/tests/${name}`));
   // Reftests: every page in tests/reftests/ that isn't a reference, a file whose name ends with -ref.html.
@@ -303,6 +306,9 @@ try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       modifiers = 0;
       await closeOtherTabs();
+      // The browser refuses fullscreen and pointer lock to a page whose view doesn't have the focus, which the focus
+      // emulation above doesn't change. Headless Chrome on Windows doesn't give it the focus.
+      await send('Page.bringToFront');
       const loaded = new Promise((resolve) => { onLoad = resolve; });
       if (!isReftest(file)) {
         await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });

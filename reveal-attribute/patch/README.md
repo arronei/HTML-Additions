@@ -2,28 +2,28 @@
 
 This folder holds a Chromium patch that implements [The `reveal` attribute](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
 | Patch | [`reveal-attribute.patch`](reveal-attribute.patch) · <a href="reveal-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=reveal-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 194 of 194 tests on 2026-12-26.** See the Checks table and the results page. |
+| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
+| Status | Verified 2026-12-29: it applied, built, and passed 194 of 194 tests |
 | Runtime flag | `RevealAttribute,CSSRevealedPseudoClass` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12/12 of the patch's own web test files pass. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: partly run. No memory errors and no leaks under AddressSanitizer in the patch's own 12 web test files, in a build with other patches and all their features on. The existing Chromium tests that this check also covers (the regression folders) haven't been run under AddressSanitizer yet. | [Details](RESULTS.md#memory-safety) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. Only this patch's two flags were on. web_tests: 12 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
@@ -95,7 +95,6 @@ Adds the `reveal` attribute to `<input>`, which gives a field a button that show
 - Masked text fields: autocorrection and spell checking are turned off through the IME flags, but on-screen keyboards' predictive text and learning depend on the platform honoring them.
 - `masked-character`: keywords map to U+2022, U+25E6, U+25AA, U+2217 and U+2665; `auto` keeps the `-webkit-text-security` character (U+2022 for disc), so an author `-webkit-text-security: circle` or `square` still changes a password field's character (Ambiguity 18). It isn't exposed in Typed OM as a string.
 - With the PasswordReveal feature also on, its own button logic is used for password fields without the attribute, unchanged; it doesn't follow this spec's rules for a user agent's own button (#ua-button).
-- `webexposed` global interface listings and the CSS property listings will need new baselines for `reveal`, `revealed`, `onbeforereveal`, `onreveal` and `masked-character`.
 
 ## Before you start
 
@@ -118,13 +117,13 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/reveal-attribute dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git checkout -b incubator/reveal-attribute 82d80ef58c5649e3c0adce480df0e1e476d55c7e
 gclient sync
 python3 path/to/apply-patches.py path/to/reveal-attribute.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -180,7 +179,6 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/text_control_inner_elements.cc`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_element.cc`
-- `third_party/blink/renderer/core/html/html_element.h`
 - `third_party/blink/renderer/core/html/resources/html.css`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
 - `third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc`
@@ -190,6 +188,10 @@ The patch changes these files:
 - `third_party/blink/renderer/core/style/computed_style_constants.h`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/webexposed/css-properties-as-js-properties-expected.txt`
+- `third_party/blink/web_tests/webexposed/css-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
+- `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/README.md`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/reveal-attribute/autofill.html`
@@ -261,6 +263,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Event handler attributes.
+
+**What changed**
+
+- The `onbeforereveal` and `onreveal` attributes now work on SVG and MathML elements too, as other event handler attributes do. Before, only HTML elements had them. They still do nothing while the feature is off (`HTMLElement::TriggersForAttributeName()`).
+
+**Tests**
+
+- `edge-cases.html` adds a subtest for the event handler attributes on HTML, SVG and MathML elements.
+- Chromium's own lists of exposed interfaces, element properties and CSS properties (`web_tests/webexposed/`) have the patch's new names.
+
+**Before that**
 
 A password that autofill filled in or suggests stays hidden until the user edits it.
 

@@ -1,6 +1,6 @@
 # Daily patches
 
-[Project Incubator](https://github.com/arronei/project-incubator) writes Chromium patches for the proposals here, so you
+[Web Platform Incubator (WPI)](https://github.com/arronei/web-platform-incubator) writes Chromium patches for the proposals here, so you
 can build a browser that runs a proposal natively, without its polyfill, and run the proposal's tests against it. Each
 patch lives with its proposal, in the proposal's `patch/` folder. This page says how the patches are made and how to
 use them.
@@ -28,7 +28,7 @@ A few proposals don't have a patch yet, and the ones still being drafted won't g
 
 ## What "daily" means
 
-Project Incubator looks for new and changed proposals every day, but not every patch changes, or is built, every day.
+WPI looks for new and changed proposals every day, but not every patch changes, or is built, every day.
 Go by the date and Chromium revision shown with each patch:
 
 - **Written, not built or tested yet**: the patch is published as soon as it's written. It may not compile. This is
@@ -38,8 +38,8 @@ Go by the date and Chromium revision shown with each patch:
 
 A patch implements the proposal as its spec was when the patch was written. The spec may have changed since, so check
 the patch's page before reporting a difference between the two. The
-[dashboard](https://arronei.github.io/project-incubator/) shows where every patch stands, and Project Incubator's
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what the checks cover and what they
+[dashboard](https://arronei.github.io/web-platform-incubator/) shows where every patch stands, and WPI's
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what the checks cover and what they
 don't.
 
 ## Build and test it
@@ -63,7 +63,7 @@ The patch's page has these steps with its own revision and flag filled in. In sh
    ```
 
    To apply several HTML Additions patches together, use
-   [`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py), which handles
+   [`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py), which handles
    patches that add to the same spot in a file. Choose patches made against the same revision:
 
    ```sh

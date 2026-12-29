@@ -3,10 +3,19 @@
 Every testable requirement in [Select Multiple](https://arronei.github.io/HTML-Additions/select-multiple/spec/), section by section, with the subtests that check it:
 the algorithm steps, the IDL, rendering, the accessibility section, and what follows from HTML. Sections that aren't normative have no rows.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input), **reftest**, **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 63 requirements. **54 covered**, **6 partly**, **0 gaps**, **3 untestable**.
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse and keyboard input)
+- **reftest**
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 63 requirements.
+
+- **54 covered**
+- **6 partly**
+- **0 gaps**
+- **3 untestable**
 
 There are 95 subtests: 86 in nine testharness.js files, and 9 reftests. Before this review there were 37. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
@@ -85,11 +94,18 @@ None. The 37 subtests from before the review are as they were.
 
 ## How the tests were checked
 
-The polyfill can't add a pseudo-element, so a model of the spec was used: the polyfill, with `::overflow-count` rewritten in the page's style sheets. In Chrome Canary 162 with experimental
-web platform features, it passes every subtest except seven that no script can pass there (see [the polyfill's page](../polyfill/#where-the-polyfill-differs-from-the-spec)).
-Then 33 mistakes that an implementer could make were put into it, one at a time, such as filling the template before it is parsed, moving the focus to a disabled button, or
-counting hidden items. The tests catch 30. An independent reviewer tried 12 more and found four that got past the tests, which now catch them. The other three of the first 33 make no difference in Canary: the clones there are updated at once, the options of a disabled select match `:disabled`, and a
-select without `multiple` has no cloned options to fill.
+The polyfill can't add a pseudo-element, so a model of the spec was used: the polyfill, with `::overflow-count`
+rewritten in the page's style sheets. In Chrome Canary 162 with experimental web platform features, it passes every
+subtest except seven that no script can pass there (see [the polyfill's
+page](../polyfill/#where-the-polyfill-differs-from-the-spec)).
+
+Then 33 mistakes that an implementer could make were put into it, one at a time, such as filling the template before
+it is parsed, moving the focus to a disabled button, or counting hidden items. The tests catch 30.
+
+An independent reviewer tried 12 more and found four that got past the tests, which now catch them.
+
+The other three of the first 33 make no difference in Canary: the clones there are updated at once, the options of a
+disabled select match `:disabled`, and a select without `multiple` has no cloned options to fill.
 
 ## Settled in the review
 

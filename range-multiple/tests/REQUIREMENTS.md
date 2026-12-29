@@ -1,22 +1,37 @@
 # Range inputs with two thumbs: requirements and tests
 
-Every testable requirement in the [Range Inputs with Two Thumbs spec](https://arronei.github.io/HTML-Additions/range-multiple/spec/),
-section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
-states as plain declaratives: definitions, algorithm steps, the IDL, the user interaction, the pseudo-elements, the
-accessibility mapping, and the notes and examples that follow from them. The form submission section is marked
-non-normative; its statements follow from HTML and are rows here. The alternate proposals, "For later" sections, and
-open issues describe other designs and aren't rows, except where an example says what this document does with markup
-meant for later; [mingap.html](mingap.html) tests the `mingap` design kept under Alternate proposals and is not counted.
+Every testable requirement in the [Range Inputs with Two Thumbs
+spec](https://arronei.github.io/HTML-Additions/range-multiple/spec/), section by section, with the subtests that check
+it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, or
-accessibility, run by `tools/run-tests.mjs`), **proxy** (an automated test of something else that only works if the
-requirement holds), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions,
+algorithm steps, the IDL, the user interaction, the pseudo-elements, the accessibility mapping, and the notes and
+examples that follow from them.
 
-Summary: 96 requirements. **76 covered**, **1 covered by a proxy** (right to left, through where a press lands and what
-the keys do; the vertical writing mode is manual), **11 partly** (manual only: how the thumbs are drawn, which thumb a
-pseudo-element or state styles, and the thumbs in the accessibility tree have no web-exposed or WebDriver API, because
-the thumbs aren't elements), **0 gaps**, **7 untestable** (an authoring requirement, requirements on servers, optional
-tick marks, authoring advice, a design claim, editorial integration), **1 n/a** (`::slider-track` is unchanged).
+The form submission section is marked non-normative; its statements follow from HTML and are rows here.
+
+The alternate proposals, "For later" sections, and open issues describe other designs and aren't rows, except where an
+example says what this document does with markup meant for later; [mingap.html](mingap.html) tests the `mingap` design
+kept under Alternate proposals and is not counted.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard, pointer, or accessibility, run by `tools/run-tests.mjs`)
+- **proxy** (an automated test of something else that only works if the requirement holds)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 96 requirements.
+
+- **76 covered**
+- **1 covered by a proxy** (right to left, through where a press lands and what the keys do; the vertical writing mode
+  is manual)
+- **11 partly** (manual only: how the thumbs are drawn, which thumb a pseudo-element or state styles, and the thumbs
+  in the accessibility tree have no web-exposed or WebDriver API, because the thumbs aren't elements)
+- **0 gaps**
+- **7 untestable** (an authoring requirement, requirements on servers, optional tick marks, authoring advice, a design
+  claim, editorial integration)
+- **1 n/a** (`::slider-track` is unchanged)
 
 Before this work the tests had 79 subtests in 6 files (66 outside mingap.html), and 4 of them passed in stock Chromium.
 Now there are 150 subtests in 9 files (137 outside mingap.html) and two manual tests with 11 steps, and only the one
@@ -102,7 +117,7 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-74 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | Two thumbs on one track, the part between them drawn as the selected range. | manual/rendering-manual.html step 1; native demo "Two thumbs on one track, …" | manual | partly: how a control is drawn has no web-exposed API |
 | RM-75 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | It follows the writing mode and direction: the low thumb is on the right in a right-to-left context, and a vertical range is drawn vertically. | pointer.html: "in a right-to-left context the low thumb is on the right" (a press at the right end moves the low thumb); keyboard.html: "in a right-to-left context the arrow keys …"; manual/rendering-manual.html steps 2–3; native demo | proxy + manual | proxy: right to left is checked through where a press lands and what the keys do; vertical is manual only |
 | RM-76 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb` matches both thumbs of a multiple range. | manual/rendering-manual.html step 4; native demo; styling.html: "the styling examples' rules are all kept" (parsing only) | manual | partly: which part a pseudo-element styles has no web-exposed API (`getComputedStyle()` doesn't take these pseudo-elements) |
-| RM-77 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb()` takes one keyword; its grammar is `::slider-thumb( [ low | high ] )`. | styling.html: "::slider-thumb(low) and ::slider-thumb(high) parse", "::slider-thumb() takes only the keyword low or high", "the keyword of ::slider-thumb() is ASCII case-insensitive" (as every CSS keyword is) | automated | covered |
+| RM-77 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb()` takes one keyword; its grammar is <code>::slider-thumb( [ low &#124; high ] )</code>. | styling.html: "::slider-thumb(low) and ::slider-thumb(high) parse", "::slider-thumb() takes only the keyword low or high", "the keyword of ::slider-thumb() is ASCII case-insensitive" (as every CSS keyword is) | automated | covered |
 | RM-78 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb(low)` matches the low thumb and `::slider-thumb(high)` the high thumb; on a single range neither matches. | manual/rendering-manual.html step 4; native demo | manual | partly: as above |
 | RM-79 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-fill` spans from the low thumb to the high thumb. | manual/rendering-manual.html step 4; native demo | manual | partly: as above |
 | RM-80 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-track` is unchanged. | — | — | n/a: no requirement beyond CSS Form Control Styling |
@@ -162,14 +177,17 @@ are new there:
 - Limit of script (6): keyboard.html "input and change for the high thumb are trusted and bubble, as for a single range"
   (the polyfill's events for the high thumb are made by script; difference 2), and all 5 styling.html subtests (script
   can't add pseudo-elements to the selector parser; difference 4).
-- Polyfill gaps (9): accessibility.html, both subtests (the input stays a slider; difference 3); keyboard.html "while the
-  high thumb has focus, the input is the focused element …" and pointer.html "after a press moves the high thumb, the
-  input is the focused element" (the high thumb is a separate element; difference 1); keyboard.html "events from either
-  thumb are dispatched at the input element and nowhere else" (a capturing listener on `window` sees the high thumb's
-  own events; difference 1); idl.html "values is a Web IDL attribute of HTMLInputElement: …" and "the thumb argument is
-  converted to a RangeThumb on every input" (no brand check, and the thumb is checked only on a multiple range;
-  difference 10); value.html "a text field with multiple whose type changes to range …" and "a multiple range whose
-  type changes to text keeps both numbers" (type changes are seen after the browser sanitizes; difference 11).
+- Polyfill gaps (9):
+
+  - accessibility.html, both subtests (the input stays a slider; difference 3)
+  - keyboard.html "while the high thumb has focus, the input is the focused element …" and pointer.html "after a press
+    moves the high thumb, the input is the focused element" (the high thumb is a separate element; difference 1)
+  - keyboard.html "events from either thumb are dispatched at the input element and nowhere else" (a capturing
+    listener on `window` sees the high thumb's own events; difference 1)
+  - idl.html "values is a Web IDL attribute of HTMLInputElement: …" and "the thumb argument is converted to a
+    RangeThumb on every input" (no brand check, and the thumb is checked only on a multiple range; difference 10)
+  - value.html "a text field with multiple whose type changes to range …" and "a multiple range whose type changes to
+    text keeps both numbers" (type changes are seen after the browser sanitizes; difference 11).
 - Polyfill bugs (2): value.html `{"min":"50","max":"10","value":"60,70"} gives the value "60,70" (more cases)`: with a
   maximum below the minimum the polyfill misreads the dirty value flag and ignores the `value` attribute
   (difference 12); keyboard.html "a key whose step would carry a thumb past the other leaves it where it is": the
@@ -211,11 +229,11 @@ failure, difference 13). The four mutants above survived the tests before the su
 
 The spec was changed only for gaining `multiple` (owner decision 2026-12-18: an unchanged range re-reads the `value` attribute first); these are for the owner.
 
-1. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in
-   #interaction as non-normative guidance for the control's user interface", while #interaction itself isn't marked
+1. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in #interaction as non-normative guidance for the control's user interface", while #interaction itself isn't marked
    non-normative and is written as plain declaratives (the focus order, `document.activeElement`, which thumb a key
-   moves, where events fire). The tests treat #interaction as requirements. Likewise #a11y is titled "Accessibility
-   considerations" but is what #changes-to-html asks HTML-AAM to map.
+   moves, where events fire).
+
+   The tests treat #interaction as requirements. Likewise #a11y is titled "Accessibility considerations" but is what #changes-to-html asks HTML-AAM to map.
 2. **Focus events between thumbs.** Moving focus from the low thumb to the high thumb keeps the same focused element.
    Whether `blur`/`focus`/`focusout`/`focusin` fire at the input then isn't said (HTML's focus update steps run for the
    two focusable areas, with the same DOM anchor). Not tested.

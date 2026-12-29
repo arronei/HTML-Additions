@@ -215,6 +215,30 @@
     }, `pasting ${what}`);
   }
 
+  // A paste in a list item near maxlength. What fits goes in. Of the rest, "they may cut pasted or dropped content to fit", or paste nothing.
+  for (const [what, html, offset, copied, max, expected] of [
+    ['a paragraph and a rule that fit after a figure', `<ul><li>a${F1}</li></ul>`, 4, '<p>x</p><hr>', 7, `<ul><li>ax${F1}<hr></li></ul>`],
+    ['a paragraph and a rule, one too long, after a figure', `<ul><li>a${F1}</li></ul>`, 4, '<p>x</p><hr>', 6],
+    ['a paragraph and a rule, two too long, after a figure', `<ul><li>a${F1}</li></ul>`, 4, '<p>x</p><hr>', 5],
+    ['a paragraph and a rule, with no room, after a figure', `<ul><li>a${F1}</li></ul>`, 4, '<p>x</p><hr>', 4, `<ul><li>a${F1}</li></ul>`],
+    ['a rule that fits after a figure', `<ul><li>a${F1}</li></ul>`, 4, '<hr>', 6, `<ul><li>a${F1}<hr></li></ul>`],
+    ['a rule, one too long, after a figure', `<ul><li>a${F1}</li></ul>`, 4, '<hr>', 5, `<ul><li>a${F1}</li></ul>`],
+    ['a rule and a paragraph, too long, after a rule', '<ul><li>a<hr></li></ul>', 3, '<hr><p>text</p>', 4],
+    ['a list and a paragraph, too long, after a rule', '<ul><li>a<hr></li></ul>', 3, '<ul><li>one two</li></ul><p>y</p>', 6],
+    ['a rule that fits after a rule in an item with no text', '<ul><li><hr></li></ul>', 1, '<hr>', 3, '<ul><li><hr><hr></li></ul>'],
+  ]) {
+    promise_test(async (t) => {
+      await copyHTML(t, copied);
+      const ta = await editing(t, html, offset);
+      const kept = ta.valueText;
+      ta.maxLength = max;
+      await chord([KEY.Mod], 'v');
+      if (expected) assert_equals(ta.value, expected, 'what fits goes in, and what can\'t doesn\'t (#text-length)');
+      assert_less_than_equal(ta.textLength, max, 'the paste doesn\'t make the text longer than maxlength (#text-length)');
+      for (const line of kept.split('\n')) assert_true(ta.valueText.includes(line), 'and what was there stays (#text-length)');
+    }, `maxlength, pasting in a list item: ${what}`);
+  }
+
   // "Enter, Shift+Enter, or a space makes an open block there that is a paragraph, with the caret in it."
   for (const [what, html, offset, typed] of places.filter(([what]) => /^(between two figures, at the end|before the only figure$|after the only figure$)/.test(what))) {
     promise_test(async (t) => {
@@ -662,4 +686,50 @@
       assert_equals(ta.value, html, 'one undo takes it away (#undo)');
     }, `dropping ${what}`);
   }
+
+  // Moving content by a drag to a place beside a table, which no offset tells from one in a cell.
+  async function dragToTable(t, html, x, y, start, end) {
+    const ta = await editing(t, html, 0);
+    ta.style = 'width: 300px; height: 200px; font: 20px/1 monospace';
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { left, top } = ta.getBoundingClientRect();
+    const click = (point) => new test_driver.Actions().pointerMove(...point).pointerDown().pointerUp().send();
+    const to = [Math.round(left + x), Math.round(top + y)];
+    await click(to);
+    await test_driver.send_keys(ta, 'X');
+    const typed = ta.value;
+    assert_in_array(typed, [html.replace('<table>', '<p>X</p><table>'), html.replace('</table>', '</table><p>X</p>')], 'precondition: a click there puts the caret beside the table');
+    ta.value = html;
+    let from;
+    for (let at = 4; at < 200 && !from; at += 5) {
+      const point = [Math.round(left + at), Math.round(top + 30)];
+      await click(point);
+      if (ta.selectionStart === 4 && ta.selectionEnd === 4) from = point;
+    }
+    assert_true(!!from, 'precondition: a click in the middle of the text puts the caret there');
+    await click([Math.round(left + 250), Math.round(top + 30)]);
+    ta.setSelectionRange(start, end);
+    await new test_driver.Actions().pointerMove(...from).pointerDown().pointerMove(from[0] + 6, from[1]).pointerMove(from[0] + 12, from[1] + 4)
+      .pointerMove(to[0] - 1, to[1]).pointerMove(...to).pointerUp().send();
+    await tasks(t);
+    return [ta, typed];
+  }
+  for (const [what, html, x, y] of [
+    ['below a table at the end', `<p>abcdefgh</p>${TABLE}`, 250, 180],
+    ['next to a table', `<p>abcdefgh</p>${TABLE}<p>z</p>`, 250, 75],
+  ]) {
+    promise_test(async (t) => {
+      const [ta, typed] = await dragToTable(t, html, x, y, 2, 6);
+      assert_equals(ta.value, typed.replace('abcdefgh', 'abgh').replace('X', 'cdef'), 'the text goes in a new paragraph beside the table, and is gone where it was (#empty-blocks)');
+      await undo();
+      assert_equals(ta.value, html, 'one undo takes the move back (#undo)');
+    }, `dragging text to a place ${what}`);
+  }
+  promise_test(async (t) => {
+    const html = `<p>abcdefgh</p><hr>${TABLE}`;
+    const [ta, typed] = await dragToTable(t, html, 250, 180, 2, 10);
+    assert_equals(ta.value, typed.replace('abcdefgh</p><hr>', 'ab</p>').replace('<p>X</p>', '<p>cdefgh</p><hr>'), 'blocks go there as those blocks (#empty-blocks)');
+    await undo();
+    assert_equals(ta.value, html, 'one undo takes the move back (#undo)');
+  }, 'dragging text and a rule to a place below a table');
 </script>

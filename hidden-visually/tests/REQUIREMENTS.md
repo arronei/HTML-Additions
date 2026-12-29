@@ -1,20 +1,33 @@
 # Visually hidden content: requirements and tests
 
-Every testable requirement in the [Visually Hidden Content spec](https://arronei.github.io/HTML-Additions/hidden-visually/spec/),
-section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
-states as plain declaratives: definitions, the user agent style sheet, the IDL steps, and the interactions that follow
-from them. Rows from the non-normative "Interaction with other features" section are marked as derived or informative:
-they follow from the normative text, or the spec states them as intended behavior.
+Every testable requirement in the [Visually Hidden Content
+spec](https://arronei.github.io/HTML-Additions/hidden-visually/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js input, accessibility, or
-permissions, run by `tools/run-tests.mjs`), **reftest** (screenshot compared with a reference), **proxy** (an automated
-test through a non-standard API that stands in for the real feature; the file is `.tentative`), **manual** (a person,
-with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions, the user
+agent style sheet, the IDL steps, and the interactions that follow from them.
 
-Summary: 75 requirements. **64 covered** (2 of them informative statements about the clipboard), **3 covered by a
-proxy** (find-in-page, through the non-standard `window.find()`, plus a manual page), **1 partly** (manual only: no
-web-exposed API), **0 gaps**, **6 untestable** (authoring requirements, editorial integration, design claims,
-receiving editors, screen reader speech), **1 n/a** (the fallback section describes browsers without the feature).
+Rows from the non-normative "Interaction with other features" section are marked as derived or informative: they
+follow from the normative text, or the spec states them as intended behavior.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js input, accessibility, or permissions, run by `tools/run-tests.mjs`)
+- **reftest** (screenshot compared with a reference)
+- **proxy** (an automated test through a non-standard API that stands in for the real feature; the file is
+  `.tentative`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 75 requirements.
+
+- **64 covered** (2 of them informative statements about the clipboard)
+- **3 covered by a proxy** (find-in-page, through the non-standard `window.find()`, plus a manual page)
+- **1 partly** (manual only: no web-exposed API)
+- **0 gaps**
+- **6 untestable** (authoring requirements, editorial integration, design claims, receiving editors, screen reader
+  speech)
+- **1 n/a** (the fallback section describes browsers without the feature)
 
 An earlier version of this file said "0 gaps" while the spec's only "must" (#find-in-page) had no automated test at
 all; it is now covered by [find-in-page.tentative.html](find-in-page.tentative.html), through a proxy.
@@ -32,9 +45,9 @@ Subtest names are quoted exactly. "(guard)" marks a subtest in [baseline-passes.
 | HV-2 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute) | Keyword `until-focus` maps to the new **Visually Hidden Until Focus** state. | idl.html: "the getter returns the keyword for the visually hidden states"; rendering.html: "visually hidden elements are rendered as a clipped 1px box out of the flow", "a link and a button are rendered as a clipped 1px box too, in any keyword case" | automated | covered |
 | HV-3 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute) | "The empty string is still a keyword for the Hidden state." | idl.html: "the existing states and values behave as before" (guard), "the getter returns the keyword for the visually hidden states"; rendering.html: "the other states are unchanged, and a hidden ancestor still hides everything" (guard) | automated | covered |
 | HV-4 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute) | "the missing value default is still the Not Hidden state" | idl.html: "the getter returns the keyword for the visually hidden states", "the existing states and values behave as before" (guard); rendering.html: "changing the attribute between states restyles the element each time" | automated | covered |
-| HV-5 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute) | "the invalid value default is still the Hidden state" (incl. near misses such as `visual `, ` visual`, `visuals`, `until-focused`, `until_focus`, `visually-until-found`; the earlier names are HV-75). | idl.html: "the getter returns the keyword for the visually hidden states", "the setter stores the keyword, lowercased; other values behave as before", "the setter doesn't store a keyword for near misses, and undefined removes the attribute", "near misses of visual and until-focus are not keywords for the getter or the setter"; rendering.html: "the other states are unchanged, and a hidden ancestor still hides everything" (guard), "values that are almost a visually hidden keyword are the Hidden state" (guard), "the earlier keywords visually and visually-until-focus are the Hidden state, not rendered" (`until-focused`, with controls) | automated | covered |
+| HV-5 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute) | "the invalid value default is still the Hidden state" (incl. near misses such as <code>visual&#32;</code>, <code>&#32;visual</code>, `visuals`, `until-focused`, `until_focus`, `visually-until-found`; the earlier names are HV-75). | idl.html: "the getter returns the keyword for the visually hidden states", "the setter stores the keyword, lowercased; other values behave as before", "the setter doesn't store a keyword for near misses, and undefined removes the attribute", "near misses of visual and until-focus are not keywords for the getter or the setter"; rendering.html: "the other states are unchanged, and a hidden ancestor still hides everything" (guard), "values that are almost a visually hidden keyword are the Hidden state" (guard), "the earlier keywords visually and visually-until-focus are the Hidden state, not rendered" (`until-focused`, with controls) | automated | covered |
 | HV-6 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute) | "Keywords match ASCII case-insensitively." Only ASCII case folding: `VİSUAL` (U+0130), `vısual` (U+0131), `untİl-focus`, `viſual` and `until-focuſ` (U+017F) are not keywords. | idl.html: "the getter returns the keyword for the visually hidden states", "only an ASCII case-insensitive match is a keyword", "near misses of visual and until-focus are not keywords for the getter or the setter" (U+017F; the older "the setter doesn't store a keyword for near misses, and undefined removes the attribute" still has `viſually`, which after the rename is a near miss of the earlier name only); rendering.html: "visually hidden elements are rendered as a clipped 1px box out of the flow", "a link and a button are rendered as a clipped 1px box too, in any keyword case", "values that are almost a visually hidden keyword are the Hidden state" (guard); revealed.html: ":revealed matches only elements in the until-focus state" | automated | covered |
-| HV-75 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute), [#alt-keyword-names](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#alt-keyword-names) | Derived from the keyword table and "the invalid value default is still the Hidden state": the earlier drafts' names `visually` and `visually-until-focus` ("were the names in earlier drafts", #alt-keyword-names) are not keywords, in any ASCII case. They are the Hidden state: not rendered, not focusable, never revealed, not in the accessibility tree; the getter returns true and the setter stores `""`; `:revealed` never matches. An implementation must not keep them as aliases. | idl.html: "the earlier keywords visually and visually-until-focus are not keywords: the getter returns true and the setter stores the empty string", "the getter returns the keyword for the visually hidden states"; rendering.html: "the earlier keywords visually and visually-until-focus are the Hidden state, not rendered", "the other states are unchanged, and a hidden ancestor still hides everything" (guard), "values that are almost a visually hidden keyword are the Hidden state" (guard); focus.html: "the earlier keyword visually-until-focus is the Hidden state: focus, the fragment, and a popover don't reveal it"; accessibility.html: "text hidden with the earlier keywords visually and visually-until-focus is not in the accessibility tree"; revealed.html: ":revealed never matches an element with the earlier keyword visually-until-focus"; native demo: "Earlier names are not keywords" | automated + testdriver | covered |
+| HV-75 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-content-attribute), [#alt-keyword-names](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#alt-keyword-names) | Derived from the keyword table and "the invalid value default is still the Hidden state": the earlier drafts' names `visually` and `visually-until-focus` ("were the names in earlier drafts", #alt-keyword-names) are not keywords, in any ASCII case.<br><br>They are the Hidden state: not rendered, not focusable, never revealed, not in the accessibility tree; the getter returns true and the setter stores `""`; `:revealed` never matches. An implementation must not keep them as aliases. | idl.html: "the earlier keywords visually and visually-until-focus are not keywords: the getter returns true and the setter stores the empty string", "the getter returns the keyword for the visually hidden states"; rendering.html: "the earlier keywords visually and visually-until-focus are the Hidden state, not rendered", "the other states are unchanged, and a hidden ancestor still hides everything" (guard), "values that are almost a visually hidden keyword are the Hidden state" (guard); focus.html: "the earlier keyword visually-until-focus is the Hidden state: focus, the fragment, and a popover don't reveal it"; accessibility.html: "text hidden with the earlier keywords visually and visually-until-focus is not in the accessibility tree"; revealed.html: ":revealed never matches an element with the earlier keyword visually-until-focus"; native demo: "Earlier names are not keywords" | automated + testdriver | covered |
 | HV-7 | [#revealed](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#revealed) | Revealed while "It matches :focus-within": the element itself has focus. | focus.html: "until-focus is shown while it has focus", "setting a visually hidden keyword on the focused element keeps focus there"; revealed.html: ":revealed matches a until-focus element while it, or a descendant, has focus" | automated + testdriver (Tab) | covered |
 | HV-8 | [#revealed](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#revealed) | Revealed while "something inside it, has focus", including an element in a shadow tree inside it (`:focus-within` follows the flat tree). | focus.html: "until-focus is shown while a descendant has focus", "until-focus is shown while an element in a shadow tree inside it has focus"; revealed.html: ":revealed matches a until-focus element while it, or a descendant, has focus" | automated | covered |
 | HV-9 | [#revealed](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#revealed) | Revealed while "It is the document's target element". | focus.html: "until-focus is shown while it, or a descendant, is the fragment target"; revealed.html: ":revealed matches a until-focus element while it, or a descendant, is the fragment target" | automated | covered |
@@ -77,14 +90,14 @@ Subtest names are quoted exactly. "(guard)" marks a subtest in [baseline-passes.
 | HV-46 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-idl-attribute) | Setter: a string that is not an ASCII case-insensitive match (e.g. U+0130, U+0131) is not a keyword. | idl.html: "only an ASCII case-insensitive match is a keyword" | automated | covered |
 | HV-47 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#the-idl-attribute) | Setter: false, "", null (and undefined, which converts to null), 0, NaN remove the attribute; other values store "" (unchanged steps), also over a visually hidden keyword. | idl.html: "the setter replaces a visually hidden keyword with the old behavior for every other value", "the setter stores the keyword, lowercased; other values behave as before", "the setter doesn't store a keyword for near misses, and undefined removes the attribute" | automated | covered |
 | HV-48 | [#example-idl](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#example-idl) | Example: the feature detection `probe.hidden = "visual"; probe.hidden === "visual"` reports support (informative, but the polyfill and demos depend on it). | idl.html: "feature detection from the spec's example reports support" | automated | covered |
-| HV-49 | [#find-in-page](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#find-in-page) | Find-in-page "must not match text in a visually hidden element". | find-in-page.tentative.html: "find doesn't match text in a visually hidden element"; manual/find-in-page-manual.html steps 1–2; native demo: "Find-in-page doesn't find the hidden word" | proxy + manual | covered by a proxy: find-in-page has no web-exposed or WebDriver API, so the test uses the non-standard `window.find()`, which in Chromium matches clipped `.sr-only` text and skips text that isn't rendered. Each case first checks that the text is visually hidden and rendered and that visible text is found. The manual page checks the find bar itself |
+| HV-49 | [#find-in-page](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#find-in-page) | Find-in-page "must not match text in a visually hidden element". | find-in-page.tentative.html: "find doesn't match text in a visually hidden element"; manual/find-in-page-manual.html steps 1–2; native demo: "Find-in-page doesn't find the hidden word" | proxy + manual | covered by a proxy: find-in-page has no web-exposed or WebDriver API, so the test uses the non-standard `window.find()`, which in Chromium matches clipped `.sr-only` text and skips text that isn't rendered.<br><br>Each case first checks that the text is visually hidden and rendered and that visible text is found. The manual page checks the find bar itself |
 | HV-50 | [#find-in-page](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#find-in-page) | …"or its descendants". | find-in-page.tentative.html: "find doesn't match text in a descendant of a visually hidden element"; manual/find-in-page-manual.html step 3 | proxy + manual | covered by a proxy, as above |
 | HV-51 | [#find-in-page](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#find-in-page) | Derived: a `until-focus` element is excluded while not revealed, and matchable while revealed (it is then not visually hidden). | find-in-page.tentative.html: "find doesn't match text in a until-focus element that isn't revealed", "find matches text in a until-focus element while it is revealed by the fragment"; manual/find-in-page-manual.html steps 4–5 | proxy + manual | covered by a proxy, as above |
 | HV-52 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | Assistive technology: "It keeps its role". | accessibility.html: "visually hidden elements keep their role and name", "a visually hidden checkbox is named by its label" | testdriver | covered |
 | HV-53 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | "contributes to the accessible name of its ancestors". | accessibility.html: "visually hidden text contributes to its ancestor's accessible name" | testdriver | covered |
 | HV-54 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | "can be the target of aria-labelledby". | accessibility.html: "aria-labelledby can point at visually hidden text" (now with a rendered precondition) | testdriver | covered |
 | HV-55 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | "…and aria-describedby". | manual/assistive-technology-manual.html step 1 (script first checks that the target is visually hidden and rendered, because aria-describedby also reads content hidden from everyone); native demo look check | manual | partly: testdriver.js has no command for the accessible description |
-| HV-56 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | Focus: "A visually hidden element stays focusable, and being visually hidden doesn't change whether Tab reaches it" (focus() and the Tab order). Two of the Tab subtests, the popover's and the checkbox's, need a platform where Tab stops at buttons and checkboxes. | focus.html: "visually stays hidden, and focusable, while it has focus", "visually is in the sequential focus order", "until-focus is shown while it has focus" | automated + testdriver | covered |
+| HV-56 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | Focus: "A visually hidden element stays focusable, and being visually hidden doesn't change whether Tab reaches it" (focus() and the Tab order).<br><br>Two of the Tab subtests, the popover's and the checkbox's, need a platform where Tab stops at buttons and checkboxes. | focus.html: "visually stays hidden, and focusable, while it has focus", "visually is in the sequential focus order", "until-focus is shown while it has focus" | automated + testdriver | covered |
 | HV-57 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | Derived from "being rendered": setting a visually hidden keyword on the focused element doesn't run focus fixup; focus stays. | focus.html: "setting a visually hidden keyword on the focused element keeps focus there" | automated | covered |
 | HV-58 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | Popovers: stays shown "even when focus has moved into the popover". | focus.html: "until-focus is shown while a popover it opened is showing"; revealed.html: ":revealed matches a until-focus element while a popover it opened is showing" | automated + testdriver | covered |
 | HV-59 | [#other-features](https://arronei.github.io/HTML-Additions/hidden-visually/spec/#other-features) | Selection: "Selecting across it includes it". | text.html: "the selection includes visually hidden text" | automated | covered |
@@ -115,22 +128,28 @@ guard:
 | --- | --- |
 | idl.html: "the existing states and values behave as before" | Guard (new): no attribute, `""`, `until-found`, `true`, and `0` behave as the HTML Standard already says. |
 | rendering.html: "the other states are unchanged, and a hidden ancestor still hides everything" | Guard (existing, cases unchanged). |
-| rendering.html: "values that are almost a visually hidden keyword are the Hidden state" | Guard (new; its cases were first added inside the existing guard, and moved out): `visual `, ` visual`, `VİSUAL`, and the earlier name `visually` (the rename replaced `visually-until-found` with it). |
+| rendering.html: "values that are almost a visually hidden keyword are the Hidden state" | Guard (new; its cases were first added inside the existing guard, and moved out): <code>visual&#32;</code>, <code>&#32;visual</code>, `VİSUAL`, and the earlier name `visually` (the rename replaced `visually-until-found` with it). |
 | rendering.html: "hidden nested with a visually hidden state still hides everything" | Guard (new, moved out the same way): `until-focus` inside `hidden`, and `hidden` inside `visual`. |
 | rendering.html: "embed keeps the existing embed[hidden] rule in the visually hidden states" | Guard (new): without the feature the keywords are plain `hidden`, which already applies `embed[hidden]`; the spec keeps that rule for `embed`. |
 
-Two existing subtests used to pass vacuously in stock Chromium and no longer do: "aria-labelledby can point at visually
-hidden text" and "visually hidden content takes up no space" (see the next section). Every other subtest that could
-pass vacuously starts with a positive control or a "visually hidden and rendered" precondition. That includes the six
-subtests added for the rename: each one about the earlier names first shows that the current name works, because in a
-browser without the feature every value is plain `hidden` and "the earlier name is hidden" would pass.
+Two existing subtests used to pass vacuously in stock Chromium and no longer do: "aria-labelledby can point at
+visually hidden text" and "visually hidden content takes up no space" (see the next section).
+
+Every other subtest that could pass vacuously starts with a positive control or a "visually hidden and rendered"
+precondition.
+
+That includes the six subtests added for the rename: each one about the earlier names first shows that the current
+name works, because in a browser without the feature every value is plain `hidden` and "the earlier name is hidden"
+would pass.
 
 ## Changes to existing subtests (needs owner approval)
 
 These subtests existed before this work. None was renamed, and no case was removed. Cases that were added to them at
-first have been moved into new subtests with new names, so each old name still means what it meant. What remains is
-listed here; each change makes the subtest stricter, and none weakens an assertion. Every assertion message was also
-rewritten to say what the spec expects and which section says so, and the shared
+first have been moved into new subtests with new names, so each old name still means what it meant.
+
+What remains is listed here; each change makes the subtest stricter, and none weakens an assertion.
+
+Every assertion message was also rewritten to say what the spec expects and which section says so, and the shared
 [resources/helpers.js](resources/helpers.js) replaced each file's copy of `fixture()`, `isClipped()`, and
 `assert_visually_hidden()`.
 
@@ -161,13 +180,13 @@ and HV-6) are new names and aren't listed.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
-| **Renamed by the rename commit (16 subtests).** focus.html, nine: "visually-until-focus is shown while it has focus", "… while a descendant has focus", "… while it, or a descendant, is the fragment target", "… while a popover it opened is showing", "… while it is the trigger of a showing popover, even without focus", "… while an element in a shadow tree inside it has focus", "visually-until-focus in a shadow tree is shown while it has focus", "visually-until-focus stays shown until every popover it triggered has closed", "… while a popover it opened with command=\"show-popover\" is showing". revealed.html, five: ":revealed matches a visually-until-focus element while it, or a descendant, has focus", "… is the fragment target", "… while a popover it opened is showing", "… while a popover opened from inside it is showing", ":revealed matches only elements in the visually-until-focus state". find-in-page.tentative.html, two: "find doesn't match text in a visually-until-focus element that isn't revealed", "find matches text in a visually-until-focus element while it is revealed by the fragment". | Name began with, or contained, `visually-until-focus`. | The same name with `until-focus` in its place (so "a until-focus element"). Assertions are the same, on the new keyword. | The name quoted a keyword that no longer exists. The template says not to rename subtests: results recorded under the old names (for example in `patch/results.json`) no longer line up. Approve the new names, or say to restore the old ones. Four names that use "visually" as the keyword were not renamed and now read oddly: "visually stays hidden, and focusable, while it has focus", "visually is in the sequential focus order", "navigating to a visually element scrolls to it without revealing it", "a visually container stays hidden while a descendant has focus, is the fragment target, or triggered a showing popover". They are left as they are. |
+| **Renamed by the rename commit (16 subtests).** focus.html, nine: "visually-until-focus is shown while it has focus", "… while a descendant has focus", "… while it, or a descendant, is the fragment target", "… while a popover it opened is showing", "… while it is the trigger of a showing popover, even without focus", "… while an element in a shadow tree inside it has focus", "visually-until-focus in a shadow tree is shown while it has focus", "visually-until-focus stays shown until every popover it triggered has closed", "… while a popover it opened with command=\"show-popover\" is showing". revealed.html, five: ":revealed matches a visually-until-focus element while it, or a descendant, has focus", "… is the fragment target", "… while a popover it opened is showing", "… while a popover opened from inside it is showing", ":revealed matches only elements in the visually-until-focus state". find-in-page.tentative.html, two: "find doesn't match text in a visually-until-focus element that isn't revealed", "find matches text in a visually-until-focus element while it is revealed by the fragment". | Name began with, or contained, `visually-until-focus`. | The same name with `until-focus` in its place (so "a until-focus element"). Assertions are the same, on the new keyword. | The name quoted a keyword that no longer exists.<br><br>The template says not to rename subtests: results recorded under the old names (for example in `patch/results.json`) no longer line up.<br><br>Approve the new names, or say to restore the old ones.<br><br>Four names that use "visually" as the keyword were not renamed and now read oddly: "visually stays hidden, and focusable, while it has focus", "visually is in the sequential focus order", "navigating to a visually element scrolls to it without revealing it", "a visually container stays hidden while a descendant has focus, is the fragment target, or triggered a showing popover". They are left as they are. |
 | Every other existing subtest in every file | Markup, inputs and messages used `visually` and `visually-until-focus`. | They use `visual` and `until-focus`; nothing else differs. | #the-content-attribute: the keywords are `visual` and `until-focus`. |
-| idl.html: "the getter returns the keyword for the visually hidden states" | Not-a-keyword cases: `visually ` (trailing space), `visual`, `until-focus`. | Not-a-keyword cases: `visual ` (trailing space), `visually`, `visually-until-focus`. | The two names swapped roles: `visual` and `until-focus` were near misses and are now the keywords; the earlier names are now invalid values (#the-content-attribute, #alt-keyword-names). |
-| idl.html: "the setter doesn't store a keyword for near misses, and undefined removes the attribute" | Near misses: `visually `, ` visually`, `visually-until-focus `, `viſually`. | `visually `, ` visually`, `until-focus `, `viſually`: only the third was converted. | Still correct (none is a keyword, so the setter stores `""`), but three of the four are now near misses of the earlier name, so the subtest no longer checks a leading space or U+017F against a current keyword. Left as it is; the new "near misses of visual and until-focus are not keywords for the getter or the setter" checks those (#the-idl-attribute). |
+| idl.html: "the getter returns the keyword for the visually hidden states" | Not-a-keyword cases: <code>visually&#32;</code> (trailing space), `visual`, `until-focus`. | Not-a-keyword cases: <code>visual&#32;</code> (trailing space), `visually`, `visually-until-focus`. | The two names swapped roles: `visual` and `until-focus` were near misses and are now the keywords; the earlier names are now invalid values (#the-content-attribute, #alt-keyword-names). |
+| idl.html: "the setter doesn't store a keyword for near misses, and undefined removes the attribute" | Near misses: <code>visually&#32;</code>, <code>&#32;visually</code>, <code>visually-until-focus&#32;</code>, `viſually`. | <code>visually&#32;</code>, <code>&#32;visually</code>, <code>until-focus&#32;</code>, `viſually`: only the third was converted. | Still correct (none is a keyword, so the setter stores `""`), but three of the four are now near misses of the earlier name, so the subtest no longer checks a leading space or U+017F against a current keyword.<br><br>Left as it is; the new "near misses of visual and until-focus are not keywords for the getter or the setter" checks those (#the-idl-attribute). |
 | rendering.html: "the other states are unchanged, and a hidden ancestor still hides everything" (guard) | The invalid value was `hidden="visual"`. | The invalid value is `hidden="visually"`. | `visual` is a keyword now, so it can't be the invalid value (#the-content-attribute). |
-| rendering.html: "values that are almost a visually hidden keyword are the Hidden state" (guard) | `visually `, ` visually`, `VİSUALLY`, `visually-until-found`. | `visual `, ` visual`, `VİSUAL`, `visually` (the earlier name). | Near misses of the current keyword; `visually-until-found` was dropped for the earlier name. No case was lost that matters: `visually-until-found` is still in idl.html. The reason in baseline-passes.json was stale and now names these values. |
-| text.html → **copy.https.html**: "copying includes visually hidden text, as plain text and as HTML that keeps the hidden attribute" | In text.html. | Moved, under the same name and with the same assertions, to the new copy.https.html, plus a first assertion that the page is a secure context. text.html keeps its other three subtests and no longer loads testdriver.js. | An earlier review found it: `navigator.clipboard.read()` and the clipboard permissions exist only in a secure context, and web-platform-tests serves a test over HTTPS only when its name has `.https`. In text.html the subtest fails on a WPT server whatever the browser does. (This repository's runner serves from `127.0.0.1`, which is a secure context, so it passed here.) |
+| rendering.html: "values that are almost a visually hidden keyword are the Hidden state" (guard) | <code>visually&#32;</code>, <code>&#32;visually</code>, `VİSUALLY`, `visually-until-found`. | <code>visual&#32;</code>, <code>&#32;visual</code>, `VİSUAL`, `visually` (the earlier name). | Near misses of the current keyword; `visually-until-found` was dropped for the earlier name. No case was lost that matters: `visually-until-found` is still in idl.html. The reason in baseline-passes.json was stale and now names these values. |
+| text.html → **copy.https.html**: "copying includes visually hidden text, as plain text and as HTML that keeps the hidden attribute" | In text.html. | Moved, under the same name and with the same assertions, to the new copy.https.html, plus a first assertion that the page is a secure context. text.html keeps its other three subtests and no longer loads testdriver.js. | An earlier review found it: `navigator.clipboard.read()` and the clipboard permissions exist only in a secure context, and web-platform-tests serves a test over HTTPS only when its name has `.https`.<br><br>In text.html the subtest fails on a WPT server whatever the browser does. (This repository's runner serves from `127.0.0.1`, which is a secure context, so it passed here.) |
 | revealed.html: ":revealed matches only elements in the until-focus state" | One message read "should stop matching when the keyword changes to visually". | "… changes to visual (#selectordef-revealed)". | Message only: the code sets `visual`. |
 
 ### Approved by the owner on 2026-12-25
@@ -216,9 +235,11 @@ Listed for the editor; the spec is unchanged.
 
 1. **"It keeps a 1px box."** The rule sets `width` and `height` but not `padding`, `border`, or `margin`. Chromium's
    `<button>` has `box-sizing: border-box`, so a visually hidden button has a 16×6px border box and a 0×0 content box
-   (still clipped to nothing). The tests check what the CSS sizing rules give for the rule's declarations (exactly 1×1px
-   without padding and border), not a 1px content box for every element. Either the sentence should say what box it
-   means, or the rule should also zero padding and border (and then HV-74's test changes with it).
+   (still clipped to nothing).
+
+   The tests check what the CSS sizing rules give for the rule's declarations (exactly 1×1px without padding and
+   border), not a 1px content box for every element. Either the sentence should say what box it means, or the rule
+   should also zero padding and border (and then HV-74's test changes with it).
 2. **Fragment wording.** The normative definition uses the document's *target element*; #other-features says revealed
    "until the URL's fragment changes". `history.pushState()`/`replaceState()` change the URL's fragment without changing
    the target element. The tests follow the normative definition.
@@ -226,9 +247,13 @@ Listed for the editor; the spec is unchanged.
    search, whose "search invisible" rule skips only content that isn't rendered, so it would match visually hidden
    text (not verified in a browser). It doesn't set a target element either, so it doesn't reveal a
    `until-focus` ancestor. The spec doesn't say whether that is intended.
-4. **"popover trigger".** The anchor points at HTML's popover trigger. Whether `showPopover({source})` and
-   `commandfor` buttons set it is HTML's business; the tests assume both do (`source` as HTML specifies for the
-   `source` option, and a `command="show-popover"` button, which HTML's command steps pass as the source). I couldn't fetch the HTML Standard from this environment to confirm the term's current name.
+4. **"popover trigger".** The anchor points at HTML's popover trigger.
+
+   Whether `showPopover({source})` and `commandfor` buttons set it is HTML's business; the tests assume both do
+   (`source` as HTML specifies for the `source` option, and a `command="show-popover"` button, which HTML's command
+   steps pass as the source).
+
+   I couldn't fetch the HTML Standard from this environment to confirm the term's current name.
 5. **Focus fixup.** Nothing says outright that setting a visually hidden keyword on the focused element keeps focus; it
    follows from "is being rendered" and HTML's focus fixup rule. Chromium needs a special case (its hidden-attribute
    handler blurs). A sentence in #the-content-attribute would make it explicit.
@@ -239,15 +264,20 @@ Listed for the editor; the spec is unchanged.
 8. **Clipboard.** "Both the plain text and the HTML on the clipboard include it" and "The HTML keeps the element and its
    hidden attribute" are only in a non-normative section; copy.https.html tests them. If they are requirements, they belong
    in normative text; if not, that subtest should be marked informative or dropped.
-9. **Find-in-page has no API.** Find-in-page has no web-exposed or WebDriver API. find-in-page.tentative.html uses
-   `window.find()` as a proxy, but `window.find()` isn't standardized, and the spec doesn't say it is covered: an
-   engine could apply #find-in-page to its find bar and not to `window.find()`. A WebDriver/testdriver extension, or a
-   sentence that the requirement applies to `window.find()` too, would make the test authoritative.
+9. **Find-in-page has no API.**
+
+   Find-in-page has no web-exposed or WebDriver API. find-in-page.tentative.html uses `window.find()` as a proxy, but
+   `window.find()` isn't standardized, and the spec doesn't say it is covered: an engine could apply #find-in-page to
+   its find bar and not to `window.find()`.
+
+   A WebDriver/testdriver extension, or a sentence that the requirement applies to `window.find()` too, would make the
+   test authoritative.
 10. **Popover triggers in shadow trees.** "a popover trigger that is the element or a descendant of it" uses
-    "descendant", which is not shadow-including, while `:focus-within` follows the flat tree. So a
-    `until-focus` shadow host is revealed while a button in its shadow tree has focus, but apparently not
-    while a popover that button opened is showing and focus has moved into the popover. Not tested; the spec should say
-    which it means.
+    "descendant", which is not shadow-including, while `:focus-within` follows the flat tree.
+
+    So a `until-focus` shadow host is revealed while a button in its shadow tree has focus, but apparently not while a
+    popover that button opened is showing and focus has moved into the popover. Not tested; the spec should say which
+    it means.
 11. **Focus inside an iframe.** When focus is in a document inside an `<iframe>` that is inside a
     `until-focus` element, the iframe is in the parent's focus chain, so the element probably matches
     `:focus-within` and is revealed. The spec doesn't mention it; not tested.
@@ -256,10 +286,13 @@ Listed for the editor; the spec is unchanged.
     That follows from HTML and isn't tested.
 13. **The earlier names.** #alt-keyword-names says `visually` and `visually-until-focus` "were the names in earlier
     drafts". By the enumerated-attribute rules they are now invalid values, so the Hidden state, and the tests say so
-    (HV-75). The spec doesn't say it outright. Pages and the Chromium patch written to the earlier draft hide that
-    content from everyone under this draft, the same wrong direction as the open issue on the fallback. A sentence in
-    #the-content-attribute ("the earlier names are not keywords"), or a decision to keep them as aliases for a while,
-    would settle it; with aliases, HV-75's tests change.
+    (HV-75). The spec doesn't say it outright.
+
+    Pages and the Chromium patch written to the earlier draft hide that content from everyone under this draft, the
+    same wrong direction as the open issue on the fallback.
+
+    A sentence in #the-content-attribute ("the earlier names are not keywords"), or a decision to keep them as aliases
+    for a while, would settle it; with aliases, HV-75's tests change.
 14. **Bibliography key.** The rename also changed the reference key to `[[CSS-VISIBILITY-VISUAL-HIDDEN]]`, while the
     CSS value it names is still `visibility: visually-hidden` and the proposal's folder is `visibility-visually-hidden`.
     It looks like an accident of the rename. Editorial; nothing to test.
@@ -269,6 +302,10 @@ Listed for the editor; the spec is unchanged.
     issue says the fallback "fails in the wrong direction" and asks whether a new attribute should be the design. If
     that changes, every row here changes with it. Nothing to test until it is settled; HV-73 stays n/a.
 17. **`until-focus` beside `until-found`.** The second new open issue asks whether authors will read `until-focus` as
-    hidden from everyone. For implementers the same pair invites a bug: giving `until-focus` the Hidden Until Found
-    behavior (`content-visibility: hidden`, revealing on find). The tests would catch it (HV-74 compares every
-    computed property; HV-49 to HV-51 cover find), but the spec could say that find-in-page never reveals it.
+    hidden from everyone.
+
+    For implementers the same pair invites a bug: giving `until-focus` the Hidden Until Found behavior
+    (`content-visibility: hidden`, revealing on find).
+
+    The tests would catch it (HV-74 compares every computed property; HV-49 to HV-51 cover find), but the spec could
+    say that find-in-page never reveals it.

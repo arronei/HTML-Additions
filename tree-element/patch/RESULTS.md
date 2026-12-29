@@ -4,48 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 173/173 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 15 tests ran as expected, 3 didn't: New failures: wpt_internal/tree-element/keyboard.html, wpt_internal/tree-element/pointer.html, wpt_internal/tree-element/type-ahead.html
+**Passed**: 173/173 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of six others were on. web_tests: 18 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tree-element`.
 
-Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-27 05:13 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-20 tests: 17 passed, 3 failed.
+35 tests: 35 passed.
 
-### Didn't pass or didn't run
-
-- `wpt_internal/tree-element/keyboard.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] * opens every branch at the focused item&#39;s level
-    assert_true: the sibling branch opens expected true got false
-  [FAIL] a row can hold several controls, reached with Tab in order
-    assert_equals: the second expected &quot;link&quot; but got &quot;delete&quot;
-  [FAIL] * from a leaf, on disabled branches, and on open ones
-    assert_array_equals: on a leaf, * opens each of its siblings that is a branch, and nothing at other levels (#keyboard) lengths differ, expected array [&quot;a&quot;, &quot;a1&quot;, &quot;a3&quot;, &quot;a4&quot;] length 4, got [&quot;a&quot;, &quot;a4&quot;] length 2
-  [FAIL] * fires beforetoggle at each branch it opens, and a page can refuse one
-    assert_array_equals: beforetoggle fires at each closed branch, in tree order (#keyboard, #beforetoggle-event) lengths differ, expected array [&quot;a closed&gt;open&quot;, &quot;d closed&gt;open&quot;, &quot;e closed&gt;open&quot;] length 3, got [] length 0</pre>
-
-  </details>
-- `wpt_internal/tree-element/pointer.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] a click on a select in a row is left to it
-    assert_array_equals: the control gets the click, once (#pointer, step 1) lengths differ, expected array [&quot;click&quot;] length 1, got [] length 0</pre>
-
-  </details>
-- `wpt_internal/tree-element/type-ahead.html`: **failed** (FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  [FAIL] typing &quot;.&quot; moves to an item that starts with it
-    assert_equals: any printable character is typed, not just letters (#type-ahead) expected &quot;i1&quot; but got &quot;i0&quot;</pre>
-
-  </details>
-
-<details markdown="1"><summary>17 passed</summary>
+<details markdown="1"><summary>35 passed</summary>
 
 - `tree-element/tests/accessibility.html` (6/6 subtests)
 - `tree-element/tests/events.html` (25/25 subtests)
@@ -55,15 +22,33 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `tree-element/tests/keyboard.html` (20/20 subtests)
 - `tree-element/tests/pointer.html` (15/15 subtests)
 - `tree-element/tests/pseudo-elements.html` (8/8 subtests)
+- `tree-element/tests/reftests/default-tree.html` (1/1 subtests)
+- `tree-element/tests/reftests/stray-items.html` (1/1 subtests)
+- `tree-element/tests/reftests/styling-example.html` (1/1 subtests)
+- `tree-element/tests/reftests/tree-group.html` (1/1 subtests)
 - `tree-element/tests/rendering.html` (16/16 subtests)
 - `tree-element/tests/revealing.html` (7/7 subtests)
 - `tree-element/tests/rows.html` (7/7 subtests)
 - `tree-element/tests/stray.html` (9/9 subtests)
 - `tree-element/tests/type-ahead.html` (16/16 subtests)
-- `tree-element/tests/reftests/default-tree.html` (1/1 subtests)
-- `tree-element/tests/reftests/stray-items.html` (1/1 subtests)
-- `tree-element/tests/reftests/styling-example.html` (1/1 subtests)
-- `tree-element/tests/reftests/tree-group.html` (1/1 subtests)
+- `wpt_internal/tree-element/accessibility.html`
+- `wpt_internal/tree-element/edge-cases.html`
+- `wpt_internal/tree-element/events.html`
+- `wpt_internal/tree-element/examples.html`
+- `wpt_internal/tree-element/focus.html`
+- `wpt_internal/tree-element/idl.html`
+- `wpt_internal/tree-element/keyboard.html`
+- `wpt_internal/tree-element/pointer.html`
+- `wpt_internal/tree-element/pseudo-elements.html`
+- `wpt_internal/tree-element/reftests/default-tree.html`
+- `wpt_internal/tree-element/reftests/stray-items.html`
+- `wpt_internal/tree-element/reftests/styling-example.html`
+- `wpt_internal/tree-element/reftests/tree-group.html`
+- `wpt_internal/tree-element/rendering.html`
+- `wpt_internal/tree-element/revealing.html`
+- `wpt_internal/tree-element/rows.html`
+- `wpt_internal/tree-element/stray.html`
+- `wpt_internal/tree-element/type-ahead.html`
 
 </details>
 
@@ -71,7 +56,7 @@ Ran 2026-12-26 08:45 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -79,7 +64,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -104,4 +89,11 @@ The patch writer's review against Chromium's security guidelines.
 - GC objects are held in Member, WeakMember and HeapVector; type-ahead indexes a String only within its length.
 - The row's UA shadow root and the item's slots are created by the engine, never from page input.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `tree-element/tests/pointer.html`: The list box in the row has `appearance: base-select`. No assertion changed.
+  - Why: Chromium's own test runner sends no click event for a list box with the native appearance.
+
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

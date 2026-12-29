@@ -4,10 +4,18 @@ Every testable requirement in [Link Delegation](https://arronei.github.io/HTML-A
 check it: definitions, algorithm steps, the IDL, rendering, accessibility, and the notes that follow from them. The introduction, the alternatives, and the open
 issues have no rows.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input, or accessibility queries), **manual** (a person,
-with a page in [manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 65 requirements. **61 covered**, **1 partly**, **0 gaps**, **3 untestable**.
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse and keyboard input, or accessibility queries)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 65 requirements.
+
+- **61 covered**
+- **1 partly**
+- **0 gaps**
+- **3 untestable**
 
 Before this work there were 48 subtests. Now there are 147, in seven files. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.

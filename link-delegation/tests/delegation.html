@@ -84,10 +84,10 @@
     const $ = fixture(t, '<div activates="a"><div id="host"></div><a id="a" href="#a">A</a></div>');
     $('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Text</p><button type="button">B</button>';
     const links = recordLinks(t);
-    await new test_driver.Actions().pointerMove(0, 0, { origin: $('host').shadowRoot.querySelector('button') }).pointerDown().pointerUp().send();
+    await press($('host').shadowRoot.querySelector('button'));
     await settle();
     assert_array_equals(links, [], 'a button in a shadow tree keeps its click (#finding-the-area)');
-    await new test_driver.Actions().pointerMove(0, 0, { origin: $('host').shadowRoot.querySelector('p') }).pointerDown().pointerUp().send();
+    await press($('host').shadowRoot.querySelector('p'));
     assert_array_equals(links, ['a'], 'text in a shadow tree delegates (#finding-the-area)');
   }, 'shadow trees in the area');
 
@@ -135,7 +135,8 @@
   // More kinds of controls. The markup is in an area, and #x is clicked.
   const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   for (const [name, html] of [
-    ['a list box', '<select id="x" size="3"><option>1<option>2<option>3</select>'],
+    // In Chromium's own test runner, a click on a list box without base appearance fires no click event at all.
+    ['a list box', `<select id="x" size="3"${window.eventSender ? ' style="appearance: base-select"' : ''}><option>1<option>2<option>3</select>`],
     ['an audio player with controls', '<audio id="x" controls></audio>'],
     ['a video player with controls', '<video id="x" controls width="400" height="300"></video>'],
     ['an image with an image map', `<img id="x" usemap="#none" width="50" height="50" src="${PIXEL}" alt="">`],
@@ -168,24 +169,6 @@
       assert_equals(clicks.length, 1, 'the rest of the area delegates (#finding-the-area)');
     }, `${name} in the area keeps its click, too`);
   }
-
-  promise_test(async (t) => {
-    const $ = fixture(t, `<div activates="a"><p id="text">Text</p>
-      <img id="image" usemap="#map" width="50" height="50" src="${PIXEL}" alt=""><a id="a" href="#a">A</a>
-      <map name="map"><area id="shape" shape="rect" coords="0,0,50,50" href="resources/opened.html?shape" target="shape" alt="S" activates="a"></map></div><iframe name="shape"></iframe>`);
-    const clicks = record($('a'));
-    // Not canceled, because a canceled click would never be delegated.
-    const own = record($('shape'), 'click', { cancel: false });
-    const middle = record($('a'), 'auxclick');
-    const ownMiddle = record($('shape'), 'auxclick', { cancel: false });
-    await press($('image'));
-    await press($('image'), undefined, { button: 1 });
-    assert_array_equals([own.length, ownMiddle.length], [1, 1], 'precondition: the shape in the image map was clicked');
-    assert_array_equals([clicks.length, middle.length], [0, 0], 'an area element is a link of its own, also with the attribute (#the-activates-attribute)');
-    await press($('text'));
-    await press($('text'), undefined, { button: 1 });
-    assert_array_equals([clicks.length, middle.length], [1, 1], 'the rest of the area delegates (#finding-the-area)');
-  }, 'the shapes of an image map keep their clicks');
 
   promise_test(async (t) => {
     const $ = fixture(t, `<style>
@@ -491,4 +474,23 @@
     assert_equals(clicks.length, 1, 'an element that fills the screen is in the top layer (#finding-the-area)');
     await document.exitFullscreen();
   }, 'a fullscreen element in the area does not delegate');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `<div activates="a"><p id="text">Text</p>
+      <img id="image" usemap="#map" width="50" height="50" src="${PIXEL}" alt=""><a id="a" href="#a">A</a>
+      <map name="map"><area id="shape" shape="rect" coords="0,0,50,50" href="resources/opened.html?shape" target="shape" alt="S" activates="a"></map></div><iframe name="shape"></iframe>`);
+    const clicks = record($('a'));
+    // Not canceled, because a canceled click would never be delegated.
+    const own = record($('shape'), 'click', { cancel: false });
+    const middle = record($('a'), 'auxclick');
+    const ownMiddle = record($('shape'), 'auxclick', { cancel: false });
+    await press($('text'));
+    await press($('text'), undefined, { button: 1 });
+    assert_array_equals([clicks.length, middle.length], [1, 1], 'the rest of the area delegates (#finding-the-area)');
+    // Last, because the middle click opens a tab, and Chromium's own test runner then sends this page no more input.
+    await press($('image'));
+    await press($('image'), undefined, { button: 1 });
+    assert_array_equals([own.length, ownMiddle.length], [1, 1], 'precondition: the shape in the image map was clicked');
+    assert_array_equals([clicks.length, middle.length], [1, 1], 'no more than before: an area element is a link of its own, also with the attribute (#the-activates-attribute)');
+  }, 'the shapes of an image map keep their clicks');
 </script>

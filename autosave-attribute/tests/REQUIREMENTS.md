@@ -1,43 +1,64 @@
 # The autosave attribute: requirements and tests
 
-Every testable requirement in the [Autosave Attribute spec](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/),
-section by section, with the subtests that check it. It covers explicit "must" and "should" statements and the
-requirements the spec states as plain declaratives: definitions, algorithm steps, the IDL, the events, and the changes
-to HTML's algorithms. Notes and the non-normative comparison section are rows only where they state behavior.
+Every testable requirement in the [Autosave Attribute
+spec](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard input or user
-activation, run by `tools/run-tests.mjs`), **manual** (a person, with [manual/persistence-manual.html](manual/persistence-manual.html)
-or the [native demo](../demo/)). A "should" is tested in [recommendations.optional.html](recommendations.optional.html),
-which a conforming browser may fail.
+It covers explicit "must" and "should" statements and the requirements the spec states as plain declaratives:
+definitions, algorithm steps, the IDL, the events, and the changes to HTML's algorithms.
 
-Summary: 101 requirements. **80 covered** (2 of them "should"s, in the optional file), **1 proxy** (the user agent
-must not ask before it restores: script sees that the draft isn't held back, not whether a question was shown),
-**10 partly** (drafts across a browser restart, private browsing, sync, clearing site data, and the user agent's own
-notice need a person; the runner's static server can't send `Clear-Site-Data`, 5xx responses, or redirects; two steps
-can't be told apart from others that save the same thing), **0 gaps**, **10 untestable** (authoring and server
-requirements, "may"s, the user agent's draft lifetime, editorial integration, and the back/forward cache, which doesn't
-apply to frames).
+Notes and the non-normative comparison section are rows only where they state behavior.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard input or user activation, run by `tools/run-tests.mjs`)
+- **manual** (a person, with [manual/persistence-manual.html](manual/persistence-manual.html) or the [native
+  demo](../demo/))
+
+A "should" is tested in [recommendations.optional.html](recommendations.optional.html), which a conforming browser may
+fail.
+
+Summary: 101 requirements.
+
+- **80 covered** (2 of them "should"s, in the optional file)
+- **1 proxy** (the user agent must not ask before it restores: script sees that the draft isn't held back, not whether
+  a question was shown)
+- **10 partly** (drafts across a browser restart, private browsing, sync, clearing site data, and the user agent's own
+  notice need a person; the runner's static server can't send `Clear-Site-Data`, 5xx responses, or redirects; two
+  steps can't be told apart from others that save the same thing)
+- **0 gaps**
+- **10 untestable** (authoring and server requirements, "may"s, the user agent's draft lifetime, editorial
+  integration, and the back/forward cache, which doesn't apply to frames)
 
 Before the template work the tests had 39 subtests, 1 of which passed in a browser without the feature, with no
-baseline-passes.json. That work made them 125. The 2026-12-22 spec update (the page value, values the server has
-changed, controls that join the form later, waiting entries, `onrestore`, what the user agent may show, and two tabs)
-added 17 subtests and rows AS-72 to AS-80. The audit of that update against the spec added 27 more and rows AS-81 to
-AS-86, and corrected one subtest that the update had made wrong (see the approval table). That made 169.
-The 2026-12-25 update (the draft wins over session history, and typing while the page loads; [spec](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history))
-added 15 subtests and rows AS-87 to AS-95, and the rules that writing the Chromium patch asked for (which changes
-count, saving during a restore, and forms outside the page) 6 subtests and rows AS-96 to AS-98. Two answers from the owner the same day (forms in shadow
-trees, and what counts as an edit) added 9 subtests and rows AS-99 to AS-101. Now there are 199 (each
-case of a loop counts), and only the one deliberate guard passes without the feature:
-`node tools/run-tests.mjs --baseline autosave-attribute` reports 1/199 and exits 0. With the polyfill 178 pass and 21
-are expected failures.
+baseline-passes.json. That work made them 125.
+
+The 2026-12-22 spec update (the page value, values the server has changed, controls that join the form later, waiting
+entries, `onrestore`, what the user agent may show, and two tabs) added 17 subtests and rows AS-72 to AS-80.
+
+The audit of that update against the spec added 27 more and rows AS-81 to AS-86, and corrected one subtest that the
+update had made wrong (see the approval table). That made 169.
+
+The 2026-12-25 update (the draft wins over session history, and typing while the page loads;
+[spec](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history)) added 15 subtests and rows
+AS-87 to AS-95, and the rules that writing the Chromium patch asked for (which changes count, saving during a restore,
+and forms outside the page) 6 subtests and rows AS-96 to AS-98.
+
+Two answers from the owner the same day (forms in shadow trees, and what counts as an edit) added 9 subtests and rows
+AS-99 to AS-101. Now there are 199 (each case of a loop counts), and only the one deliberate guard passes without the
+feature: `node tools/run-tests.mjs --baseline autosave-attribute` reports 1/199 and exits 0. With the polyfill 178
+pass and 21 are expected failures.
 
 The update moved the steps that put values back from "restore a draft" into "restore waiting entries", and added a
-step to "save a draft". The rows below use the current step numbers. Assertion messages in subtests written before
-the update still use the old ones: "#restoring, step 12.1" is now "restore waiting entries" step 2.2, "step 12.2" to
-"12.4" are its steps 2.6 to 2.8, and "step 13" is its step 3; "#saving, step 2" (the key) is now step 1, "step 6" and "step 6.3"
-(which controls are saved) are steps 8 and 8.3, and "step 7" is step 9 where it is about waiting entries, and step 10
-where it is about a draft with no entries. The 2026-12-25 update added steps 3 and 6 there. "#autosave-keys,
-step 7" (the index) is now step 8.
+step to "save a draft". The rows below use the current step numbers.
+
+Assertion messages in subtests written before the update still use the old ones: "#restoring, step 12.1" is now
+"restore waiting entries" step 2.2, "step 12.2" to "12.4" are its steps 2.6 to 2.8, and "step 13" is its step 3;
+"#saving, step 2" (the key) is now step 1, "step 6" and "step 6.3" (which controls are saved) are steps 8 and 8.3, and
+"step 7" is step 9 where it is about waiting entries, and step 10 where it is about a draft with no entries.
+
+The 2026-12-25 update added steps 3 and 6 there. "#autosave-keys, step 7" (the index) is now step 8.
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
 "type=${type} is saved". "(guard)" marks the subtest in [baseline-passes.json](baseline-passes.json).
@@ -69,7 +90,7 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | AS-23 | [#drafts](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#drafts) | "Drafts are site data, stored with the storage key's local storage." | manual/persistence-manual.html step 2; native demo: "Clearing the site’s data clears the draft" | manual | partly: no web-exposed API clears site data (the runner's static server can't send `Clear-Site-Data`); whether `localStorage.clear()` counts is Ambiguity 3 |
 | AS-24 | [#drafts](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#drafts) | Draft store of a form: a storage key that is failure gives no store, so nothing is saved or restored. | keys.html: "documents with an opaque origin, such as sandboxed frames, never save or restore drafts" | automated | partly: an opaque origin is covered (by step 3 of the key as well); storage turned off by the user is the other way to get failure, and has no web-exposed switch |
 | AS-25 | [#drafts](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#drafts) | Each form has a restored flag and a pending flag, initially false, and a list of waiting entries, initially empty. | every restore subtest (a new form is restored); keys.html: "typing before a form has an autosave attribute saves nothing, …" (nothing pending at first); the waiting entries: rows AS-74 to AS-76 | testdriver | covered |
-| AS-26 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | When the value or checkedness of a saveable control, or the selectedness of one of its options, changes, its form owner has `autosave`, and the control is changed (dirty) after that, the pending flag is set. A change to another control, or while the form has no `autosave`, sets nothing. | saving.html: "changes made by script, with no events, are saved", "a change to a control that isn't saveable doesn't save the form", "saving a form with no changed control removes its draft" (an edit to a control that is then removed sets it); keys.html: "typing before a form has an autosave attribute saves nothing, …", "a form whose autosave attribute is removed saves nothing" | automated + testdriver | covered |
+| AS-26 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | When the value or checkedness of a saveable control, or the selectedness of one of its options, changes, its form owner has `autosave`, and the control is changed (dirty) after that, the pending flag is set.<br><br>A change to another control, or while the form has no `autosave`, sets nothing. | saving.html: "changes made by script, with no events, are saved", "a change to a control that isn't saveable doesn't save the form", "saving a form with no changed control removes its draft" (an edit to a control that is then removed sets it); keys.html: "typing before a form has an autosave attribute saves nothing, …", "a form whose autosave attribute is removed saves nothing" | automated + testdriver | covered |
 | AS-27 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Should: while pending, save a draft soon, "such as within a second". | recommendations.optional.html: "a draft is saved within a second of a change, while the page stays open" | testdriver (optional) | covered (a "should", in an .optional file) |
 | AS-28 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Must: when a document is unloaded or destroyed, save a draft of each pending form (also #patch-unloading). | every subtest that closes a frame and opens the form again, e.g. restore.html: "typed values come back …"; saving.html: "navigating away from the page saves the draft" | testdriver | covered |
 | AS-29 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Should: drafts survive the user agent exiting or crashing. | manual/persistence-manual.html step 1; native demo: "The draft survives quitting the browser" | manual | partly: needs a browser restart |
@@ -102,7 +123,7 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | AS-56 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute) | `[CEReactions]`: custom element reactions run before the setter returns. | idl.html: "setting autosave runs custom element reactions before the setter returns" | automated | covered |
 | AS-57 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute) | `clearDraft()` clears a draft given this, and returns undefined. | idl.html: "clearDraft() returns undefined, with or without a draft"; clearing.html: the clearDraft() subtests | automated + testdriver | covered |
 | AS-58 | [#other-restoration](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#other-restoration) | A page restored from the back/forward cache keeps its forms, so no draft is restored. | — | — | untestable here: informative; it follows from the restored flag (AS-38), and the back/forward cache doesn't apply to frames, which these tests use |
-| AS-59 | [#session-history](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history), [#other-restoration](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#other-restoration) | Must: a user agent that restores persisted user state to a form's controls does so before it restores the form's draft, so the draft wins; and must not restore it to a control that already had its turn with the draft. A control that was only refilled from session history takes its entry (restore waiting entries, step 2.4). | session-history.html: "going back to a page, the draft wins over session history in every kind of control", "going back to a page, a control that the draft has empty stays empty"; restore-timing.html: "going back to a page, the draft is restored after, and so wins over, state the browser restores from session history" (at `DOMContentLoaded`), "going back to a page, the draft is still the value after the page has loaded" | testdriver + automated | covered: Chromium does restore session-history state into these forms, but after `DOMContentLoaded`, so only the subtests that read the values after `load` can see a draft that loses |
+| AS-59 | [#session-history](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#session-history), [#other-restoration](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#other-restoration) | Must: a user agent that restores persisted user state to a form's controls does so before it restores the form's draft, so the draft wins; and must not restore it to a control that already had its turn with the draft.<br><br>A control that was only refilled from session history takes its entry (restore waiting entries, step 2.4). | session-history.html: "going back to a page, the draft wins over session history in every kind of control", "going back to a page, a control that the draft has empty stays empty"; restore-timing.html: "going back to a page, the draft is restored after, and so wins over, state the browser restores from session history" (at `DOMContentLoaded`), "going back to a page, the draft is still the value after the page has loaded" | testdriver + automated | covered: Chromium does restore session-history state into these forms, but after `DOMContentLoaded`, so only the subtests that read the values after `load` can see a draft that loses |
 | AS-60 | [#changes-to-html](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#changes-to-html) | The index rows for the attribute and the event, and the placement of the new section in HTML. | — | — | untestable: editorial |
 | AS-61 | [#patch-form-submission](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission) | Step 1: after `submit` fires and isn't canceled, a pending form is saved. | — | — | partly (no subtest of its own): the unloading steps and "save soon" also save the same values, so the step isn't observable apart from them |
 | AS-62 | [#patch-form-submission](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-form-submission) | Step 2: an HTTP(S) submission clears the draft when its final response is neither a network error nor 400–599; also when the form's document has been unloaded by then; a canceled submission, or one that constraint validation stops, never gets there. | clearing.html: "submitting the form clears its draft when the response succeeds", "form.submit() clears the draft when the response succeeds", "a successful submission into another frame clears the draft", "a submission whose response is an error (404) keeps the draft", "a submission whose response is a network error keeps the draft", "a canceled submission keeps the draft", "a submission that constraint validation stops keeps the draft" | testdriver | partly: 5xx responses and redirects aren't tested, because the runner's static server answers only 200 and 404 |
@@ -125,8 +146,8 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | AS-79 | [#user-agent-interface](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#user-agent-interface) | May show a notice that a draft was restored, with a way to discard it; if the user takes it, the user agent must reset the form, which also clears the draft. | native demo: "The draft comes back without a question; a notice from the browser, if there is one, can discard it" | manual | partly: a check by eye, and only in a browser that shows a notice (a "may") |
 | AS-80 | [#two-tabs](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#two-tabs) | Two pages with one key write one draft; the last to save wins; an open page is not changed when another saves. | saving.html: "when two pages hold the same form, the last one to save wins", "a page that is already open is not changed when another page saves the same draft" | testdriver | covered |
 | AS-81 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.4: a control that is changed when its entry finds it is skipped, with no `input` or `change`: "a value that such a script set is kept" (note), whether the script ran while the page was parsed or built the form before inserting it. | restore-values.html: "a value that a script set while the page was parsed is kept when the draft is restored", "a value that a script set on a control before inserting its form is kept when the draft is restored", "a control that a script set to the value it already had is changed, so the draft doesn't replace it"; late-controls.html: "a value that the page's script sets on a new control is kept" | testdriver | covered |
-| AS-82 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring), [#stale-values](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values) | Step 2.3: an entry is removed from the waiting entries when it finds its control, before the control is looked at. So an entry that is then skipped, because the control was changed or its page value differs ("that entry is dropped"), is not given to a later control, and is not saved again. | late-controls.html: "an entry is used up by the control it finds, even when that control keeps its own value", "a control that joins later with another page value than the draft's keeps the page's value, and its entry is dropped"; stale.html: "an entry that was dropped because the page's value changed is not saved again" | testdriver | covered |
-| AS-83 | [#late-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls) | Must: the waiting entries are restored in a queued element task: not while the script that adds the control runs, and not in its microtasks. One task serves every control that joined ("unless such a task is already queued"), so all their values are in place before the first `input`, and the events follow the draft's order. | late-controls.html: "a control added to an inserted form after the draft was restored gets its saved value" (not at once), "a control that joins later takes its value in a task, not in a microtask", "controls added together are restored together, in the draft's order, before any of their events fire" | testdriver | covered |
+| AS-82 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring), [#stale-values](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values) | Step 2.3: an entry is removed from the waiting entries when it finds its control, before the control is looked at.<br><br>So an entry that is then skipped, because the control was changed or its page value differs ("that entry is dropped"), is not given to a later control, and is not saved again. | late-controls.html: "an entry is used up by the control it finds, even when that control keeps its own value", "a control that joins later with another page value than the draft's keeps the page's value, and its entry is dropped"; stale.html: "an entry that was dropped because the page's value changed is not saved again" | testdriver | covered |
+| AS-83 | [#late-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls) | Must: the waiting entries are restored in a queued element task: not while the script that adds the control runs, and not in its microtasks.<br><br>One task serves every control that joined ("unless such a task is already queued"), so all their values are in place before the first `input`, and the events follow the draft's order. | late-controls.html: "a control added to an inserted form after the draft was restored gets its saved value" (not at once), "a control that joins later takes its value in a task, not in a microtask", "controls added together are restored together, in the draft's order, before any of their events fire" | testdriver | covered |
 | AS-84 | [#late-controls](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#late-controls) | That task runs "restore waiting entries" as the first restore does: only saveable controls take entries, matched by name and position; checkboxes, selects, and textareas too; the page value is checked; `input` and `change` have the same flags and are trusted, and the control gets user validity. | late-controls.html: "a control that isn't saveable takes nothing when it joins, and the entry waits for a saveable one", "later controls with the same name are matched by their position among the saveable controls with that name", "a checkbox, a select, and a textarea that join later get their saved values", "a control that joins later with another page value than the draft's keeps the page's value, and its entry is dropped", "the input and change events at a control that joined later have the flags the spec gives them", "the input and change events at a control that joined later are trusted", "a control that joined later and took a value gets user validity" | testdriver | covered |
 | AS-85 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore a draft, step 13: the waiting entries are a clone of the draft's entries as they are when the form is restored, so later controls take their values "from the same draft", not from one that another page has saved since. | late-controls.html: "a later control takes its value from the draft that the form restored, not from a draft saved since" | testdriver | covered |
 | AS-86 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#the-idl-attribute) | `onrestore` is the event handler for `restore`, which bubbles: handlers on the form, its ancestors, the document, and the window run for a form's restore event, and a handler that returns false cancels it, as with any event handler. | restore.html: "onrestore handlers on the form, its ancestors, the document, and the window hear the restore event", "returning false from an onrestore handler cancels the restore" | testdriver | covered |
@@ -138,7 +159,7 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | AS-95 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Restore waiting entries, step 2.7: an empty saved list deselects every option of a select with multiple. | restore-values.html: "a select with multiple in which the user deselected everything is restored with nothing selected" | automated | covered |
 | AS-96 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | A change that leaves the control not changed (dirty), such as one that a parser makes or a script's change to a default value, and setting a value, checkedness, or selectedness to what it already is, don't set the pending flag; so a page that cancels the restore and isn't edited keeps the draft. | restore.html: "after a canceled restore, values from the markup, or set again by script, don't replace the draft", "after a canceled restore, a script that changes the controls' default values doesn't delete the draft" | testdriver | covered |
 | AS-97 | [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving), [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | Save a draft, step 3: nothing is saved while the restoring flag is true, which it is while `restore` fires; the pending flag stays true, so the form is saved after the event, canceled or not. | restore.html: "an edit made while the restore event is firing doesn't replace the draft that is being restored", "an edit made while the restore event is firing is saved after it" | testdriver | covered |
-| AS-98 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys), [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Step 6: a form with an empty `autosave` that isn't connected has no key, so it saves and clears nothing; an edit made then stays pending until it is back in the page. A form with any `autosave` that isn't inserted yet doesn't save over the draft it has still to restore. | keys.html: "a form with an empty autosave value that isn't in the page has no draft", "an edit to a form that was taken out of the page is saved once it is back", "a form that script fills in before inserting it doesn't replace its draft" | testdriver + automated | covered |
+| AS-98 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys), [#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving) | Step 6: a form with an empty `autosave` that isn't connected has no key, so it saves and clears nothing; an edit made then stays pending until it is back in the page.<br><br>A form with any `autosave` that isn't inserted yet doesn't save over the draft it has still to restore. | keys.html: "a form with an empty autosave value that isn't in the page has no draft", "an edit to a form that was taken out of the page is saved once it is back", "a form that script fills in before inserting it doesn't replace its draft" | testdriver + automated | covered |
 | AS-99 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring), [#patch-the-end](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-the-end), [#patch-unloading](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#patch-unloading) | A form in a shadow tree, open or closed, declarative or made by script, is restored and saved as any other form; later controls and reset work there too. | shadow-trees.html: "a form in a declarative shadow tree is saved and restored", "a form in an open shadow tree that script inserts is saved and restored", "a form in a closed shadow tree that script inserts is saved and restored", "later controls and reset work for a form in a shadow tree", "an edit to a form in a shadow tree while the page is loading is saved", "a submission and a reset that a component cancels at its shadow root keep the draft" | automated | covered |
 | AS-100 | [#autosave-keys](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#autosave-keys) | Step 8: the index counts forms with an empty `autosave` in shadow-including tree order. | shadow-trees.html: "forms with an empty autosave value are counted in shadow-including tree order" | automated | covered |
 | AS-101 | [#restoring](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#restoring) | `restore` isn't composed, so the page outside a shadow tree doesn't hear it. | shadow-trees.html: "the restore event of a form in a shadow tree stays in that tree" | automated | covered |
@@ -149,14 +170,17 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 ## Changes to existing subtests (needs owner approval)
 
 Two subtests assert something else than they did, both in saving.html, and both because the 2026-12-22 spec update
-made the old assertion wrong. The second was changed, and renamed, in the commit that made the update, without a row
-here, so it is listed now. No other subtest was renamed, changed, or removed, and no other assertion was weakened;
-every other new case is a new subtest.
+made the old assertion wrong.
+
+The second was changed, and renamed, in the commit that made the update, without a row here, so it is listed now.
+
+No other subtest was renamed, changed, or removed, and no other assertion was weakened; every other new case is a new
+subtest.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
-| saving.html "a control the user changed back to its default value is still saved" | The second page gave the two controls new defaults (`value="new"`, `checked`), and the subtest expected the saved values, "old" and unchecked, to be restored over them. A third control was typed into, and its restored value was the precondition. | The second page is the first page again, with only the two controls that were changed back. The subtest expects one `restore` event and no `input` or `change`, and the values "old" and unchecked. The third control and its precondition are gone: a draft with any other entry would fire `restore` whether or not the two controls were saved. | Wrong since the update. Each entry is saved with its page value, here "old" and no `checked` attribute, and [#stale-values](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values) ("restore waiting entries", step 2.5) drops an entry whose control now has another page value, so the page's "new" and checked are kept. On a page with the same page values the controls already have the saved values, so that the draft exists is all that shows that they were saved. The old scenario is now stale.html "a checkbox and an input that the user changed back keep the values the server now gives them", with the result the spec gives. The polyfill fails this subtest as before (difference 3). |
-| saving.html "saving replaces the draft, so a control the saving page doesn't have is dropped", now "saving keeps the entries of the restored draft that the saving page has no control for" | A page with only field b restored a draft of a and b and saved; the next page expected a to be empty. | The same steps; the next page expects a to have its saved value. The subtest was renamed to say so. | Wrong since the update: the entry for a is still waiting on the saving page, and "save a draft", now step 9, keeps waiting entries ([#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving)). Changed in the update's own commit (f2fd453). That saving still replaces everything else is checked by "when two pages hold the same form, the last one to save wins" and stale.html "an entry that was dropped because the page's value changed is not saved again". |
+| saving.html "a control the user changed back to its default value is still saved" | The second page gave the two controls new defaults (`value="new"`, `checked`), and the subtest expected the saved values, "old" and unchecked, to be restored over them. A third control was typed into, and its restored value was the precondition. | The second page is the first page again, with only the two controls that were changed back.<br><br>The subtest expects one `restore` event and no `input` or `change`, and the values "old" and unchecked.<br><br>The third control and its precondition are gone: a draft with any other entry would fire `restore` whether or not the two controls were saved. | Wrong since the update.<br><br>Each entry is saved with its page value, here "old" and no `checked` attribute, and [#stale-values](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#stale-values) ("restore waiting entries", step 2.5) drops an entry whose control now has another page value, so the page's "new" and checked are kept.<br><br>On a page with the same page values the controls already have the saved values, so that the draft exists is all that shows that they were saved.<br><br>The old scenario is now stale.html "a checkbox and an input that the user changed back keep the values the server now gives them", with the result the spec gives. The polyfill fails this subtest as before (difference 3). |
+| saving.html "saving replaces the draft, so a control the saving page doesn't have is dropped", now "saving keeps the entries of the restored draft that the saving page has no control for" | A page with only field b restored a draft of a and b and saved; the next page expected a to be empty. | The same steps; the next page expects a to have its saved value. The subtest was renamed to say so. | Wrong since the update: the entry for a is still waiting on the saving page, and "save a draft", now step 9, keeps waiting entries ([#saving](https://arronei.github.io/HTML-Additions/autosave-attribute/spec/#saving)).<br><br>Changed in the update's own commit (f2fd453).<br><br>That saving still replaces everything else is checked by "when two pages hold the same form, the last one to save wins" and stale.html "an entry that was dropped because the page's value changed is not saved again". |
 
 One more was changed on 2026-12-25, approved by the owner that day. Its assertions are the same:
 
@@ -169,13 +193,17 @@ One more was changed on 2026-12-25, approved by the owner that day. Its assertio
 older subtests' short assertion messages ("restored", "events") were left as they are.
 
 After an independent review of the template work, five subtests that were new in it (so needed no approval) were
-tightened in place: exclusions.html "file, submit, reset, button, and image inputs, …" now checks the image input its
-name promises; restore-values.html "restored controls are dirty, …" adds and then removes the `checked` attribute
-(removing an attribute that wasn't there tested nothing); restore-timing.html "a form a script inserts while the
-document is loading …" also reads the form from a later script; clearing.html "a submission whose response is a
-network error keeps the draft" no longer depends on a `load` event for the error page; and keys.html's cleanup clears
-every draft a wrong key could have left (the URL without the fragment, every index), and its third-party subtest waits
-for the draft instead of a fixed 100 ms.
+tightened in place:
+
+- exclusions.html "file, submit, reset, button, and image inputs, …" now checks the image input its name promises
+- restore-values.html "restored controls are dirty, …" adds and then removes the `checked` attribute (removing an
+  attribute that wasn't there tested nothing)
+- restore-timing.html "a form a script inserts while the document is loading …" also reads the form from a later
+  script
+- clearing.html "a submission whose response is a network error keeps the draft" no longer depends on a `load` event
+  for the error page
+- keys.html's cleanup clears every draft a wrong key could have left (the URL without the fragment, every index), and
+  its third-party subtest waits for the draft instead of a fixed 100 ms.
 
 In the audit of the 2026-12-22 update, two of that update's subtests in late-controls.html gained text or a
 precondition, with no assertion changed: "a control added after parsing to a form the parser inserted gets its saved
@@ -188,46 +216,58 @@ same key share a draft, on any page, matched by control name" only uses srcdoc f
 URLs). idl.html "autosave is only on form elements" passes without the feature, so it is listed as a guard.
 restore-values.html "controls that already have the saved value aren't restored, and get no input or change events"
 gives its second page other page values (`value="kept"`, `checked`, `selected`) than its first, so since the update
-its entries are dropped as stale (row AS-73) before the steps it names are reached. Its assertions still hold, and
-"controls that already have the saved value, and the page value it was saved with, get no input or change events"
-reaches those steps.
+its entries are dropped as stale (row AS-73) before the steps it names are reached.
+
+Its assertions still hold, and "controls that already have the saved value, and the page value it was saved with, get
+no input or change events" reaches those steps.
 
 ## Polyfill results
 
-Before the template work the runner passed 37 of 39 subtests with the polyfill, with 2 expected failures. Now 178 of
-199 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with `--update-expectations`
-after every failure was triaged, lists 21: the 2 old ones, 11 from the template work, 1 from the 2026-12-22 update,
-5 from the audit of it, and 2 from the 2026-12-25 update. Each is in the polyfill README's
-[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind and difference:
+Before the template work the runner passed 37 of 39 subtests with the polyfill, with 2 expected failures.
 
-- Limit of script (8): clearing.html "a submission whose response is an error (404) keeps the draft", "a submission
-  whose response is a network error keeps the draft" (script can't see a navigation's response; difference 1);
-  restore.html "restore is trusted", restore-values.html "the input and change events after a restore are trusted",
-  late-controls.html "the input and change events at a control that joined later are trusted" (difference 2);
-  restore-timing.html "a form inserted after the document has loaded is restored before the insertion returns" (no
-  hook runs during insertion; difference 5); restore-values.html "restored controls get user validity, so
-  :user-invalid and :user-valid match at once", late-controls.html "a control that joined later and took a value gets
-  user validity" (difference 6).
-- Polyfill gaps (11): saving.html "a control the user changed back to its default value is still saved", "a select
-  the user changed back to its first option is still saved", restore-values.html "a control that a script set to the
-  value it already had is changed, so the draft doesn't replace it" (difference 3); saving.html "changes made by
-  script, with no events, are saved", "saving a form with no changed control removes its draft" (difference 4);
-  restore-values.html "restored controls are dirty, so later changes to their content attributes don't change their
-  values" (difference 10); idl.html "autosave and clearDraft() are Web IDL members of HTMLFormElement" (difference
-  11); session-history.html "going back to a page, a control that the draft has empty stays empty" (the control isn't
-  in the polyfill's draft, so Chromium's session-history state stays; differences 3 and 12); saving.html "a control that already has the draft's value stays in the draft when it is saved
-  again" (difference 3); idl.html "the
-  onrestore content attribute is an event handler content attribute", "onrestore is on SVG and MathML elements too,
-  which include GlobalEventHandlers" (difference 13).
+Now 178 of 199 pass, and [expected-failures.json](../polyfill/expected-failures.json), rewritten with
+`--update-expectations` after every failure was triaged, lists 21: the 2 old ones, 11 from the template work, 1 from
+the 2026-12-22 update, 5 from the audit of it, and 2 from the 2026-12-25 update.
+
+Each is in the polyfill README's [expected
+failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind and difference:
+
+- Limit of script (8):
+
+  - clearing.html "a submission whose response is an error (404) keeps the draft", "a submission whose response is a
+    network error keeps the draft" (script can't see a navigation's response; difference 1)
+  - restore.html "restore is trusted", restore-values.html "the input and change events after a restore are trusted",
+    late-controls.html "the input and change events at a control that joined later are trusted" (difference 2)
+  - restore-timing.html "a form inserted after the document has loaded is restored before the insertion returns" (no
+    hook runs during insertion; difference 5)
+  - restore-values.html "restored controls get user validity, so :user-invalid and :user-valid match at once",
+    late-controls.html "a control that joined later and took a value gets user validity" (difference 6).
+- Polyfill gaps (11):
+
+  - saving.html "a control the user changed back to its default value is still saved", "a select the user changed back
+    to its first option is still saved", restore-values.html "a control that a script set to the value it already had
+    is changed, so the draft doesn't replace it" (difference 3)
+  - saving.html "changes made by script, with no events, are saved", "saving a form with no changed control removes
+    its draft" (difference 4)
+  - restore-values.html "restored controls are dirty, so later changes to their content attributes don't change their
+    values" (difference 10)
+  - idl.html "autosave and clearDraft() are Web IDL members of HTMLFormElement" (difference 11)
+  - session-history.html "going back to a page, a control that the draft has empty stays empty" (the control isn't in
+    the polyfill's draft, so Chromium's session-history state stays; differences 3 and 12)
+  - saving.html "a control that already has the draft's value stays in the draft when it is saved again" (difference 3)
+  - idl.html "the onrestore content attribute is an event handler content attribute", "onrestore is on SVG and MathML
+    elements too, which include GlobalEventHandlers" (difference 13).
 - Polyfill bugs (2): exclusions.html "a control with the invalid autocomplete value \"cc-foo\" is saved", "… \"shipping
   off\" is saved" (it reads the last token instead of HTML's autofill field name; difference 9).
 
 The parts of the two "restored controls are dirty" and "Web IDL members" subtests that the polyfill can do are also
 checked in subtests of their own, which it passes: "a restored text input and checkbox are dirty, …" and "autosave is
 an accessor, and clearDraft() a method, on HTMLFormElement.prototype", so those assertions stay live in the polyfill
-run. The three subtests of difference 3 can't be seen passing with the polyfill, so they were also run against a copy
-of it that tracks the dirty flags (it wraps the value, checked, and selected setters and watches trusted edits): all
-three pass there, and nothing else changes.
+run.
+
+The three subtests of difference 3 can't be seen passing with the polyfill, so they were also run against a copy of it
+that tracks the dirty flags (it wraps the value, checked, and selected setters and watches trusted edits): all three
+pass there, and nothing else changes.
 
 ## Mutation check
 
@@ -243,7 +283,7 @@ polyfill passes:
 | input and change fire at every control with an entry, changed or not | restore-values.html "controls that already have the saved value aren't restored, …", "a saved value of another kind …", "a select with none of the saved values is left alone" |
 | A saved value is converted to a string for a text field | restore-values.html "a saved value of another kind than the control's is skipped" |
 | A single select takes the first saved value, not its own first matching option | restore-values.html "a select without multiple selects the first of its own options whose value was saved" |
-| Saving merges with the old draft instead of replacing it | Then: saving.html "saving replaces the draft, so a control the saving page doesn't have is dropped", which the 2026-12-22 update turned into "saving keeps the entries …". Run again after the update: saving.html "when two pages hold the same form, the last one to save wins"; stale.html "an entry that was dropped because the page's value changed is not saved again" |
+| Saving merges with the old draft instead of replacing it | Then: saving.html "saving replaces the draft, so a control the saving page doesn't have is dropped", which the 2026-12-22 update turned into "saving keeps the entries …".<br><br>Run again after the update: saving.html "when two pages hold the same form, the last one to save wins"; stale.html "an entry that was dropped because the page's value changed is not saved again" |
 | Any change in the form saves it, saveable control or not | saving.html "a change to a control that isn't saveable doesn't save the form" |
 | input and change fire in the restoring page's tree order | restore-values.html "input and change events follow the draft's order, …" |
 | A trailing `webauthn` token is taken as the field name | exclusions.html "a webauthn token doesn't hide the autofill field name before it" |
@@ -334,20 +374,27 @@ For the owner; the spec wasn't changed.
 8. **Session history and "changed".** Settled on 2026-12-25: the draft wins. #session-history now says that
    restoring persisted user state makes a control changed, that such a control is "refilled" and takes its entry all
    the same, and that session history changes nothing after the draft was restored.
-9. **Other ways to become saveable.** #late-controls queues the task when a control becomes saveable "because its
-   form owner changed or because it gained a name". A control that becomes saveable another way, such as a password
-   input whose type changes to text, or an `autocomplete="off"` that is removed, queues none, and takes its entry
-   only when some other control makes the task run. Not tested either way.
-10. **A control whose task hasn't run when the form is saved.** "Save a draft", step 9, keeps a waiting entry only
-    if no saveable control has its name and index. A control that has joined, but hasn't been given its value yet
-    because the page was closed before the task ran (or because of 9), is such a control and isn't changed, so its
-    entry is left out of the new draft and the value is lost. Not tested.
-11. **Depends on an open issue.** The spec's own open issue says a select with no `selected` option has an empty
-    list as its page value, whatever its first option is. restore-values.html "a select without multiple selects the
-    first of its own options whose value was saved" and "controls that already have the saved value, and the page
-    value it was saved with, …", and saving.html "a select the user changed back to its first option is still
-    saved", restore into a select whose options are in another order, and rely on that. If the issue is settled the
-    other way, their second pages need a `selected` attribute story of their own.
+9. **Other ways to become saveable.** #late-controls queues the task when a control becomes saveable "because its form
+   owner changed or because it gained a name".
+
+   A control that becomes saveable another way, such as a password input whose type changes to text, or an
+   `autocomplete="off"` that is removed, queues none, and takes its entry only when some other control makes the task
+   run. Not tested either way.
+10. **A control whose task hasn't run when the form is saved.** "Save a draft", step 9, keeps a waiting entry only if
+    no saveable control has its name and index.
+
+    A control that has joined, but hasn't been given its value yet because the page was closed before the task ran (or
+    because of 9), is such a control and isn't changed, so its entry is left out of the new draft and the value is
+    lost. Not tested.
+11. **Depends on an open issue.**
+
+    The spec's own open issue says a select with no `selected` option has an empty list as its page value, whatever
+    its first option is. restore-values.html "a select without multiple selects the first of its own options whose
+    value was saved" and "controls that already have the saved value, and the page value it was saved with, …", and
+    saving.html "a select the user changed back to its first option is still saved", restore into a select whose
+    options are in another order, and rely on that.
+
+    If the issue is settled the other way, their second pages need a `selected` attribute story of their own.
 
 For the 2026-12-25 update, nine more were made for the new behavior. Each fails at least one of the new subtests:
 

@@ -1,18 +1,32 @@
 # Toggle buttons: requirements and tests
 
-Every testable requirement in the [Toggle Buttons spec](https://arronei.github.io/HTML-Additions/toggle-button/spec/), section by section, with the subtests
-that check it. It covers explicit "must" statements and the requirements that the spec states as plain declaratives:
-definitions, algorithm steps, the IDL, rendering, the accessibility mapping, and the notes that follow from them. Rows
-marked "Derived from HTML" follow from the definition of a toggle button and the HTML Standard. The introduction,
-"Changes to HTML", "For later", and "Alternate proposals" are not normative and have no rows, except the last row, TB-69. The open issues have none
-either: the tests check what the normative text says today, and a row that an open issue could change says so. TB-66 to TB-70 were added after the
-others, and stand where their section is.
+Every testable requirement in the [Toggle Buttons spec](https://arronei.github.io/HTML-Additions/toggle-button/spec/),
+section by section, with the subtests that check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input, or
-accessibility queries), **reftest**, **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" statements and the requirements that the spec states as plain declaratives: definitions,
+algorithm steps, the IDL, rendering, the accessibility mapping, and the notes that follow from them.
 
-Summary: 70 requirements. **63 covered**, **0 proxy**, **5 partly** (color, forced colors, and the exposed pressed
-state need a person), **0 gaps**, **2 untestable** (advice to authors).
+Rows marked "Derived from HTML" follow from the definition of a toggle button and the HTML Standard. The introduction,
+"Changes to HTML", "For later", and "Alternate proposals" are not normative and have no rows, except the last row,
+TB-69.
+
+The open issues have none either: the tests check what the normative text says today, and a row that an open issue
+could change says so. TB-66 to TB-70 were added after the others, and stand where their section is.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse and keyboard input, or accessibility queries)
+- **reftest**
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 70 requirements.
+
+- **63 covered**
+- **0 proxy**
+- **5 partly** (color, forced colors, and the exposed pressed state need a person)
+- **0 gaps**
+- **2 untestable** (advice to authors)
 
 Before this work there were 34 subtests, 1 of which, a listed guard, passed in a browser without the feature. Now there
 are 110: 104 in five testharness.js files and 6 reftests. The same guard is still the only one that passes without the feature.
@@ -42,7 +56,7 @@ Subtest names are quoted exactly.
 | TB-19 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | The step comes after the one that returns for a disabled button: the `disabled` attribute, or a disabled fieldset outside its first legend. | toggle.html: "a disabled button does not toggle, and an enabled one beside it does", "the user can't toggle a disabled button with the mouse or the keyboard", "a click event from script does not toggle a disabled button" | automated, testdriver | covered |
 | TB-66 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | And after the one that returns if the node document is not fully active: a button in a document with no window, or in that of a removed frame, doesn't toggle. | toggle.html: "a button in a document that has no window does not toggle", "a button in the document of a removed frame does not toggle" | automated | covered |
 | TB-20 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | For a toggle button the form owner steps are skipped, "and continue with the steps for `commandfor` and `popovertarget`", also without a type, where HTML returns. | toggle.html: "the command of a toggle button without a type fires in a form", "the popover of a toggle button without a type opens in a form" | automated | covered |
-| TB-21 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | A toggle button controls a built-in target if it has `popovertarget`, or `commandfor` and a `command` that is neither Custom nor Unknown. The attributes alone decide, whether or not the target exists. Such a button doesn't toggle and fires no events; what it controls works, and `pressed` is the page's. | toggle.html: "a button that controls a built-in target leaves pressed alone", "the attributes alone decide whether a button controls a built-in target", "a button that controls a built-in target keeps the state the page gave it" | automated | covered (see ambiguity 6) |
+| TB-21 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | A toggle button controls a built-in target if it has `popovertarget`, or `commandfor` and a `command` that is neither Custom nor Unknown.<br><br>The attributes alone decide, whether or not the target exists. Such a button doesn't toggle and fires no events; what it controls works, and `pressed` is the page's. | toggle.html: "a button that controls a built-in target leaves pressed alone", "the attributes alone decide whether a button controls a built-in target", "a button that controls a built-in target keeps the state the page gave it" | automated | covered (see ambiguity 6) |
 | TB-22 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | A button with a custom command, an unknown one, or no `commandfor` toggles. | toggle.html: "a custom command fires after the state has changed", "the attributes alone decide whether a button controls a built-in target" | automated | covered |
 | TB-23 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | Note: the change happens after `click`. A `click` listener sees the old state, `preventDefault()` anywhere on the path keeps it, and what a listener changes counts. | toggle.html: "the state changes after click, and canceling the click keeps it", "canceling the click anywhere on its path keeps the state", "what a click listener changes counts, because toggling comes after the click" | automated | covered |
 | TB-24 | [#toggling](https://arronei.github.io/HTML-Additions/toggle-button/spec/#toggling) | Note: no `input` or `change` when the page sets the attribute. | toggle.html: "no events fire when the page sets the state"; groups.html: "leaving a group keeps the state" | automated | covered |
@@ -94,10 +108,13 @@ Subtest names are quoted exactly.
 
 ## Subtests that pass in a browser without the feature
 
-One, listed in [baseline-passes.json](baseline-passes.json): accessibility.html "the role and the name are a button's",
-because a toggle button keeps the role and name of an ordinary one. `node tools/run-tests.mjs --baseline toggle-button`
-exits 0. The state is read through the `pressed` IDL attribute, which is undefined without the feature, so an assertion
-that a state does not change fails there too.
+One, listed in [baseline-passes.json](baseline-passes.json): accessibility.html "the role and the name are a
+button's", because a toggle button keeps the role and name of an ordinary one.
+
+`node tools/run-tests.mjs --baseline toggle-button` exits 0.
+
+The state is read through the `pressed` IDL attribute, which is undefined without the feature, so an assertion that a
+state does not change fails there too.
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -107,7 +124,7 @@ No existing subtest was renamed, and no expected value was changed, loosened, or
 | --- | --- | --- | --- |
 | All 34 | Many assertions had no message, or one that named no section. | Each says what the spec expects and names its section. The assertions are the same. | A failure should read as a to-do. |
 | accessibility.html "the three states look different" | A function of its own collected the computed styles. | It calls `look()` in resources/toggle.js, which collects the same properties with their names. | Two new subtests need it too. |
-| accessibility.html "the three states look different" (**open question to the owner**) | It asks for three different computed styles. | Unchanged. | It is stricter than the spec. The "must" in #rendering is that the states *look* different, and the default style sheet is "a sketch", so a browser that draws the states natively, with the same computed style, conforms and fails this subtest. The six reftests check the look itself. Should the subtest stay, go, or should the spec's style sheet become normative? |
+| accessibility.html "the three states look different" (**open question to the owner**) | It asks for three different computed styles. | Unchanged. | It is stricter than the spec.<br><br>The "must" in #rendering is that the states *look* different, and the default style sheet is "a sketch", so a browser that draws the states natively, with the same computed style, conforms and fails this subtest.<br><br>The six reftests check the look itself. Should the subtest stay, go, or should the spec's style sheet become normative? |
 | groups.html (file) | No testdriver.js, and an empty body. | It loads testdriver.js, and four buttons (`#parsed`) are in the page's markup. | For two new subtests: the Tab key, and the rule for markup while the page is parsed. No other subtest uses those buttons or their group. |
 
 ## Expected failures with the polyfill
@@ -128,11 +145,14 @@ impossible in script.
   polyfill's, which could move itself to the end.
 - toggle.html "a button that isn't connected toggles, and fires no events" and "a button in the document of a removed frame does not toggle" (which toggles it
   in the frame first): the clicks never reach the page's `window`. Wrapping `click()` would do it.
-- toggle.html "the command of a toggle button without a type fires in a form", "the popover of a toggle button without a type opens in a form", and
-  "the user can close a popover with the toggle button that opened it, without a type in a form";
-  forms.html "a toggle button with no type is not the default button" and "a toggle button is barred from constraint validation" (both listed before),
-  "a toggle button with no type is not a submit button anywhere", "the type IDL attribute of a toggle button with no type is "button"", and "a custom error on a toggle button does not block its
-  form": the browser takes the button for a submit button. The polyfill could give it `type="button"`, though the page would see that attribute.
+- toggle.html "the command of a toggle button without a type fires in a form", "the popover of a toggle button without
+  a type opens in a form", and "the user can close a popover with the toggle button that opened it, without a type in
+  a form"; forms.html "a toggle button with no type is not the default button" and "a toggle button is barred from
+  constraint validation" (both listed before), "a toggle button with no type is not a submit button anywhere", "the
+  type IDL attribute of a toggle button with no type is "button"", and "a custom error on a toggle button does not
+  block its form": the browser takes the button for a submit button.
+
+  The polyfill could give it `type="button"`, though the page would see that attribute.
 - forms.html "toggle buttons are submitted in tree order with the other controls" (listed before): the `formdata` listener appends at the end. It could rebuild the list in order.
 - groups.html "setting the content attribute releases the others at once" (listed before) and "a pressed button that joins a group gives way at once": a
   `MutationObserver` runs a microtask late. The methods that change attributes and the tree could be wrapped.
@@ -223,10 +243,12 @@ against every test. Each one fails at least one subtest that the model passes:
 | A button in a document that is not fully active toggles | 2 | toggle.html "a button in a document that has no window does not toggle" |
 | A button without a type does not count as the invoker of its popover, so a click on it dismisses the popover and shows it again | 1 | toggle.html "the user can close a popover with the toggle button that opened it, without a type in a form" |
 
-65 wrong implementations, all caught. The last 30 came from an independent review and from the changes to the spec that followed it; six of
-the review's weren't caught at first, and led to new subtests. Two of the others led to changes in the tests: ignoring a disabled fieldset wasn't caught at first
-(it takes a click event from script to see it), and a button without a type that still submits navigated the test page away and stopped the
-run (it is now a plain failure).
+65 wrong implementations, all caught. The last 30 came from an independent review and from the changes to the spec
+that followed it; six of the review's weren't caught at first, and led to new subtests.
+
+Two of the others led to changes in the tests: ignoring a disabled fieldset wasn't caught at first (it takes a click
+event from script to see it), and a button without a type that still submits navigated the test page away and stopped
+the run (it is now a plain failure).
 
 One more variant is right, and shows that the tests allow it: the model with the states drawn in another way, so that the computed style of the button is the
 same in all three. It fails only the model's one subtest and accessibility.html "the three states look different", which is in
@@ -234,27 +256,46 @@ same in all three. It fails only the model's one subtest and accessibility.html 
 
 ## Ambiguities
 
-Where the spec contradicts itself, is silent, or leaves something to the implementer. "Tested as written" means that a subtest follows
-the literal text and changes if the text does. **Owner** marks a question about what the feature should do, which only the spec owner
-can settle. The others have an answer that follows from the rest of the spec or from HTML, and need only wording.
+Where the spec contradicts itself, is silent, or leaves something to the implementer. "Tested as written" means that a
+subtest follows the literal text and changes if the text does.
 
-Numbers 1 to 5, 7, 17, and most of 13 are settled: the spec now gives the order of a reset, says what happens when several buttons join at the same time and when `pressed` is
-set on a pressed button, puts the new step after the one for a document that isn't fully active, fires no events at a button that isn't connected, lists the changes
-to the steps for the target popover and to the note on submission, and says that a button whose command has a pressed state of its own exposes that one (7, decided by the
-editor on 2026-12-23). A reset handles the pressed ones in tree order (17), so of two in one group the last stays pressed. The others keep their numbers.
+**Owner** marks a question about what the feature should do, which only the spec owner can settle. The others have an
+answer that follows from the rest of the spec or from HTML, and need only wording.
 
-6. **Buttons that do nothing** (**Owner**). The attributes alone decide that a button controls a built-in target. So a button whose `popovertarget` or `commandfor`
-   matches nothing, whose command its target doesn't support (`close` on a `div`), or that has both a custom command and
-   `popovertarget`, neither toggles nor controls anything built in. Tested as written, except for the unsupported command. Recommended: keep it, because the page would otherwise change with
-   the order in which it is built, and say so in a note.
-8. **The default look** (**Owner**; also an open issue). The "must" asks for a difference without color, also in forced colors. The sketch does that barely for
-   pressed: in forced colors the background is lost, and what is left is an inset border 2 pixels wide, whose sides differ only in lightness. In a dark color scheme
-   white text on the tint has a contrast of about 3.2:1 in Chromium, under the 4.5:1 that WCAG asks for. Also, HTML gives buttons `appearance: auto`, and an engine that draws them natively may
-   ignore the border and background of its own style sheet (Chromium does), so these rules alone can draw nothing.
-   Recommended: say that the states must be visible with the native appearance too, and add a mark that survives forced colors, such as `outline: 2px solid; outline-offset: -4px`.
-   On a disabled button in Chromium, the sketch's mixed state differs from not pressed only in a pale dashed border.
-   The reftests ask only for a visible difference, whatever makes it. The existing subtest "the three states look different" asks for more: a difference in the
-   computed style (see [the approval table](#changes-to-existing-subtests-needs-owner-approval)).
+Numbers 1 to 5, 7, 17, and most of 13 are settled: the spec now gives the order of a reset, says what happens when
+several buttons join at the same time and when `pressed` is set on a pressed button, puts the new step after the one
+for a document that isn't fully active, fires no events at a button that isn't connected, lists the changes to the
+steps for the target popover and to the note on submission, and says that a button whose command has a pressed state
+of its own exposes that one (7, decided by the editor on 2026-12-23).
+
+A reset handles the pressed ones in tree order (17), so of two in one group the last stays pressed. The others keep
+their numbers.
+
+6. **Buttons that do nothing** (**Owner**). The attributes alone decide that a button controls a built-in target.
+
+   So a button whose `popovertarget` or `commandfor` matches nothing, whose command its target doesn't support
+   (`close` on a `div`), or that has both a custom command and `popovertarget`, neither toggles nor controls anything
+   built in. Tested as written, except for the unsupported command.
+
+   Recommended: keep it, because the page would otherwise change with the order in which it is built, and say so in a
+   note.
+8. **The default look** (**Owner**; also an open issue). The "must" asks for a difference without color, also in
+   forced colors. The sketch does that barely for pressed: in forced colors the background is lost, and what is left
+   is an inset border 2 pixels wide, whose sides differ only in lightness.
+
+   In a dark color scheme white text on the tint has a contrast of about 3.2:1 in Chromium, under the 4.5:1 that WCAG
+   asks for.
+
+   Also, HTML gives buttons `appearance: auto`, and an engine that draws them natively may ignore the border and
+   background of its own style sheet (Chromium does), so these rules alone can draw nothing.
+
+   Recommended: say that the states must be visible with the native appearance too, and add a mark that survives
+   forced colors, such as `outline: 2px solid; outline-offset: -4px`. On a disabled button in Chromium, the sketch's
+   mixed state differs from not pressed only in a pale dashed border.
+
+   The reftests ask only for a visible difference, whatever makes it. The existing subtest "the three states look
+   different" asks for more: a difference in the computed style (see [the approval
+   table](#changes-to-existing-subtests-needs-owner-approval)).
 9. **`role` on a toggle button.** The mapping gives it the `button` role. With `role="switch"`, `menuitemcheckbox`, or `tab`, which [ARIA in HTML](https://w3c.github.io/html-aria/#el-button) allows on a
    `button`, `aria-pressed` doesn't apply. Recommended: "The state is exposed only while the element's computed role is `button`; with another role, the
    author's ARIA attributes give the state." Not tested.
@@ -270,6 +311,9 @@ editor on 2026-12-23). A reset handles the pressed ones in tree order (17), so o
     buttons in #the-toggle-attribute. Not tested.
 14. **An empty `togglegroup`.** "Its value is any text", but an empty one names no group. Recommended for authors: "If present, it must not be empty", as for the `name` of `details`.
 15. **Restoring state** (**Owner**; an open issue). Whether a reload or going back brings the state back. Not tested.
-16. **Toggle and switch.** The two proposals don't contradict each other. They differ on purpose in one way that could surprise: a `click` listener sees the
-    old state on a toggle button, and the new one on a switch and a checkbox. The Abstract here says that the `switch` attribute for checkboxes "already covers" switches,
-    while #alt-switch says what it leaves out. Recommended for the Abstract: "because the `switch` attribute proposed for HTML checkboxes, and The Switch Element, are about those".
+16. **Toggle and switch.** The two proposals don't contradict each other. They differ on purpose in one way that could
+    surprise: a `click` listener sees the old state on a toggle button, and the new one on a switch and a checkbox.
+
+    The Abstract here says that the `switch` attribute for checkboxes "already covers" switches, while #alt-switch
+    says what it leaves out. Recommended for the Abstract: "because the `switch` attribute proposed for HTML
+    checkboxes, and The Switch Element, are about those".

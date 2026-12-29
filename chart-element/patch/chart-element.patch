@@ -1,7 +1,7 @@
-From 441a04d77bdd7a49ed6f134ee32d2d902f329fa5 Mon Sep 17 00:00:00 2001
+From adcdf12a2527c672ed00feee6142053fc23e8120 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:35:27 -0800
-Subject: [PATCH] [Project Incubator] The chart element
+Subject: [PATCH] [WPI] The chart element
 
 Adds the chart, series, and axis elements from the HTML Additions proposal
 (https://arronei.github.io/HTML-Additions/chart-element/spec/), gated on the
@@ -10,14 +10,14 @@ ChartLayoutAlgorithm lay out bar, line, area, and pie charts; ChartPainter
 draws the axes, series, and legend; drawn points get keyboard navigation and
 graphics-* accessibility roles. Tests are in wpt_internal/chart-element.
 
-Not upstreamed: an experiment published by Project Incubator.
+Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 ---
  chrome/browser/about_flags.cc                 |    3 +
  chrome/browser/flag-metadata.json             |    7 +
  chrome/browser/flag_descriptions.h            |    6 +
  .../renderer/bindings/generated_in_core.gni   |    6 +
  .../blink/renderer/bindings/idl_in_core.gni   |    3 +
- .../renderer/core/css/css_properties.json5    |    5 +
+ .../renderer/core/css/css_properties.json5    |    8 +
  .../core/css/resolver/style_adjuster.cc       |   88 +-
  .../blink/renderer/core/css/style_engine.cc   |    6 +-
  .../blink/renderer/core/dom/container_node.cc |    7 +
@@ -123,7 +123,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../chart-element/resources/reftest.js        |   39 +
  .../wpt_internal/chart-element/ua-styles.html |  204 ++++
  tools/metrics/histograms/enums.xml            |    2 +
- 111 files changed, 8320 insertions(+), 21 deletions(-)
+ 111 files changed, 8323 insertions(+), 21 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.cc
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.h
  create mode 100644 third_party/blink/renderer/core/html/html_axis_element.idl
@@ -218,7 +218,7 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index 0fdfe4ba40fcf..d59d9c81caed5 100644
+index 0fdfe4ba40fcf..1a2e12d59367a 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
 @@ -4163,6 +4163,13 @@
@@ -228,7 +228,7 @@ index 0fdfe4ba40fcf..d59d9c81caed5 100644
 +  {
 +    "name": "enable-html-additions",
 +    "owners": [ "//third_party/blink/renderer/OWNERS" ],
-+    // Project Incubator: turns on the HTML Additions proposals patched into
++    // WPI: turns on the HTML Additions proposals patched into
 +    // this build. Never upstreamed, so it doesn't expire.
 +    "expiry_milestone": -1
 +  },
@@ -236,7 +236,7 @@ index 0fdfe4ba40fcf..d59d9c81caed5 100644
      "name": "enable-http-headers-injection",
      "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 47919e80f5d33..393be8af0f3fd 100644
+index 47919e80f5d33..7d8b98e64047e 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
 @@ -2684,6 +2684,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
@@ -246,7 +246,7 @@ index 47919e80f5d33..393be8af0f3fd 100644
 +inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
 +inline constexpr char kHTMLAdditionsDescription[] =
 +    "Turns on the HTML Additions proposals patched into this build: new HTML "
-+    "elements and attributes being explored by Project Incubator. See "
++    "elements and attributes being explored by Web Platform Incubator. See "
 +    "https://arronei.github.io/HTML-Additions/";
 +
  inline constexpr char
@@ -309,14 +309,19 @@ index 4dbd2026e3a8c..b5185f27496a9 100644
    "//third_party/blink/renderer/core/html/html_source_element.idl",
    "//third_party/blink/renderer/core/html/html_span_element.idl",
 diff --git a/third_party/blink/renderer/core/css/css_properties.json5 b/third_party/blink/renderer/core/css/css_properties.json5
-index 7c959982fd074..dc7891bf2318b 100644
+index 7c959982fd074..c60bb2563483d 100644
 --- a/third_party/blink/renderer/core/css/css_properties.json5
 +++ b/third_party/blink/renderer/core/css/css_properties.json5
-@@ -3083,6 +3083,11 @@
+@@ -3081,8 +3081,16 @@
+       property_methods: ["CSSValueFromComputedStyleInternal"],
+       independent: true,
        inherited: true,
++      // WPI: the logical values take 2 more bits, so it isn't kept in
++      // ComputedStyleBase itself, which has 2 bits left.
++      field_group: "*",
        field_template: "keyword",
        keywords: ["top", "bottom"],
-+      // Project Incubator: the logical values place a chart's legend.
++      // WPI: the logical values place a chart's legend.
 +      // https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-position
 +      runtime_enabled_keywords: {
 +        ChartElement: ["block-start", "block-end", "inline-start", "inline-end"],
@@ -325,7 +330,7 @@ index 7c959982fd074..dc7891bf2318b 100644
        default_value: "top",
        invalidate: ["layout", "paint"],
 diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-index 1ec7400d46712..67b24fc68e89b 100644
+index 1ec7400d46712..39d2ec9748213 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 +++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 @@ -59,6 +59,7 @@
@@ -352,7 +357,7 @@ index 1ec7400d46712..67b24fc68e89b 100644
    }
  }
  
-+// Project Incubator: the chart layout places a chart's parts, whatever their
++// WPI: the chart layout places a chart's parts, whatever their
 +// display, position, float, and clip-path.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#marks
 +static void AdjustStyleForChartPart(ComputedStyleBuilder& builder,
@@ -444,7 +449,7 @@ index 1ec7400d46712..67b24fc68e89b 100644
      return {ElementType::kIsNotElement};
    }
  
-+  // Project Incubator: the adjusted style of a chart's parts depends on the
++  // WPI: the adjusted style of a chart's parts depends on the
 +  // chart.
 +  if (RuntimeEnabledFeatures::ChartElementEnabled() &&
 +      HTMLChartElement::IsAdjustedByChart(element)) [[unlikely]] {
@@ -475,7 +480,7 @@ index 1ec7400d46712..67b24fc68e89b 100644
      case ElementType::kHTMLSourceElement:
      case ElementType::kHTMLSpanElement:
 diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
-index 6ddb9b383ea31..3c954adaa444d 100644
+index 6ddb9b383ea31..1762cb3d90938 100644
 --- a/third_party/blink/renderer/core/css/style_engine.cc
 +++ b/third_party/blink/renderer/core/css/style_engine.cc
 @@ -109,6 +109,7 @@
@@ -491,7 +496,7 @@ index 6ddb9b383ea31..3c954adaa444d 100644
  
    DCHECK(container.NeedsReattachLayoutTree());
 -  DCHECK(CountersChanged() || DynamicTo<HTMLFieldSetElement>(container));
-+  // Project Incubator: a chart that is a size container is marked in
++  // WPI: a chart that is a size container is marked in
 +  // HTMLChartElement::DidRecalcStyle when its parts change, as a fieldset is.
 +  DCHECK(CountersChanged() || DynamicTo<HTMLFieldSetElement>(container) ||
 +         IsA<HTMLChartElement>(container));
@@ -499,7 +504,7 @@ index 6ddb9b383ea31..3c954adaa444d 100644
    ScriptForbiddenScope forbid_script;
    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc;
 diff --git a/third_party/blink/renderer/core/dom/container_node.cc b/third_party/blink/renderer/core/dom/container_node.cc
-index 74d1341d5f26b..72ace0c667753 100644
+index 74d1341d5f26b..1e535241c7b81 100644
 --- a/third_party/blink/renderer/core/dom/container_node.cc
 +++ b/third_party/blink/renderer/core/dom/container_node.cc
 @@ -68,6 +68,7 @@
@@ -514,7 +519,7 @@ index 74d1341d5f26b..72ace0c667753 100644
      return;
    }
  
-+  // Project Incubator: a chart is drawn from its children, the children of its
++  // WPI: a chart is drawn from its children, the children of its
 +  // series, and the text of its points.
 +  if (RuntimeEnabledFeatures::ChartElementEnabled()) [[unlikely]] {
 +    HTMLChartElement::ChildrenChangedInDocument(*this, change);
@@ -555,7 +560,7 @@ index 4f06276fb30f3..9ca03691ee446 100644
    "html_slot_element.h",
    "html_source_element.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/html_legend_element.cc b/third_party/blink/renderer/core/html/forms/html_legend_element.cc
-index 9c9aa80387527..4ce90ab5c2e44 100644
+index 9c9aa80387527..c7622d6ebb2f2 100644
 --- a/third_party/blink/renderer/core/html/forms/html_legend_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_legend_element.cc
 @@ -29,7 +29,9 @@
@@ -572,7 +577,7 @@ index 9c9aa80387527..4ce90ab5c2e44 100644
    if (should_count)
      UseCounter::Count(GetDocument(), WebFeature::kTextAlignSpecifiedToLegend);
  
-+  // Project Incubator: a chart's legend draws its entries, and not its own
++  // WPI: a chart's legend draws its entries, and not its own
 +  // children.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-rendering
 +  if (RuntimeEnabledFeatures::ChartElementEnabled() &&
@@ -604,7 +609,7 @@ index 8d8520308276f..865ad0e4f4ad6 100644
      "step",
 diff --git a/third_party/blink/renderer/core/html/html_axis_element.cc b/third_party/blink/renderer/core/html/html_axis_element.cc
 new file mode 100644
-index 0000000000000..6a01ce5123f94
+index 0000000000000..b3cb9086dd5fa
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_axis_element.cc
 @@ -0,0 +1,36 @@
@@ -621,7 +626,7 @@ index 0000000000000..6a01ce5123f94
 +
 +namespace blink {
 +
-+// Project Incubator: the <axis> element.
++// WPI: the <axis> element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#the-axis-element
 +HTMLAxisElement::HTMLAxisElement(Document& document)
 +    : HTMLElement(html_names::kAxisTag, document) {}
@@ -646,7 +651,7 @@ index 0000000000000..6a01ce5123f94
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_axis_element.h b/third_party/blink/renderer/core/html/html_axis_element.h
 new file mode 100644
-index 0000000000000..8b5962f79891b
+index 0000000000000..448f6c51f28b3
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_axis_element.h
 @@ -0,0 +1,35 @@
@@ -662,7 +667,7 @@ index 0000000000000..8b5962f79891b
 +
 +namespace blink {
 +
-+// Project Incubator: the <axis> element of the chart element proposal.
++// WPI: the <axis> element of the chart element proposal.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#the-axis-element
 +class CORE_EXPORT HTMLAxisElement final : public HTMLElement {
 +  DEFINE_WRAPPERTYPEINFO();
@@ -687,7 +692,7 @@ index 0000000000000..8b5962f79891b
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_AXIS_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/html_axis_element.idl b/third_party/blink/renderer/core/html/html_axis_element.idl
 new file mode 100644
-index 0000000000000..53b7ac1108a65
+index 0000000000000..c2a2f756d757f
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_axis_element.idl
 @@ -0,0 +1,14 @@
@@ -695,7 +700,7 @@ index 0000000000000..53b7ac1108a65
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
-+// Project Incubator: the chart element.
++// WPI: the chart element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#dom-interface
 +[
 +    Exposed=Window,
@@ -707,7 +712,7 @@ index 0000000000000..53b7ac1108a65
 +};
 diff --git a/third_party/blink/renderer/core/html/html_chart_element.cc b/third_party/blink/renderer/core/html/html_chart_element.cc
 new file mode 100644
-index 0000000000000..6cfe646522723
+index 0000000000000..2bfec64814bdb
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_chart_element.cc
 @@ -0,0 +1,708 @@
@@ -811,7 +816,7 @@ index 0000000000000..6cfe646522723
 +  visitor->Trace(point_index_);
 +}
 +
-+// Project Incubator: the <chart> element.
++// WPI: the <chart> element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#the-chart-element
 +HTMLChartElement::HTMLChartElement(Document& document)
 +    : HTMLElement(html_names::kChartTag, document) {
@@ -1421,7 +1426,7 @@ index 0000000000000..6cfe646522723
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_chart_element.h b/third_party/blink/renderer/core/html/html_chart_element.h
 new file mode 100644
-index 0000000000000..6733325455d45
+index 0000000000000..fb9be86f78350
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_chart_element.h
 @@ -0,0 +1,157 @@
@@ -1444,7 +1449,7 @@ index 0000000000000..6733325455d45
 +class HTMLDataElement;
 +class KeyboardEvent;
 +
-+// Project Incubator: the chart element.
++// WPI: the chart element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/
 +enum class ChartType { kBar, kLine, kArea, kPie };
 +
@@ -1584,7 +1589,7 @@ index 0000000000000..6733325455d45
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_CHART_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/html_chart_element.idl b/third_party/blink/renderer/core/html/html_chart_element.idl
 new file mode 100644
-index 0000000000000..54e730fa38c41
+index 0000000000000..91a8b17b8ae25
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_chart_element.idl
 @@ -0,0 +1,16 @@
@@ -1592,7 +1597,7 @@ index 0000000000000..54e730fa38c41
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
-+// Project Incubator: the chart element.
++// WPI: the chart element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#dom-interface
 +[
 +    Exposed=Window,
@@ -1663,7 +1668,7 @@ index 8f7cf3cc35cab..754b97bc10f39 100644
 +
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_data_element.h b/third_party/blink/renderer/core/html/html_data_element.h
-index bfd407bc85570..d85d7bcf193b3 100644
+index bfd407bc85570..59a971e109747 100644
 --- a/third_party/blink/renderer/core/html/html_data_element.h
 +++ b/third_party/blink/renderer/core/html/html_data_element.h
 @@ -19,6 +19,14 @@ class CORE_EXPORT HTMLDataElement final : public HTMLElement {
@@ -1672,7 +1677,7 @@ index bfd407bc85570..d85d7bcf193b3 100644
    }
 +
 + private:
-+  // Project Incubator: a drawn point of a chart is focusable, and only the
++  // WPI: a drawn point of a chart is focusable, and only the
 +  // chart's active point is in the sequential focus navigation order.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#keyboard
 +  void AttributeChanged(const AttributeModificationParams&) override;
@@ -1683,7 +1688,7 @@ index bfd407bc85570..d85d7bcf193b3 100644
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_series_element.cc b/third_party/blink/renderer/core/html/html_series_element.cc
 new file mode 100644
-index 0000000000000..462f3cfc9f3cd
+index 0000000000000..bd8a193341094
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_series_element.cc
 @@ -0,0 +1,30 @@
@@ -1699,7 +1704,7 @@ index 0000000000000..462f3cfc9f3cd
 +
 +namespace blink {
 +
-+// Project Incubator: the <series> element.
++// WPI: the <series> element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#the-series-element
 +HTMLSeriesElement::HTMLSeriesElement(Document& document)
 +    : HTMLElement(html_names::kSeriesTag, document) {}
@@ -1719,7 +1724,7 @@ index 0000000000000..462f3cfc9f3cd
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/html_series_element.h b/third_party/blink/renderer/core/html/html_series_element.h
 new file mode 100644
-index 0000000000000..23eff63980cb0
+index 0000000000000..9e8faa51e746b
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_series_element.h
 @@ -0,0 +1,31 @@
@@ -1735,7 +1740,7 @@ index 0000000000000..23eff63980cb0
 +
 +namespace blink {
 +
-+// Project Incubator: the <series> element of the chart element proposal.
++// WPI: the <series> element of the chart element proposal.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#the-series-element
 +class CORE_EXPORT HTMLSeriesElement final : public HTMLElement {
 +  DEFINE_WRAPPERTYPEINFO();
@@ -1756,7 +1761,7 @@ index 0000000000000..23eff63980cb0
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_SERIES_ELEMENT_H_
 diff --git a/third_party/blink/renderer/core/html/html_series_element.idl b/third_party/blink/renderer/core/html/html_series_element.idl
 new file mode 100644
-index 0000000000000..fd9ed8ea1df6e
+index 0000000000000..0ef1bd066bc54
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/html_series_element.idl
 @@ -0,0 +1,14 @@
@@ -1764,7 +1769,7 @@ index 0000000000000..fd9ed8ea1df6e
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
-+// Project Incubator: the chart element.
++// WPI: the chart element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#dom-interface
 +[
 +    Exposed=Window,
@@ -1775,14 +1780,14 @@ index 0000000000000..fd9ed8ea1df6e
 +    [CEReactions, Reflect] attribute DOMString name;
 +};
 diff --git a/third_party/blink/renderer/core/html/html_tag_names.json5 b/third_party/blink/renderer/core/html/html_tag_names.json5
-index 93ddab877bd76..f0974c3b696b2 100644
+index 93ddab877bd76..e25bd4cc1d19c 100644
 --- a/third_party/blink/renderer/core/html/html_tag_names.json5
 +++ b/third_party/blink/renderer/core/html/html_tag_names.json5
 @@ -53,6 +53,13 @@
        name: "audio",
        interfaceHeaderDir: "third_party/blink/renderer/core/html/media",
      },
-+    // Project Incubator: the chart element.
++    // WPI: the chart element.
 +    // https://arronei.github.io/HTML-Additions/chart-element/spec/
 +    {
 +      name: "axis",
@@ -1796,7 +1801,7 @@ index 93ddab877bd76..f0974c3b696b2 100644
        name: "center",
        interfaceName: "HTMLElement",
      },
-+    // Project Incubator: the chart element.
++    // WPI: the chart element.
 +    // https://arronei.github.io/HTML-Additions/chart-element/spec/
 +    {
 +      name: "chart",
@@ -1810,7 +1815,7 @@ index 93ddab877bd76..f0974c3b696b2 100644
        interfaceName: "HTMLSelectedContentElement",
        interfaceHeaderDir: "third_party/blink/renderer/core/html/forms",
      },
-+    // Project Incubator: the chart element.
++    // WPI: the chart element.
 +    // https://arronei.github.io/HTML-Additions/chart-element/spec/
 +    {
 +      name: "series",
@@ -1821,7 +1826,7 @@ index 93ddab877bd76..f0974c3b696b2 100644
        name: "slot",
        interfaceName: "HTMLSlotElement",
 diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
-index 6f55ebc509b38..4498695dbee87 100644
+index 6f55ebc509b38..0a46b0d3a3045 100644
 --- a/third_party/blink/renderer/core/html/keywords.json5
 +++ b/third_party/blink/renderer/core/html/keywords.json5
 @@ -295,5 +295,14 @@
@@ -1829,7 +1834,7 @@ index 6f55ebc509b38..4498695dbee87 100644
      "drawable",
      "fallback",
 +
-+    // Project Incubator: values of the type attribute for <chart> and <axis>.
++    // WPI: values of the type attribute for <chart> and <axis>.
 +    // https://arronei.github.io/HTML-Additions/chart-element/spec/
 +    "pie",
 +    "line",
@@ -1840,7 +1845,7 @@ index 6f55ebc509b38..4498695dbee87 100644
    ],
  }
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0de5c4..be4707169ee9f 100644
+index 222825f0de5c4..41a87b82c92a7 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -2991,3 +2991,44 @@ select optgroup optgroup {
@@ -1848,7 +1853,7 @@ index 222825f0de5c4..be4707169ee9f 100644
    }
  }
 +
-+/* Project Incubator: the chart element.
++/* WPI: the chart element.
 + * https://arronei.github.io/HTML-Additions/chart-element/spec/#user-agent-styles
 + * The spec's style sheet starts with @namespace "http://www.w3.org/1999/xhtml";
 + * which the @namespace at the top of this file already declares. An @namespace
@@ -2950,7 +2955,7 @@ index 0000000000000..4fa72cb373928
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/layout/chart_layout_algorithm.h b/third_party/blink/renderer/core/layout/chart_layout_algorithm.h
 new file mode 100644
-index 0000000000000..f70f161886c51
+index 0000000000000..469fa9060dc23
 --- /dev/null
 +++ b/third_party/blink/renderer/core/layout/chart_layout_algorithm.h
 @@ -0,0 +1,74 @@
@@ -2975,7 +2980,7 @@ index 0000000000000..f70f161886c51
 +class ChartModel;
 +class Element;
 +
-+// Project Incubator: the chart layout, which lays out the children of a
++// WPI: the chart layout, which lays out the children of a
 +// <chart> element: its caption, its legend, its axis titles, and the marks of
 +// its drawn points. It also works out the axes, gridlines, labels, lines,
 +// regions, and legend entries that LayoutChart's painter draws.
@@ -3029,7 +3034,7 @@ index 0000000000000..f70f161886c51
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_LAYOUT_CHART_LAYOUT_ALGORITHM_H_
 diff --git a/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc b/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc
-index e90c65f646e15..e068b5345d695 100644
+index e90c65f646e15..c016e95c8e0da 100644
 --- a/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc
 +++ b/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc
 @@ -28,6 +28,7 @@
@@ -3052,7 +3057,7 @@ index e90c65f646e15..e068b5345d695 100644
              std::move(current_gap_data)));
    }
  
-+  // Project Incubator: a chart's mark puts its contents at its label anchor.
++  // WPI: a chart's mark puts its contents at its label anchor.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#point-text
 +  if (RuntimeEnabledFeatures::ChartElementEnabled()) [[unlikely]] {
 +    const LayoutObject* parent = Node().GetLayoutBox()->Parent();
@@ -3066,14 +3071,14 @@ index e90c65f646e15..e068b5345d695 100644
    freeze_scrollbars.reset();
  
 diff --git a/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc b/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
-index 4b022520038b2..925ddb36adef3 100644
+index 4b022520038b2..8b027d661e1cc 100644
 --- a/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
 +++ b/third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
 @@ -36,6 +36,14 @@ bool LayoutBlockFlow::CreatesNewFormattingContext() const {
      return true;
    }
  
-+  // Project Incubator: ChartLayoutAlgorithm lays out each part of a chart (its
++  // WPI: ChartLayoutAlgorithm lays out each part of a chart (its
 +  // caption, legend and axes) on its own, as a new formatting context.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#layout
 +  if (RuntimeEnabledFeatures::ChartElementEnabled() && Parent() &&
@@ -3085,7 +3090,7 @@ index 4b022520038b2..925ddb36adef3 100644
    // All values other than normal force the block container to establish an
    // independent formatting context.
 diff --git a/third_party/blink/renderer/core/layout/layout_box.cc b/third_party/blink/renderer/core/layout/layout_box.cc
-index 90f24e9ea4e81..b05aef6e0e85d 100644
+index 90f24e9ea4e81..5ae95e1bc17b5 100644
 --- a/third_party/blink/renderer/core/layout/layout_box.cc
 +++ b/third_party/blink/renderer/core/layout/layout_box.cc
 @@ -3559,7 +3559,9 @@ bool LayoutBox::IsMonolithic() const {
@@ -3094,14 +3099,14 @@ index 90f24e9ea4e81..b05aef6e0e85d 100644
        ShouldApplySizeContainment() || IsFrameSet() || Style().HasLineClamp() ||
 -      IsScrollMarkerGroup()) {
 +      IsScrollMarkerGroup() ||
-+      // Project Incubator: the chart layout doesn't fragment.
++      // WPI: the chart layout doesn't fragment.
 +      IsChart()) {
      return true;
    }
  
 diff --git a/third_party/blink/renderer/core/layout/layout_chart.cc b/third_party/blink/renderer/core/layout/layout_chart.cc
 new file mode 100644
-index 0000000000000..040fad3518052
+index 0000000000000..e87398c93c605
 --- /dev/null
 +++ b/third_party/blink/renderer/core/layout/layout_chart.cc
 @@ -0,0 +1,183 @@
@@ -3137,7 +3142,7 @@ index 0000000000000..040fad3518052
 +  visitor->Trace(legend_sources);
 +}
 +
-+// Project Incubator: the box of the chart element.
++// WPI: the box of the chart element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#rendering
 +LayoutChart::LayoutChart(Element* element) : LayoutBlock(element) {
 +  DCHECK(IsA<HTMLChartElement>(element));
@@ -3454,14 +3459,14 @@ index 0000000000000..696b3c586ec9c
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_LAYOUT_LAYOUT_CHART_H_
 diff --git a/third_party/blink/renderer/core/layout/layout_object.h b/third_party/blink/renderer/core/layout/layout_object.h
-index 64aeedee62ab6..1d7855f807789 100644
+index 64aeedee62ab6..3613f6e02a3d8 100644
 --- a/third_party/blink/renderer/core/layout/layout_object.h
 +++ b/third_party/blink/renderer/core/layout/layout_object.h
 @@ -921,6 +921,11 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
      NOT_DESTROYED();
      return false;
    }
-+  // Project Incubator: the box of a <chart> element.
++  // WPI: the box of a <chart> element.
 +  virtual bool IsChart() const {
 +    NOT_DESTROYED();
 +    return false;
@@ -3571,7 +3576,7 @@ index 6235c186708e9..0f497c95790fd 100644
      }
    }
 diff --git a/third_party/blink/renderer/core/paint/box_fragment_painter.cc b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
-index 0785a5d83602b..70005a605957c 100644
+index 0785a5d83602b..25c107c44917d 100644
 --- a/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 +++ b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 @@ -32,6 +32,7 @@
@@ -3599,7 +3604,7 @@ index 0785a5d83602b..70005a605957c 100644
      if (is_visible) {
        PaintBoxDecorationBackground(paint_info, paint_offset,
                                     suppress_box_decoration_background);
-+      // Project Incubator: a chart's gridlines and series paint below its
++      // WPI: a chart's gridlines and series paint below its
 +      // marks, once, in the space its marks paint in. A scroll container gets
 +      // this call twice (border box space, then contents space), and one
 +      // display item can't be recorded twice.
@@ -3637,7 +3642,7 @@ index 0785a5d83602b..70005a605957c 100644
 -        if (hit_test.AddNodeToResult(fragment.NodeForHitTest(), &box_fragment_,
 -                                     bounds_rect, physical_offset))
 +        Node* node = fragment.NodeForHitTest();
-+        // Project Incubator: a series' line or region targets the series.
++        // WPI: a series' line or region targets the series.
 +        // https://arronei.github.io/HTML-Additions/chart-element/spec/#hit-testing
 +        if (const auto* chart =
 +                DynamicTo<LayoutChart>(fragment.GetLayoutObject()))
@@ -3871,7 +3876,7 @@ index 0000000000000..ce820b40d6e1f
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/paint/chart_painter.h b/third_party/blink/renderer/core/paint/chart_painter.h
 new file mode 100644
-index 0000000000000..f1e005c0a6789
+index 0000000000000..0be07d39c3674
 --- /dev/null
 +++ b/third_party/blink/renderer/core/paint/chart_painter.h
 @@ -0,0 +1,40 @@
@@ -3891,7 +3896,7 @@ index 0000000000000..f1e005c0a6789
 +class PhysicalBoxFragment;
 +struct PaintInfo;
 +
-+// Project Incubator: paints the parts of a chart that have no element.
++// WPI: paints the parts of a chart that have no element.
 +// https://arronei.github.io/HTML-Additions/chart-element/spec/#series-painting
 +class ChartPainter {
 +  STACK_ALLOCATED();
@@ -3916,7 +3921,7 @@ index 0000000000000..f1e005c0a6789
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_PAINT_CHART_PAINTER_H_
 diff --git a/third_party/blink/renderer/core/paint/clip_path_clipper.cc b/third_party/blink/renderer/core/paint/clip_path_clipper.cc
-index 66a77c2d2d37c..b014e044590e7 100644
+index 66a77c2d2d37c..179a507ec50a2 100644
 --- a/third_party/blink/renderer/core/paint/clip_path_clipper.cc
 +++ b/third_party/blink/renderer/core/paint/clip_path_clipper.cc
 @@ -9,6 +9,7 @@
@@ -3931,7 +3936,7 @@ index 66a77c2d2d37c..b014e044590e7 100644
  static Path GetPathWithObjectZoom(const ShapeClipPathOperation& shape,
                                    const gfx::RectF& reference_box,
                                    const LayoutObject& reference_box_object) {
-+  // Project Incubator: the marks of a pie chart are clipped to their wedges.
++  // WPI: the marks of a pie chart are clipped to their wedges.
 +  // The style adjuster gives them a circle, which this replaces.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#pie-marks
 +  if (RuntimeEnabledFeatures::ChartElementEnabled()) [[unlikely]] {
@@ -3944,7 +3949,7 @@ index 66a77c2d2d37c..b014e044590e7 100644
        ClipPathClipper::UsesZoomedReferenceBox(reference_box_object);
    float zoom = reference_box_object.Style().EffectiveZoom();
 diff --git a/third_party/blink/renderer/core/style/computed_style.h b/third_party/blink/renderer/core/style/computed_style.h
-index 71326510e921e..24f5ad4a03b9d 100644
+index 71326510e921e..0d12832387115 100644
 --- a/third_party/blink/renderer/core/style/computed_style.h
 +++ b/third_party/blink/renderer/core/style/computed_style.h
 @@ -1801,6 +1801,15 @@ class ComputedStyle final : public ComputedStyleBase {
@@ -3952,7 +3957,7 @@ index 71326510e921e..24f5ad4a03b9d 100644
    }
    bool IsDisplayInlineType() const { return IsDisplayInlineType(Display()); }
 +
-+  // Project Incubator: caption-side also takes the logical values for the
++  // WPI: caption-side also takes the logical values for the
 +  // chart element's legend. A table caption is at the block-end edge for
 +  // bottom and block-end, and at the block-start edge otherwise.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#legend-position
@@ -3964,7 +3969,7 @@ index 71326510e921e..24f5ad4a03b9d 100644
      return IsNonAtomicInlineDisplayType(Display());
    }
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 22c269d932271..4de76e60f218d 100644
+index 22c269d932271..ceda6917afb37 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 @@ -106,6 +106,7 @@
@@ -3979,7 +3984,7 @@ index 22c269d932271..4de76e60f218d 100644
      return kIncludeObject;
    }
  
-+  // Project Incubator: a series is display: contents, so it has no box, which
++  // WPI: a series is display: contents, so it has no box, which
 +  // would leave it out below.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#a11y
 +  if (RuntimeEnabledFeatures::ChartElementEnabled() &&
@@ -3994,7 +3999,7 @@ index 22c269d932271..4de76e60f218d 100644
      return ax::mojom::blink::Role::kListItem;
    }
  
-+  // Project Incubator: a chart is a graphics document, its series graphics
++  // WPI: a chart is a graphics document, its series graphics
 +  // objects, and its drawn points graphics symbols.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#a11y
 +  if (RuntimeEnabledFeatures::ChartElementEnabled()) [[unlikely]] {
@@ -4019,7 +4024,7 @@ index 22c269d932271..4de76e60f218d 100644
      }
    }
  
-+  // Project Incubator: a chart is named by its caption, a series by its name
++  // WPI: a chart is named by its caption, a series by its name
 +  // attribute, and a drawn point by its series, name, and value.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#a11y
 +  if (RuntimeEnabledFeatures::ChartElementEnabled()) [[unlikely]] {
@@ -4098,7 +4103,7 @@ index 22c269d932271..4de76e60f218d 100644
    if (auto* html_field_set_element = DynamicTo<HTMLFieldSetElement>(node)) {
      name_from = ax::mojom::blink::NameFrom::kRelatedElement;
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.cc b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-index 11bd78581fae5..c812fc8815540 100644
+index 11bd78581fae5..fda64c9acd0a2 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
 @@ -91,6 +91,7 @@
@@ -4113,7 +4118,7 @@ index 11bd78581fae5..c812fc8815540 100644
        break;
    }
  
-+  // Project Incubator: a chart's parts are not named from their contents. A
++  // WPI: a chart's parts are not named from their contents. A
 +  // series with no name attribute has no name, and a point's name is made from
 +  // its series, name, and value.
 +  // https://arronei.github.io/HTML-Additions/chart-element/spec/#a11y
@@ -4134,14 +4139,14 @@ index 11bd78581fae5..c812fc8815540 100644
    // term role, but that breaks DumpAccessibilityTreeTest.AccessibilityAriaTerm.
    // When removing this, also remove the paired kTerm kContents bypass in
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 90770fa9e1fa2..caca224e53fa5 100644
+index 90770fa9e1fa2..ae90c866daba4 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -1422,6 +1422,13 @@
        name: "CharacterBreakIteratorFastPath",
        status: "stable",
      },
-+    // Project Incubator: The chart element, which draws a pie, line, bar, or area chart from its data elements.
++    // WPI: The chart element, which draws a pie, line, bar, or area chart from its data elements.
 +    // https://arronei.github.io/HTML-Additions/chart-element/spec/
 +    {
 +      name: "ChartElement",
@@ -4155,7 +4160,7 @@ index 90770fa9e1fa2..caca224e53fa5 100644
        status: "experimental",
        base_feature: "none",
      },
-+    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // WPI: the Enable HTML Additions switch in chrome://flags.
 +    // Turns on every HTML Additions proposal patched into this build.
 +    // https://arronei.github.io/HTML-Additions/
 +    {

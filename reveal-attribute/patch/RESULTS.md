@@ -4,15 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 194/194 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 12/12 of the patch's own web test files pass.
+**Passed**: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. Only this patch's two flags were on. web_tests: 12 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/reveal-attribute`.
 
-Ran 2026-12-26 10:05 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+Ran 2026-12-29 11:41 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-10 tests: 10 passed.
+22 tests: 22 passed.
 
-<details markdown="1"><summary>10 passed</summary>
+<details markdown="1"><summary>22 passed</summary>
 
 - `reveal-attribute/tests/css.html` (8/8 subtests)
 - `reveal-attribute/tests/events.html` (20/20 subtests)
@@ -24,12 +24,24 @@ Ran 2026-12-26 10:05 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 - `reveal-attribute/tests/rendering.html` (3/3 subtests)
 - `reveal-attribute/tests/type-clipboard.https.html` (3/3 subtests)
 - `reveal-attribute/tests/type.html` (5/5 subtests)
+- `wpt_internal/reveal-attribute/autofill.html`
+- `wpt_internal/reveal-attribute/css.html`
+- `wpt_internal/reveal-attribute/edge-cases.html`
+- `wpt_internal/reveal-attribute/events.html`
+- `wpt_internal/reveal-attribute/examples.html`
+- `wpt_internal/reveal-attribute/hiding.html`
+- `wpt_internal/reveal-attribute/idl.html`
+- `wpt_internal/reveal-attribute/listener-exceptions.html`
+- `wpt_internal/reveal-attribute/masked.html`
+- `wpt_internal/reveal-attribute/rendering.html`
+- `wpt_internal/reveal-attribute/type-clipboard.https.html`
+- `wpt_internal/reveal-attribute/type.html`
 
 </details>
 
 ## Memory safety
 
-**Pending**: partly run. No memory errors and no leaks under AddressSanitizer in the patch's own 12 web test files, in a build with other patches and all their features on. The existing Chromium tests that this check also covers (the regression folders) haven't been run under AddressSanitizer yet.
+**Pending**
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
@@ -77,4 +89,4 @@ After a test failed, these tests were changed instead of the code. Each says why
 - `wpt_internal/reveal-attribute/hiding.html`: The proposal's test puts the text cursor at the end of the field before it types. No assertion changed.
   - Why: In content_shell the cursor starts at the beginning of the field. Approved on 2026-12-25.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

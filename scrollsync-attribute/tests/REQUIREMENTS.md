@@ -1,22 +1,36 @@
 # The scrollsync attribute: requirements and tests
 
-Every testable requirement in the [Scrollsync Attribute spec](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/),
-section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
-states as plain declaratives: definitions (wrappers, panes, groups, synced boxes, axes, offsets), the enumerated
-attributes, the IDL, the algorithm steps, when the algorithms run, and the notes and examples that follow from them.
+Every testable requirement in the [Scrollsync Attribute
+spec](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/), section by section, with the subtests that
+check it.
+
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions
+(wrappers, panes, groups, synced boxes, axes, offsets), the enumerated attributes, the IDL, the algorithm steps, when
+the algorithms run, and the notes and examples that follow from them.
+
 Rows from the non-normative "Interaction with other features" section are marked as derived: they follow from the
-normative text and CSSOM View. The "For later" section, the alternate proposals, and the open issues describe other
-designs and aren't rows.
+normative text and CSSOM View.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard input or the
-accessibility tree, run by `tools/run-tests.mjs`), **manual** (a person, with
-[manual/user-scrolling-manual.html](manual/user-scrolling-manual.html) or the [native demo](../demo/)).
+The "For later" section, the alternate proposals, and the open issues describe other designs and aren't rows.
 
-Summary: 97 requirements. **88 covered**, **0 covered by a proxy**, **2 partly** (manual only: what is drawn in each
-frame while the user scrolls, and find-in-page, have no web-exposed or WebDriver API; Chromium's non-standard
-`window.find()` finds text but doesn't scroll to it, so it can't stand in for find-in-page), **0 gaps**, **6 untestable**
-(an authoring requirement, authoring advice, behavior left to the user agent, editorial integration, a design claim, and
-a case that can't arise), **1 n/a** (the fallback in user agents without the feature; its no-regression guard is listed).
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard input or the accessibility tree, run by `tools/run-tests.mjs`)
+- **manual** (a person, with [manual/user-scrolling-manual.html](manual/user-scrolling-manual.html) or the [native
+  demo](../demo/))
+
+Summary: 97 requirements.
+
+- **88 covered**
+- **0 covered by a proxy**
+- **2 partly** (manual only: what is drawn in each frame while the user scrolls, and find-in-page, have no web-exposed
+  or WebDriver API; Chromium's non-standard `window.find()` finds text but doesn't scroll to it, so it can't stand in
+  for find-in-page)
+- **0 gaps**
+- **6 untestable** (an authoring requirement, authoring advice, behavior left to the user agent, editorial
+  integration, a design claim, and a case that can't arise)
+- **1 n/a** (the fallback in user agents without the feature; its no-regression guard is listed)
 
 Before this work the tests had 62 subtests in 8 files, and 7 of them passed in stock Chromium (all seven vacuous: they
 checked that a pane doesn't move, which is true without the feature). Now there are 149 subtests in 15 files and one
@@ -59,11 +73,11 @@ the polyfill fails, with its label from [the polyfill's README](../polyfill/READ
 | SS-29 | [#the-scrollsyncmode-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncmode-attribute) | `scrollsyncmode` has an effect on a wrapper and applies to the whole group; on an element that is only a pane it does nothing ([#synced-axes](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#synced-axes) note). | mode.html: "a proportional group keeps the same proportion of each pane's scroll range", "scrollsyncmode on a pane has no effect: the wrapper decides" | automated | covered |
 | SS-30 | [#the-scrollsyncmode-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncmode-attribute) | Enumerated attribute with keywords `offset` and `proportional`, matched ASCII case-insensitively only. | idl.html: `scrollSyncMode is "proportional" when the attribute is "PROPORTIONAL"` (and the others), "only an ASCII case-insensitive match is a keyword"; mode.html: "a proportional group keeps the same proportion of each pane's scroll range" (`PROPORTIONAL`) | automated | covered |
 | SS-31 | [#the-scrollsyncmode-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncmode-attribute) | Missing value default: Offset. | idl.html: `scrollSyncMode is "offset" when the attribute is missing`; mode.html: "a change to the wrapper's scrollsyncmode applies to the next scroll" (no attribute: offset); sync.html: "scrolling any pane scrolls the others in its group to the same offset" | automated | covered |
-| SS-32 | [#the-scrollsyncmode-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncmode-attribute) | Invalid value default: Offset (`""`, `percent`, ` proportional`, non-ASCII case variants). | idl.html: `scrollSyncMode is "offset" when the attribute is "percent"` and the other invalid values, "only an ASCII case-insensitive match is a keyword"; mode.html: "an invalid scrollsyncmode is the Offset state" (`percent` and ` proportional` in behavior, beside a proportional group that does follow by proportion) | automated | covered |
+| SS-32 | [#the-scrollsyncmode-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncmode-attribute) | Invalid value default: Offset (`""`, `percent`, <code>&#32;proportional</code>, non-ASCII case variants). | idl.html: `scrollSyncMode is "offset" when the attribute is "percent"` and the other invalid values, "only an ASCII case-insensitive match is a keyword"; mode.html: "an invalid scrollsyncmode is the Offset state" (`percent` and <code>&#32;proportional</code> in behavior, beside a proportional group that does follow by proportion) | automated | covered |
 | SS-33 | [#the-scrollsyncaxis-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncaxis-attribute) | `scrollsyncaxis` has an effect on a wrapper and applies to the whole group, whichever pane is scrolled; on a pane it does nothing. | axis.html: "scrollsyncaxis on a pane has no effect: the wrapper decides", "the wrapper's axes apply whichever pane is scrolled" | automated | covered |
 | SS-34 | [#the-scrollsyncaxis-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncaxis-attribute) | Enumerated attribute with keywords `both`, `block`, `inline`, matched ASCII case-insensitively only. | idl.html: `scrollSyncAxis is "inline" when the attribute is "INLINE"` (and the others), "only an ASCII case-insensitive match is a keyword"; axis.html: "scrollsyncaxis keywords in another case limit the synced axes" (`INLINE`, `bLOCK`), "inline keeps only the inline axis in step" (`Inline`) | automated | covered |
 | SS-35 | [#the-scrollsyncaxis-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncaxis-attribute) | Missing value default: Both. | idl.html: `scrollSyncAxis is "both" when the attribute is missing`; sync.html: "scrolling any pane scrolls the others in its group to the same offset" | automated | covered |
-| SS-36 | [#the-scrollsyncaxis-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncaxis-attribute) | Invalid value default: Both (`x`, ` block`, `block inline`). | idl.html: `scrollSyncAxis is "both" when the attribute is "x"`, `… "block inline"`; axis.html: "an invalid scrollsyncaxis is the Both state" | automated | covered |
+| SS-36 | [#the-scrollsyncaxis-attribute](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#the-scrollsyncaxis-attribute) | Invalid value default: Both (`x`, <code>&#32;block</code>, `block inline`). | idl.html: `scrollSyncAxis is "both" when the attribute is "x"`, `… "block inline"`; axis.html: "an invalid scrollsyncaxis is the Both state" | automated | covered |
 | SS-37 | [#synced-axes](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#synced-axes) | Synced axes: both in Both, only the block axis in Block, only the inline axis in Inline. | axis.html: "block keeps only the block axis in step", "inline keeps only the inline axis in step"; examples.html: "the table header: …", "the editor and preview: …" | automated | covered |
 | SS-38 | [#synced-axes](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#synced-axes) | "The axes are those of its synced box's writing mode": vertical-rl, vertical-lr, sideways-lr, right-to-left vertical. | axis.html: "the block axis of a vertical-rl pane is horizontal", "the block axis of a vertical-lr pane is horizontal", "the block offset of a vertical-lr pane is measured from the left, matched with a horizontal pane" (two vertical-lr panes alone would hide a sign error), "a sideways-lr pane measures its inline offset from the bottom", "the inline offset of a right-to-left vertical pane is measured from the bottom" | automated | covered |
 | SS-39 | [#synced-axes](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#synced-axes) | "…which for a viewport is the principal writing mode" (in HTML, taken from the body), for the page's own viewport and a framed page's. | viewport-writing-mode.html: "the viewport's axes are those of the principal writing mode, taken from the body" (polyfill: bug); iframe.html: "a framed page's viewport has the axes of that page's principal writing mode" (polyfill: bug) | automated | covered |
@@ -141,7 +155,7 @@ pane of a group follows. One expected a result the spec doesn't give.
 | groups.html "removing scrollsync from the wrapper ends the group" | Removed the wrapper's `scrollsync`, scrolled `#a`, waited a frame, and checked that `#b` stayed at 0. | Adds a second wrapper with `#p` and `#q`; the wait for a frame is now the precondition that `#q` follows `#p` (which waits a frame); the old assertion is unchanged. | Vacuous on stock. |
 | iframe.html "an iframe from another origin takes no part" | Scrolled `#a` beside a cross-origin frame and checked that the frame has no content document and `#a` stayed at 120. | Adds a pane `#b` after the frame and asserts that it followed `#a` to 120; the old assertions are unchanged. | Vacuous on stock. |
 | mode.html "a proportional pane that can't scroll stays at its start" | Scrolled `#a` to 200 and checked that `#b`, which can't scroll, stayed at 0. | Adds a pane `#c` that can scroll 1000px and first asserts that it followed to 500; the old assertion is unchanged. | Vacuous on stock. |
-| joining.html "panes that join together and are then scrolled end up in step" | After `a.scrollTop = 100; b.scrollTop = 40` in one frame, expected both panes at 100 (the first scroll's position). | Expects both at 40, the position of the last scroll, compared in order: the old assertion sorted both arrays, which only hid which pane was where, and is dropped since the expected values are now equal. Adds a precondition that both panes are at 0 after they are moved into the wrapper, as moving an element resets its scroll position (it held on stock). | Wrong per spec: each scroll synchronizes the group at once ([#when-to-synchronize](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#when-to-synchronize); the note: "Right after `a.scrollTop = 100`, the other panes of `a`'s group have already moved"), so `a`'s scroll moves `b` to 100 and `b`'s scroll to 40 then moves `a` to 40; the joining steps that follow return (no pane is settled). The polyfill gave 100 and now fails it (polyfill gap: it sees both scrolls only when their events fire, and could see them as they happen by wrapping the `scrollTop` setter). |
+| joining.html "panes that join together and are then scrolled end up in step" | After `a.scrollTop = 100; b.scrollTop = 40` in one frame, expected both panes at 100 (the first scroll's position). | Expects both at 40, the position of the last scroll, compared in order: the old assertion sorted both arrays, which only hid which pane was where, and is dropped since the expected values are now equal.<br><br>Adds a precondition that both panes are at 0 after they are moved into the wrapper, as moving an element resets its scroll position (it held on stock). | Wrong per spec: each scroll synchronizes the group at once ([#when-to-synchronize](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#when-to-synchronize); the note: "Right after `a.scrollTop = 100`, the other panes of `a`'s group have already moved"), so `a`'s scroll moves `b` to 100 and `b`'s scroll to 40 then moves `a` to 40; the joining steps that follow return (no pane is settled).<br><br>The polyfill gave 100 and now fails it (polyfill gap: it sees both scrolls only when their events fire, and could see them as they happen by wrapping the `scrollTop` setter). |
 
 ## Ambiguities
 
@@ -150,10 +164,14 @@ The spec isn't edited here. These are places where it could be read more than on
 1. **Elements that aren't HTML elements, as panes.** The group is "the list of the HTML elements" whose wrapper is the
    wrapper, but "the scroll sync wrapper of" is defined only for HTML elements and `name` is defined only on them, so
    an SVG `foreignObject` with `name` is in no group. groups.html assumes it neither follows nor moves the group.
-2. **Event order.** The steps run "before it queues the scroll event", so the targets, scrolled during them, queue
-   their `scroll` events first, in tree order, and the source's comes last. sync.html "the panes that follow fire their
-   scroll events in tree order, before the source's" tests that order. If the intent is only that the group has moved
-   before the source's event fires, that subtest is stricter than intended.
+2. **Event order.**
+
+   The steps run "before it queues the scroll event", so the targets, scrolled during them, queue their `scroll`
+   events first, in tree order, and the source's comes last. sync.html "the panes that follow fire their scroll events
+   in tree order, before the source's" tests that order.
+
+   If the intent is only that the group has moved before the source's event fires, that subtest is stricter than
+   intended.
 3. **Scroll anchoring.** The normative text includes scrolls by scroll anchoring, and triggers.html tests it; the
    alternate proposal "Leaving scroll anchoring out" would invert that subtest.
 4. **Which box of a form control.** The synced box is the element's principal box if it is a scroll container. A
@@ -161,30 +179,45 @@ The spec isn't edited here. These are places where it could be read more than on
    inner box rather than its principal box, takes part isn't said; it isn't tested.
 5. **The `<body>` in quirks mode.** In quirks mode the body is the scrolling element, but the spec says a viewport
    scroll's source is the document element. Only standards mode is tested (viewport-body.html).
-6. **When a joining pane lines up.** [#joining](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#joining)
-   says "the next time it updates the rendering … before it runs the scroll steps", and an open issue asks whether it
-   should be synchronous. joining.html "a pane that joins is lined up in the next rendering update" checks both that it
-   isn't lined up synchronously and that it is lined up before animation frame callbacks; if the issue is resolved the
-   other way, its first assertion must be inverted.
-7. **"Settled" across several joins.** Step 2 excludes panes "for which these steps are not waiting to run in this
-   rendering update", but the order in which the steps run for several joining panes in one update isn't given, nor
-   whether a pane whose steps have already run in that update counts as settled for the panes after it. Read that way,
-   when panes join a group with no settled pane, the first would return with nothing to line up with and every later one
-   would line up with it. The tests follow [#example-joining](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#example-joining)
-   instead: "Panes that join together … don't line up with each other: none of them is settled yet, so each stays where
-   it is until one is scrolled" (joining.html "panes that join together don't line up with each other"). Where panes
-   join beside a settled pane, each lines up with the same reference whatever the order, and the tests check only that.
+6. **When a joining pane lines up.**
+
+   [#joining](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#joining) says "the next time it
+   updates the rendering … before it runs the scroll steps", and an open issue asks whether it should be synchronous.
+   joining.html "a pane that joins is lined up in the next rendering update" checks both that it isn't lined up
+   synchronously and that it is lined up before animation frame callbacks; if the issue is resolved the other way, its
+   first assertion must be inverted.
+7. **"Settled" across several joins.**
+
+   Step 2 excludes panes "for which these steps are not waiting to run in this rendering update", but the order in
+   which the steps run for several joining panes in one update isn't given, nor whether a pane whose steps have
+   already run in that update counts as settled for the panes after it.
+
+   Read that way, when panes join a group with no settled pane, the first would return with nothing to line up with
+   and every later one would line up with it.
+
+   The tests follow
+   [#example-joining](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#example-joining) instead:
+   "Panes that join together … don't line up with each other: none of them is settled yet, so each stays where it is
+   until one is scrolled" (joining.html "panes that join together don't line up with each other").
+
+   Where panes join beside a settled pane, each lines up with the same reference whatever the order, and the tests
+   check only that.
 8. **Rounding.** Proportional offsets can be fractional, and `scrollTop` may be rounded to device pixels. The spec
    says that a pane's offset is the rounded one that script reads, but not how a user agent rounds. The tests use positions that come out whole, or allow 1px.
-9. **A pane in two roles.** A framed page's `<html>` that is a pane of a group inside it, and whose frame is a pane of a
-   group outside, is a source for both groups (step 2 of "When to synchronize"). When the outer group moves that
-   viewport, the outer document's flag is set but the inner document's isn't, so the inner group follows too.
-   iframe.html assumes that reading; the spec's note "a scroll of its viewport moves both groups" supports it.
-10. **A frame that always had a synced box.** [#joining](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#joining)
-    lines up a pane when it becomes a pane, or when a pane "that had no synced box gets one". A same-origin `iframe`'s
-    initial `about:blank` document has a viewport, so the frame had a synced box all along, and loading a same-origin
-    page swaps one viewport for another rather than giving it one. Read literally, the new page wouldn't be lined up.
-    iframe.html "a framed page lines up with its group when it loads", the second assertion of "an iframe pane's name
-    is also its target name" assume it is, as
-    [#across-documents](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#across-documents) supports:
-    "a frame joins when it loads a same-origin page". No test was changed for this.
+9. **A pane in two roles.** A framed page's `<html>` that is a pane of a group inside it, and whose frame is a pane of
+   a group outside, is a source for both groups (step 2 of "When to synchronize").
+
+   When the outer group moves that viewport, the outer document's flag is set but the inner document's isn't, so the
+   inner group follows too. iframe.html assumes that reading; the spec's note "a scroll of its viewport moves both
+   groups" supports it.
+10. **A frame that always had a synced box.**
+    [#joining](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#joining) lines up a pane when it
+    becomes a pane, or when a pane "that had no synced box gets one".
+
+    A same-origin `iframe`'s initial `about:blank` document has a viewport, so the frame had a synced box all along,
+    and loading a same-origin page swaps one viewport for another rather than giving it one.
+
+    Read literally, the new page wouldn't be lined up. iframe.html "a framed page lines up with its group when it
+    loads", the second assertion of "an iframe pane's name is also its target name" assume it is, as
+    [#across-documents](https://arronei.github.io/HTML-Additions/scrollsync-attribute/spec/#across-documents)
+    supports: "a frame joins when it loads a same-origin page". No test was changed for this.

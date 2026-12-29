@@ -5,18 +5,26 @@ spec](https://arronei.github.io/HTML-Additions/highlight-attribute/spec/), secti
 check it. It covers explicit "must" statements and the requirements the spec states as plain declaratives: tables,
 algorithms, the IDL, the default theme, and the notes that follow from them.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js input, accessibility, or
-permissions), **reftest** (a screenshot compared with a reference), **proxy** (an automated test through a
-non-standard API that stands in for the real feature; the file is `.tentative`), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js input, accessibility, or permissions)
+- **reftest** (a screenshot compared with a reference)
+- **proxy** (an automated test through a non-standard API that stands in for the real feature; the file is
+  `.tentative`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
 Script can't read tokens, so reftests check the tokenizing. Each gives every category its own color, and its reference
 draws the expected colors with `<span>` elements. Where the spec leaves the tokens to the browser, the text is hidden
 with `visibility: hidden` in both pages, so a test never depends on one highlighter's choice.
 
-Summary: 126 requirements. **109 covered**, **1 covered by a proxy** (find in page), **6 partly** (manual only: forced
-colors, printing, spelling errors, other apps, and assistive technology), **0 gaps**, **10 untestable** (authoring and
-editorial statements, options, and what the spec leaves to the browser).
+Summary: 126 requirements.
+
+- **109 covered**
+- **1 covered by a proxy** (find in page)
+- **6 partly** (manual only: forced colors, printing, spelling errors, other apps, and assistive technology)
+- **0 gaps**
+- **10 untestable** (authoring and editorial statements, options, and what the spec leaves to the browser)
 
 Subtest names are quoted exactly; a reftest file is one subtest. All 133 subtests fail in a browser without the feature,
 so [baseline-passes.json](baseline-passes.json) is empty.
@@ -199,20 +207,26 @@ says is wrong.
 | token-pseudo-element.html: "::token() takes no CSS-wide keyword as a name or a language" | polyfill bug | It accepts `::token(inherit)`. |
 
 To see that these tests can pass, they also ran on a scratch copy of the polyfill with the gaps mended. It passed all
-but eight of the subtests that it was run on. Four of the eight were checked against how Chrome handles the like
-features (`accessKey`, `::highlight()`): the two in idl.html, the grammar, and constructed style sheets. **Nothing has
-passed three of the other four yet**: reftests/scripting-disabled.html, `revert`, and the CSS-wide
-keywords. The fourth, reftests/color-scheme.html, passes with the polyfill since its theme matches only `code` elements.
+but eight of the subtests that it was run on.
+
+Four of the eight were checked against how Chrome handles the like features (`accessKey`, `::highlight()`): the two in
+idl.html, the grammar, and constructed style sheets. **Nothing has passed three of the other four yet**:
+reftests/scripting-disabled.html, `revert`, and the CSS-wide keywords.
+
+The fourth, reftests/color-scheme.html, passes with the polyfill since its theme matches only `code` elements.
 
 ## Mutation check
 
-65 broken copies of the polyfill (of the mended copy, so that the expected failures don't hide a mistake), each with one
-plausible mistake, were run against these tests: a contextual keyword missed, `=` left plain, a JSON key before a space
-colored as a string, a language alias missing, tokens not updated after an edit, a token cut at a child element, a copy
-that names categories, and so on. All 65 are caught. 63 were caught at first. The other two, a setter that lowercases
-its value and a copy that changes the DOM for a moment, are caught by two subtests added for them: idl.html: "highlight
-reflects any string, with no trimming, lowercasing, or limit to known values", which another check used to hide, and
-copy.https.html: "copying makes no DOM mutation".
+65 broken copies of the polyfill (of the mended copy, so that the expected failures don't hide a mistake), each with
+one plausible mistake, were run against these tests: a contextual keyword missed, `=` left plain, a JSON key before a
+space colored as a string, a language alias missing, tokens not updated after an edit, a token cut at a child element,
+a copy that names categories, and so on.
+
+All 65 are caught. 63 were caught at first.
+
+The other two, a setter that lowercases its value and a copy that changes the DOM for a moment, are caught by two
+subtests added for them: idl.html: "highlight reflects any string, with no trimming, lowercasing, or limit to known
+values", which another check used to hide, and copy.https.html: "copying makes no DOM mutation".
 
 ## Ambiguities
 

@@ -1,55 +1,71 @@
 # JSON form submission: requirements and tests
 
-Every testable requirement in the [JSON Form Submission spec](https://arronei.github.io/HTML-Additions/json-enctype/spec/),
-section by section, with the subtests that check it. It covers explicit "must", "should", and "may" statements and the
-requirements the spec states as plain declaratives: the keyword, the JSON values of entries, the path parser, the
-encoding algorithm step by step, the IDL, the patched "construct the entry list" and form submission algorithms,
-"fail the JSON submission", and the redirect rule. Rows marked derived follow from the normative text together with
-HTML, from the non-normative "Interaction with other features" section, or from the spec's examples.
+Every testable requirement in the [JSON Form Submission
+spec](https://arronei.github.io/HTML-Additions/json-enctype/spec/), section by section, with the subtests that check
+it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js mouse and keyboard input,
-run by `tools/run-tests.mjs`), **manual** (a person, with the page in [manual/](manual/) or the
-[native demo](../demo/)).
+It covers explicit "must", "should", and "may" statements and the requirements the spec states as plain declaratives:
+the keyword, the JSON values of entries, the path parser, the encoding algorithm step by step, the IDL, the patched
+"construct the entry list" and form submission algorithms, "fail the JSON submission", and the redirect rule.
 
-Summary: 113 requirements. **104 covered** (26 of them derived), **1 proxy** (the size limit "should be no lower than"
-other form limits, which has no number), **2 partly** (the two console warnings, which no script or WebDriver command
-can read, so they are manual), **1 gap** (a failed submission whose target is a new window: script can't tell
-whether a window was opened), **5 untestable** (authoring requirements, requirements on servers, editorial
-integration into the HTML Standard, and a design claim). The introduction's "User agents that don't support this
-specification treat `application/json` as an invalid `enctype` value" describes browsers without the feature and
-isn't a row; the baseline run below shows it. The "For later", "Alternate proposals", and "Open issues" sections are
-not part of the specification and have no rows, except that JE-14 checks that the `submitunchecked` attribute of an
-earlier draft does nothing.
+Rows marked derived follow from the normative text together with HTML, from the non-normative "Interaction with other
+features" section, or from the spec's examples.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js mouse and keyboard input, run by `tools/run-tests.mjs`)
+- **manual** (a person, with the page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 113 requirements.
+
+- **104 covered** (26 of them derived)
+- **1 proxy** (the size limit "should be no lower than" other form limits, which has no number)
+- **2 partly** (the two console warnings, which no script or WebDriver command can read, so they are manual)
+- **1 gap** (a failed submission whose target is a new window: script can't tell whether a window was opened)
+- **5 untestable** (authoring requirements, requirements on servers, editorial integration into the HTML Standard, and
+  a design claim)
+
+The introduction's "User agents that don't support this specification treat `application/json` as an invalid `enctype`
+value" describes browsers without the feature and isn't a row; the baseline run below shows it.
+
+The "For later", "Alternate proposals", and "Open issues" sections are not part of the specification and have no rows,
+except that JE-14 checks that the `submitunchecked` attribute of an earlier draft does nothing.
 
 The tests have 252 subtests in 13 files (each case of a loop counts as one). In a browser without the feature exactly
 2 pass, both deliberate guards. With the polyfill 243 pass, and the other 9 are expected failures: five limits of
 script and four polyfill gaps ([below](#polyfill-differences-found-by-the-subtests)).
 
 History: the tests had 56 subtests in three files (encoding.html 42, submission.html 9, idl.html 5) before the
-requirement-by-requirement pass of 2026-12-23. That pass moved the two files that use a service worker to
-`.https.html` names, added the files paths, json-values, files-and-serialization, method-and-submitter,
-other-origins, redirects, body-size, user-input, other-proposals.optional, and rendering, 14 subtests to idl.html, a
-manual page, and the redirecting endpoint of the stand-in server. The independent review of the same day added two
-subtests to other-origins.https.html (an action that a `submit` or a `formdata` listener changes), an own-frame case
-to two of its subtests, and `application/json5` to the two lists of values that are almost the keyword.
+requirement-by-requirement pass of 2026-12-23.
+
+That pass moved the two files that use a service worker to `.https.html` names, added the files paths, json-values,
+files-and-serialization, method-and-submitter, other-origins, redirects, body-size, user-input,
+other-proposals.optional, and rendering, 14 subtests to idl.html, a manual page, and the redirecting endpoint of the
+stand-in server.
+
+The independent review of the same day added two subtests to other-origins.https.html (an action that a `submit` or a
+`formdata` listener changes), an own-frame case to two of its subtests, and `application/json5` to the two lists of
+values that are almost the keyword.
 
 Every test file but idl.html and rendering.html reads the form's request through a service worker
 ([resources/echo-sw.js](resources/echo-sw.js)), which needs a secure context, so those files are named `.https.html`
 and each of their subtests starts by asserting `isSecureContext` (in `frame()` and `registerCrossOriginEcho()` in
 [resources/fixture.js](resources/fixture.js)).
 
-Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
-"a ${status} redirect to another origin does not send the JSON body there". "(guard)" marks a subtest in
-[baseline-passes.json](baseline-passes.json). The loop cases of encoding.https.html are named `paths: ` and the
-entries, and those of paths.https.html are named with their group and the entries, such as
-"set a JSON value: a[]=x, a=y".
+Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as "a ${status}
+redirect to another origin does not send the JSON body there". "(guard)" marks a subtest in
+[baseline-passes.json](baseline-passes.json).
+
+The loop cases of encoding.https.html are named <code>paths:&#32;</code> and the entries, and those of
+paths.https.html are named with their group and the entries, such as "set a JSON value: a[]=x, a=y".
 
 | ID | Section | Requirement | Test and subtest | How | Status |
 | --- | --- | --- | --- | --- | --- |
 | JE-1 | [#example-intro](https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-intro) | Derived from the example: the form of the introduction sends a `POST` request with `Content-Type: application/json` and the body `{"name":"Bender","age":7,"address":{"city":"Paris"},"vaccinated":true,"chipped":false,"toys":["ball"]}`. | encoding.https.html: "the introduction example"; user-input.https.html: "checking boxes and pressing the submit button with the mouse submits JSON" | automated, testdriver | covered (derived) |
 | JE-2 | [#the-enctype-keyword](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword) | The `enctype` attribute gains the keyword `application/json`, for the JSON state. Derived from HTML: an enumerated attribute's keyword matches in any ASCII case. | method-and-submitter.https.html: `enctype="APPLICATION/JSON" with method="post" submits JSON`, `enctype="Application/Json" with method="POST" submits JSON`, `enctype="application/json" with method="PoSt" submits JSON`; idl.html: "form.enctype returns "application/json" for the keyword in any ASCII case" | automated | covered |
 | JE-3 | [#the-enctype-keyword](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword) | The `formenctype` attribute gains the same keyword, on every element that has it: `button`, `input type=submit`, and `input type=image`. | submission.https.html: "formenctype on the submitter submits JSON"; method-and-submitter.https.html: "formenctype="application/json" on a submit input, an image button, or a button submits JSON; a button without it doesn't", "the formenctype example: one button submits JSON while another keeps the old format" | automated | covered |
-| JE-4 | [#the-enctype-keyword](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword) | Derived from HTML: only the keyword is the JSON state. A value with a parameter (`application/json; charset=utf-8`), with white space around it, or another JSON-like type (`text/json`, `json`, `application/json5`, `application/ld+json`) is an invalid value, so the form posts `application/x-www-form-urlencoded`. | method-and-submitter.https.html: "a value that is almost application/json is not the keyword: the form posts application/x-www-form-urlencoded"; idl.html: "${name}: values that are almost the keyword are invalid, and the existing keywords and defaults are unchanged" (6) | automated | covered (derived) |
+| JE-4 | [#the-enctype-keyword](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword) | Derived from HTML: only the keyword is the JSON state.<br><br>A value with a parameter (`application/json; charset=utf-8`), with white space around it, or another JSON-like type (`text/json`, `json`, `application/json5`, `application/ld+json`) is an invalid value, so the form posts `application/x-www-form-urlencoded`. | method-and-submitter.https.html: "a value that is almost application/json is not the keyword: the form posts application/x-www-form-urlencoded"; idl.html: "${name}: values that are almost the keyword are invalid, and the existing keywords and defaults are unchanged" (6) | automated | covered (derived) |
 | JE-5 | [#the-enctype-keyword](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword) | "The JSON state is used when the form is submitted with the `POST` method. With any other method the attribute is ignored, as it is today." | submission.https.html: "a GET form ignores application/json"; method-and-submitter.https.html: "a JSON form with a method other than POST submits a GET with the usual query, and no entry for an unchecked checkbox", "formmethod="get" on the submitter of a JSON form sends a GET with the usual query, and no entry for an unchecked checkbox", "method="dialog" and formmethod="dialog" close the dialog and send nothing, whatever the enctype" | automated | covered |
 | JE-6 | [#the-enctype-keyword](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-enctype-keyword) | "JSON is only sent to a URL with the same origin as the form's document: a form in the JSON state that posts anywhere else is not submitted." | The rows for [#patch-form-submission](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-form-submission) step 3 and [#other-origins](https://arronei.github.io/HTML-Additions/json-enctype/spec/#other-origins) below; other-origins.https.html: "a formdata listener that moves the action to another origin does not get the JSON sent there" | automated | covered (the formdata case: see Ambiguities 17) |
 | JE-7 | [#json-values](https://arronei.github.io/HTML-Additions/json-enctype/spec/#json-values) | "Entries that scripts create, such as with `append()` and `set()` on `FormData`, don't" have a JSON value: a number, a boolean, or `null` that a `formdata` listener adds is submitted as the string `FormData` made of it. | encoding.https.html: "entries that a formdata listener adds or replaces submit strings"; json-values.https.html: "a formdata listener's entries are strings and their names are paths, and an entry it deletes is not sent", "the formdata event example" | automated | covered |
@@ -65,11 +81,11 @@ entries, and those of paths.https.html are named with their group and the entrie
 | JE-17 | [#unchecked-checkboxes](https://arronei.github.io/HTML-Additions/json-enctype/spec/#unchecked-checkboxes) | "The `false` is only in JSON. An unchecked checkbox still makes no entry in `FormData` or in the other encodings." | submission.https.html: "new FormData(form) is unchanged: strings, and no entries for unchecked checkboxes"; json-values.https.html: "the other encodings are unchanged for the same form: strings, and nothing for an unchecked checkbox", "new FormData(form), with or without a submitter, has no entry for an unchecked checkbox; the submission's formdata event has"; method-and-submitter.https.html: "formmethod="get" on the submitter of a JSON form sends a GET with the usual query, and no entry for an unchecked checkbox" | automated | covered |
 | JE-18 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Steps 3 to 5: the first key is the code points before the first `[`. A `]` or a `.` there is part of the key. | paths.https.html: "the paths example: name=x", "parse a JSON path: a]b[c]=x", "parse a JSON path: ]=x", "parse a JSON path: a.b=x" | automated | covered |
 | JE-19 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 4: an empty first key is a failure: a name that starts with `[`, and the empty name. | encoding.https.html: "a name that is not a valid path is one key"; paths.https.html: "parse a JSON path: []=x", "parse a JSON path: [=x"; json-values.https.html: "an entry whose name is the empty string, which only a script can add, is submitted under the empty key" | automated | covered |
-| JE-20 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 6.1: after a `]`, any code point but `[` is a failure (`a[b]c`, `a[b]]`, `a[b] `, `a[b]c[d]`). | encoding.https.html: "a name that is not a valid path is one key"; paths.https.html: "parse a JSON path: a[b]]=x", "parse a JSON path: a[b]c[d]=x", "parse a JSON path: a[b] =x" | automated | covered |
+| JE-20 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 6.1: after a `]`, any code point but `[` is a failure (`a[b]c`, `a[b]]`, <code>a[b]&#32;</code>, `a[b]c[d]`). | encoding.https.html: "a name that is not a valid path is one key"; paths.https.html: "parse a JSON path: a[b]]=x", "parse a JSON path: a[b]c[d]=x", "parse a JSON path: a[b] =x" | automated | covered |
 | JE-21 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 6.3: `[]` sets the append flag of the last step, and must be the end of the name; anywhere else it is a failure (`a[]b`, `a[][b]`, `a[][]`, `a[b][][c]`). | encoding.https.html: "paths: size[]=S", "paths: a[b][]=x, a[b][]=y", "a name that is not a valid path is one key"; paths.https.html: "the paths example: tags[]=x", "the paths example: a[b][]=x", "parse a JSON path: a[][]=x", "parse a JSON path: a[b][][c]=x" | automated | covered |
 | JE-22 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Steps 6.4 to 6.6: a key runs up to the first `]` and can hold any other code point (`[`, a space, quotes, a dot, an emoji); a bracket that isn't closed is a failure (`a[b`, `a[`, `a[b][`). | encoding.https.html: "paths: a[b[c]=x", "a name that is not a valid path is one key"; paths.https.html: "the repeats example: error[bad=x", "parse a JSON path: a[=x", "parse a JSON path: a[b][=x", "parse a JSON path: a[b.c]=x", "parse a JSON path: a[ ]=x", "parse a JSON path: a["q"]=x", "parse a JSON path: a[b c][d]=x", "parse a JSON path: a[😀]=x" | automated | covered |
 | JE-23 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 6.7: a key that "consists only of ASCII digits" is an index, read as a base-ten integer: `a[007]` is index 7, `a[00]` is index 0. | encoding.https.html: "paths: n[007]=x, n[1]=y", "paths: n[01]=y, n[0]=x"; paths.https.html: "the paths example: a[007]=x", "the paths example: pets[0][name]=x", "an index is a key of ASCII digits only: a[00]=x", "an index is a key of ASCII digits only: a[07]=x, a[7]=y" | automated | covered |
-| JE-24 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 6.8: every other key is a string, also one that a number parser would accept: `-1`, `+1`, `1.5`, `1e2`, `0x10`, ` 1`, `1 `, and digits that aren't ASCII (`١`, `１`). | paths.https.html: "an index is a key of ASCII digits only: a[${key}]=x" for `-1`, `+1`, `1.5`, `1e2`, `0x10`, ` 1`, `1 `, `١`, `１` (9) | automated | covered |
+| JE-24 | [#parse-a-json-path](https://arronei.github.io/HTML-Additions/json-enctype/spec/#parse-a-json-path) | Step 6.8: every other key is a string, also one that a number parser would accept: `-1`, `+1`, `1.5`, `1e2`, `0x10`, <code>&#32;1</code>, <code>1&#32;</code>, and digits that aren't ASCII (`١`, `１`). | paths.https.html: "an index is a key of ASCII digits only: a[${key}]=x" for `-1`, `+1`, `1.5`, `1e2`, `0x10`, <code>&#32;1</code>, <code>1&#32;</code>, `١`, `１` (9) | automated | covered |
 | JE-25 | [#paths](https://arronei.github.io/HTML-Additions/json-enctype/spec/#paths) | "A name that isn't a valid path is used as one key, unchanged" (the encoding algorithm, step 2.4). | encoding.https.html: "a name that is not a valid path is one key"; paths.https.html: "the repeats example: error[bad=x", every "parse a JSON path" case that fails | automated | covered |
 | JE-26 | [#paths](https://arronei.github.io/HTML-Additions/json-enctype/spec/#paths) | "An index can be any non-negative integer": an index larger than 2<sup>64</sup> is still an index, written in full as a key when its container is an object. | paths.https.html: "an index in an object is its base-ten string: a[b]=1, a[18446744073709551617]=2", "an index in an object is its base-ten string: a=1, a[18446744073709551617]=2"; body-size.https.html: both subtests, for a large index in an array | automated | covered |
 | JE-27 | [#example-paths](https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-paths) | Derived from the example: the eleven rows of the table of names and paths. | paths.https.html: "the paths example: ${name}=x" (6); encoding.https.html: "paths: a[b[c]=x", "a name that is not a valid path is one key" (the five names that fail) | automated | covered (derived) |
@@ -107,11 +123,11 @@ entries, and those of paths.https.html are named with their group and the entrie
 | JE-59 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-idl-attribute) | `HTMLFormElement.enctype` and `.encoding`, `HTMLButtonElement.formEnctype`, and `HTMLInputElement.formEnctype` return `"application/json"` for the keyword, in its canonical case whatever case the attribute has. | idl.html: "form.enctype knows the application/json keyword", "form.encoding knows the application/json keyword", "button.formEnctype knows the application/json keyword", "input.formEnctype knows the application/json keyword", "${name} returns "application/json" for the keyword in any ASCII case" (6: form.enctype, form.encoding, button.formEnctype, and input.formEnctype for the types submit, image, and text) | automated | covered |
 | JE-60 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/json-enctype/spec/#the-idl-attribute) | The attributes stay "limited to only known values": a value that isn't a keyword still gives the default, and the three existing keywords and the defaults are unchanged. | idl.html: "${name}: values that are almost the keyword are invalid, and the existing keywords and defaults are unchanged" (6) | automated | covered |
 | JE-61 | [#example-feature-detection](https://arronei.github.io/HTML-Additions/json-enctype/spec/#example-feature-detection) | Derived from the example: setting `enctype` to `application/json` and reading it back detects support. | idl.html: "the feature detection example reports support" | automated | covered (derived) |
-| JE-62 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.1: an unchecked checkbox is skipped "unless json is true and field has no value attribute". The other conditions are unchanged, so `false` is sent only for a checkbox that would be submitted if it were checked: not for one that is disabled, in a disabled fieldset, or without a name, and also for one tied to the form by its `form` attribute. | json-values.https.html: "false is submitted only for an unchecked checkbox that would be submitted if it were checked"; encoding.https.html: "an unchecked checkbox with no value attribute submits false; one with a value attribute submits nothing" | automated | covered |
+| JE-62 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.1: an unchecked checkbox is skipped "unless json is true and field has no value attribute".<br><br>The other conditions are unchanged, so `false` is sent only for a checkbox that would be submitted if it were checked: not for one that is disabled, in a disabled fieldset, or without a name, and also for one tied to the form by its `form` attribute. | json-values.https.html: "false is submitted only for an unchecked checkbox that would be submitted if it were checked"; encoding.https.html: "an unchecked checkbox with no value attribute submits false; one with a value attribute submits nothing" | automated | covered |
 | JE-63 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.1: an unchecked radio button is always skipped, with or without a `value` attribute. | json-values.https.html: "radio buttons submit strings when checked and nothing when unchecked" | automated | covered |
 | JE-64 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.4.1: the entry of an unchecked checkbox has the name, the empty string as its value, and the JSON value false. | json-values.https.html: "the formdata event sees strings: "7", "on", and an empty string for the unchecked checkbox", "new FormData(form), with or without a submitter, has no entry for an unchecked checkbox; the submission's formdata event has" | automated | covered |
 | JE-65 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.4.3: the entry's JSON value is true only for a checked Checkbox with no `value` attribute. A checked radio button with no `value` attribute submits the string `"on"`. | encoding.https.html: "a checked checkbox without a value attribute submits true; other checkboxes and radios submit strings"; json-values.https.html: "radio buttons submit strings when checked and nothing when unchecked" | automated | covered |
-| JE-66 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.6: a Number or Range input's entry has the JSON value null when the value is the empty string, and otherwise the number that the rules for parsing floating-point number values give. The value is the control's current, sanitized value, not its `value` attribute. | encoding.https.html: "number and range inputs submit numbers, and an empty number submits null"; json-values.https.html: "a Number input with the value ${value} submits ${expected}" (14), "a Number input whose value was sanitized to the empty string submits null", "Number and Range inputs submit their current value, not their value attribute", "a Range input submits its sanitized value as a number", "formnovalidate submits a JSON form with an invalid Number input, as a number" (in method-and-submitter.https.html) | automated | covered |
+| JE-66 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.6: a Number or Range input's entry has the JSON value null when the value is the empty string, and otherwise the number that the rules for parsing floating-point number values give.<br><br>The value is the control's current, sanitized value, not its `value` attribute. | encoding.https.html: "number and range inputs submit numbers, and an empty number submits null"; json-values.https.html: "a Number input with the value ${value} submits ${expected}" (14), "a Number input whose value was sanitized to the empty string submits null", "Number and Range inputs submit their current value, not their value attribute", "a Range input submits its sanitized value as a number", "formnovalidate submits a JSON form with an invalid Number input, as a number" (in method-and-submitter.https.html) | automated | covered |
 | JE-67 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Step 5.6, "and the entry's value is field's value": a value that another feature changed, such as the `formatter` attribute, is no longer a number, so it stays a string. | other-proposals.optional.https.html: "a Number or Range input with a formatter submits the formatted string, not a number", "a formatter that leaves the value as it is keeps the number; one that changes it to other digits makes a string" | automated | covered where the formatter attribute is also implemented; elsewhere the subtests are PRECONDITION_FAILED, which is why they are in an `.optional.` file |
 | JE-68 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | Derived: the control's state when the form is submitted decides: its `type`, its `value` attribute, and its checkedness then. | json-values.https.html: "the type when the form is submitted decides whether a value is a number", "the value attribute and the checkedness when the form is submitted decide what a checkbox submits"; encoding.https.html: "a checkbox that was checked and is now unchecked submits false too" | automated | covered (derived) |
 | JE-69 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/json-enctype/spec/#patch-construct-the-entry-list) | The unchanged steps: `select`, `textarea`, the submitter's own entry, an image button's coordinates, `dirname`, and `_charset_` entries have no JSON value, so they are strings; a `dirname` entry's name is a path like any other. | json-values.https.html: "select, select multiple, and textarea submit strings; two selected options make an array", "the submit button's own name and value are submitted as a string", "an image button submits its coordinates as two keys with string values"; files-and-serialization.https.html: "a _charset_ field submits the string "UTF-8"", "a dirname entry is a string whose name is a path" | automated | covered |
@@ -163,10 +179,13 @@ entries, and those of paths.https.html are named with their group and the entrie
 ## Subtests that pass in a browser without the feature
 
 `node tools/run-tests.mjs --baseline json-enctype`, run in a stock Chromium, fails if any subtest passes that isn't in
-[baseline-passes.json](baseline-passes.json), or a listed one fails. Before this pass, 6 of 56 subtests passed in
-stock Chromium, and the proposal had no baseline-passes.json, so they were only warnings. Four of them now start by
-showing that the feature is active ([below](#changes-to-existing-subtests-needs-owner-approval)). Now 2 of 252 pass,
-and they are the two listed, both deliberate no-regression guards:
+[baseline-passes.json](baseline-passes.json), or a listed one fails.
+
+Before this pass, 6 of 56 subtests passed in stock Chromium, and the proposal had no baseline-passes.json, so they
+were only warnings. Four of them now start by showing that the feature is active
+([below](#changes-to-existing-subtests-needs-owner-approval)).
+
+Now 2 of 252 pass, and they are the two listed, both deliberate no-regression guards:
 
 | Subtest | Why it passes without the feature |
 | --- | --- |
@@ -177,9 +196,11 @@ Every other subtest that checks that something is not sent, is ignored, or is un
 subtest, that the feature is active: `assert_json_supported()` in [resources/fixture.js](resources/fixture.js) (the
 same origin's form must send `{"n":1,"c":false}` as `application/json`), `assert_json_request()` on the same form
 submitted another way, `assert_json_reached_redirect()` in redirects.https.html, or the keyword check at the start of
-the idl.html and rendering.html subtests. A subtest that expects nothing to arrive also submits a plain form
-afterward and waits for it (`settled()`), and, for another origin, first shows that a plain form does arrive there,
-so "nothing arrived" never means "the test couldn't see it" or "the test didn't wait".
+the idl.html and rendering.html subtests.
+
+A subtest that expects nothing to arrive also submits a plain form afterward and waits for it (`settled()`), and, for
+another origin, first shows that a plain form does arrive there, so "nothing arrived" never means "the test couldn't
+see it" or "the test didn't wait".
 
 In a browser without the feature, the four subtests of other-proposals.optional.https.html are PRECONDITION_FAILED,
 and they are also PRECONDITION_FAILED in a browser that has JSON submission but not the formatter attribute or the
@@ -199,7 +220,7 @@ every case that was added went into a new subtest. No existing subtest was wrong
 | submission: "a canceled submit event submits nothing" | Asserted only that nothing arrived after `preventDefault()`. Passed in stock Chromium. | First asserts that the same form, not canceled, sends `application/json`; then the old assertion. | Vacuous without the feature. |
 | submission: "new FormData(form) is unchanged: strings, and no entries for unchecked checkboxes" | Asserted only that `new FormData(form)` has the one entry `n=1`. Passed in stock Chromium. | The old assertion; then the same form is submitted and must send `{"n":1,"c":false}`. | Vacuous without the feature: the point is that the submission has the entry and `new FormData(form)` doesn't. |
 | Every existing subtest of encoding, submission, and idl | Most assertions had a short label or none ("body", "content type"). | Each assertion's message says what the spec expects and names the section. The assertions and expected values are the same. | The brief: a failure should say what the spec expects. |
-| Every existing subtest that reads a request (shared fixture) | `resources/echo-sw.js` reported `{method, type, body, query}`, decoded the body with a decoder that silently drops a byte order mark, and its page had no charset. `registerEcho()` threw outside a secure context. | The report also has `bytes` and `origin`; the body is decoded with `ignoreBOM`, so a byte order mark in a body would be seen; the echo page declares UTF-8; the worker gained the `resources/redirect` endpoint. `registerEcho()` returns early outside a secure context, and the subtest's own `isSecureContext` assertion reports it. | New subtests need the bytes, the origin, and a server that redirects. Nothing an existing assertion reads has changed, and the BOM change makes the body comparison stricter. |
+| Every existing subtest that reads a request (shared fixture) | `resources/echo-sw.js` reported `{method, type, body, query}`, decoded the body with a decoder that silently drops a byte order mark, and its page had no charset. `registerEcho()` threw outside a secure context. | The report also has `bytes` and `origin`; the body is decoded with `ignoreBOM`, so a byte order mark in a body would be seen; the echo page declares UTF-8; the worker gained the `resources/redirect` endpoint.<br><br>`registerEcho()` returns early outside a secure context, and the subtest's own `isSecureContext` assertion reports it. | New subtests need the bytes, the origin, and a server that redirects. Nothing an existing assertion reads has changed, and the BOM change makes the body comparison stricter. |
 | submission.html, the comment "TODO: test that a 307 redirect…" | A TODO comment, no test. | The comment now points to redirects.https.html, which tests it. | The test exists now. |
 
 Corrected on 2026-12-25, with the owner's approval: encoding.https.html, paths.https.html, and method-and-submitter.https.html have `<meta name="timeout" content="long">`, as
@@ -207,11 +228,13 @@ three siblings do, because each loads many frames and ran out of time in slow bu
 
 ## Polyfill differences found by the subtests
 
-`node tools/run-tests.mjs --polyfill json-enctype` passes 243 of 252. The 9 expected failures are in
-`polyfill/expected-failures.json`, which changes only through `--update-expectations`, and each is in the
-[polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec). No subtest was
-dropped or weakened because the polyfill fails it. Before this pass the polyfill passed 56 of 56 and had no
-expected-failures.json: all 9 are from new subtests.
+`node tools/run-tests.mjs --polyfill json-enctype` passes 243 of 252.
+
+The 9 expected failures are in `polyfill/expected-failures.json`, which changes only through `--update-expectations`,
+and each is in the [polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
+
+No subtest was dropped or weakened because the polyfill fails it. Before this pass the polyfill passed 56 of 56 and
+had no expected-failures.json: all 9 are from new subtests.
 
 - **Limit of script** (5 subtests).
   - method-and-submitter.https.html: "a JSON submission navigates the form's frame to the response" (difference 1).
@@ -219,9 +242,10 @@ expected-failures.json: all 9 are from new subtests.
     into the target. The frame's URL doesn't change.
   - redirects.https.html: "a 301 redirect to another origin is followed as a GET with no body", and the same for 302
     and 303 (difference 8). The polyfill's request has the mode `same-origin`, which is what keeps a 307 or 308 from
-    forwarding the body. In that mode `fetch()` fails on any redirect to another origin, and script can't learn where
-    the redirect pointed, so it can't follow it as a GET either. The same three redirects to the form's own origin
-    pass.
+    forwarding the body.
+
+    In that mode `fetch()` fails on any redirect to another origin, and script can't learn where the redirect pointed,
+    so it can't follow it as a GET either. The same three redirects to the form's own origin pass.
   - other-origins.https.html: "a Content Security Policy form-action directive stops a JSON submission, as it stops
     any other form submission" (difference 9). `fetch()` is governed by `connect-src`, not `form-action`, and script
     can't read a page's policy to apply it. With the polyfill, a JSON form is sent although the page's `form-action`
@@ -242,11 +266,13 @@ expected-failures.json: all 9 are from new subtests.
 ## Mutation check
 
 The polyfill was copied to `/tmp` and broken in 26 ways that a browser engineer might plausibly get wrong, three of
-them what an earlier draft or the current Chromium patch does. Each broken copy was put in place of the polyfill and
-`--polyfill` was run; afterward the polyfill was put back and compared byte for byte with the original, which is
-also byte for byte the committed file. (Mutants 1 to 6 were swapped into the worktree; the rest ran in copies of the
-tree under `/tmp`, so the worktree's polyfill was not touched for them.) Every mutant made subtests fail beyond the
-expected ones:
+them what an earlier draft or the current Chromium patch does.
+
+Each broken copy was put in place of the polyfill and `--polyfill` was run; afterward the polyfill was put back and
+compared byte for byte with the original, which is also byte for byte the committed file.
+
+(Mutants 1 to 6 were swapped into the worktree; the rest ran in copies of the tree under `/tmp`, so the worktree's
+polyfill was not touched for them.) Every mutant made subtests fail beyond the expected ones:
 
 | # | Broken implementation | Unexpected results | For example |
 | --- | --- | --- | --- |
@@ -277,13 +303,16 @@ expected ones:
 | 25 | Keys that look like array indexes are written first, in numeric order (a plain JavaScript object, or a sorted map) | 8 | "paths: m[b]=1, m[0]=2" |
 | 26 | An empty Number input submits an empty string, as in the other encodings | 7 | "true, false, numbers, and null follow the same path rules as strings" |
 
-Mutants 19 to 21 are each caught by one subtest only, which was added for it: "a name with 1000 nested keys, or
-1000 nested indexes, is submitted whole", "a string for a key that holds a file goes under the empty key of the
-file's object", and "a JSON form whose action differs from its document's origin only in the port, or only in the
-scheme, is not submitted". The mutants ran on 248 subtests, before the two opaque-origin subtests were added. The subtests for `form-action`,
-for navigation to the response, and for what a redirect to another origin does to the frame check what the
-browser's network and navigation code does, which a broken copy of the polyfill can't change, so no mutant stands
-behind them.
+Mutants 19 to 21 are each caught by one subtest only, which was added for it: "a name with 1000 nested keys, or 1000
+nested indexes, is submitted whole", "a string for a key that holds a file goes under the empty key of the file's
+object", and "a JSON form whose action differs from its document's origin only in the port, or only in the scheme, is
+not submitted".
+
+The mutants ran on 248 subtests, before the two opaque-origin subtests were added.
+
+The subtests for `form-action`, for navigation to the response, and for what a redirect to another origin does to the
+frame check what the browser's network and navigation code does, which a broken copy of the polyfill can't change, so
+no mutant stands behind them.
 
 The independent review ran 11 more broken copies, in a copy of the tree under `/tmp`, and each was caught:
 
@@ -307,15 +336,23 @@ Nothing here was changed in the spec. Each item is a question for the spec's own
 is given first.
 
 1. **A string after a file with the same name.** "Get the JSON value" turns a file into a map, and step 5 of "set a
-   JSON value" only spares the map when the *new* value is a file. So `f` = a file and then `f` = `"x"` gives
-   `{"f":{"type":…,"name":…,"body":…,"":"x"}}`, and `f[name]` = `"x"` after a file makes `name` an array inside the
-   file's object. The first case is tested as the algorithm is written ("a string for a key that holds a file goes
-   under the empty key of the file's object"), because an implementation could easily do something else. It looks
-   unintended: should a file's object be treated as a plain value there? If so, that subtest's expected body changes.
+   JSON value" only spares the map when the *new* value is a file.
+
+   So `f` = a file and then `f` = `"x"` gives `{"f":{"type":…,"name":…,"body":…,"":"x"}}`, and `f[name]` = `"x"` after
+   a file makes `name` an array inside the file's object.
+
+   The first case is tested as the algorithm is written ("a string for a key that holds a file goes under the empty
+   key of the file's object"), because an implementation could easily do something else.
+
+   It looks unintended: should a file's object be treated as a plain value there? If so, that subtest's expected body
+   changes.
 2. **`1e400` in a Number input.** The note says "A Number input's value is always either empty or a valid
-   floating-point number, so the parsing never fails". Chromium sanitizes `1e400` to the empty string, so it submits
-   `null`, but HTML's rules for parsing floating-point number values can return an error for a valid floating-point
-   number string that is out of range. The spec doesn't say what the JSON value is then. Not tested.
+   floating-point number, so the parsing never fails".
+
+   Chromium sanitizes `1e400` to the empty string, so it submits `null`, but HTML's rules for parsing floating-point
+   number values can return an error for a valid floating-point number string that is out of range.
+
+   The spec doesn't say what the JSON value is then. Not tested.
 3. **Line breaks.** The encoding algorithm takes the entry's value as it is, so a `textarea`'s line break is `\n`.
    The other encodings normalize to CRLF. The spec doesn't say so; the tests assert `\n` ("a line break in a value is
    submitted as \n, not \r\n"). Confirm.
@@ -333,9 +370,12 @@ is given first.
 8. **"should be no lower than the limit the user agent has for other form submissions"** has no number and can't be
    tested beyond "a 500 KB body is not refused".
 9. **Depth.** The algorithm has no limit on nesting, and the security section says "Nesting is limited by the length
-   of the name". The size rule lets a user agent refuse a body "larger than it is able or willing to send", which a
-   9 KB body with 1000 levels is not. The tests therefore require a name with 1000 keys to be sent whole. May a user
-   agent refuse a deep body? Many JSON writers have a depth limit.
+   of the name".
+
+   The size rule lets a user agent refuse a body "larger than it is able or willing to send", which a 9 KB body with
+   1000 levels is not. The tests therefore require a name with 1000 keys to be sent whole.
+
+   May a user agent refuse a deep body? Many JSON writers have a depth limit.
 10. **Opaque origins.** A document in a sandboxed frame without `allow-same-origin`, or from a `data:` URL, is same
     origin with nothing, so by step 3.2 its JSON forms can never be submitted, not even to the server the page came
     from. The tests assert that. Intended? The spec doesn't say.
@@ -355,11 +395,14 @@ is given first.
     file and are PRECONDITION_FAILED where the other feature is missing. In the combined build they should pass.
 17. **Settled: an action that a `formdata` listener changes is checked again.** The patched form submission algorithm
     now makes the origin check a second time, on the parsed action that the submission uses, after the entry list is
-    built (owner's decision, 2026-12-23). So a `formdata` listener that sets the form's `action` to another origin fails
-    the submission: nothing is sent. The subtest "a formdata listener that moves the action to another origin does not
-    get the JSON sent there" requires that no JSON arrives at the other origin.
+    built (owner's decision, 2026-12-23).
+
+    So a `formdata` listener that sets the form's `action` to another origin fails the submission: nothing is sent.
+    The subtest "a formdata listener that moves the action to another origin does not get the JSON sent there"
+    requires that no JSON arrives at the other origin.
 18. **"Other redirects".** #redirects says a 307 or 308 to another origin is a network error, and "Other redirects
-    drop the body and change the method to `GET`, as they do today". Read word for word, "other redirects" includes a
-    307 or 308 to the form's own origin, which keeps the method and the body today. The tests read it as "301, 302,
-    and 303 redirects", and require a 307 or 308 to the form's own origin to send the JSON on (JE-94). The sentence
-    should name the statuses.
+    drop the body and change the method to `GET`, as they do today".
+
+    Read word for word, "other redirects" includes a 307 or 308 to the form's own origin, which keeps the method and
+    the body today. The tests read it as "301, 302, and 303 redirects", and require a 307 or 308 to the form's own
+    origin to send the JSON on (JE-94). The sentence should name the statuses.

@@ -1,7 +1,7 @@
-From 0f8148ad8e45655d3a21b265992dfe207057b8ee Mon Sep 17 00:00:00 2001
+From f5e275656a639fc5b2931c27e0511f43397f28d1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 13:15:15 -0800
-Subject: [PATCH] [Project Incubator] Select multiple: chips, deselect and an
+Subject: [PATCH] [WPI] Select multiple: chips, deselect and an
  overflow count
 
 For a customizable <select multiple size=1>: a multipletemplate attribute on
@@ -15,7 +15,11 @@ selectedcontent::overflow-count ("+" counter(overflow)) for the items that
 don't fit, which are hidden. Gated on SelectMultiple, which implies
 CustomizableSelectMultiplePopup and SelectedcontentMultiple.
 
-Not upstreamed: an experiment published by Project Incubator.
+Also turns off the shape cache for mixed vertical text made of several items
+(not gated): "+" counter(overflow) and the same text in one item give
+different runs, which stopped debug builds.
+
+Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 ---
  chrome/browser/about_flags.cc                 |   3 +
  chrome/browser/flag-metadata.json             |   7 +
@@ -51,6 +55,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../core/html/shadow/shadow_element_utils.cc  |   7 +
  .../core/inspector/inspector_dom_agent.cc     |   7 +
  .../core/layout/flex/flex_layout_algorithm.cc |  21 +
+ .../core/layout/inline/inline_node.cc         |  12 +
  .../renderer/core/layout/layout_counter.cc    |  11 +
  .../core/paint/box_fragment_painter.cc        |  11 +
  .../core/style/computed_style_constants.h     |   2 +
@@ -93,7 +98,7 @@ Not upstreamed: an experiment published by Project Incubator.
  .../select-multiple/resources/select.js       |  59 ++
  .../select-multiple/template.html             | 212 +++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 76 files changed, 3260 insertions(+), 2 deletions(-)
+ 77 files changed, 3272 insertions(+), 2 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/forms/select_multiple.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/select_multiple.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/select-multiple/README.md
@@ -149,17 +154,17 @@ index a306559577d2c..0ba67e04fdbd6 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153944..8e339001501bf 100644
+index 0fdfe4ba40fcf..1a2e12d59367a 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
 +  {
 +    "name": "enable-html-additions",
 +    "owners": [ "//third_party/blink/renderer/OWNERS" ],
-+    // Project Incubator: turns on the HTML Additions proposals patched into
++    // WPI: turns on the HTML Additions proposals patched into
 +    // this build. Never upstreamed, so it doesn't expire.
 +    "expiry_milestone": -1
 +  },
@@ -167,7 +172,7 @@ index cedf4a6153944..8e339001501bf 100644
      "name": "enable-http-headers-injection",
      "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 47919e80f5d33..393be8af0f3fd 100644
+index 47919e80f5d33..7d8b98e64047e 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
 @@ -2684,6 +2684,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
@@ -177,7 +182,7 @@ index 47919e80f5d33..393be8af0f3fd 100644
 +inline constexpr char kHTMLAdditionsName[] = "Enable HTML Additions";
 +inline constexpr char kHTMLAdditionsDescription[] =
 +    "Turns on the HTML Additions proposals patched into this build: new HTML "
-+    "elements and attributes being explored by Project Incubator. See "
++    "elements and attributes being explored by Web Platform Incubator. See "
 +    "https://arronei.github.io/HTML-Additions/";
 +
  inline constexpr char
@@ -196,14 +201,14 @@ index f96796d77438c..ae7be8b17706e 100644
        view-transition
        view-transition-group
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9900..a9b685fe8b232 100644
+index 79f07052f9900..ee0eee7f94d07 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -439,6 +439,9 @@ PseudoId CSSSelector::GetPseudoId(PseudoType type) {
        return kPseudoIdScrollbarTrackPiece;
      case kPseudoResizer:
        return kPseudoIdResizer;
-+    // Project Incubator: selectedcontent::overflow-count of select-multiple.
++    // WPI: selectedcontent::overflow-count of select-multiple.
 +    case kPseudoOverflowCount:
 +      return kPseudoIdOverflowCount;
      case kPseudoSearchText:
@@ -213,7 +218,7 @@ index 79f07052f9900..a9b685fe8b232 100644
  
    const NameToPseudoStruct* pseudo_type_map;
    const NameToPseudoStruct* pseudo_type_map_end;
-+  // Project Incubator: selectedcontent::overflow-count of select-multiple,
++  // WPI: selectedcontent::overflow-count of select-multiple,
 +  // matched here and not in the sorted map. The name is 8-bit here.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#overflow-count
 +  if (!has_arguments &&
@@ -236,7 +241,7 @@ index 79f07052f9900..a9b685fe8b232 100644
            GetPseudoType() == kPseudoExpandIcon ||
            GetPseudoType() == kPseudoPickerIcon ||
            GetPseudoType() == kPseudoInterestButton ||
-+          // Project Incubator: select-multiple.
++          // WPI: select-multiple.
 +          GetPseudoType() == kPseudoOverflowCount ||
            GetPseudoType() == kPseudoMarker ||
            GetPseudoType() == kPseudoPlaceholder ||
@@ -250,55 +255,55 @@ index 79f07052f9900..a9b685fe8b232 100644
      case kPseudoScrollMarkerGroup:
      case kPseudoScrollButton:
 diff --git a/third_party/blink/renderer/core/css/css_selector.h b/third_party/blink/renderer/core/css/css_selector.h
-index 3390bef3e9234..983e1d7f34551 100644
+index 3390bef3e9234..116dde7278e18 100644
 --- a/third_party/blink/renderer/core/css/css_selector.h
 +++ b/third_party/blink/renderer/core/css/css_selector.h
 @@ -305,6 +305,9 @@ class CORE_EXPORT CSSSelector {
      kPseudoOnlyChild,
      kPseudoOnlyOfType,
      kPseudoOptional,
-+    // Project Incubator: selectedcontent::overflow-count of select-multiple.
++    // WPI: selectedcontent::overflow-count of select-multiple.
 +    // https://arronei.github.io/HTML-Additions/select-multiple/spec/#overflow-count
 +    kPseudoOverflowCount,
      kPseudoParent,  // Written as & (in nested rules).
      kPseudoPart,
      kPseudoPermissionGranted,
 diff --git a/third_party/blink/renderer/core/css/css_test_helpers.cc b/third_party/blink/renderer/core/css/css_test_helpers.cc
-index 7a1d01a4e2591..afd5c66b0ab19 100644
+index 7a1d01a4e2591..1245e6197826e 100644
 --- a/third_party/blink/renderer/core/css/css_test_helpers.cc
 +++ b/third_party/blink/renderer/core/css/css_test_helpers.cc
 @@ -352,6 +352,9 @@ String ToString(PseudoId pseudo_id) {
        return "kPseudoIdScrollMarkerGroupBefore";
      case kPseudoIdResizer:
        return "kPseudoIdResizer";
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case kPseudoIdOverflowCount:
 +      return "kPseudoIdOverflowCount";
      case kPseudoIdInputListButton:
        return "kPseudoIdInputListButton";
      case kPseudoIdPlaceholder:
 diff --git a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
-index e363eba9e8107..144bfcc75d08d 100644
+index e363eba9e8107..83f33f8693cb1 100644
 --- a/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 +++ b/third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc
 @@ -121,6 +121,8 @@ bool SupportsInvalidation(CSSSelector::PseudoType type) {
      case CSSSelector::kPseudoScrollbarCorner:
      case CSSSelector::kPseudoScrollbarThumb:
      case CSSSelector::kPseudoScrollbarTrack:
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case CSSSelector::kPseudoOverflowCount:
      case CSSSelector::kPseudoScrollbarTrackPiece:
      case CSSSelector::kPseudoScrollMarkerGroup:
      case CSSSelector::kPseudoScrollMarker:
 diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-index 360de6c415ae8..da7856a801a6d 100644
+index 360de6c415ae8..e331c6260fedc 100644
 --- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 +++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 @@ -70,6 +70,8 @@ CSSSelector::RelationType GetImplicitCombinatorForMatching(
      case CSSSelector::PseudoType::kPseudoWebKitCustomElement:
      case CSSSelector::PseudoType::kPseudoBlinkInternalElement:
      case CSSSelector::PseudoType::kPseudoCue:
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case CSSSelector::PseudoType::kPseudoOverflowCount:
      case CSSSelector::PseudoType::kPseudoDetailsContent:
      case CSSSelector::PseudoType::kPseudoPlaceholder:
@@ -307,21 +312,21 @@ index 360de6c415ae8..da7856a801a6d 100644
      case CSSSelector::kPseudoViewTransitionOld:
      case CSSSelector::kPseudoViewTransitionNew:
        return pseudo_class == CSSSelector::kPseudoOnlyChild;
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case CSSSelector::kPseudoOverflowCount:
 +      return IsUserActionPseudoClass(pseudo_class);
      case CSSSelector::kPseudoSearchText:
        return pseudo_class == CSSSelector::kPseudoCurrent;
      case CSSSelector::kPseudoScrollMarkerGroup:
 diff --git a/third_party/blink/renderer/core/css/parser/css_supports_parser.cc b/third_party/blink/renderer/core/css/parser/css_supports_parser.cc
-index 6426d62a1a84e..58f39911ce73b 100644
+index 6426d62a1a84e..a36c3a3c39e21 100644
 --- a/third_party/blink/renderer/core/css/parser/css_supports_parser.cc
 +++ b/third_party/blink/renderer/core/css/parser/css_supports_parser.cc
 @@ -305,6 +305,19 @@ bool CSSSupportsParser::ConsumeBlinkFeatureFn(CSSParserTokenStream& stream) {
  
    if (stream.Peek().GetType() == kIdentToken) {
      const CSSParserToken& feature_name = stream.ConsumeIncludingWhitespace();
-+    // Project Incubator: select-multiple. The features that SelectMultiple
++    // WPI: select-multiple. The features that SelectMultiple
 +    // implies (implied_by) aren't in the feature states that
 +    // IsFeatureEnabledFromString() reads, so the user agent rules that check
 +    // them would be skipped.
@@ -338,7 +343,7 @@ index 6426d62a1a84e..58f39911ce73b 100644
              StringUtf8Adaptor(feature_name.Value()).AsStringView()) &&
          guard.Release()) {
 diff --git a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
-index 8d40bbe794c0f..43d85df585e49 100644
+index 8d40bbe794c0f..99e71394babec 100644
 --- a/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 +++ b/third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 @@ -3291,9 +3291,22 @@ const CSSValue* Content::ParseSingleValue(
@@ -349,7 +354,7 @@ index 8d40bbe794c0f..43d85df585e49 100644
 +    const LayoutObject* layout_object,
      bool allow_visited_style,
      CSSValuePhase value_phase) const {
-+  // Project Incubator: select-multiple. ::overflow-count generates no box for
++  // WPI: select-multiple. ::overflow-count generates no box for
 +  // `normal`, which computes to `none` as it does on ::after. The
 +  // pseudo-element is an element in the user agent shadow tree.
 +  // TODO: arronei: Without a layout object (display: none) it still serializes
@@ -366,14 +371,14 @@ index 8d40bbe794c0f..43d85df585e49 100644
                                                   value_phase);
  }
 diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
-index e38820b414b23..64b0b74df6dfe 100644
+index e38820b414b23..f666cde331134 100644
 --- a/third_party/blink/renderer/core/css/rule_set.cc
 +++ b/third_party/blink/renderer/core/css/rule_set.cc
 @@ -312,6 +312,8 @@ bool ShouldStopExtractingAtPseudoElement(
      case CSSSelector::kPseudoTargetText:
      case CSSSelector::kPseudoHighlight:
      case CSSSelector::kPseudoSpellingError:
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case CSSSelector::kPseudoOverflowCount:
      case CSSSelector::kPseudoGrammarError:
      case CSSSelector::kPseudoPlaceholder:
@@ -382,20 +387,20 @@ index e38820b414b23..64b0b74df6dfe 100644
          case CSSSelector::kPseudoScrollbarCorner:
          case CSSSelector::kPseudoScrollbarThumb:
          case CSSSelector::kPseudoScrollbarTrack:
-+        // Project Incubator: select-multiple.
++        // WPI: select-multiple.
 +        case CSSSelector::kPseudoOverflowCount:
          case CSSSelector::kPseudoScrollbarTrackPiece:
            // Pseudo elements; do not overwrite a pseudo class
            // (in particular, :host).
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 7fc990ba92956..f6ac7f32aeb93 100644
+index 7fc990ba92956..0d4e771b27dde 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
 @@ -749,6 +749,8 @@ SelectorChecker::FeaturelessMatch SelectorChecker::MatchShadowHost(
      case CSSSelector::kPseudoOnlyOfType:
      case CSSSelector::kPseudoOptional:
      case CSSSelector::kPseudoOverscrollClosed:
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case CSSSelector::kPseudoOverflowCount:
      case CSSSelector::kPseudoOverscrollOpen:
      case CSSSelector::kPseudoPart:
@@ -405,7 +410,7 @@ index 7fc990ba92956..f6ac7f32aeb93 100644
        return MatchesUAShadowElement(
            element, shadow_element_names::kPseudoInputPlaceholder);
 +    case CSSSelector::kPseudoOverflowCount:
-+      // Project Incubator: selectedcontent::overflow-count of select-multiple.
++      // WPI: selectedcontent::overflow-count of select-multiple.
 +      // https://arronei.github.io/HTML-Additions/select-multiple/spec/#overflow-count
 +      return MatchesUAShadowElement(element,
 +                                    shadow_element_names::kPseudoOverflowCount);
@@ -413,14 +418,14 @@ index 7fc990ba92956..f6ac7f32aeb93 100644
        return MatchesUAShadowElement(element,
                                      shadow_element_names::kIdDetailsContent);
 diff --git a/third_party/blink/renderer/core/dom/element.h b/third_party/blink/renderer/core/dom/element.h
-index a8b019f4933c4..5c03d60ed620c 100644
+index a8b019f4933c4..7b9a5e3e97e6b 100644
 --- a/third_party/blink/renderer/core/dom/element.h
 +++ b/third_party/blink/renderer/core/dom/element.h
 @@ -276,6 +276,9 @@ enum class CommandEventType {
    // kClose
    // Input / Select
    kShowPicker,
-+  // Project Incubator: select-multiple's deselect command.
++  // WPI: select-multiple's deselect command.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command
 +  kDeselect,
    // Number Input
@@ -440,7 +445,7 @@ index 4f06276fb30f3..cde2c3e6d618a 100644
    "forms/select_mutation_observer.h",
    "forms/select_type.cc",
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.cc b/third_party/blink/renderer/core/html/forms/html_button_element.cc
-index 5e69a446b58b9..772201cf72c5d 100644
+index 5e69a446b58b9..3486312bf1ed0 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.cc
 @@ -41,6 +41,7 @@
@@ -459,7 +464,7 @@ index 5e69a446b58b9..772201cf72c5d 100644
 +  if (HTMLFormControlElement::IsDisabledFormControl()) {
 +    return true;
 +  }
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  return RuntimeEnabledFeatures::SelectMultipleEnabled() &&
 +         FastHasAttribute(html_names::kCommandAttr) &&
 +         select_multiple::IsDisabledByItemOption(*this);
@@ -472,7 +477,7 @@ index 5e69a446b58b9..772201cf72c5d 100644
      }
    }
  
-+  // Project Incubator: select-multiple's deselect command, which needs no
++  // WPI: select-multiple's deselect command, which needs no
 +  // commandfor attribute.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command
 +  if (RuntimeEnabledFeatures::SelectMultipleEnabled() &&
@@ -484,14 +489,14 @@ index 5e69a446b58b9..772201cf72c5d 100644
      return true;
    }
 diff --git a/third_party/blink/renderer/core/html/forms/html_button_element.h b/third_party/blink/renderer/core/html/forms/html_button_element.h
-index 385b8b26a6f3f..79213e5cb3369 100644
+index 385b8b26a6f3f..6800e26c8954d 100644
 --- a/third_party/blink/renderer/core/html/forms/html_button_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_button_element.h
 @@ -56,6 +56,11 @@ class CORE_EXPORT HTMLButtonElement final : public HTMLFormControlElement {
    // child of a <select>.
    HTMLSelectElement* OwnerSelect() const;
  
-+  // Project Incubator: select-multiple. A deselect button is disabled also
++  // WPI: select-multiple. A deselect button is disabled also
 +  // while its option or select is.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command
 +  bool IsDisabledFormControl() const override;
@@ -500,7 +505,7 @@ index 385b8b26a6f3f..79213e5cb3369 100644
    bool IsValidInterestInvoker(Element& target) const override;
  
 diff --git a/third_party/blink/renderer/core/html/forms/html_option_element.cc b/third_party/blink/renderer/core/html/forms/html_option_element.cc
-index 7d12bef7f8fa3..d176689363a7c 100644
+index 7d12bef7f8fa3..f5664d9253b18 100644
 --- a/third_party/blink/renderer/core/html/forms/html_option_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_option_element.cc
 @@ -45,6 +45,7 @@
@@ -515,7 +520,7 @@ index 7d12bef7f8fa3..d176689363a7c 100644
        PseudoStateChanged(CSSSelector::kPseudoDisabled);
        PseudoStateChanged(CSSSelector::kPseudoEnabled);
        InvalidateIfHasEffectiveAppearance();
-+      // Project Incubator: select-multiple. Deselect buttons are disabled
++      // WPI: select-multiple. Deselect buttons are disabled
 +      // while their option is.
 +      if (HTMLSelectElement* select = OwnerSelectElement();
 +          select && RuntimeEnabledFeatures::SelectMultipleEnabled()) {
@@ -525,7 +530,7 @@ index 7d12bef7f8fa3..d176689363a7c 100644
          if (HTMLSelectElement* select = OwnerSelectElement()) {
            select->ResetSelectedness();
 diff --git a/third_party/blink/renderer/core/html/forms/html_select_element.cc b/third_party/blink/renderer/core/html/forms/html_select_element.cc
-index ce7288d882c45..f4b1fe7b05e0e 100644
+index ce7288d882c45..909c856ddd636 100644
 --- a/third_party/blink/renderer/core/html/forms/html_select_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_select_element.cc
 @@ -61,6 +61,7 @@
@@ -540,14 +545,14 @@ index ce7288d882c45..f4b1fe7b05e0e 100644
      item->PseudoStateChanged(CSSSelector::kPseudoDisabled);
      item->PseudoStateChanged(CSSSelector::kPseudoEnabled);
    }
-+  // Project Incubator: select-multiple. Deselect buttons are disabled while
++  // WPI: select-multiple. Deselect buttons are disabled while
 +  // their select is.
 +  select_multiple::InvalidateDeselectButtons(*this);
  }
  
  bool HTMLSelectElement::MayTriggerVirtualKeyboard() const {
 diff --git a/third_party/blink/renderer/core/html/forms/html_selected_content_element.cc b/third_party/blink/renderer/core/html/forms/html_selected_content_element.cc
-index d256ec2bb1663..7b8b3c7ed16fe 100644
+index d256ec2bb1663..01fd19cbca686 100644
 --- a/third_party/blink/renderer/core/html/forms/html_selected_content_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_selected_content_element.cc
 @@ -4,16 +4,28 @@
@@ -583,7 +588,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
    }
  }
  
-+// Project Incubator: select-multiple. Whether `candidate` is a descendant of
++// WPI: select-multiple. Whether `candidate` is a descendant of
 +// one of `element`'s shadow-including ancestors, as for a reflected element.
 +bool IsDescendantOfShadowIncludingAncestor(const Element& element,
 +                                           const Element& candidate) {
@@ -602,7 +607,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
 +
  }  // namespace
  
-+// Project Incubator: select-multiple. Queues an update when the element that
++// WPI: select-multiple. Queues an update when the element that
 +// the multipletemplate attribute names by ID changes: an ID changes, or a
 +// template is inserted, removed, or finishes parsing.
 +class SelectedContentTemplateObserver final : public IdTargetObserver {
@@ -628,7 +633,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
  HTMLSelectedContentElement::HTMLSelectedContentElement(Document& document)
      : HTMLElement(html_names::kSelectedcontentTag, document) {
    UseCounter::Count(document, WebFeature::kHTMLSelectedContentElement);
-+  // Project Incubator: select-multiple. The user agent shadow tree holds the
++  // WPI: select-multiple. The user agent shadow tree holds the
 +  // element behind ::overflow-count, after the slot for the children.
 +  if (RuntimeEnabledFeatures::SelectMultipleEnabled()) {
 +    EnsureUserAgentShadowRoot();
@@ -640,7 +645,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
    // the option itself so that script, frame, iframe, embed, and object
    // elements are omitted, like they are for single-select.
    VectorOf<Node> nodes;
-+  // Project Incubator: select-multiple. Fills the multiple template, if there
++  // WPI: select-multiple. Fills the multiple template, if there
 +  // is one, in place of cloning the option's children.
 +  HTMLTemplateElement* multiple_template = MultipleTemplate();
    for (HTMLOptionElement& option : select.GetOptionList()) {
@@ -657,7 +662,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
    }
  }
  
-+// Project Incubator: select-multiple.
++// WPI: select-multiple.
 +// https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-multipletemplate-attribute
 +HTMLTemplateElement* HTMLSelectedContentElement::multipleTemplateElement()
 +    const {
@@ -848,7 +853,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
  Node::InsertionNotificationRequest HTMLSelectedContentElement::InsertedInto(
      ContainerNode& insertion_point) {
    HTMLElement::InsertedInto(insertion_point);
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  if (RuntimeEnabledFeatures::SelectMultipleEnabled() &&
 +      insertion_point.isConnected() &&
 +      FastHasAttribute(html_names::kMultipletemplateAttr)) {
@@ -861,7 +866,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
  
  void HTMLSelectedContentElement::RemovedFrom(ContainerNode& removed_from) {
    HTMLElement::RemovedFrom(removed_from);
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  if (template_observer_ && !isConnected()) {
 +    ResetTemplateObserver();
 +  }
@@ -879,7 +884,7 @@ index d256ec2bb1663..7b8b3c7ed16fe 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_selected_content_element.h b/third_party/blink/renderer/core/html/forms/html_selected_content_element.h
-index 65460c32e2d94..253e763ceb1bf 100644
+index 65460c32e2d94..dfec91d4dbf95 100644
 --- a/third_party/blink/renderer/core/html/forms/html_selected_content_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_selected_content_element.h
 @@ -11,6 +11,8 @@
@@ -895,7 +900,7 @@ index 65460c32e2d94..253e763ceb1bf 100644
  
    void Trace(Visitor*) const override;
  
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/
 +  HTMLTemplateElement* multipleTemplateElement() const;
 +  void setMultipleTemplateElement(HTMLTemplateElement*);
@@ -928,7 +933,7 @@ index 65460c32e2d94..253e763ceb1bf 100644
  
    Member<HTMLSelectElement> nearest_ancestor_select_;
 +
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  WeakMember<HTMLTemplateElement> explicit_multiple_template_;
 +  Member<SelectedContentTemplateObserver> template_observer_;
 +  Member<Element> overflow_count_element_;
@@ -938,14 +943,14 @@ index 65460c32e2d94..253e763ceb1bf 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_selected_content_element.idl b/third_party/blink/renderer/core/html/forms/html_selected_content_element.idl
-index 5d4fefb7efe7e..704a4747cf858 100644
+index 5d4fefb7efe7e..0e56c481eb4d7 100644
 --- a/third_party/blink/renderer/core/html/forms/html_selected_content_element.idl
 +++ b/third_party/blink/renderer/core/html/forms/html_selected_content_element.idl
 @@ -6,4 +6,7 @@
      Exposed=Window
  ] interface HTMLSelectedContentElement : HTMLElement {
      [HTMLConstructor] constructor();
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    // https://arronei.github.io/HTML-Additions/select-multiple/spec/#idl
 +    [CEReactions, RuntimeEnabled=SelectMultiple] attribute HTMLTemplateElement? multipleTemplateElement;
  };
@@ -1545,7 +1550,7 @@ index 0000000000000..bf04c67e57145
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/select_multiple.h b/third_party/blink/renderer/core/html/forms/select_multiple.h
 new file mode 100644
-index 0000000000000..5f08555d59a1e
+index 0000000000000..81c0886293d55
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/select_multiple.h
 @@ -0,0 +1,108 @@
@@ -1578,7 +1583,7 @@ index 0000000000000..5f08555d59a1e
 +class LayoutCounter;
 +struct LogicalSize;
 +
-+// Project Incubator: select-multiple. The multipletemplate attribute's items,
++// WPI: select-multiple. The multipletemplate attribute's items,
 +// the deselect command, the multiple select focusing steps, and
 +// ::overflow-count.
 +// https://arronei.github.io/HTML-Additions/select-multiple/spec/
@@ -1658,7 +1663,7 @@ index 0000000000000..5f08555d59a1e
 +
 +#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_SELECT_MULTIPLE_H_
 diff --git a/third_party/blink/renderer/core/html/forms/select_type.cc b/third_party/blink/renderer/core/html/forms/select_type.cc
-index 9195479541698..a478894ff7dbb 100644
+index 9195479541698..7e81d0d11cd30 100644
 --- a/third_party/blink/renderer/core/html/forms/select_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/select_type.cc
 @@ -54,6 +54,7 @@
@@ -1673,7 +1678,7 @@ index 9195479541698..a478894ff7dbb 100644
        // This is a CustomizableSelect popup. When it is shown, we should focus
        // on the selected option or on the first focusable element if we're in
        // dialog mode.
-+      // Project Incubator: select-multiple. A select with the multiple
++      // WPI: select-multiple. A select with the multiple
 +      // attribute runs the multiple select focusing steps instead.
 +      // https://arronei.github.io/HTML-Additions/select-multiple/spec/#selected-list
 +      if (select_multiple::RunMultipleSelectFocusingSteps(*select)) {
@@ -1687,28 +1692,28 @@ index 9195479541698..a478894ff7dbb 100644
          if (Element* control =
                  select->GetFocusDelegate(/*autofocus_only=*/false)) {
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index 8d8520308276f..438f109885104 100644
+index 8d8520308276f..97aa305038802 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -172,6 +172,9 @@
      "min",
      "minlength",
      "multiple",
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-multipletemplate-attribute
 +    "multipletemplate",
      "muted",
      "name",
      "nohref",
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad532..09e54b0afed7a 100644
+index 1cdd4e64ad532..7444a4815d5bf 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -3851,6 +3851,13 @@ CommandEventType HTMLElement::GetCommandEventType(
      return CommandEventType::kRequestClose;
    }
  
-+  // Project Incubator: select-multiple's deselect command.
++  // WPI: select-multiple's deselect command.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command
 +  if (RuntimeEnabledFeatures::SelectMultipleEnabled() &&
 +      EqualIgnoringAsciiCase(action, keywords::kDeselect)) {
@@ -1719,7 +1724,7 @@ index 1cdd4e64ad532..09e54b0afed7a 100644
    if (RuntimeEnabledFeatures::OverscrollAreasEnabled(execution_context)) {
      if (EqualIgnoringAsciiCase(action, keywords::kToggleOverscroll)) {
 diff --git a/third_party/blink/renderer/core/html/html_template_element.cc b/third_party/blink/renderer/core/html/html_template_element.cc
-index b091436da03ec..b0af14f4d68c3 100644
+index b091436da03ec..9fffa04418677 100644
 --- a/third_party/blink/renderer/core/html/html_template_element.cc
 +++ b/third_party/blink/renderer/core/html/html_template_element.cc
 @@ -47,6 +47,7 @@
@@ -1734,7 +1739,7 @@ index b091436da03ec..b0af14f4d68c3 100644
        patch_ = nullptr;
      }
    }
-+  // Project Incubator: select-multiple. A multiple template isn't used until
++  // WPI: select-multiple. A multiple template isn't used until
 +  // the parser reaches its end tag.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-multipletemplate-attribute
 +  if (RuntimeEnabledFeatures::SelectMultipleEnabled()) {
@@ -1744,28 +1749,28 @@ index b091436da03ec..b0af14f4d68c3 100644
  
  void HTMLTemplateElement::SetPatch(Patch* patch) {
 diff --git a/third_party/blink/renderer/core/html/keywords.json5 b/third_party/blink/renderer/core/html/keywords.json5
-index 6f55ebc509b38..e08aa51afa6c3 100644
+index 6f55ebc509b38..a7d02df3a82c7 100644
 --- a/third_party/blink/renderer/core/html/keywords.json5
 +++ b/third_party/blink/renderer/core/html/keywords.json5
 @@ -111,6 +111,9 @@
      "toggle-overscroll",
      "show-overscroll",
      "hide-overscroll",
-+    // Project Incubator: command for select-multiple's deselect buttons.
++    // WPI: command for select-multiple's deselect buttons.
 +    // https://arronei.github.io/HTML-Additions/select-multiple/spec/#the-deselect-command
 +    "deselect",
  
      // colorspace attribute on <input type=color>
      // https://html.spec.whatwg.org/multipage/input.html#dom-input-colorspace
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0de5c4..bd232d5b19bfb 100644
+index 222825f0de5c4..00ec633724ab1 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -2521,6 +2521,47 @@ select selectedcontent > option:not(:checked) {
    display: none;
  }
  
-+/* Project Incubator: select-multiple.
++/* WPI: select-multiple.
 + * https://arronei.github.io/HTML-Additions/select-multiple/spec/#rendering */
 +@supports blink-feature(SelectMultiple) {
 +  /* An item renders its children, the copy of the template included, and not
@@ -1810,7 +1815,7 @@ index 222825f0de5c4..bd232d5b19bfb 100644
  select::-internal-select-autofill-preview[popover] {
    background-image: none;
 diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5 b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
-index 56c4bd5841dba..c87528f05e4ed 100644
+index 56c4bd5841dba..26b3942bb7f61 100644
 --- a/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
 +++ b/third_party/blink/renderer/core/html/shadow/shadow_element_names.json5
 @@ -33,6 +33,11 @@
@@ -1818,7 +1823,7 @@ index 56c4bd5841dba..c87528f05e4ed 100644
        Symbol: "kIdDateTimeEdit",
      },
 +    {
-+      // Project Incubator: selectedcontent::overflow-count of select-multiple.
++      // WPI: selectedcontent::overflow-count of select-multiple.
 +      name: "-internal-overflow-count",
 +      Symbol: "kPseudoOverflowCount",
 +    },
@@ -1826,14 +1831,14 @@ index 56c4bd5841dba..c87528f05e4ed 100644
        name: "spin",
        Symbol: "kIdSpinButton",
 diff --git a/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc b/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
-index 9947cee43b56f..621a3bdc14f9d 100644
+index 9947cee43b56f..1ed3724a7486f 100644
 --- a/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 +++ b/third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 @@ -53,6 +53,9 @@ const AtomicString& StringForUAShadowPseudoId(PseudoId pseudo_id) {
    switch (pseudo_id) {
      case kPseudoIdPlaceholder:
        return shadow_element_names::kPseudoInputPlaceholder;
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case kPseudoIdOverflowCount:
 +      return shadow_element_names::kPseudoOverflowCount;
      case kPseudoIdFileSelectorButton:
@@ -1843,7 +1848,7 @@ index 9947cee43b56f..621a3bdc14f9d 100644
    if (shadow_element_name == shadow_element_names::kPseudoInputPlaceholder) {
      return kPseudoIdPlaceholder;
    }
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  if (shadow_element_name == shadow_element_names::kPseudoOverflowCount) {
 +    return kPseudoIdOverflowCount;
 +  }
@@ -1851,14 +1856,14 @@ index 9947cee43b56f..621a3bdc14f9d 100644
      return kPseudoIdFileSelectorButton;
    }
 diff --git a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
-index 8bba3d7689e44..65753a6a0aac3 100644
+index 8bba3d7689e44..97255da59b5a1 100644
 --- a/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
 +++ b/third_party/blink/renderer/core/inspector/inspector_dom_agent.cc
 @@ -308,6 +308,9 @@ protocol::DOM::PseudoType InspectorDOMAgent::ProtocolPseudoElementType(
        return protocol::DOM::PseudoTypeEnum::Column;
      case kPseudoIdResizer:
        return protocol::DOM::PseudoTypeEnum::Resizer;
-+    // Project Incubator: select-multiple.
++    // WPI: select-multiple.
 +    case kPseudoIdOverflowCount:
 +      return protocol::DOM::PseudoTypeEnum::OverflowCount;
      case kPseudoIdInputListButton:
@@ -1868,7 +1873,7 @@ index 8bba3d7689e44..65753a6a0aac3 100644
    if (type == protocol::DOM::PseudoTypeEnum::Resizer) {
      return kPseudoIdResizer;
    }
-+  // Project Incubator: select-multiple.
++  // WPI: select-multiple.
 +  if (type == protocol::DOM::PseudoTypeEnum::OverflowCount) {
 +    return kPseudoIdOverflowCount;
 +  }
@@ -1876,7 +1881,7 @@ index 8bba3d7689e44..65753a6a0aac3 100644
      return kPseudoIdInputListButton;
    }
 diff --git a/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc b/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc
-index e90c65f646e15..0b5e734f5aca6 100644
+index e90c65f646e15..0db8d190765d0 100644
 --- a/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc
 +++ b/third_party/blink/renderer/core/layout/flex/flex_layout_algorithm.cc
 @@ -12,6 +12,7 @@
@@ -1899,7 +1904,7 @@ index e90c65f646e15..0b5e734f5aca6 100644
      Phase phase,
      HeapVector<Member<LayoutBox>>* oof_children) {
  
-+  // Project Incubator: select-multiple. The items of a selectedcontent that
++  // WPI: select-multiple. The items of a selectedcontent that
 +  // don't fit, and the ::overflow-count when they all fit, are laid out
 +  // hidden and aren't flex items.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#overflow-count
@@ -1928,8 +1933,33 @@ index e90c65f646e15..0b5e734f5aca6 100644
  
      const ComputedStyle& child_style = child.Style();
      const float flex_grow = child_style.ResolvedFlexGrow(Style());
+diff --git a/third_party/blink/renderer/core/layout/inline/inline_node.cc b/third_party/blink/renderer/core/layout/inline/inline_node.cc
+index 4a713fb6edb87..f34e2d2779bee 100644
+--- a/third_party/blink/renderer/core/layout/inline/inline_node.cc
++++ b/third_party/blink/renderer/core/layout/inline/inline_node.cc
+@@ -1495,8 +1495,20 @@ bool InlineNode::IsNGShapeCacheAllowed(const String& text_content,
+ 
+   const Font* font = override_font;
+   wtf_size_t previous_text_end_offset = 0u;
++  const InlineItem* previous_item = nullptr;
+ 
+   for (const auto& item : items) {
++    // Mixed vertical text is segmented item by item (see
++    // `SegmentFontOrientation`), so the same text gives different runs when it
++    // comes from more than one item. The cache key can't tell these apart.
++    if (previous_item && previous_item->Type() == InlineItem::kText &&
++        item->Type() == InlineItem::kText && !IsHorizontalTypographicMode() &&
++        item->Style()->GetFont()->GetFontDescription().Orientation() ==
++            FontOrientation::kVerticalMixed) {
++      return false;
++    }
++    previous_item = item.Get();
++
+     switch (item->Type()) {
+       case InlineItem::kControl:
+       case InlineItem::kText:
 diff --git a/third_party/blink/renderer/core/layout/layout_counter.cc b/third_party/blink/renderer/core/layout/layout_counter.cc
-index 1b79ed72905d5..5f4664fc32fbc 100644
+index 1b79ed72905d5..8299069d4ac80 100644
 --- a/third_party/blink/renderer/core/layout/layout_counter.cc
 +++ b/third_party/blink/renderer/core/layout/layout_counter.cc
 @@ -30,6 +30,7 @@
@@ -1952,7 +1982,7 @@ index 1b79ed72905d5..5f4664fc32fbc 100644
  
  void LayoutCounter::UpdateCounter(Vector<int> counter_values) {
    NOT_DESTROYED();
-+  // Project Incubator: select-multiple. counter(overflow) in
++  // WPI: select-multiple. counter(overflow) in
 +  // selectedcontent::overflow-count is the number of overflow items.
 +  // https://arronei.github.io/HTML-Additions/select-multiple/spec/#overflow-count
 +  if (RuntimeEnabledFeatures::SelectMultipleEnabled()) {
@@ -1965,14 +1995,14 @@ index 1b79ed72905d5..5f4664fc32fbc 100644
        GenerateCounterText(counter_values, NullableCounterStyle(), Separator()));
  }
 diff --git a/third_party/blink/renderer/core/paint/box_fragment_painter.cc b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
-index 0785a5d83602b..0ae5bea81c169 100644
+index 0785a5d83602b..c92c52eb95ee5 100644
 --- a/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 +++ b/third_party/blink/renderer/core/paint/box_fragment_painter.cc
 @@ -3000,6 +3000,17 @@ bool BoxFragmentPainter::HitTestBlockChildren(
      if (block_child.IsLayoutObjectDestroyedOrMoved()) [[unlikely]] {
        continue;
      }
-+    // Project Incubator: select-multiple. The overflow items of a
++    // WPI: select-multiple. The overflow items of a
 +    // selectedcontent, which aren't painted, aren't hit either.
 +    if (block_child.IsHiddenDueToLayout() &&
 +        RuntimeEnabledFeatures::SelectMultipleEnabled()) [[unlikely]] {
@@ -1987,27 +2017,27 @@ index 0785a5d83602b..0ae5bea81c169 100644
  
      if (block_child.HasSelfPaintingLayer()) {
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
-index e77f6ecf61a4e..ffe07a3fb1a15 100644
+index e77f6ecf61a4e..9acf588e2483e 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
 +++ b/third_party/blink/renderer/core/style/computed_style_constants.h
 @@ -123,6 +123,8 @@ enum PseudoId : uint8_t {
    kPseudoIdPickerSelect,
    kPseudoIdSelectListbox,
    kPseudoIdPermissionIcon,
-+  // Project Incubator: selectedcontent::overflow-count of select-multiple.
++  // WPI: selectedcontent::overflow-count of select-multiple.
 +  kPseudoIdOverflowCount,
  
    // Special values follow:
    kAfterLastInternalPseudoId,
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 90770fa9e1fa2..1f73f7cbbfc8f 100644
+index 90770fa9e1fa2..93b84b1f42511 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -2569,6 +2569,9 @@
        // appearance:base-select for <select multiple size=1> with a picker.
        name: "CustomizableSelectMultiplePopup",
        status: "experimental",
-+      // Project Incubator: select-multiple builds on this picker.
++      // WPI: select-multiple builds on this picker.
 +      // https://arronei.github.io/HTML-Additions/select-multiple/
 +      implied_by: ["SelectMultiple"],
      },
@@ -2017,7 +2047,7 @@ index 90770fa9e1fa2..1f73f7cbbfc8f 100644
        status: "experimental",
        base_feature: "none",
      },
-+    // Project Incubator: the Enable HTML Additions switch in chrome://flags.
++    // WPI: the Enable HTML Additions switch in chrome://flags.
 +    // Turns on every HTML Additions proposal patched into this build.
 +    // https://arronei.github.io/HTML-Additions/
 +    {
@@ -2032,7 +2062,7 @@ index 90770fa9e1fa2..1f73f7cbbfc8f 100644
        name: "SelectedcontentMultiple",
        status: "experimental",
 -      depends_on: ["CustomizableSelectMultiplePopup", "SelectedcontentSpec3"],
-+      // Project Incubator: select-multiple builds on this cloning, so it is
++      // WPI: select-multiple builds on this cloning, so it is
 +      // implied by SelectMultiple. A feature can't have both implied_by and
 +      // depends_on; CustomizableSelectMultiplePopup is experimental too, and
 +      // SelectedcontentSpec3 is stable.
@@ -2045,7 +2075,7 @@ index 90770fa9e1fa2..1f73f7cbbfc8f 100644
        status: "stable",
        depends_on: ["CleanUpActivationBehavior"],
      },
-+    // Project Incubator: Chips, a deselect command and an overflow count for a customizable select multiple.
++    // WPI: Chips, a deselect command and an overflow count for a customizable select multiple.
 +    // https://arronei.github.io/HTML-Additions/select-multiple/
 +    {
 +      name: "SelectMultiple",
@@ -4256,10 +4286,10 @@ index 0000000000000..62d3b63bc38c4
 +  }, 'a select that gets the multiple attribute later');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a328..05a61187de221 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -4267,7 +4297,7 @@ index 275d25563a328..05a61187de221 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

@@ -2,26 +2,40 @@
 
 <!-- {% raw %} The site is built with Jekyll, which could read braces below as Liquid. -->
 
-Every testable requirement in the [Fielderror Element spec](https://arronei.github.io/HTML-Additions/fielderror-element/spec/),
-section by section, with the subtests that check it: explicit "must" statements and the requirements the spec states as
-plain declaratives. Rows marked derived follow from the normative text together with HTML or CSS, or restate a
-non-normative section that does. The sections "For later", "Alternate proposals", "Open issues", and "More examples" have
-no rows; what the tests assume about the open issues is [below](#open-issues-that-the-tests-take-a-side-on).
+Every testable requirement in the [Fielderror Element
+spec](https://arronei.github.io/HTML-Additions/fielderror-element/spec/), section by section, with the subtests that
+check it: explicit "must" statements and the requirements the spec states as plain declaratives.
+
+Rows marked derived follow from the normative text together with HTML or CSS, or restate a non-normative section that
+does.
+
+The sections "For later", "Alternate proposals", "Open issues", and "More examples" have no rows; what the tests
+assume about the open issues is [below](#open-issues-that-the-tests-take-a-side-on).
 
 Rows from FE-71 on were added for the spec's amendment of 2026-12-24, and stand beside the rows they belong to.
 
-How it's checked: **automated** (testharness.js or a reftest, no input), **testdriver** (testdriver.js keys, clicks, and
-taps, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 82 requirements. **62 covered** (12 of them marked derived), **12 partly** (the browser's bubble, the message's
-language, the accessible description, the invalid state, and what is announced: a person checks them, because no script or
-testdriver command can), **0 gaps**, **8 untestable**.
+- **automated** (testharness.js or a reftest, no input)
+- **testdriver** (testdriver.js keys, clicks, and taps, run by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-The tests have 214 subtests in 16 files, 2 of them reftests (each case of a loop counts as one). In a browser without the
-element 4 pass: the no-regression guards in [baseline-passes.json](baseline-passes.json), all in parsing.html. With the
-polyfill 167 pass, 45 are expected failures, and 2 fail in most runs and pass in some. Of those 47, 0 are limits of script, 40 are polyfill
-gaps, and 7 are polyfill bugs ([below](#polyfill-differences-found-by-the-subtests)). A scratch script that fills those gaps passed the first 213, so every
-subtest can pass.
+Summary: 82 requirements.
+
+- **62 covered** (12 of them marked derived)
+- **12 partly** (the browser's bubble, the message's language, the accessible description, the invalid state, and what
+  is announced: a person checks them, because no script or testdriver command can)
+- **0 gaps**
+- **8 untestable**
+
+The tests have 214 subtests in 16 files, 2 of them reftests (each case of a loop counts as one). In a browser without
+the element 4 pass: the no-regression guards in [baseline-passes.json](baseline-passes.json), all in parsing.html.
+
+With the polyfill 167 pass, 45 are expected failures, and 2 fail in most runs and pass in some. Of those 47, 0 are
+limits of script, 40 are polyfill gaps, and 7 are polyfill bugs
+([below](#polyfill-differences-found-by-the-subtests)).
+
+A scratch script that fills those gaps passed the first 213, so every subtest can pass.
 
 Before the requirement-by-requirement pass of 2026-12-23 the tests had 31 subtests in 6 files. None passed in a browser without
 the element, but one ended when.html with a harness error there. The pass added 182 subtests, in new files and, in the six
@@ -114,10 +128,14 @@ existing files, under a comment that marks them.
 
 ## Subtests that pass in a browser without the feature
 
-`node tools/run-tests.mjs --baseline fielderror-element`, run in a stock Chromium, fails if any subtest passes that isn't in
-[baseline-passes.json](baseline-passes.json), or a listed one fails. The four listed are the subtests of parsing.html:
-the spec leaves the parser as it is, so they must pass with and without the feature. Every other subtest that checks that
-nothing shows, or that nothing changes, first shows in the same subtest that `:reported` works, or does so afterwards.
+`node tools/run-tests.mjs --baseline fielderror-element`, run in a stock Chromium, fails if any subtest passes that
+isn't in [baseline-passes.json](baseline-passes.json), or a listed one fails.
+
+The four listed are the subtests of parsing.html: the spec leaves the parser as it is, so they must pass with and
+without the feature.
+
+Every other subtest that checks that nothing shows, or that nothing changes, first shows in the same subtest that
+`:reported` works, or does so afterwards.
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -127,16 +145,18 @@ subtest was renamed. No existing subtest contradicts the amended spec, though tw
 | Subtest or page | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
 | when.html: "a message does not move a button out from under the pointer" | Its `mouseup` listener called `matches(':reported')`. Without the feature that threw outside the subtest, so the whole file ended with a harness error. | Asserts first, before typing, that the message isn't showing. Without the feature that assertion throws, and only this subtest fails. | A failure has to be the subtest's own. The new assertion is the spec's "initially false" (#when), so this is stricter. |
-| what.html, all subtests | The page's default font. | The page names its fonts (`Arial, "Liberation Sans", …`). | The subtests compare the width of the message with the width of the same text elsewhere, and the message's language "is that of the browser message if the user agent wrote it" (#what), which can choose another generic font. Without this a correct browser in, say, Japanese could fail. No assertion changed. |
+| what.html, all subtests | The page's default font. | The page names its fonts (`Arial, "Liberation Sans", …`). | The subtests compare the width of the message with the width of the same text elsewhere, and the message's language "is that of the browser message if the user agent wrote it" (#what), which can choose another generic font.<br><br>Without this a correct browser in, say, Japanese could fail. No assertion changed. |
 | manual/bubble-manual.html | Three forms and a list of screen reader steps, which loaded the polyfill in a browser without the feature. No Pass or Fail. | The same three forms as steps 1 to 3, four more, Pass and Fail buttons, and a check by script that unlocks them. It loads the polyfill only with `?polyfill`. The screen reader steps moved to manual/assistive-technology-manual.html. | In a browser without the feature, form 3 looks right, because it always gets a bubble. |
 
 ## Polyfill differences found by the subtests
 
 45 subtests are in [the polyfill's expected-failures.json](../polyfill/expected-failures.json), and 2 in
-[varying-results.json](../polyfill/varying-results.json), which the runner accepts either way. **None is a limit of script:** a
-scratch version of the polyfill passes every one, by wrapping more platform APIs. For `display: revert` that version only
-recognizes an inline style that says so, which is enough for the subtest. A full answer means reading every style sheet, as
-other polyfills do. The numbers are the differences in [the polyfill's README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
+[varying-results.json](../polyfill/varying-results.json), which the runner accepts either way. **None is a limit of
+script:** a scratch version of the polyfill passes every one, by wrapping more platform APIs.
+
+For `display: revert` that version only recognizes an inline style that says so, which is enough for the subtest. A
+full answer means reading every style sheet, as other polyfills do. The numbers are the differences in [the polyfill's
+README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
 
 Polyfill gaps (possible, not done), 40:
 
@@ -198,20 +218,37 @@ settled another way. No subtest depends on the other two, "The CSS that explains
 For the editor. **Owner** marks the ones that are a choice about behavior, which only the spec's owner can make. The others follow
 from what the spec already says it wants, and need words. HTML was checked in the HTML Standard's source as of 2026-12-23.
 
-The first pass listed 15. The spec's amendment settled 12 of them: a tap, a canceled pointer, and the end of the wait (#when); the
-user validity of every submittable element (#when); the `span` element and its language (#what); when report requested is set, the
-style update before the bubble is decided, radio button groups, visibility, and the reset of a `button` (#bubble); and the role and a message that
-`aria-describedby` names already (#a11y). One became part of the open issue "Coming back while typing". Numbers 1 and 2 below are the
-two that are left. Five more came up while the tests were changed for the amendment, and the spec settles them too: the description of the
-other radio buttons in a group (#a11y), `display: contents` (#bubble), a tap that never clicks (#when), and two about user validity (#when, #changes-to-html).
+The first pass listed 15.
 
-1. **HTML doesn't say when `textarea`, checkboxes, and radio buttons get user validity,** other than at a submission: the focus update steps set it for an `input` without an activation
-   behavior. Browsers set it for all of them. "After the user changes the control's value and leaves it" is a promise HTML doesn't fully keep. It is a gap in HTML. The tests leave
-   only text inputs, and check the others by submitting.
-2. **Owner: which control gets the focus and the bubble.** HTML says "at least one of the elements" and "may focus one". #example-mixed
-   has the first control get both. If the first control has a message and a later one has none, browsers would focus the first, and
-   nothing says that the later one has a problem until the next submission. Recommended: "The user agent should move focus to the first of them that is focusable, and
-   show its own message only for that control, unless [the rule in step 3]". The new subtests accept any control with a problem; two older ones
-   expect the first: when.html "a submission shows every message at once and moves focus to the first" and focus.html "a control without a fielderror
-   still gets the focus".
-<!-- {% endraw %} -->
+The spec's amendment settled 12 of them:
+
+- a tap, a canceled pointer, and the end of the wait (#when)
+- the user validity of every submittable element (#when)
+- the `span` element and its language (#what)
+- when report requested is set, the style update before the bubble is decided, radio button groups, visibility, and
+  the reset of a `button` (#bubble)
+- the role and a message that `aria-describedby` names already (#a11y).
+
+One became part of the open issue "Coming back while typing". Numbers 1 and 2 below are the two that are left.
+
+Five more came up while the tests were changed for the amendment, and the spec settles them too: the description of
+the other radio buttons in a group (#a11y), `display: contents` (#bubble), a tap that never clicks (#when), and two
+about user validity (#when, #changes-to-html).
+
+1. **HTML doesn't say when `textarea`, checkboxes, and radio buttons get user validity,** other than at a submission:
+   the focus update steps set it for an `input` without an activation behavior. Browsers set it for all of them.
+
+   "After the user changes the control's value and leaves it" is a promise HTML doesn't fully keep. It is a gap in
+   HTML. The tests leave only text inputs, and check the others by submitting.
+2. **Owner: which control gets the focus and the bubble.** HTML says "at least one of the elements" and "may focus
+   one". #example-mixed has the first control get both.
+
+   If the first control has a message and a later one has none, browsers would focus the first, and nothing says that
+   the later one has a problem until the next submission.
+
+   Recommended: "The user agent should move focus to the first of them that is focusable, and show its own message
+   only for that control, unless [the rule in step 3]".
+
+   The new subtests accept any control with a problem; two older ones expect the first: when.html "a submission shows
+   every message at once and moves focus to the first" and focus.html "a control without a fielderror still gets the
+   focus". <!-- {% endraw %} -->

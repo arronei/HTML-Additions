@@ -1,15 +1,25 @@
 # Chart element: requirements and tests
 
-Every testable requirement in the [Chart Element spec](https://arronei.github.io/HTML-Additions/chart-element/spec/), section by
-section, with the subtests that check it: explicit "must" statements, and what the spec states as plain declaratives
-(definitions, algorithm steps, the IDL, the style sheet, the accessibility mapping). "For later", the alternate proposals,
-and the open issues aren't rows. The table follows the spec as of 2026-12-23, its last change.
+Every testable requirement in the [Chart Element spec](https://arronei.github.io/HTML-Additions/chart-element/spec/),
+section by section, with the subtests that check it: explicit "must" statements, and what the spec states as plain
+declaratives (definitions, algorithm steps, the IDL, the style sheet, the accessibility mapping).
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js clicks, keys, and accessibility
-queries, run by `tools/run-tests.mjs`), **reftest** (a page that must look like its reference, or must not), **manual** (a person,
-with a page in [manual/](manual/) or the [native demo](../demo/)).
+"For later", the alternate proposals, and the open issues aren't rows. The table follows the spec as of 2026-12-23,
+its last change.
 
-Summary: 149 requirements. **141 covered**, **5 partly** (by eye, or in part), **0 gaps**, **3 untestable**.
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js clicks, keys, and accessibility queries, run by `tools/run-tests.mjs`)
+- **reftest** (a page that must look like its reference, or must not)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 149 requirements.
+
+- **141 covered**
+- **5 partly** (by eye, or in part)
+- **0 gaps**
+- **3 untestable**
 
 Before this work there were 69 subtests in 7 files. Now there are 246 in 33 files (19 of them reftests), and 3 manual pages. Before,
 5 passed in a browser without the feature and so proved nothing. Now none does, so [baseline-passes.json](baseline-passes.json) is
@@ -17,10 +27,17 @@ empty. With the polyfill 213 pass and 33 are expected failures.
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
 
-**What the tests leave to the browser.** The spec lets a browser pick the axis range, the ticks, the look of axes, labels, and legend
-entries, and how much room they take. So the tests compare marks with each other (one bar is twice another, two bands meet) and never with
-a fixed place in the chart, except where the spec fixes it. The shape of a swatch, the space between legend entries, a chart's baseline, and what a sum too large for a number draws are the browser's too, so no test looks at them. Lengths may be off by 1.5px, or more where rounding adds up. Reftests that need
-the drawn parts look at a small window over a place whose color the spec fixes, or are mismatch tests: two charts that differ only in a name must not look the same.
+**What the tests leave to the browser.** The spec lets a browser pick the axis range, the ticks, the look of axes,
+labels, and legend entries, and how much room they take.
+
+So the tests compare marks with each other (one bar is twice another, two bands meet) and never with a fixed place in
+the chart, except where the spec fixes it.
+
+The shape of a swatch, the space between legend entries, a chart's baseline, and what a sum too large for a number
+draws are the browser's too, so no test looks at them. Lengths may be off by 1.5px, or more where rounding adds up.
+
+Reftests that need the drawn parts look at a small window over a place whose color the spec fixes, or are mismatch
+tests: two charts that differ only in a name must not look the same.
 
 Subtest names are quoted exactly.
 
@@ -68,7 +85,7 @@ Subtest names are quoted exactly.
 | CH-35 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | Other children of the chart are not rendered. | layout.html: "the first caption is drawn at the top, the first legend at the bottom, and nothing else"; chart-areas.html: "children that are not a part of the chart are not rendered, and only the first of each part is", "a chart that is a child of a chart is not rendered", "text directly in a chart is not rendered"; reftests/ignored-content.html | automated + reftest | covered |
 | CH-36 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | A category axis is drawn along the block-end edge, or in a horizontal bar chart the inline-start edge, labeled with the categories. | reftests/category-labels.html; chart-areas.html: "each axis title is next to its axis, outside the plot area"; [manual/drawing-manual.html](manual/drawing-manual.html) steps 1 and 2 | reftest + manual | partly: that labels are drawn and depend on the names is a mismatch reftest; which label is where, and the line, are by eye |
 | CH-37 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | A value axis is drawn along the other of those two edges, with tick labels. | reftests/value-labels.html; [manual/drawing-manual.html](manual/drawing-manual.html) steps 1 and 2 | reftest + manual | partly: that labels are drawn and depend on the values is a mismatch reftest; reading a bar off the axis is by eye |
-| CH-137 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | Categories run from the inline-start to the inline-end edge, and values increase toward the block-start edge. In a horizontal bar chart, categories run from the block-start to the block-end edge, and values increase toward the inline-end edge. So right-to-left text turns charts around. | marks.html: "in right-to-left text, horizontal bars grow to the left", "in right-to-left text, the categories and the series in them run from right to left"; chart-areas.html: "in right-to-left text, the axis at the inline-start edge is on the right"; layout.html: "horizontal bars grow along the inline axis"; reftests/painting-areas.html | automated + reftest | covered |
+| CH-137 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | Categories run from the inline-start to the inline-end edge, and values increase toward the block-start edge.<br><br>In a horizontal bar chart, categories run from the block-start to the block-end edge, and values increase toward the inline-end edge. So right-to-left text turns charts around. | marks.html: "in right-to-left text, horizontal bars grow to the left", "in right-to-left text, the categories and the series in them run from right to left"; chart-areas.html: "in right-to-left text, the axis at the inline-start edge is on the right"; layout.html: "horizontal bars grow along the inline axis"; reftests/painting-areas.html | automated + reftest | covered |
 | CH-38 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | The value axis' range fits every drawn value and every stacked total. | marks.html: "the value axis has room for every value and every stacked total" | automated | covered |
 | CH-39 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | In bar and area charts the range includes zero. | marks.html: "the value axis of bar and area charts includes zero"; layout.html: "bars sit side by side in each category, with lengths proportional to their values" | automated | covered |
 | CH-40 | [#layout](https://arronei.github.io/HTML-Additions/chart-element/spec/#layout) | Each axis title is next to its axis. | chart-areas.html: "each axis title is next to its axis, outside the plot area", "in a horizontal chart the axis titles change places"; dynamic.html: "adding and removing axis titles redraws the chart" | testdriver | covered |
@@ -192,10 +209,12 @@ No subtest was renamed, removed, or loosened. These five only add checks, to sub
 
 ## Polyfill results
 
-33 expected failures. **Limit of script**: no script can do it. **Polyfill gap**: a script could, and this one doesn't.
-**Polyfill bug**: the polyfill does something wrong. None of the 33 is a limit of script: the reference model described below, which is the
-polyfill with changes, passes each of them (the one about elements in a copy of its own). The numbers are the differences in the
-[polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
+33 expected failures. **Limit of script**: no script can do it. **Polyfill gap**: a script could, and this one
+doesn't. **Polyfill bug**: the polyfill does something wrong.
+
+None of the 33 is a limit of script: the reference model described below, which is the polyfill with changes, passes
+each of them (the one about elements in a copy of its own). The numbers are the differences in the [polyfill
+README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
 
 | Label | Subtests | Why |
 | --- | --- | --- |
@@ -221,10 +240,12 @@ polyfill with changes, passes each of them (the one about elements in a copy of 
 
 ## Mutation check
 
-149 wrong implementations, each the reference model described below, changed in one plausible way and run in a scratch folder. Every one
-fails at least one subtest that the model passes. The table names one of
-them, where there is a choice one that catches few others. The first 95 were run on 2026-12-23 before the spec settled the ambiguities below, and weren't run again after
-it, so their "and 3 more" don't count later subtests. The other 54 are for the rules that the spec got then.
+149 wrong implementations, each the reference model described below, changed in one plausible way and run in a scratch
+folder. Every one fails at least one subtest that the model passes. The table names one of them, where there is a
+choice one that catches few others.
+
+The first 95 were run on 2026-12-23 before the spec settled the ambiguities below, and weren't run again after it, so
+their "and 3 more" don't count later subtests. The other 54 are for the rules that the spec got then.
 
 | Wrong implementation | Caught by |
 | --- | --- |
@@ -364,12 +385,22 @@ it, so their "and 3 more" don't count later subtests. The other 54 are for the r
 ## What was run against what
 
 - **The polyfill** passes 213 of the 246.
-- **A reference model**, a scratch copy of the polyfill with about 20 changes toward the spec, passed 244 of the 245 before the subtest for a series outside a chart was added. The one it fails is chart-areas.html
-  "axes, tick labels, lines, and legend entries have no element", since it draws them as elements too. A copy that draws nothing but the
-  marks passed that one. So each subtest has passed somewhere, but no one implementation has passed all of them at once.
-- Before the spec settled the ambiguities, the model also passed the tests of that time in an 800 by 600 window, with a monospace font, and in other styles: more ticks, a range that goes past the
-  data, larger labels, the value axis title above its axis, gridlines over the series, and space between the legend's lines. With a serif font, a device pixel ratio of 1.25, and a slow testdriver.js it failed
-  1 more, legend.html "the legend's own children are not rendered", by 2px. That comes from how the model hides the text (a font size and line height of zero on the legend, which also changes the height of the entries' line), not from the assertion.
+- **A reference model**, a scratch copy of the polyfill with about 20 changes toward the spec, passed 244 of the 245
+  before the subtest for a series outside a chart was added.
+
+  The one it fails is chart-areas.html "axes, tick labels, lines, and legend entries have no element", since it draws
+  them as elements too. A copy that draws nothing but the marks passed that one.
+
+  So each subtest has passed somewhere, but no one implementation has passed all of them at once.
+- Before the spec settled the ambiguities, the model also passed the tests of that time in an 800 by 600 window, with
+  a monospace font, and in other styles: more ticks, a range that goes past the data, larger labels, the value axis
+  title above its axis, gridlines over the series, and space between the legend's lines.
+
+  With a serif font, a device pixel ratio of 1.25, and a slow testdriver.js it failed 1 more, legend.html "the
+  legend's own children are not rendered", by 2px.
+
+  That comes from how the model hides the text (a font size and line height of zero on the legend, which also changes
+  the height of the entries' line), not from the assertion.
 - The model shares its layout code with the polyfill, so a mistake that both make about the spec wouldn't show. The tests were written from the spec's words, not from either.
 - **The Chromium patch** wasn't run. Its last results are for 62 older subtests, and it has no layout yet.
 - The runs were in headless Chrome 158 on Linux. Chromium's own web test runner wasn't used, nor another platform or its fonts.

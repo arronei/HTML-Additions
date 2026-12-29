@@ -1,22 +1,32 @@
 # The include element: requirements and tests
 
-Every testable requirement in the [Include Element spec](https://arronei.github.io/HTML-Additions/include-element/spec/), section by section, with the subtests that
-check it. It covers the explicit "must" statements and the requirements the spec states as plain declaratives: the
-algorithms, the IDL, the user agent style sheet rule, the sanitizer configuration, and what follows from them. Rows
-marked "(derived)" come from the non-normative "Interaction with other features" section, and rows marked
+Every testable requirement in the [Include Element
+spec](https://arronei.github.io/HTML-Additions/include-element/spec/), section by section, with the subtests that
+check it.
+
+It covers the explicit "must" statements and the requirements the spec states as plain declaratives: the algorithms,
+the IDL, the user agent style sheet rule, the sanitizer configuration, and what follows from them.
+
+Rows marked "(derived)" come from the non-normative "Interaction with other features" section, and rows marked
 "(example-…)" from the examples: they follow from the normative text.
 
-How it's checked: **automated** (testharness.js, no input), **automated (service worker)** (a worker that stands in
-for the server: it logs every request, and holds back, breaks or shapes responses; these are the `.https` files, since a
-service worker needs a secure context), **testdriver** (testdriver.js for the computed accessibility role and name, run
-by `tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
-[native demo](../demo/)).
+How it's checked:
 
-Summary: 119 requirements. **104 covered**, **1 proxy** (INC-41: the request's client is
-seen only through which service worker gets the request), **7 partly** (the include depth limit and the lazy margin are the user agent's
-own; inserting as the fragment arrives is optional; fragment navigation and the CSP directive have no normative step
-yet, so their tests are tentative; what a screen reader says is manual), **0 gap**, **7 untestable** (rules and
-advice for authors, the task source, the depth limit, the render-blocking timeout).
+- **automated** (testharness.js, no input)
+- **automated (service worker)** (a worker that stands in for the server: it logs every request, and holds back,
+  breaks or shapes responses; these are the `.https` files, since a service worker needs a secure context)
+- **testdriver** (testdriver.js for the computed accessibility role and name, run by `tools/run-tests.mjs`)
+- **manual** (a person with a screen reader, with the page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 119 requirements.
+
+- **104 covered**
+- **1 proxy** (INC-41: the request's client is seen only through which service worker gets the request)
+- **7 partly** (the include depth limit and the lazy margin are the user agent's own; inserting as the fragment
+  arrives is optional; fragment navigation and the CSP directive have no normative step yet, so their tests are
+  tentative; what a screen reader says is manual)
+- **0 gap**
+- **7 untestable** (rules and advice for authors, the task source, the depth limit, the render-blocking timeout)
 
 The tests are 195 subtests in 21 testharness files, and one manual page. Before this work there were 37 subtests in 7
 files, no manual page, and no test saw a request, a response header, the window's `load` event or a rendering.
@@ -114,7 +124,7 @@ should happen, but has no step for it yet.
 | INC-77 | [#inserting](https://arronei.github.io/HTML-Additions/include-element/spec/#inserting) | Step 7: "If unsafe is false and crossOrigin is true", every `style` and `link` element in the fragment is scoped to its include; with `unsafe`, or from the page's own origin, none is. | sanitizing.html: "style sheets in a sanitized fragment from another origin apply only inside the include", "an unsafe fragment from another origin is not scoped"; scoped-styles.html: "an unsafe fragment from another origin is not scoped, while a sanitized one is", "a style sheet in a sanitized fragment from the page's own origin is not scoped" | automated | covered |
 | INC-78 | [#inserting](https://arronei.github.io/HTML-Additions/include-element/spec/#inserting) | Step 8: the include URL is set "before the content is inserted, so that includes inside it … can tell that they're repeated." | nesting.html: "an include that includes its own URL stops at the second level", "a loop through two fragments stops when it comes back to the first URL" | automated | covered |
 | INC-79 | [#inserting](https://arronei.github.io/HTML-Additions/include-element/spec/#inserting) | Step 9: "Replace all with fragment within element": every child is replaced, including text and comments, and the include element stays. | inserting.html: "the fragment's nodes replace all of the include's children, and the include stays"; response.html: "an empty fragment, and one that is only text, replace the fallback" | automated | covered |
-| INC-80 | [#streaming](https://arronei.github.io/HTML-Additions/include-element/spec/#streaming) | A user agent may insert piece by piece. If it does: the end result is what insert the included content gives and nothing unsanitized is inserted; the fallback goes when the first piece is in; with `#id` it waits; "load fires once, when everything is in"; after a failure "what was inserted stays, and error fires". | Optional behavior. Every content subtest checks the end state after `load`, which holds either way; loading.html: "load fires once, after the fragment has replaced the fallback"; request.https.html: "a response that breaks off before it is complete fails the include" accepts either the fallback or the sanitized first piece. Whether nothing unsanitized is ever in the page between pieces isn't checked. | automated, automated (service worker) | partly |
+| INC-80 | [#streaming](https://arronei.github.io/HTML-Additions/include-element/spec/#streaming) | A user agent may insert piece by piece.<br><br>If it does: the end result is what insert the included content gives and nothing unsanitized is inserted; the fallback goes when the first piece is in; with `#id` it waits; "load fires once, when everything is in"; after a failure "what was inserted stays, and error fires". | Optional behavior. Every content subtest checks the end state after `load`, which holds either way; loading.html: "load fires once, after the fragment has replaced the fallback"; request.https.html: "a response that breaks off before it is complete fails the include" accepts either the fallback or the sanitized first piece. Whether nothing unsanitized is ever in the page between pieces isn't checked. | automated, automated (service worker) | partly |
 | INC-81 | [#scoped-styles](https://arronei.github.io/HTML-Additions/include-element/spec/#scoped-styles) | A scoped style element's sheet "is applied as if all of its contents were inside an @scope rule whose scoping root is the element's nearest ancestor include element, with no scoping limit": it styles everything inside the include, the include itself through `:scope`, and nothing outside. | scoped-styles.html: "a scoped style sheet styles everything inside its include and nothing outside it"; sanitizing.html: "style sheets in a sanitized fragment from another origin apply only inside the include"; request.https.html: "a fragment from another origin that CORS allows is included, sanitized, with its styles scoped" | automated, automated (service worker) | covered |
 | INC-82 | [#scoped-styles](https://arronei.github.io/HTML-Additions/include-element/spec/#scoped-styles) | The flag is on `link` elements too: a linked style sheet in a sanitized fragment from another origin is scoped. | scoped-styles.html: "a style sheet link in a sanitized fragment from another origin is scoped too" | automated | covered |
 | INC-83 | [#scoped-styles](https://arronei.github.io/HTML-Additions/include-element/spec/#scoped-styles) | Scoping is a flag on the element and "applied as if": the style element's text and everyone's attributes are unchanged. | scoped-styles.html: "scoping doesn't change the style element's text or anyone's attributes" | automated | covered |
@@ -157,17 +167,20 @@ should happen, but has no step for it yet.
 ## Changes to existing subtests (approved by the owner 2026-12-23)
 
 No existing subtest was renamed, deleted or moved to another file, and none was moved to an `.https` file: every
-subtest that uses a service worker is new. All 37 names are unchanged. Six existing subtests are affected, and one helper:
-four were edited in loading.html, and two in sanitizing.html read a fixture that changed. The fourth row is the only
-one where the old version asserted something the new one doesn't. loading.html also got
+subtest that uses a service worker is new. All 37 names are unchanged.
+
+Six existing subtests are affected, and one helper: four were edited in loading.html, and two in sanitizing.html read
+a fixture that changed.
+
+The fourth row is the only one where the old version asserted something the new one doesn't. loading.html also got
 `<meta name="timeout" content="long">`: it now has 24 subtests, several of which wait on purpose.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
-| sanitizing.html: "by default, scripts, frames, event handlers, and javascript: URLs are removed" | The fixture [resources/scripted.html](resources/scripted.html) had `<button id="handler" onclick="…">Button</button>`. The subtest read `#handler` from the sanitized content and asserted that it had no `onclick`. | The fixture has `<p id="handler" onclick="…">Handler</p>`. The subtest and its assertions are unchanged. | Wrong per spec. [#include-sanitizer-configuration](https://arronei.github.io/HTML-Additions/include-element/spec/#include-sanitizer-configuration): "The include sanitizer configuration is the built-in safe default configuration, with these elements and attributes also allowed", and the table adds only `include`, `style`, `link`, and `style`/`id`/`class`. The built-in safe default configuration doesn't allow `button`, so a conforming browser removes the button, `#handler` is null, and the subtest throws "Cannot read properties of null (reading 'hasAttribute')". The Chromium patch's results page shows exactly that failure. The assertion still checks that an event handler attribute is removed, now on an element the sanitizer keeps. |
+| sanitizing.html: "by default, scripts, frames, event handlers, and javascript: URLs are removed" | The fixture [resources/scripted.html](resources/scripted.html) had `<button id="handler" onclick="…">Button</button>`. The subtest read `#handler` from the sanitized content and asserted that it had no `onclick`. | The fixture has `<p id="handler" onclick="…">Handler</p>`. The subtest and its assertions are unchanged. | Wrong per spec.<br><br>[#include-sanitizer-configuration](https://arronei.github.io/HTML-Additions/include-element/spec/#include-sanitizer-configuration): "The include sanitizer configuration is the built-in safe default configuration, with these elements and attributes also allowed", and the table adds only `include`, `style`, `link`, and `style`/`id`/`class`.<br><br>The built-in safe default configuration doesn't allow `button`, so a conforming browser removes the button, `#handler` is null, and the subtest throws "Cannot read properties of null (reading 'hasAttribute')".<br><br>The Chromium patch's results page shows exactly that failure. The assertion still checks that an event handler attribute is removed, now on an element the sanitizer keeps. |
 | sanitizing.html: "with unsafe, the fragment is inserted as written, and its scripts run" | It read the same fixture, where `#handler` was a button, and asserted that it keeps `onclick` with `unsafe`. | Same assertions; `#handler` is the paragraph. | It shares the fixture above. Nothing it asserts changed. |
 | loading.html: "moving an include that has loaded doesn't load it again" | `await loaded(include)` without looking at the result, then asserted that no `load` fires after the move and that the first child is the same node. | Asserts that the first load fired `load` and that the fragment is in, then the same checks. | Vacuous on stock: it passed in a browser with no include element, where nothing loads and so nothing loads again. Strengthened only. |
-| loading.html: "a lazy include loads when its fallback is near the viewport" | The fallback was `300vh` below the top (2304px in the runner), and the subtest asserted that the include had not loaded there. | The fallback is `20000px` down; same assertions. | Wrong per spec. [#lazy-loading](https://arronei.github.io/HTML-Additions/include-element/spec/#lazy-loading): the viewport is "expanded by the same implementation-defined margin that user agents use for img elements whose loading attribute is in the Lazy state". Chromium's margin for lazy images is up to 3000px, so a conforming browser loads the include at 2304px, and the subtest failed in the Chromium patch for that reason. **This is the one loosened assertion**: the old version required that nothing loads 2304px away, and the spec doesn't require that. |
+| loading.html: "a lazy include loads when its fallback is near the viewport" | The fallback was `300vh` below the top (2304px in the runner), and the subtest asserted that the include had not loaded there. | The fallback is `20000px` down; same assertions. | Wrong per spec.<br><br>[#lazy-loading](https://arronei.github.io/HTML-Additions/include-element/spec/#lazy-loading): the viewport is "expanded by the same implementation-defined margin that user agents use for img elements whose loading attribute is in the Lazy state".<br><br>Chromium's margin for lazy images is up to 3000px, so a conforming browser loads the include at 2304px, and the subtest failed in the Chromium patch for that reason.<br><br>**This is the one loosened assertion**: the old version required that nothing loads 2304px away, and the spec doesn't require that. |
 | loading.html: "removing src cancels the load and keeps the children" | Removed `src` right after inserting the include, waited, and asserted that no event fired and the fallback stayed. | First waits for a control include, added at the same moment for the same file, to load; then the same assertions. | Vacuous on stock: it passed in a browser with no include element, where no event ever fires. Strengthened only. |
 | loading.html: "disconnecting an include cancels the load" | Removed the include right after inserting it, waited, and asserted that no event fired. | Same, after the control include has loaded. | Vacuous on stock, as above. Strengthened only. |
 | [resources/fixture.js](resources/fixture.js): `loaded()`, used by every existing subtest | In a browser without `HTMLIncludeElement` it waited three seconds for an event that can't come, in every subtest, and three files ended in a harness timeout. | In such a browser it resolves at once with "no event (this browser has no HTMLIncludeElement)", so each subtest fails on its own assertion. With the feature it is unchanged. | The stock baseline could not be read: a timeout hides which subtests pass without the feature. No assertion changed. |
@@ -176,16 +189,17 @@ one where the old version asserted something the new one doesn't. loading.html a
 
 42 subtests fail with the polyfill, each for a reason that is not the test's. They are in
 [../polyfill/expected-failures.json](../polyfill/expected-failures.json), written by `--update-expectations` after
-each was read. **Limit of script**: a script can't do it. **Polyfill gap**: a script could, and the polyfill doesn't
-yet. **Polyfill bug**: the polyfill does it wrongly. One of the 42 was already expected (csp.html's
-`'strict-dynamic'` subtest); the other 41 are new subtests.
+each was read. **Limit of script**: a script can't do it.
+
+**Polyfill gap**: a script could, and the polyfill doesn't yet. **Polyfill bug**: the polyfill does it wrongly. One of
+the 42 was already expected (csp.html's `'strict-dynamic'` subtest); the other 41 are new subtests.
 
 | Label | Test | Subtests | What the polyfill does |
 | --- | --- | --- | --- |
 | limit of script | render-blocking.https.html | all 8 | A script can't hold back the first rendering. Every subtest first requires that a render-blocking include does. |
 | limit of script | load-event.https.html | "an include delays the window's load event until it has loaded", "an include that fails stops delaying the window's load event", "an include inside included content delays the window's load event too", "an include that is removed from the page while it is fetching stops delaying the window's load event", "an include that loses its src while it is fetching stops delaying the window's load event" | A script can't delay the window's `load` event. |
 | limit of script | csp.html | "an unsafe include's scripts are judged as if written in the page; 'strict-dynamic' doesn't vouch for them", "a clone of an unsafe include's script is not from an include, while the original stays so" | Scripts that a script inserts are "not-parser-inserted", so `'strict-dynamic'` trusts them. |
-| limit of script | idl.html | "every way of creating an HTML include element gives an HTMLIncludeElement", "blocking is a DOMTokenList", "a customized built-in element can extend HTMLIncludeElement, and the attribute setters run its reactions before they return" | The browser makes an `HTMLUnknownElement`; the polyfill changes its prototype when its observer sees it in the page, so elements from `createElementNS()`, `innerHTML` and `DOMParser` aren't includes yet. A script can't make a `DOMTokenList` for an attribute, or make an interface that custom elements can extend. |
+| limit of script | idl.html | "every way of creating an HTML include element gives an HTMLIncludeElement", "blocking is a DOMTokenList", "a customized built-in element can extend HTMLIncludeElement, and the attribute setters run its reactions before they return" | The browser makes an `HTMLUnknownElement`; the polyfill changes its prototype when its observer sees it in the page, so elements from `createElementNS()`, `innerHTML` and `DOMParser` aren't includes yet.<br><br>A script can't make a `DOMTokenList` for an attribute, or make an interface that custom elements can extend. |
 | limit of script | parsing.html | "the parser creates an HTMLIncludeElement, with its children inside it" | The same: the parser's element is an include only after the observer has run. |
 | limit of script | loading.html | "load and error are trusted events" | Events that script dispatches have `isTrusted` false. |
 | limit of script | rendering.html | "the rule is in the user agent style sheet: any author rule overrides it, and revert returns to it" | A script can only add an author style sheet. |
@@ -230,11 +244,12 @@ caught: the run reports results that are not expected.
 | Inserts the body of an error response | request.https.html: "a response with a 500 status, even with an HTML body fails"; loading.html: "error fires for a 404 response, and the fallback stays"; five more |
 | Watches only the include's element children for lazy loading | lazy.html: "a lazy include waits for a box of any descendant, not only of its children" |
 
-An independent review ran eighteen more, different from the ones above. Fifteen were caught as the tests stood
-(for example: `load` fired before the content is inserted, `error` fired synchronously, events that bubble, a lazy
-include that fetches at once and only inserts later, accepting status 200 only, a depth limit of 4, no abort on
-disconnect, `#id` found inside template contents, an unsafe fragment from another origin scoped too). Two survived and
-are now caught by a new subtest each:
+An independent review ran eighteen more, different from the ones above.
+
+Fifteen were caught as the tests stood (for example: `load` fired before the content is inserted, `error` fired
+synchronously, events that bubble, a lazy include that fetches at once and only inserts later, accepting status 200
+only, a depth limit of 4, no abort on disconnect, `#id` found inside template contents, an unsafe fragment from
+another origin scoped too). Two survived and are now caught by a new subtest each:
 
 | Mutant | Caught by |
 | --- | --- |
@@ -250,10 +265,12 @@ The sanitizer subtests were also run against a scratch copy of the polyfill that
 (`setHTML()` with a configuration written separately from the tests' helper, and the include as the parsing context):
 all 23 subtests of sanitizing.html and all 12 of inserting.html pass, so the polyfill's failures there are its own.
 
-The polyfill can't show that the `load` event and render-blocking subtests can pass, since it fails them. Their method
-was checked against features the browser already has, in scratch pages outside the repository: an image that the worker
-holds back delays the framed page's `load` event, and a held `<link rel="stylesheet" blocking="render">` in the head
-holds the framed page's first animation frame, while the same link in the body doesn't.
+The polyfill can't show that the `load` event and render-blocking subtests can pass, since it fails them.
+
+Their method was checked against features the browser already has, in scratch pages outside the repository: an image
+that the worker holds back delays the framed page's `load` event, and a held `<link rel="stylesheet"
+blocking="render">` in the head holds the framed page's first animation frame, while the same link in the body
+doesn't.
 
 ## Ambiguities
 
@@ -261,19 +278,26 @@ Questions for the spec's owner. The tests follow the spec as written.
 
 1. **The sanitizer configuration removes more than the prose expects.** The built-in safe default configuration
    removes `form`, `input`, `button`, `img`, `details`, `template`, custom elements, comments, and `aria-*`, `role`
-   and `data-*` attributes; the table adds none of them. So, without `unsafe`: the note in
+   and `data-*` attributes; the table adds none of them.
+
+   So, without `unsafe`: the note in
    [#attributes](https://arronei.github.io/HTML-Additions/include-element/spec/#attributes) about "image sources" has
    no images to talk about; the accessibility advice to use "a `<nav>` element with a label" loses its `aria-label`;
    "Custom elements in included content are upgraded" can only happen with `unsafe`; and a shared header can't have a
-   logo image, a search form or a menu button. Is that intended, or should the table allow more? The spec's own
-   [search widget example](https://arronei.github.io/HTML-Additions/include-element/spec/#example-unsafe) expects
-   more: "Without unsafe, the form would be included and the script removed." With the configuration as written the
-   form is removed too: HTML gives `form`, `input` and `button` the sanitization category "Uncategorized" ("neither
-   removed nor included by default"), and the safe default configuration holds only the elements categorized
-   "Default". The introduction and the security section list what is removed (scripts, event handler attributes,
-   frames, plugins, `javascript:` URLs), which reads like HTML's built-in safe *baseline* configuration, a list of
-   what to remove, not like the safe *default* configuration, a list of what to keep. The tests follow the
-   normative sentence, the safe default.
+   logo image, a search form or a menu button.
+
+   Is that intended, or should the table allow more? The spec's own [search widget
+   example](https://arronei.github.io/HTML-Additions/include-element/spec/#example-unsafe) expects more: "Without
+   unsafe, the form would be included and the script removed."
+
+   With the configuration as written the form is removed too: HTML gives `form`, `input` and `button` the sanitization
+   category "Uncategorized" ("neither removed nor included by default"), and the safe default configuration holds only
+   the elements categorized "Default".
+
+   The introduction and the security section list what is removed (scripts, event handler attributes, frames, plugins,
+   `javascript:` URLs), which reads like HTML's built-in safe *baseline* configuration, a list of what to remove, not
+   like the safe *default* configuration, a list of what to keep. The tests follow the normative sentence, the safe
+   default.
 2. **"Any HTML element"** for `style`, `id` and `class`: the tests take it literally, so SVG and MathML elements lose
    the three attributes (INC-95). The Chromium patch allows them on every element. Which is meant?
 3. **Settled: a lazy include with `blocking="render"`** doesn't block rendering while it waits, only once it starts

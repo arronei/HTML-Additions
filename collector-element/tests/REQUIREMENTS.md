@@ -2,39 +2,55 @@
 
 <!-- {% raw %} The site is built with Jekyll, which would read the doubled braces below as Liquid. -->
 
-Every testable requirement in the [Collector Element spec](https://arronei.github.io/HTML-Additions/collector-element/spec/),
-section by section, with the subtests that check it. It covers explicit "must" and "should" statements and the
-requirements the spec states as plain declaratives: the element's definition, which elements are collectable, the
-formatter's parsing algorithm, the collected controls and their collected values, the value algorithm, linked
-collectors, the IDL, constraint validation, the problem control, the validation message, reporting, the patched
-"statically validate the constraints" and "construct the entry list" algorithms, user validity, the changes to the
-HTML Standard, and the accessibility and security sections. Rows marked derived follow from the normative text
-together with HTML or Web IDL; rows marked informative check what a note or an example says will happen.
+Every testable requirement in the [Collector Element
+spec](https://arronei.github.io/HTML-Additions/collector-element/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js typing, clicking, keys, the
-clipboard, or the computed role and label, run by `tools/run-tests.mjs`), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" and "should" statements and the requirements the spec states as plain declaratives: the
+element's definition, which elements are collectable, the formatter's parsing algorithm, the collected controls and
+their collected values, the value algorithm, linked collectors, the IDL, constraint validation, the problem control,
+the validation message, reporting, the patched "statically validate the constraints" and "construct the entry list"
+algorithms, user validity, the changes to the HTML Standard, and the accessibility and security sections.
 
-Summary: 129 requirements. **118 covered** (11 of them marked derived and 2 informative),
-**7 partly** (the console warning, the validation message as the user sees it, what assistive technology
-announces, dropped and autofilled text in a linked collector, and the user's setting for automatic focus advancement
-have no web-exposed or WebDriver API, so they are manual, with automated checks of everything script can see),
-**0 gaps**, **4 untestable** (authoring requirements and editorial integration into the HTML Standard). The
-"For later", "Alternate proposals", and "Open issues" sections are not part of the specification and have no rows.
+Rows marked derived follow from the normative text together with HTML or Web IDL; rows marked informative check what a
+note or an example says will happen.
 
-The tests have 183 subtests in 13 files (each case of a loop counts as one). In a browser without the element **none**
-passes: `node tools/run-tests.mjs --baseline collector-element` reports 0 of 183, and
-[baseline-passes.json](baseline-passes.json) is empty, because no subtest is a no-regression guard. With the polyfill
-156 pass, and the other 27 are expected failures: 5 limits of script, 21 polyfill gaps, and 1 polyfill bug
-([below](#polyfill-differences-found-by-the-subtests)).
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js typing, clicking, keys, the clipboard, or the computed role and label, run by
+  `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 129 requirements.
+
+- **118 covered** (11 of them marked derived and 2 informative)
+- **7 partly** (the console warning, the validation message as the user sees it, what assistive technology announces,
+  dropped and autofilled text in a linked collector, and the user's setting for automatic focus advancement have no
+  web-exposed or WebDriver API, so they are manual, with automated checks of everything script can see)
+- **0 gaps**
+- **4 untestable** (authoring requirements and editorial integration into the HTML Standard)
+
+The "For later", "Alternate proposals", and "Open issues" sections are not part of the specification and have no rows.
+
+The tests have 183 subtests in 13 files (each case of a loop counts as one).
+
+In a browser without the element **none** passes: `node tools/run-tests.mjs --baseline collector-element` reports 0 of
+183, and [baseline-passes.json](baseline-passes.json) is empty, because no subtest is a no-regression guard.
+
+With the polyfill 156 pass, and the other 27 are expected failures: 5 limits of script, 21 polyfill gaps, and 1
+polyfill bug ([below](#polyfill-differences-found-by-the-subtests)).
 
 History: the tests had 61 subtests in 8 files before the requirement-by-requirement pass of 2026-12-23. Two of them
-passed in a browser without the element, with no reason recorded, and both were vacuous (see
-[the approval table](#changes-to-existing-subtests-needs-owner-approval)). The pass added 117 subtests: new files
-collected-controls.html, events.html, examples.html, rendering.html, and linked-paste.https.html, and new subtests at
-the end of each existing file under a comment that marks them. It also added the four manual pages and the
-[native demo](../demo/). An independent review the same day added 5 more subtests, one for each broken implementation
-its own mutation check found that nothing caught ([below](#mutation-check)).
+passed in a browser without the element, with no reason recorded, and both were vacuous (see [the approval
+table](#changes-to-existing-subtests-needs-owner-approval)).
+
+The pass added 117 subtests: new files collected-controls.html, events.html, examples.html, rendering.html, and
+linked-paste.https.html, and new subtests at the end of each existing file under a comment that marks them. It also
+added the four manual pages and the [native demo](../demo/).
+
+An independent review the same day added 5 more subtests, one for each broken implementation its own mutation check
+found that nothing caught ([below](#mutation-check)).
 
 | ID | Section | Requirement | Test and subtest | How | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -58,7 +74,7 @@ its own mutation check found that nothing caught ([below](#mutation-check)).
 | CE-18 | [#collectable-elements](https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements) | The collector owner of an element is its nearest ancestor that is a `collector` element: a control inside a collector inside a collector belongs to the inner one only. | value.html: "controls belong to their nearest collector, and only with the same form owner"; collected-controls.html: "a control inside a nested collector belongs to the inner collector only: the outer one neither collects, validates, nor withholds it" | automated | covered |
 | CE-19 | [#collectable-elements](https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements) | The candidate controls are the collectable elements "whose form owner is collector's form owner": a control with another form owner (or none, when the collector has one) is not collected. | value.html: "controls belong to their nearest collector, and only with the same form owner"; collected-controls.html: "a control is collected only while its form owner is the collector's form owner"; form-submission.html: "a collector associated by the form attribute submits with that form" | automated | covered |
 | CE-20 | [#collectable-elements](https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements) | …"in tree order", at any depth inside the collector. | value.html: "without a formatter, the value joins every collectable control in tree order"; collected-controls.html: "candidate controls are in tree order, at any depth" | automated | covered |
-| CE-21 | [#collectable-elements](https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements) | Note: "controls in a shadow tree are never collected by a collector element outside it". Derived from "ancestors are found in the element's own tree": a collector inside a shadow tree collects the controls of that tree and not slotted ones, and a light-tree child of a shadow host inside a collector is a descendant, so it is collected. | value.html: "controls in a shadow tree are not collected"; collected-controls.html: "a collector in a shadow tree collects the controls of its own tree, and not the slotted ones", "a light-tree child of a shadow host inside a collector is collected, and the controls in the shadow tree are not" | automated | covered |
+| CE-21 | [#collectable-elements](https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements) | Note: "controls in a shadow tree are never collected by a collector element outside it".<br><br>Derived from "ancestors are found in the element's own tree": a collector inside a shadow tree collects the controls of that tree and not slotted ones, and a light-tree child of a shadow host inside a collector is a descendant, so it is collected. | value.html: "controls in a shadow tree are not collected"; collected-controls.html: "a collector in a shadow tree collects the controls of its own tree, and not the slotted ones", "a light-tree child of a shadow host inside a collector is collected, and the controls in the shadow tree are not" | automated | covered |
 | CE-22 | [#collectable-elements](https://arronei.github.io/HTML-Additions/collector-element/spec/#collectable-elements) | Derived: whether an element is collectable follows its current `type` and `multiple` attributes. | collected-controls.html: "whether a control is collectable follows its type and multiple attributes" | automated | covered (derived) |
 | CE-23 | [#the-formatter-attribute](https://arronei.github.io/HTML-Additions/collector-element/spec/#the-formatter-attribute) | A placeholder, an identifier between `{` and `}`, "stands for the value of the control whose name attribute is that identifier". The same placeholder can appear more than once, and placeholders can be in any order. | value.html: "formatter="({areaCode})" gives "(206)"", "formatter="{areaCode}{areaCode}" gives "206206"", "the value follows the controls, and is the empty string when every control is empty", "the placeholders decide the order of the value, not the order of the controls" | automated | covered |
 | CE-24 | [#the-formatter-attribute](https://arronei.github.io/HTML-Additions/collector-element/spec/#the-formatter-attribute) | Parse step 4.2: `{{` and `}}` are a literal `{` and `}`. | value.html: "formatter="{{{areaCode}}}" gives "{206}"", "formatter="{{areaCode}}-{areaCode}" gives "{areaCode}-206"", "formatter="{{areaCode}{areaCode}" gives "{areaCode}206"", "parsing: formatter "{{{{{areaCode}" gives "{{206"", "parsing: formatter "{areaCode}}}}}" gives "206}}"", "parsing: formatter "}}{areaCode}{{" gives "}206{"", "parsing: formatter "{areaCode}{{{areaCode}}}{areaCode}" gives "206{206}206"" | automated | covered |
@@ -75,7 +91,7 @@ its own mutation check found that nothing caught ([below](#mutation-check)).
 | CE-35 | [#the-collected-controls](https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls) | Step 5.4: of the candidate controls that share a name, only the first is collected, even when it is disabled; a later one is submitted on its own. A control that isn't collectable doesn't count as the first. | value.html: "with a formatter, only the first collectable control with each placeholder's name is collected"; collected-controls.html: "the first candidate control with a name is the collected one, even when it is disabled" | automated | covered |
 | CE-36 | [#the-collected-controls](https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls) | Derived from step 2 ("does not have a formatter attribute"): an empty `formatter` attribute is still a formatter. It has no placeholders, so nothing is collected, and the collector is empty and barred from constraint validation. | value.html: "an empty formatter attribute is a formatter with no placeholders: nothing is collected" | automated | covered (derived) |
 | CE-37 | [#collected-value](https://arronei.github.io/HTML-Additions/collector-element/spec/#collected-value) | The collected value is the empty string if the control is disabled (by its own attribute, a disabled fieldset, or a disabled collector). | value.html: "a disabled control contributes the empty string"; disabled.html: "a disabled collector's value is the empty string, and it comes back when the collector is enabled" | automated | covered |
-| CE-38 | [#collected-value](https://arronei.github.io/HTML-Additions/collector-element/spec/#collected-value) | For a `select`: "the value of the first option element in control's list of options whose selectedness is true and that is not disabled, or the empty string if there is no such option element". An option in a disabled `optgroup` is disabled; an option's value is its `value` attribute or else its text. | value.html: "a select contributes the value of its first selected option that is not disabled"; collected-controls.html: "a select's collected value: the selected option's value or text, and the empty string for a disabled option, an option in a disabled optgroup, or no option" | automated | covered |
+| CE-38 | [#collected-value](https://arronei.github.io/HTML-Additions/collector-element/spec/#collected-value) | For a `select`: "the value of the first option element in control's list of options whose selectedness is true and that is not disabled, or the empty string if there is no such option element".<br><br>An option in a disabled `optgroup` is disabled; an option's value is its `value` attribute or else its text. | value.html: "a select contributes the value of its first selected option that is not disabled"; collected-controls.html: "a select's collected value: the selected option's value or text, and the empty string for a disabled option, an option in a disabled optgroup, or no option" | automated | covered |
 | CE-39 | [#collected-value](https://arronei.github.io/HTML-Additions/collector-element/spec/#collected-value) | Otherwise the collected value is the control's value: its current value, not its `value` attribute, after the type's value sanitization. A value of white space is not the empty string. | value.html: "the value follows the controls, and is the empty string when every control is empty"; collected-controls.html: "a control's collected value is its current value, as the type sanitizes it", "a range or color control always has a value, so its collector is never empty"; validation.html: "a piece whose value is white space is not empty" | automated | covered |
 | CE-40 | [#the-collected-controls](https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls) | A collector is empty "if the collected value of every one of its enabled collected controls is the empty string". Disabled pieces don't count. | value.html: "the value follows the controls, and is the empty string when every control is empty", "a disabled control contributes the empty string"; validation.html: "disabled pieces don't count toward empty or complete" | automated | covered |
 | CE-41 | [#the-collected-controls](https://arronei.github.io/HTML-Additions/collector-element/spec/#the-collected-controls) | A collector is complete "if the collected value of every one of its enabled collected controls is not the empty string". Note: "A collector with no enabled collected controls is both empty and complete." | validation.html: "a required collector is missing when empty, and has bad input when partly filled in", "disabled pieces don't count toward empty or complete", "an optional collector left blank is valid" | automated | covered |
@@ -170,21 +186,24 @@ its own mutation check found that nothing caught ([below](#mutation-check)).
 
 ## Subtests that pass in a browser without the feature
 
-None. [baseline-passes.json](baseline-passes.json) is `{}`. Every subtest that asserts that something is not
-collected, not submitted, not focused, or unchanged first asserts, in the same subtest, something only a browser with
-the element does: `assert_collector_supported()` (a probe collector submits `probe=[1]`), `assert_is_collector()`,
-or an assertion on a collector's value, validity, or pseudo-classes. The three subtests of rendering.html, which check
-that the element has no default styles and no parser changes, are the nearest thing to guards, and they too start with
-such a precondition, so that a pass says "a browser with the element leaves this alone" and not "this browser doesn't
-know the element".
+None. [baseline-passes.json](baseline-passes.json) is `{}`.
+
+Every subtest that asserts that something is not collected, not submitted, not focused, or unchanged first asserts, in
+the same subtest, something only a browser with the element does: `assert_collector_supported()` (a probe collector
+submits `probe=[1]`), `assert_is_collector()`, or an assertion on a collector's value, validity, or pseudo-classes.
+
+The three subtests of rendering.html, which check that the element has no default styles and no parser changes, are
+the nearest thing to guards, and they too start with such a precondition, so that a pass says "a browser with the
+element leaves this alone" and not "this browser doesn't know the element".
 
 ## Changes to existing subtests (needs owner approval)
 
 The 61 subtests that existed before this pass keep their names. No assertion was removed, weakened, or loosened, and
-none was moved to another file. Everything else this pass wrote is a new subtest. Two existing subtests gained a
-precondition because they passed in a browser without the element; one shared helper gained an assertion; and six
-existing subtests gained a first assertion that changes only the message they fail with in a browser without the
-element.
+none was moved to another file. Everything else this pass wrote is a new subtest.
+
+Two existing subtests gained a precondition because they passed in a browser without the element; one shared helper
+gained an assertion; and six existing subtests gained a first assertion that changes only the message they fail with
+in a browser without the element.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -196,17 +215,21 @@ element.
 
 ## Polyfill differences found by the subtests
 
-`node tools/run-tests.mjs --polyfill collector-element` passes 156 of 183. The 27 expected failures are in
-`polyfill/expected-failures.json`, which changed only through `--update-expectations` (8 were there before this
-pass; 19 are new), and each is in the
-[polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec). No subtest was
-dropped or weakened because the polyfill fails it, and the polyfill's JavaScript was not changed.
+`node tools/run-tests.mjs --polyfill collector-element` passes 156 of 183.
 
-A failure is a **limit of script** only when no script could do what the subtest asks. The review tried each one: a
-scratch copy of the polyfill with about 140 more lines (wrappers around `matches()`, the `labels` and `control`
-getters, the `elements` getters, `innerHTML`, `createElementNS()`, `cloneNode()`, and the form's validation methods)
-passes 19 of the 27 and breaks none of the other 156. So those are gaps, and 5 are real limits. The first labels
-called 21 of them limits.
+The 27 expected failures are in `polyfill/expected-failures.json`, which changed only through `--update-expectations`
+(8 were there before this pass; 19 are new), and each is in the [polyfill README's
+differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
+
+No subtest was dropped or weakened because the polyfill fails it, and the polyfill's JavaScript was not changed.
+
+A failure is a **limit of script** only when no script could do what the subtest asks.
+
+The review tried each one: a scratch copy of the polyfill with about 140 more lines (wrappers around `matches()`, the
+`labels` and `control` getters, the `elements` getters, `innerHTML`, `createElementNS()`, `cloneNode()`, and the
+form's validation methods) passes 19 of the 27 and breaks none of the other 156.
+
+So those are gaps, and 5 are real limits. The first labels called 21 of them limits.
 
 - **Limit of script** (5).
   - pseudo-classes.html "the styling example: collector:user-invalid outlines the collector and shows the message
@@ -215,20 +238,23 @@ called 21 of them limits.
   - validation.html "each collected control keeps its own validity while the collector is invalid", and
     pseudo-classes.html "a form and a fieldset are :invalid while their collector is": the browser's form validation
     knows nothing of an unknown element, so the collector's message is put on its problem control with
-    `setCustomValidity()`, and that piece has a custom error and matches `:invalid` (difference 1). The second
-    subtest stops earlier, at `matches(':invalid')` on the collector (difference 3); with that answered it stops at
-    its check that each piece is valid on its own.
+    `setCustomValidity()`, and that piece has a custom error and matches `:invalid` (difference 1).
+
+    The second subtest stops earlier, at `matches(':invalid')` on the collector (difference 3); with that answered it
+    stops at its check that each piece is valid on its own.
   - disabled.html "a disabled collector disables the controls inside it": script can disable a control only with its
     `disabled` attribute, which the subtest checks is unchanged (difference 10). It stops earlier, at
     `matches(':disabled')` on the collector (difference 3).
 - **Polyfill gap** (possible in script, not done; 21).
   - `matches()` on a collector (11): pseudo-classes.html, the other 9 subtests (3 from before, 6 new), and
-    disabled.html "a collector in a disabled fieldset is disabled, unless it is in the fieldset's first legend"
-    (from before) and "only the first legend child of a disabled fieldset exempts a collector". The polyfill could
-    wrap `Element.prototype.matches()` (and `closest()` and `querySelector()`) to answer `:valid`, `:invalid`,
-    `:required`, `:optional`, `:enabled`, `:disabled`, `:user-valid`, and `:user-invalid` for a collector from the
-    state it already keeps in `data-invalid`, `data-user-invalid`, and `data-user-valid` (difference 3). With such a
-    wrapper all 11 pass, which also shows that the polyfill's user-validity rule is the spec's.
+    disabled.html "a collector in a disabled fieldset is disabled, unless it is in the fieldset's first legend" (from
+    before) and "only the first legend child of a disabled fieldset exempts a collector".
+
+    The polyfill could wrap `Element.prototype.matches()` (and `closest()` and `querySelector()`) to answer `:valid`,
+    `:invalid`, `:required`, `:optional`, `:enabled`, `:disabled`, `:user-valid`, and `:user-invalid` for a collector
+    from the state it already keeps in `data-invalid`, `data-user-invalid`, and `data-user-valid` (difference 3).
+
+    With such a wrapper all 11 pass, which also shows that the polyfill's user-validity rule is the spec's.
   - Labelable (2): interface.html "a collector is labelable" (from before) and labels.html "a label that wraps a
     collector labels the collector, not its first piece". The `control` getter of `HTMLLabelElement` and the `labels`
     getters can be wrapped, and `querySelectorAll()` gives a real `NodeList` (difference 9).
@@ -259,29 +285,41 @@ called 21 of them limits.
 
 The polyfill was copied to a scratch folder outside the repository and broken in 74 ways that a browser engineer might
 plausibly get wrong, one at a time; the tests ran against each copy with `--polyfill`. The repository's polyfill was
-never swapped: it is byte-identical to the committed file. Because a pseudo-class can't match an unknown element, the
-plain polyfill fails every pseudo-class subtest and so couldn't show whether those subtests catch anything; the
-scratch copy therefore also had a small shim that answers `matches()` for collectors from the polyfill's own state,
-which makes it a model of a correct implementation for those subtests (16 subtests still failed against that model,
-for the other differences listed above). A mutant counts as caught when a subtest that passes against the model fails against the
-mutant.
+never swapped: it is byte-identical to the committed file.
 
-All 74 are caught. Three were missed by the first run. Two led to new subtests, which catch them: mutant 33
-(validation.html "a flag that is rolled up from a piece, and not the collector's own, gives the piece's message:
-valueMissing and badInput"; the older check compared the collector's message with the piece's own, which in the
-polyfill is the same injected string) and mutant 60 (collected-controls.html "a placeholder matches a control by its
-name attribute, never by its id, title, or label"). Mutant 72 couldn't be seen in that model: all it changed there was
-whether the collector itself matches `:disabled`, which the shim answered on its own. The review's subtest
-disabled.html "a collector in a disabled fieldset submits no entry, unless it is in the fieldset's first legend" has a
-collector in a second legend, which the mutant wrongly submits, so it is caught there, with or without the shim. In a
-browser the first three assertions of disabled.html "only the first legend child of a disabled fieldset exempts a
+Because a pseudo-class can't match an unknown element, the plain polyfill fails every pseudo-class subtest and so
+couldn't show whether those subtests catch anything; the scratch copy therefore also had a small shim that answers
+`matches()` for collectors from the polyfill's own state, which makes it a model of a correct implementation for those
+subtests (16 subtests still failed against that model, for the other differences listed above).
+
+A mutant counts as caught when a subtest that passes against the model fails against the mutant.
+
+All 74 are caught. Three were missed by the first run.
+
+Two led to new subtests, which catch them: mutant 33 (validation.html "a flag that is rolled up from a piece, and not
+the collector's own, gives the piece's message: valueMissing and badInput"; the older check compared the collector's
+message with the piece's own, which in the polyfill is the same injected string) and mutant 60
+(collected-controls.html "a placeholder matches a control by its name attribute, never by its id, title, or label").
+
+Mutant 72 couldn't be seen in that model: all it changed there was whether the collector itself matches `:disabled`,
+which the shim answered on its own.
+
+The review's subtest disabled.html "a collector in a disabled fieldset submits no entry, unless it is in the
+fieldset's first legend" has a collector in a second legend, which the mutant wrongly submits, so it is caught there,
+with or without the shim.
+
+In a browser the first three assertions of disabled.html "only the first legend child of a disabled fieldset exempts a
 collector" check it too.
 
 An independent review ran 16 more broken copies of its own, against a model with the wrappers described under
 [Polyfill differences](#polyfill-differences-found-by-the-subtests). Nine were caught by subtests that were already
-here. Two can't be told apart from a correct implementation: a collector in a disabled fieldset that is not barred (its
+here.
+
+Two can't be told apart from a correct implementation: a collector in a disabled fieldset that is not barred (its
 pieces are disabled by the fieldset, so it is barred anyway), and a message taken from a piece that is barred from
-constraint validation (ambiguity 2). Five were missed, and each has a new subtest that catches it:
+constraint validation (ambiguity 2).
+
+Five were missed, and each has a new subtest that catches it:
 
 | Broken implementation (review) | New subtest that catches it |
 | --- | --- |
@@ -377,48 +415,68 @@ The spec was not edited. These are the places where a test had to pick a reading
 1. **Is a collector inside a disabled collector itself disabled?** #changes-to-html item 3 adds "or it is a descendant
    of a collector element whose disabled attribute is specified" to the definition of a disabled form control, and a
    collector is a form control, so by that sentence the inner collector is disabled. #element-definition lists when a
-   collector is disabled (its own attribute, or a disabled fieldset) and doesn't mention a collector ancestor. The
-   tests assert only that the controls inside the inner collector are disabled, which both readings give. (Authors
+   collector is disabled (its own attribute, or a disabled fieldset) and doesn't mention a collector ancestor.
+
+   The tests assert only that the controls inside the inner collector are disabled, which both readings give. (Authors
    must not nest collectors, so this is about error handling.)
 2. **The message of a piece that is barred from constraint validation.** #validation-message step 3 takes the message
-   of "the first of collector's enabled collected controls, in tree order, that does not satisfy its constraints". The
-   rollup in #collector-constraints counts only pieces that are candidates for constraint validation. A read-only
-   piece with a type mismatch is enabled and doesn't satisfy its constraints, but is barred, so when a later piece
-   makes the collector invalid, step 3 as written gives the read-only piece's message, for a problem the collector
-   doesn't have. Step 3 probably wants "that is a candidate for constraint validation and does not satisfy its
-   constraints". The tests use only candidate pieces here.
+   of "the first of collector's enabled collected controls, in tree order, that does not satisfy its constraints".
+
+   The rollup in #collector-constraints counts only pieces that are candidates for constraint validation.
+
+   A read-only piece with a type mismatch is enabled and doesn't satisfy its constraints, but is barred, so when a
+   later piece makes the collector invalid, step 3 as written gives the read-only piece's message, for a problem the
+   collector doesn't have.
+
+   Step 3 probably wants "that is a candidate for constraint validation and does not satisfy its constraints". The
+   tests use only candidate pieces here.
 3. **User validity counts disabled pieces.** #user-validity says "every one of [its collected controls] has a user
-   validity of true". A disabled piece is a collected control and can never get user validity, so a collector with a
-   disabled piece never has user validity while one of its pieces is focused, even after the user has filled in all
-   the others. "Enabled collected controls" may be what is meant. The tests use collectors with no disabled piece.
+   validity of true".
+
+   A disabled piece is a collected control and can never get user validity, so a collector with a disabled piece never
+   has user validity while one of its pieces is focused, even after the user has filled in all the others.
+
+   "Enabled collected controls" may be what is meant. The tests use collectors with no disabled piece.
 4. **When the console warning is given.** "When a user agent finds an unmatched placeholder" doesn't say when it
    looks: when the attribute is set, when the value is read, when the form is validated, or when the candidate
-   controls change. The manual page and the demo accept any of these. It is also a "should", and "at most once …
-   until … change" allows a browser to warn once and never again; the manual page asks the tester to note that.
+   controls change.
+
+   The manual page and the demo accept any of these. It is also a "should", and "at most once … until … change" allows
+   a browser to warn once and never again; the manual page asks the tester to note that.
 5. **The wording of the collector's own message.** #validation-message gives "such as 'Please fill out all parts of
    this field'". Whether the message a single required field gets ("Please fill out this field.") is good enough is
-   left to the user agent. No automated subtest compares the wording; the manual page and the demo's row "One message
-   for the whole phone number" ask the tester to fail a message that reads as if only one field were missing. The
-   Chromium patch currently reuses the single-field string.
+   left to the user agent.
+
+   No automated subtest compares the wording; the manual page and the demo's row "One message for the whole phone
+   number" ask the tester to fail a message that reads as if only one field were missing. The Chromium patch currently
+   reuses the single-field string.
 6. **Does a collector's label click the collector?** #changes-to-html item 8 says the label's activation behavior
    "should run the focusing steps for the first focusable element among the collector's enabled collected controls".
-   HTML's label activation also fires a `click` event at the labeled control. The spec doesn't say whether a
-   `click` is fired at the collector, at the piece, or not at all. The tests check focus only.
+
+   HTML's label activation also fires a `click` event at the labeled control. The spec doesn't say whether a `click`
+   is fired at the collector, at the piece, or not at all. The tests check focus only.
 7. **A disabled first control hides a later control with the same name.** #the-collected-controls takes the first
-   candidate control with each name, disabled or not. So with a disabled `areaCode` followed by an enabled one, the
-   placeholder gives the empty string and the enabled control is submitted on its own. The tests assert this as
-   written (collected-controls.html "the first candidate control with a name is the collected one, even when it is
-   disabled"); it may not be what an author expects.
+   candidate control with each name, disabled or not.
+
+   So with a disabled `areaCode` followed by an enabled one, the placeholder gives the empty string and the enabled
+   control is submitted on its own.
+
+   The tests assert this as written (collected-controls.html "the first candidate control with a name is the collected
+   one, even when it is disabled"); it may not be what an author expects.
 8. **A canceled `invalid` event.** #reporting doesn't say what happens when the collector's `invalid` event is
    canceled. The tests follow HTML's `reportValidity()`: the event fires, and a canceled event means nothing is
    shown and no focus moves.
-9. **A control outside a linked collector that shares a `link` value with one of its pieces.** #linked-collectors
-   says a piece's "own link attribute, if any, is ignored" when the piece's link group is worked out. Step 3 of the
-   link group algorithm in Linked Form Controls, run for the control outside, still lists every control with the same
-   `link` value and form owner, the piece included. So Backspace at the start of the outside control would move into
-   a piece whose own group doesn't contain that control. Excluding collected controls of linked collectors in step 3
-   is probably what is meant. The tests check only the piece's side (linked.html "a collected control's own link
-   attribute is ignored in a linked collector").
+9. **A control outside a linked collector that shares a `link` value with one of its pieces.** #linked-collectors says
+   a piece's "own link attribute, if any, is ignored" when the piece's link group is worked out.
+
+   Step 3 of the link group algorithm in Linked Form Controls, run for the control outside, still lists every control
+   with the same `link` value and form owner, the piece included.
+
+   So Backspace at the start of the outside control would move into a piece whose own group doesn't contain that
+   control. Excluding collected controls of linked collectors in step 3 is probably what is meant.
+
+   The tests check only the piece's side (linked.html "a collected control's own link attribute is ignored in a linked
+   collector").
 10. **The open issues in the spec** (how the collector maps to accessibility APIs, including how its error message is
    exposed on its pieces; whether focus should also advance out of non-text pieces of a linked collector; whether the
    warning should cover a control name that appears twice) have no rows.

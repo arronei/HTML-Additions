@@ -1,29 +1,42 @@
 # Line numbers and marked lines: requirements and tests
 
-Every testable requirement in the [Line Numbers and Marked Lines spec](https://arronei.github.io/HTML-Additions/line-numbers/spec/),
-section by section, with the subtests that check it: the "must" statements, and what the spec states as plain facts in its
-definitions, algorithms, tables, IDL, and accessibility section. The ideas for later, the alternate proposals, and the open issues
-describe other designs and aren't rows. The default style sheet is non-normative; it has a row only where a normative
-section or an example says the same.
+Every testable requirement in the [Line Numbers and Marked Lines
+spec](https://arronei.github.io/HTML-Additions/line-numbers/spec/), section by section, with the subtests that check
+it: the "must" statements, and what the spec states as plain facts in its definitions, algorithms, tables, IDL, and
+accessibility section.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, clipboard, or
-accessibility), **reftest** (a page in [reftests/](reftests/) compared with a reference), **proxy** (a non-standard API that stands in
-for the real feature; the file is `.tentative`), **manual** (a person, with a page in [manual/](manual/) or the
-[native demo](../demo/)).
+The ideas for later, the alternate proposals, and the open issues describe other designs and aren't rows. The default
+style sheet is non-normative; it has a row only where a normative section or an example says the same.
 
-Summary: 111 requirements. **97 covered**, **1 covered by a proxy** (find-in-page), **7 partly** (the reason is in the
-row; 6 of them are manual only), **0 gaps**, and **6 untestable** (advice and requirements for authors, edits to other documents, and that
-something isn't there).
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard, pointer, clipboard, or accessibility)
+- **reftest** (a page in [reftests/](reftests/) compared with a reference)
+- **proxy** (a non-standard API that stands in for the real feature; the file is `.tentative`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 111 requirements.
+
+- **97 covered**
+- **1 covered by a proxy** (find-in-page)
+- **7 partly** (the reason is in the row; 6 of them are manual only)
+- **0 gaps**
+- **6 untestable** (advice and requirements for authors, edits to other documents, and that something isn't there)
 
 The tests had 38 subtests in 8 files, and 7 of them passed in stock Chromium. Now there are 148 subtests in 46 files (113 in 11
 testharness.js files and 35 reftests) and three manual tests with 9 steps. **None passes without the feature**, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
-**The syntax of a link to a line is an open issue in the spec and may change** (`#greet:L3` now; a fragment directive such as
-`#greet:~:line=3` "may be the better design"). Everything that uses it is kept apart, so that it can be changed or dropped as a whole:
-[links.html](links.html), the reftests whose name starts with `target` ([reftests/](reftests/)), and
-[manual/links-manual.html](manual/links-manual.html). No other test has a line fragment. The kind `target` in a `marklines` attribute, which css.html and
-contrast.html use to read its default color, doesn't depend on the syntax.
+**The syntax of a link to a line is an open issue in the spec and may change** (`#greet:L3` now; a fragment directive
+such as `#greet:~:line=3` "may be the better design").
+
+Everything that uses it is kept apart, so that it can be changed or dropped as a whole: [links.html](links.html), the
+reftests whose name starts with `target` ([reftests/](reftests/)), and
+[manual/links-manual.html](manual/links-manual.html). No other test has a line fragment.
+
+The kind `target` in a `marklines` attribute, which css.html and contrast.html use to read its default color, doesn't
+depend on the syntax.
 
 Script can't read a number or a mark, but it can see how much room the numbers take: the gutter gets wider when the last number gets another
 digit. [resources/helpers.js](resources/helpers.js) counts an element's source lines that way.
@@ -152,7 +165,7 @@ No subtest was renamed or removed.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
-| css.html "the default numbers are quieter than the text" | The computed color had to start with `rgb`. | It has to be any CSS color. That it differs from the text's is still asserted. | A default of, say, `color-mix(in srgb, …)` computes to `color(srgb …)`. #default-style-sheet: "*This section is non-normative.*" #example-intro: "The colours are the user agent's choice." What the subtest still asks, that the computed `color` differs from the text's, is non-normative too: a browser that makes its numbers quieter with `opacity` alone would fail it. That assertion was here before and is unchanged. |
+| css.html "the default numbers are quieter than the text" | The computed color had to start with `rgb`. | It has to be any CSS color. That it differs from the text's is still asserted. | A default of, say, `color-mix(in srgb, …)` computes to `color(srgb …)`. #default-style-sheet: "*This section is non-normative.*" #example-intro: "The colours are the user agent's choice."<br><br>What the subtest still asks, that the computed `color` differs from the text's, is non-normative too: a browser that makes its numbers quieter with `opacity` alone would fail it. That assertion was here before and is unchanged. |
 | reftests/marks.html, reftests/numbers-and-marks.html, reftests/target.html | Set only `background-color` on the marks, so any other default style of `added`, `removed`, or `target` made them fail. | A rule at the start puts the other properties of a mark (font, border, outline, shadow, opacity, text decoration, color, background image) at their initial values. The rest is the same. | #a11y: "The default marks must differ by more than hue", so a browser is expected to add something like an outline or a border. |
 | reftests/numbers.html, reftests/numbers-and-marks.html | Set only the color, end padding, and digits of the numbers. | The same kind of rule for `::line-number` (font, opacity, background, border, padding). | #default-style-sheet, "*This section is non-normative*": a browser's default numbers can have a border or a background ("… `background-color`, `padding`, `border`, and `opacity`" apply, #css), or another font. |
 
@@ -175,9 +188,12 @@ No subtest was renamed or removed.
 script**: the reference model below is a script and passes them all, though it does so in ways a polyfill for real pages shouldn't.
 
 - **Polyfill gaps** (25: script could, the polyfill doesn't):
-  - After a line fragment the element doesn't become the target element, isn't focused, and closed `details` around it don't open (5): links.html "the line
-    container is the target element", ":target follows the latest line fragment", "focus moves as for a link to the element", "a link to a line changes neither the element nor its
-    display", and "a closed details element around the target opens". The polyfill's README said that script can't do this. It can: go to `#greet`, then put `#greet:L3` back with
+  - After a line fragment the element doesn't become the target element, isn't focused, and closed `details` around it
+    don't open (5): links.html "the line container is the target element", ":target follows the latest line fragment",
+    "focus moves as for a link to the element", "a link to a line changes neither the element nor its display", and "a
+    closed details element around the target opens".
+
+    The polyfill's README said that script can't do this. It can: go to `#greet`, then put `#greet:L3` back with
     `history.replaceState()`, which leaves `:target` and the focus alone.
   - links.html "following a link element, twice" (1): it listens to `hashchange`, which doesn't fire for the same URL.
   - Only the background color of a mark is drawn, and a rule with a kind always wins (8): reftests/marks-border.html, marks-image.html, marks-opacity.html,
@@ -204,10 +220,17 @@ script**: the reference model below is a script and passes them all, though it d
 
 ## Mutation check
 
-The polyfill fails too many subtests to catch mutants, so a reference model was built in a scratch folder: a script that draws a copy of each element, with its numbers and marks, in
-a layer outside `<body>`, does the cascade itself, and follows line fragments. It passed all 146 subtests there were then, at 1024x768 and at Chromium's 800x600, when Chrome runs with `--disable-ipc-flooding-protection`: the model navigates twice for each link, and
-without the flag Chrome drops navigations after 200 in 10 seconds and four subtests of links.html fail. The tests themselves make about 135, so a browser with the feature stays under the limit. Then 51 wrong implementations, each the
-model changed in one plausible way, were run against every test. Each one fails at least one subtest:
+The polyfill fails too many subtests to catch mutants, so a reference model was built in a scratch folder: a script
+that draws a copy of each element, with its numbers and marks, in a layer outside `<body>`, does the cascade itself,
+and follows line fragments.
+
+It passed all 146 subtests there were then, at 1024x768 and at Chromium's 800x600, when Chrome runs with
+`--disable-ipc-flooding-protection`: the model navigates twice for each link, and without the flag Chrome drops
+navigations after 200 in 10 seconds and four subtests of links.html fail.
+
+The tests themselves make about 135, so a browser with the feature stays under the limit. Then 51 wrong
+implementations, each the model changed in one plausible way, were run against every test. Each one fails at least one
+subtest:
 
 | Wrong implementation | Subtests that fail | For example |
 | --- | --- | --- |

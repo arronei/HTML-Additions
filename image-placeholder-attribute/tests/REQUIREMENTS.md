@@ -1,25 +1,37 @@
 # Image placeholders: requirements and tests
 
-Every testable requirement in the [Image Placeholders spec](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/),
-section by section, with the subtests that check it. It covers the explicit "must" statements (three: the values an author
-may write, the IDL attribute reflects, and no animation under reduced motion) and the requirements the spec states as plain declaratives:
-the parsing steps, the property definition, the definitions of "waiting for its image" and "showing its placeholder",
-painting, the pseudo-element, the pseudo-classes, and the user agent style sheet. Rows marked "derived" follow from the
-normative text together with a section that says what is *not* in the specification ("For later", "Alternate
-proposals"): an implementation that kept an earlier draft's behavior, or shipped an alternative, fails them.
+Every testable requirement in the [Image Placeholders
+spec](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/), section by section, with the
+subtests that check it.
 
-How it's checked: **automated** (testharness.js, no input), **automated (service worker)** (the same, in a
-`.https.html` file, with [held-worker.js](held-worker.js) holding a response back or sending it in pieces, so that an
-image can be kept half loaded), **testdriver** (testdriver.js, for the computed accessibility role and label),
-**reftest** (a screenshot compared with a reference page; `rel=mismatch` where the drawing is the user agent's own),
-**manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers the explicit "must" statements (three: the values an author may write, the IDL attribute reflects, and no
+animation under reduced motion) and the requirements the spec states as plain declaratives: the parsing steps, the
+property definition, the definitions of "waiting for its image" and "showing its placeholder", painting, the
+pseudo-element, the pseudo-classes, and the user agent style sheet.
 
-Summary: 99 requirements. **83 covered** (9 of them derived, as described above), **8 partly** (the rest of each is
-manual: the spinner's size, what the spinner and shimmer look like and that they move, that they stop under reduced
-motion, the fade under reduced motion, the busy state, forced colors, and "shown at once"), **0 gaps**, **7
-untestable** (authoring
-requirements and advice, editorial integration, an optional optimization, a design claim, open issues), **1 n/a**
-(browsers without the feature).
+Rows marked "derived" follow from the normative text together with a section that says what is *not* in the
+specification ("For later", "Alternate proposals"): an implementation that kept an earlier draft's behavior, or
+shipped an alternative, fails them.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **automated (service worker)** (the same, in a `.https.html` file, with [held-worker.js](held-worker.js) holding a
+  response back or sending it in pieces, so that an image can be kept half loaded)
+- **testdriver** (testdriver.js, for the computed accessibility role and label)
+- **reftest** (a screenshot compared with a reference page; `rel=mismatch` where the drawing is the user agent's own)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 99 requirements.
+
+- **83 covered** (9 of them derived, as described above)
+- **8 partly** (the rest of each is manual: the spinner's size, what the spinner and shimmer look like and that they
+  move, that they stop under reduced motion, the fade under reduced motion, the busy state, forced colors, and "shown
+  at once")
+- **0 gaps**
+- **7 untestable** (authoring requirements and advice, editorial integration, an optional optimization, a design
+  claim, open issues)
+- **1 n/a** (browsers without the feature)
 
 The spec's "must not animate `spinner` or `shimmer`" under reduced motion (IP-54) has no automated test and can't
 have one: the indicator is the user agent's own drawing with no script-visible state. It is manual only, in
@@ -40,14 +52,14 @@ name (`placeholder="thumbs/a.jpg" gives url("http://…/thumbs/a.jpg")`); they a
 | IP-3 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | "If present, the attribute's value must be one of" a keyword, a CSS `<color>`, or a valid non-empty URL potentially surrounded by spaces. |  |  | untestable: an authoring requirement, for conformance checkers. What a user agent does with any value is IP-4 to IP-11. |
 | IP-4 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse step 1: "leading and trailing ASCII whitespace stripped". Only ASCII whitespace (tab, line feed, form feed, carriage return, space): U+00A0, U+2003, and U+000B are not stripped, so such a value is a URL. | presentational-hint.html: "placeholder=" \n none \t" gives none", "parsing "\tspinner\n"", "parsing "\f\r ShImMeR \r\f"", "parsing "\u00a0spinner"", "parsing "spinner\u2003"", "parsing "\u000bspinner"", "parsing "  hsl(120 100% 25%)  "", "parsing "  thumbs/a b.jpg?x=1#f  "" | automated | covered |
 | IP-5 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse step 2: "If value is the empty string, return nothing": no hint, so `image-placeholder` stays `none`. Also with no attribute. | presentational-hint.html: "placeholder=null gives none", "placeholder="" gives none", "placeholder="   " gives none"; native demo | automated | covered (nothing and the keyword `none` can't be told apart: Ambiguity 9) |
-| IP-6 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse step 3: an "ASCII case-insensitive match for `none`, `spinner`, or `shimmer`" returns the keyword "in ASCII lowercase". The whole value must match (`spinners`, `spinner shimmer` are URLs), and only ASCII case folds (`ſpinner`, `ſhimmer`, `spınner` are URLs). | presentational-hint.html: "placeholder="spinner" gives spinner", "placeholder="SHIMMER" gives shimmer", "parsing "None"", "parsing "\u017fpinner"", "parsing "\u017fhimmer"", "parsing "sp\u0131nner"", "parsing "spinner shimmer"", "parsing "spinners"" | automated | covered |
-| IP-7 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse step 4: the value is parsed "as a CSS `<color>` value" (the CSS grammar, not HTML's legacy color rules): hex with `#`, named colors in any case, color functions, `transparent`, `currentcolor`, system colors. `ff0000`, `7a8b9c`, `#12`, `red blue` are not colors; CSS-wide keywords (`initial`, `unset`, `inherit`) and `var()` are not `<color>` values. All of those are URLs. | presentational-hint.html: "placeholder="#7a8b9c" gives rgb(122, 139, 156)", "placeholder="transparent" gives rgba(0, 0, 0, 0)", "placeholder="rgb(0 0 255 / 50%)" gives rgba(0, 0, 255, 0.5)", "parsing "RED"", "parsing "#7A8"", "parsing "#7a8b9c80"", "parsing "oklch(60% 0.1 250)"", "parsing "ff0000"", "parsing "7a8b9c"", "parsing "#12"", "parsing "red blue"", "parsing "initial"", "parsing "unset"", "parsing "var(--placeholder)"", "system colors and currentcolor are colors", and `placeholder="inherit" gives url(…)` | automated | covered |
+| IP-6 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse step 3: an "ASCII case-insensitive match for `none`, `spinner`, or `shimmer`" returns the keyword "in ASCII lowercase".<br><br>The whole value must match (`spinners`, `spinner shimmer` are URLs), and only ASCII case folds (`ſpinner`, `ſhimmer`, `spınner` are URLs). | presentational-hint.html: "placeholder="spinner" gives spinner", "placeholder="SHIMMER" gives shimmer", "parsing "None"", "parsing "\u017fpinner"", "parsing "\u017fhimmer"", "parsing "sp\u0131nner"", "parsing "spinner shimmer"", "parsing "spinners"" | automated | covered |
+| IP-7 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse step 4: the value is parsed "as a CSS `<color>` value" (the CSS grammar, not HTML's legacy color rules): hex with `#`, named colors in any case, color functions, `transparent`, `currentcolor`, system colors.<br><br>`ff0000`, `7a8b9c`, `#12`, `red blue` are not colors; CSS-wide keywords (`initial`, `unset`, `inherit`) and `var()` are not `<color>` values. All of those are URLs. | presentational-hint.html: "placeholder="#7a8b9c" gives rgb(122, 139, 156)", "placeholder="transparent" gives rgba(0, 0, 0, 0)", "placeholder="rgb(0 0 255 / 50%)" gives rgba(0, 0, 255, 0.5)", "parsing "RED"", "parsing "#7A8"", "parsing "#7a8b9c80"", "parsing "oklch(60% 0.1 250)"", "parsing "ff0000"", "parsing "7a8b9c"", "parsing "#12"", "parsing "red blue"", "parsing "initial"", "parsing "unset"", "parsing "var(--placeholder)"", "system colors and currentcolor are colors", and `placeholder="inherit" gives url(…)` | automated | covered |
 | IP-8 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute), [#example-parsing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-parsing) | "Keywords win over colors, and colors win over URLs": `./spinner` and `blur` are URLs, and every row of the parsing example's table gives what the table says. | presentational-hint.html: `placeholder="./spinner" gives url(…)`, `placeholder="blur" gives url(…)`, `placeholder="auto" gives url(…)`, and the rows of IP-6, IP-7, IP-9; native demo (the eight rows of the table and the empty row) | automated | covered |
 | IP-9 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | Parse steps 5 to 7: the URL is the result of "encoding-parsing a URL given value, relative to element's node document": resolved against the document's base URL (also a `<base>`), its query encoded in the document's encoding, serialized by the URL serializer (scheme and host lowercased, spaces percent-encoded). "If url is failure, return nothing." | presentational-hint.html: `placeholder="data:image/png;base64,iVBORw0KGgo=" gives url(…)`, `placeholder="thumbs/a.jpg" gives url(…)`, "placeholder="http://[" gives none", "a relative URL is resolved against the document's base URL", "parsing "  thumbs/a b.jpg?x=1#f  "", "parsing "/root.png"", "parsing "HTTPS://EXAMPLE.TEST/A.png"", "parsing "?v=\u00e9"", "parsing "https://example.test:port/"", "parsing "https://:80/"", "a URL's query is encoded in the document's encoding" | automated | covered |
 | IP-10 | [#alt-css-syntax](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-css-syntax), [#alt-blur](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-blur), [#alt-hashes](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-hashes), [#alt-auto-color](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-auto-color), [#later-keywords](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#later-keywords), [#alt-split-attributes](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-split-attributes) | Derived from the parse steps and the sections that say what is *not* in the specification: `url(thumb.png)` and `linear-gradient(red, blue)` in the attribute are URLs, not CSS images; `blur data:…` is one URL, not a keyword and a URL; `thumbhash(…)` is a URL, not a hash to decode; `dominant` and `auto` are URLs; `pulse` is a URL in the attribute and not a value of the property. | presentational-hint.html: "parsing "url(thumb.png)"", "parsing "linear-gradient(red, blue)"", "parsing "blur data:image/png;base64,iVBORw0KGgo="", "parsing "thumbhash(1QcSHQRnh493V4dIh4eXh1h4kJUI)"", "parsing "dominant"", "parsing "pulse"", `placeholder="auto" gives url(…)`; property.html: "image-placeholder takes exactly one keyword, color, or image, in any case" (`pulse`, `blur`) | automated | covered (derived) |
 | IP-11 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | The hint sets `image-placeholder` to "the keyword", "the color", or "`url(u)`, where u is the result, serialized". Read as the computed value of the property on the element. | presentational-hint.html: every `placeholder=… gives …` and `parsing …` subtest (51), on `img`; "a video parses the attribute as an img does: keyword, color, URL, nothing" | automated | covered |
 | IP-12 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute) | The hint follows the attribute: set, changed, emptied, removed, through `setAttribute()` and the IDL attribute, on `img` and `video`. | presentational-hint.html: "the hint follows changes to the attribute", "the hint follows every change of the attribute, on img and video" | automated | covered |
-| IP-13 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute), [#example-site-default](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-site-default), [#alt-attribute-wins](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-attribute-wins) | "the attribute loses to any author style sheet that sets `image-placeholder` on the element", whatever the rule's specificity (also `:where()`, which has none, and the universal selector). "On a site with `img { image-placeholder: shimmer; }`, an image with `placeholder="none"` still shimmers", and `img[placeholder=none] { image-placeholder: none; }` exempts it. | presentational-hint.html: "the hint loses to every author rule, whatever its specificity"; property.html: "an author rule wins over the placeholder attribute"; native demo | automated | covered |
+| IP-13 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute), [#example-site-default](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-site-default), [#alt-attribute-wins](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-attribute-wins) | "the attribute loses to any author style sheet that sets `image-placeholder` on the element", whatever the rule's specificity (also `:where()`, which has none, and the universal selector).<br><br>"On a site with `img { image-placeholder: shimmer; }`, an image with `placeholder="none"` still shimmers", and `img[placeholder=none] { image-placeholder: none; }` exempts it. | presentational-hint.html: "the hint loses to every author rule, whatever its specificity"; property.html: "an author rule wins over the placeholder attribute"; native demo | automated | covered |
 | IP-14 | [#the-content-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-content-attribute), [#alt-attribute-wins](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-attribute-wins) | The attribute is a presentational hint, "like every other HTML attribute that maps to a CSS property", not an inline style: it is author-level with zero specificity, so `revert` in an author rule removes it, the `style` attribute wins over it, and it never appears in the element's `style` attribute. | presentational-hint.html: "the hint is author-level and not an inline style: revert removes it, and the style attribute wins" | automated | covered |
 | IP-15 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-idl-attribute), [#example-idl](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-idl) | "`HTMLImageElement includes ImagePlaceholder`; `HTMLVideoElement includes ImagePlaceholder`": each prototype has its own `placeholder` attribute, the mixin has no interface object, and the feature detection of the example reports support. | idl.html: "HTMLImageElement.prototype has a placeholder attribute", "HTMLVideoElement.prototype has a placeholder attribute", "placeholder is on HTMLImageElement and HTMLVideoElement only, not on their ancestors or on other elements"; native demo | automated | covered |
 | IP-16 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-idl-attribute), [#later-elements](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#later-elements) | Only those two interfaces include the mixin: not `Element`, `HTMLElement`, `HTMLMediaElement`, nor `audio`, `source`, `picture`, `iframe`, `object`, `embed`, `canvas`, `div`. | idl.html: "placeholder is not added to other elements", "placeholder is on HTMLImageElement and HTMLVideoElement only, not on their ancestors or on other elements" | automated | covered |
@@ -74,7 +86,7 @@ name (`placeholder="thumbs/a.jpg" gives url("http://…/thumbs/a.jpg")`); they a
 | IP-37 | [#waiting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#waiting) | Derived from the definition: a failed `img` that gets a new `src` has an unavailable current request again, so it waits (and stops matching `:failed`) until the new image loads. | loading-state.html: "a failed img that gets a new src matches :loading instead of :failed while it waits", ":failed stops matching when a new image loads" | automated | covered (derived) |
 | IP-38 | [#waiting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#waiting), [#loading-state](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state) | Derived: waiting is defined by the request and the media element, not by rendering. An `img` with `display: none`, in a `display: none` subtree, or not in a document matches `:loading` and `:failed` as its request says. | loading-held.https.html: "an img that is not rendered, or not in a document, matches :loading and :failed as its request says"; loading-state.html: "style sheets, :has(), and querySelectorAll() follow :loading and :failed as the state changes" | automated (service worker) | covered (derived) |
 | IP-39 | [#showing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing) | An element is showing its placeholder "when it is waiting for its image and neither" exception is true: a waiting `img` (lazy, or with no data yet) shows it, and so does a waiting element whose background is loading. | pseudo-element.html: "the user agent styles while waiting", "the user agent styles apply to the placeholder of img, video, and any other element"; showing-held.https.html: every subtest starts from a showing placeholder | automated | covered |
-| IP-40 | [#showing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing), [#alt-progressive](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-progressive) | First pass: an `img` that is partially available, of which "the user agent can already paint a version of the whole image", is not showing its placeholder, and still matches `:loading`. With only its header and the start of its first scan there is no such version, and the placeholder still shows. | showing-held.https.html: "the placeholder leaves at the first pass of a progressive image, while the img still matches :loading"; manual/fade-manual.https.html step 4 | automated (service worker) | covered (when a first pass exists is left to the user agent: the test sends a progressive JPEG up to the end of its first scan. Ambiguity 6) |
+| IP-40 | [#showing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing), [#alt-progressive](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-progressive) | First pass: an `img` that is partially available, of which "the user agent can already paint a version of the whole image", is not showing its placeholder, and still matches `:loading`.<br><br>With only its header and the start of its first scan there is no such version, and the placeholder still shows. | showing-held.https.html: "the placeholder leaves at the first pass of a progressive image, while the img still matches :loading"; manual/fade-manual.https.html step 4 | automated (service worker) | covered (when a first pass exists is left to the user agent: the test sends a progressive JPEG up to the end of its first scan. Ambiguity 6) |
 | IP-41 | [#showing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing) | "An image that only has its top rows so far has no first pass": a baseline JPEG with half its bytes keeps showing its placeholder. | showing-held.https.html: "an img with only the top rows of its image keeps showing its placeholder"; reftests/above-content.https.html | automated (service worker) + reftest | covered |
 | IP-42 | [#showing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing), [#example-video-preload](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-video-preload), [#alt-video-idle](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-video-idle) | Nothing is fetched: when "the used value of `image-placeholder` is `spinner` or `shimmer`, the element is a `video` with no poster frame URL, and its networkState is not `NETWORK_LOADING`", the placeholder isn't shown; it is shown from the moment the video fetches until its first frame, also when the video is played and still has `preload="none"`: the rule is about `networkState`, not the attribute. The used value counts, from the attribute or a style sheet. | pseudo-element.html: "a loading indicator waits until a video with preload="none" starts fetching", "on a video that is not fetching, spinner and shimmer wait, from the attribute or a style sheet, and colors and images show"; showing-held.https.html: "on a video with preload="none", spinner and shimmer show only from the moment it fetches until its first frame, and a color from the start"; native demo; manual/fade-manual.https.html step 5 | automated | covered |
 | IP-43 | [#showing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing), [#example-video-preload](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-video-preload) | "A color or an image placeholder is not a claim about loading, so it shows throughout", and the video still matches `:loading` while idle. | the three subtests of the row above | automated | covered |
@@ -85,10 +97,10 @@ name (`placeholder="thumbs/a.jpg" gives url("http://…/thumbs/a.jpg")`); they a
 | IP-48 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting), [#example-background](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#example-background) | `<image>`, backgrounds: "it is sized to cover the box and centered." | reftests/background-placeholder.https.html | reftest | covered |
 | IP-49 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | "Until the placeholder image itself has loaded, nothing is painted": a placeholder image that is still arriving, undecodable, or missing leaves the box as it is, with no broken-image icon. | reftests/image-not-loaded.https.html | reftest | covered |
 | IP-50 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | `spinner`: a user-agent-defined indicator is painted, "drawn in the pseudo-element's `color`" (not the element's). | reftests/spinner-painted.https.html (mismatch with an empty box; the element's color is transparent), reftests/spinner-pseudo-color.https.html; manual/indicators-manual.https.html step 3; native demo (by eye) | reftest | covered |
-| IP-51 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | `spinner`: "centered in the box … It should be about 2em across, and never larger than the box." | reftests/spinner-centered.https.html; manual/indicators-manual.https.html steps 1 and 2; native demo (by eye) | reftest + manual | partly: the reftest shows that the spinner is centered, inside a centered 4em square, and not outside a box smaller than 2em. That it is about 2em across (and follows the font size), and is drawn whole in a smaller box and not cut off, is by eye: a spinner of a fixed 32 pixels, or one of 2em that is clipped by a smaller box, passes the reftest ("about 2em" has no bound: Ambiguity 4) |
+| IP-51 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | `spinner`: "centered in the box … It should be about 2em across, and never larger than the box." | reftests/spinner-centered.https.html; manual/indicators-manual.https.html steps 1 and 2; native demo (by eye) | reftest + manual | partly: the reftest shows that the spinner is centered, inside a centered 4em square, and not outside a box smaller than 2em.<br><br>That it is about 2em across (and follows the font size), and is drawn whole in a smaller box and not cut off, is by eye: a spinner of a fixed 32 pixels, or one of 2em that is clipped by a smaller box, passes the reftest ("about 2em" has no bound: Ambiguity 4) |
 | IP-52 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | `spinner`: the indicator "turns continuously". | manual/indicators-manual.https.html step 1; native demo (by eye) | manual | partly: manual only. Motion that the user agent draws itself has no script-visible state, and the runner compares one screenshot. |
 | IP-53 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | `shimmer`: "The box is filled with the pseudo-element's `color` at low opacity, with a lighter band that sweeps across it repeatedly in the inline direction." | reftests/shimmer-painted.https.html (something is painted, not in the element's color), reftests/spinner-pseudo-color.https.html (it takes the pseudo-element's `opacity`); manual/indicators-manual.https.html steps 3 and 4; native demo (by eye) | reftest + manual | partly: the reftests show that a shimmer is painted and whose color it uses; "low opacity", the lighter band, and the sweep are checked by eye (Ambiguity 5) |
-| IP-54 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting), [#a11y](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#a11y) | "When the user prefers reduced motion … the user agent **must not** animate `spinner` or `shimmer`. It draws them still instead." | manual/reduced-motion-manual.https.html steps 1 and 2; native demo (by eye, enabled only with the preference on) | manual | partly: manual only. This is the spec's only "must" about what the user agent draws, and it has no automated test: the indicator's motion is the user agent's own drawing, with no script-visible state, and the runner can't turn the preference on. The fade under reduced motion is IP-83. |
+| IP-54 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting), [#a11y](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#a11y) | "When the user prefers reduced motion … the user agent **must not** animate `spinner` or `shimmer`. It draws them still instead." | manual/reduced-motion-manual.https.html steps 1 and 2; native demo (by eye, enabled only with the preference on) | manual | partly: manual only.<br><br>This is the spec's only "must" about what the user agent draws, and it has no automated test: the indicator's motion is the user agent's own drawing, with no script-visible state, and the runner can't turn the preference on. The fade under reduced motion is IP-83. |
 | IP-55 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting), [#alt-sizing](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-sizing) | "The placeholder never changes the element's size or its natural dimensions … An image placeholder's own aspect ratio is not used to size the element": an `img` with no size, showing a 160×80 preview, has the box it has without one, `naturalWidth` 0, and isn't `complete`. | pseudo-element.html: "a placeholder never changes the element's size or its natural dimensions"; showing-held.https.html: "a showing placeholder takes no part in hit testing or layout, on an img, a video, and an element with a background image"; native demo | automated | covered |
 | IP-56 | [#painting](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#painting) | "authors should give images `width` and `height` attributes, or an `aspect-ratio`". |  |  | untestable: advice to authors |
 | IP-57 | [#fetching](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#fetching), [#security-privacy](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#security-privacy) | "A placeholder URL is fetched like any other CSS image, when the element is rendered", from the attribute and from the property. | fetching.html: "a placeholder URL is fetched when the element is rendered, and loading=lazy does not delay it", "a URL in the image-placeholder property is fetched when the element is rendered"; fetching-held.https.html: both subtests | automated | covered |
@@ -117,7 +129,7 @@ name (`placeholder="thumbs/a.jpg" gives url("http://…/thumbs/a.jpg")`); they a
 | IP-80 | [#alt-placeholder-shown](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-placeholder-shown), [#loading-state](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state) | Derived: `:placeholder-shown` is not extended. It doesn't match a waiting `img` or `video`, and still matches a text field showing its placeholder. | loading-state.html: ":placeholder-shown does not match a loading img", ":placeholder-shown does not match a waiting video, and still matches an input"; native demo | automated | covered (derived) |
 | IP-81 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | `::image-placeholder { color: GrayText; transition: opacity 0.2s; }`, for the placeholder of every element (`img`, `video`, an element with `image-placeholder` set), whatever the element's own color. | pseudo-element.html: "the user agent styles while waiting", "the user agent styles apply to the placeholder of img, video, and any other element"; native demo | automated | covered |
 | IP-82 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | `opacity: 0` "applies to the placeholder of every element that is not showing its placeholder": loaded, failed, nothing to load, an idle video with an indicator, an image with a first pass, an element whose backgrounds aren't loading. Opacity is 1 while showing. | pseudo-element.html: "the user agent styles while waiting", "the placeholder has opacity 0 once the image has loaded", "the placeholder has opacity 0 on an img that failed or has nothing to load", "the user agent styles apply to the placeholder of img, video, and any other element", "on a video that is not fetching, spinner and shimmer wait, from the attribute or a style sheet, and colors and images show"; every subtest of showing-held.https.html; native demo | automated | covered |
-| IP-83 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles), [#a11y](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#a11y) | `@media (prefers-reduced-motion: reduce) { ::image-placeholder { transition: none; } }`: "Animated placeholders stop under prefers-reduced-motion, and so does the fade." | pseudo-element.html: "the user agent styles while waiting", "the user agent styles apply to the placeholder of img, video, and any other element", "when the image arrives, the placeholder fades out over 0.2 seconds, and with image-placeholder: none nothing fades", "authors change the fade with transition, or remove it with transition: none" (each has a branch for the preference); manual/reduced-motion-manual.https.html step 3; native demo | automated + manual | partly: the subtests expect `transition: none` and no fade when the browser reports the preference, but `tools/run-tests.mjs` can't turn it on, so its runs take the other branch. The reduced branch was run by hand under emulation (see "Mutation check"). Otherwise the manual page. |
+| IP-83 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles), [#a11y](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#a11y) | `@media (prefers-reduced-motion: reduce) { ::image-placeholder { transition: none; } }`: "Animated placeholders stop under prefers-reduced-motion, and so does the fade." | pseudo-element.html: "the user agent styles while waiting", "the user agent styles apply to the placeholder of img, video, and any other element", "when the image arrives, the placeholder fades out over 0.2 seconds, and with image-placeholder: none nothing fades", "authors change the fade with transition, or remove it with transition: none" (each has a branch for the preference); manual/reduced-motion-manual.https.html step 3; native demo | automated + manual | partly: the subtests expect `transition: none` and no fade when the browser reports the preference, but `tools/run-tests.mjs` can't turn it on, so its runs take the other branch.<br><br>The reduced branch was run by hand under emulation (see "Mutation check"). Otherwise the manual page. |
 | IP-84 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | The rules are in the user agent style sheet: any author rule on `::image-placeholder` wins, including `opacity: 1` on an element that is not showing its placeholder. | pseudo-element.html: "author rules win over the user agent rules, and ::placeholder rules don't reach ::image-placeholder", "authors can style ::image-placeholder" | automated | covered (what is painted then is Ambiguity 3) |
 | IP-85 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | "When the image arrives, or its first pass does, the element stops showing its placeholder, and the placeholder fades out over 0.2 seconds above the image": an opacity transition from 1 to 0 of 200ms runs on the pseudo-element. | pseudo-element.html: "when the image arrives, the placeholder fades out over 0.2 seconds, and with image-placeholder: none nothing fades"; manual/fade-manual.https.html steps 1, 2, and 4; native demo (automated and by eye) | automated + manual | covered (the transition; that the image is seen through the fading placeholder is by eye) |
 | IP-86 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | "An image that is already available, for example from the cache, never shows its placeholder": opacity 0 from the start and no fade. | pseudo-element.html: "an image that is already available never shows its placeholder"; native demo | automated | covered |
@@ -143,14 +155,15 @@ stock Chromium (2 of 45). Now one passes (1 of 166), and it is the one listed, a
 
 | Subtest | Why it passes without the feature |
 | --- | --- |
-| loading-state.html: ":stalled does not match an img that failed, has nothing to load, has loaded, or has not started" | Guard (existing, unchanged). `:stalled` is already a selector for media elements, so it parses without the feature, and these four images must not match it with or without the feature. The subtest that needs the feature is loading-held.https.html: ":stalled matches an img that has received no data for the stall timeout, until data arrives or it stops loading". |
+| loading-state.html: ":stalled does not match an img that failed, has nothing to load, has loaded, or has not started" | Guard (existing, unchanged). `:stalled` is already a selector for media elements, so it parses without the feature, and these four images must not match it with or without the feature.<br><br>The subtest that needs the feature is loading-held.https.html: ":stalled matches an img that has received no data for the stall timeout, until data arrives or it stops loading". |
 
 The other subtest that used to pass in stock Chromium, idl.html: "placeholder is not added to other elements", passed
-because nothing has the attribute there. It now starts with a precondition (see the next section). Every negative
-assertion in the new subtests is preceded by a positive one that needs the feature: "doesn't match `:loading`" comes
-after an element that does, "no placeholder" after `assert_waiting_with_placeholder()` or a showing control, "not
-fetched" after a control that is fetched, and each reftest has a first box that shows that placeholders are painted
-at all.
+because nothing has the attribute there. It now starts with a precondition (see the next section).
+
+Every negative assertion in the new subtests is preceded by a positive one that needs the feature: "doesn't match
+`:loading`" comes after an element that does, "no placeholder" after `assert_waiting_with_placeholder()` or a showing
+control, "not fetched" after a control that is fetched, and each reftest has a first box that shows that placeholders
+are painted at all.
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -171,10 +184,11 @@ fixture.js also gained helpers that only the new subtests use (`placeholderStyle
 
 `node tools/run-tests.mjs --polyfill image-placeholder-attribute` passes 111 of 166 subtests. The other 55 are in
 [../polyfill/expected-failures.json](../polyfill/expected-failures.json), regenerated with `--update-expectations`
-(before: 9 of 45). No test was dropped or loosened because the polyfill fails it. Each expected failure has one of
-three labels: **limit of script** (impossible in JavaScript), **polyfill gap** (possible, not done), **polyfill bug**
-(the polyfill does the wrong thing). The polyfill's JavaScript was not changed; the bugs are reported here and in the
-[polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec).
+(before: 9 of 45). No test was dropped or loosened because the polyfill fails it.
+
+Each expected failure has one of three labels: **limit of script** (impossible in JavaScript), **polyfill gap**
+(possible, not done), **polyfill bug** (the polyfill does the wrong thing). The polyfill's JavaScript was not changed;
+the bugs are reported here and in the [polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec).
 
 **Limit of script, 47.** A script can't add a property, a pseudo-element, or a pseudo-class to the CSS engine, and
 can't see when an image stops receiving data.
@@ -215,8 +229,10 @@ can't see when an image stops receiving data.
 
 - loading-held.https.html: "an img matches :loading until its image has arrived completely, also once its size is
   known" and "an img moves from :loading to :failed when its fetch ends in a 404 or a network error, before or after
-  the first bytes". The polyfill stops matching `:loading` as soon as the image's size is known; the spec keeps it
-  until the request is completely available (difference 5 says so, and `img.complete` would tell).
+  the first bytes".
+
+  The polyfill stops matching `:loading` as soon as the image's size is known; the spec keeps it until the request is
+  completely available (difference 5 says so, and `img.complete` would tell).
 - loading-held.https.html: "an img that has loaded does not match :loading again while a new src loads". The polyfill
   matches `:loading` again as soon as a loaded `img` gets a new `src`; HTML keeps the old image as the current request
   until the new one is ready.
@@ -227,38 +243,79 @@ can't see when an image stops receiving data.
 Because the polyfill can't run most of the pseudo-element and property subtests, the mutation check below also uses a
 reference model: a script that stands in for an implementation, with the property, the pseudo-element's computed
 style, and the selectors faked by rewriting same-origin style sheets and patching `getComputedStyle()`, `matches()`,
-`querySelectorAll()`, and `CSS.supports()`. It passes 166 of 166. It is test scaffolding and isn't in the repository:
-a polyfill should not ship those patches, which is why the rows above are limits and not gaps.
+`querySelectorAll()`, and `CSS.supports()`.
+
+It passes 166 of 166. It is test scaffolding and isn't in the repository: a polyfill should not ship those patches,
+which is why the rows above are limits and not gaps.
 
 ## Mutation check
 
-Each mutant is a copy of the polyfill or of the reference model with one plausible mistake. It is run in a copy of
-the repository, in place of the polyfill, with no expected-failures list; the polyfill file in the repository is never
-swapped. A mutant is caught when a subtest fails that passes with the implementation it was made from. All 73 are
-caught, each by at least one subtest:
+Each mutant is a copy of the polyfill or of the reference model with one plausible mistake.
 
-- 21 from the polyfill: trimming with `trim()` (U+00A0); Unicode case folding of keywords; legacy colors without `#`;
-  the IDL attribute reflecting as a URL; the attribute on `HTMLMediaElement` (so on `audio`); an `img` with no `src`
-  as `:failed`; a video ignoring its poster, and one waiting forever when its poster fails; a lazy `img` that isn't
-  `:loading`; CSS image syntax in the attribute; an idle video that isn't waiting; CSS-wide keywords and `var()` as
-  colors; `null` stored as `""`; `:failed` from the error object only; a spinner in the corner, one that fills the
-  box, indicators in the element's own color; a `blur` keyword before the URL; `thumbhash()` not treated as a URL; no
-  spinner painted; no shimmer painted.
-- 52 from the reference model, among them: no idle-video rule, and an idle-video rule that is too wide (colors too,
-  the attribute instead of the used value, videos with a poster, lazy images); no first-pass rule, and a placeholder
-  that leaves at the first byte; `:loading` ending at the first pass or when the size is known; the attribute winning
-  over author rules, or having the specificity of an attribute selector; an inherited property; every property
-  applying to the pseudo-element; no user agent color; no pseudo-element box; a pseudo-element with `none`; `:stalled`
-  not extended, matching lazy images, or never stopping; a loaded `img` waiting again for a new `src`; placeholder
-  URLs never fetched, fetched when not rendered, delayed by `loading="lazy"`, or requested with the element's
-  `crossorigin` and `referrerpolicy`; `:loading` for backgrounds; no waiting for backgrounds, or only when every
-  layer loads; user agent rules for `img` and `video` only; `:loading` and `:failed` on `audio`; a placeholder that
-  stays on a failed image; a fade for an image that was already available; an empty `poster` as a poster; `pulse` as
-  a keyword; `:placeholder-shown` and `::placeholder` extended; a text alternative for the spinner; a preview sizing
-  the element; the padding box instead of the content box; a preview always stretched; the hint on any element and on
-  `source`; the hint written into `style`; painting under the content; a backdrop before the preview has loaded;
-  author `color` and `opacity` not used when painting; an overlay that takes the pointer; an
-  `image-placeholder-transition` property; an image button that waits; `:loading` worked out from layout.
+It is run in a copy of the repository, in place of the polyfill, with no expected-failures list; the polyfill file in
+the repository is never swapped.
+
+A mutant is caught when a subtest fails that passes with the implementation it was made from. All 73 are caught, each
+by at least one subtest:
+
+- 21 from the polyfill:
+
+  - trimming with `trim()` (U+00A0)
+  - Unicode case folding of keywords
+  - legacy colors without `#`
+  - the IDL attribute reflecting as a URL
+  - the attribute on `HTMLMediaElement` (so on `audio`)
+  - an `img` with no `src` as `:failed`
+  - a video ignoring its poster, and one waiting forever when its poster fails
+  - a lazy `img` that isn't `:loading`
+  - CSS image syntax in the attribute
+  - an idle video that isn't waiting
+  - CSS-wide keywords and `var()` as colors
+  - `null` stored as `""`
+  - `:failed` from the error object only
+  - a spinner in the corner, one that fills the box, indicators in the element's own color
+  - a `blur` keyword before the URL
+  - `thumbhash()` not treated as a URL
+  - no spinner painted
+  - no shimmer painted.
+- 52 from the reference model, among them:
+
+  - no idle-video rule, and an idle-video rule that is too wide (colors too, the attribute instead of the used value,
+    videos with a poster, lazy images)
+  - no first-pass rule, and a placeholder that leaves at the first byte
+  - `:loading` ending at the first pass or when the size is known
+  - the attribute winning over author rules, or having the specificity of an attribute selector
+  - an inherited property
+  - every property applying to the pseudo-element
+  - no user agent color
+  - no pseudo-element box
+  - a pseudo-element with `none`
+  - `:stalled` not extended, matching lazy images, or never stopping
+  - a loaded `img` waiting again for a new `src`
+  - placeholder URLs never fetched, fetched when not rendered, delayed by `loading="lazy"`, or requested with the
+    element's `crossorigin` and `referrerpolicy`
+  - `:loading` for backgrounds
+  - no waiting for backgrounds, or only when every layer loads
+  - user agent rules for `img` and `video` only
+  - `:loading` and `:failed` on `audio`
+  - a placeholder that stays on a failed image
+  - a fade for an image that was already available
+  - an empty `poster` as a poster
+  - `pulse` as a keyword
+  - `:placeholder-shown` and `::placeholder` extended
+  - a text alternative for the spinner
+  - a preview sizing the element
+  - the padding box instead of the content box
+  - a preview always stretched
+  - the hint on any element and on `source`
+  - the hint written into `style`
+  - painting under the content
+  - a backdrop before the preview has loaded
+  - author `color` and `opacity` not used when painting
+  - an overlay that takes the pointer
+  - an `image-placeholder-transition` property
+  - an image button that waits
+  - `:loading` worked out from layout.
 
 One more mutant, a model whose user agent style sheet has no reduced-motion rule, can only fail with the preference
 on, which the runner can't set. Run by hand in Chromium with `prefers-reduced-motion: reduce` emulated,
@@ -266,17 +323,29 @@ pseudo-element.html catches it with 3 subtests, and the unmutated model passes a
 showing-held.https.html and loading-state.html).
 
 Three mutants were missed at first. Two, "never fetched" and "delayed by lazy", were not really broken: the mutation
-left a second place in the model that still fetched the URL, and with both places changed they are caught. The third,
-"a pseudo-element with `none`", showed a weak subtest: the fade subtest now reads the style of the `none` control
-before the image arrives, so a fade that starts there is seen.
+left a second place in the model that still fetched the URL, and with both places changed they are caught.
 
-An independent review then made 19 more mutants, 17 from the reference model and 2 from the polyfill. Twelve were
-caught as the tests stood: `:failed` only for `src`, not for a `srcset` that selects nothing; a failed background image
-that counts as loading forever; the user agent's `opacity: 0` as `!important`; `transition: all`; a failed poster
-making the video `:failed`; a failed `img` staying `:failed` while its new `src` loads; a background placeholder image
-at the top left instead of centered; `object-position` ignored; the IDL attribute on `HTMLElement`; `<base>` ignored;
-a video at `NETWORK_NO_SOURCE` waiting; a video's placeholder URL never fetched. Four were missed and are caught now,
-by one new subtest and three subtests that gained assertions:
+The third, "a pseudo-element with `none`", showed a weak subtest: the fade subtest now reads the style of the `none`
+control before the image arrives, so a fade that starts there is seen.
+
+An independent review then made 19 more mutants, 17 from the reference model and 2 from the polyfill.
+
+Twelve were caught as the tests stood:
+
+- `:failed` only for `src`, not for a `srcset` that selects nothing
+- a failed background image that counts as loading forever
+- the user agent's `opacity: 0` as `!important`
+- `transition: all`
+- a failed poster making the video `:failed`
+- a failed `img` staying `:failed` while its new `src` loads
+- a background placeholder image at the top left instead of centered
+- `object-position` ignored
+- the IDL attribute on `HTMLElement`
+- `<base>` ignored
+- a video at `NETWORK_NO_SOURCE` waiting
+- a video's placeholder URL never fetched.
+
+Four were missed and are caught now, by one new subtest and three subtests that gained assertions:
 
 | Mutant | Caught by |
 | --- | --- |
@@ -285,31 +354,41 @@ by one new subtest and three subtests that gained assertions:
 | A video stops waiting at `HAVE_METADATA` | loading-state.html: "a video with no poster matches :loading and :failed exactly as its error, networkState, and readyState say" (a `MediaSource` given only the initialization segment holds a video there) |
 | The placeholder leaves a progressive image as soon as its size is known | showing-held.https.html: "the placeholder leaves at the first pass of a progressive image, while the img still matches :loading" (checked with the header and part of the first scan) |
 
-Three are still not caught by an automated test. A spinner of a fixed 32 pixels (not 2em), and a spinner that is not
-made smaller for a small box but clipped by it, pass reftests/spinner-centered.https.html; manual/indicators-manual.https.html
-step 2 checks both by eye (IP-51). A pseudo-element that also takes `outline`, `width`, `height`, or `pointer-events`
-passes: "Other properties are ignored" is checked for a sample of eleven properties (IP-66).
+Three are still not caught by an automated test.
+
+A spinner of a fixed 32 pixels (not 2em), and a spinner that is not made smaller for a small box but clipped by it,
+pass reftests/spinner-centered.https.html; manual/indicators-manual.https.html step 2 checks both by eye (IP-51).
+
+A pseudo-element that also takes `outline`, `width`, `height`, or `pointer-events` passes: "Other properties are
+ignored" is checked for a sample of eleven properties (IP-66).
 
 ## Ambiguities and possible problems in the spec
 
 Listed for the editor; the spec is unchanged.
 
 1. **An `img` with no `src`: broken or not?** `:failed` matches an `img` "whose current request's state is broken".
+
    In HTML, an `img` with no `src` and no `srcset` gets a broken current request too (update the image data, "if
-   selected source is null … set the current request's state to broken"), without an `error` event. By the normative
-   sentence it matches `:failed`; the example table says "No", and the text under it says it "has not failed". The
-   tests follow the example. They treat `srcset=""` (the attribute is there, HTML fires `error`) as failed, like
-   `src=""`. The definition could say "broken, and the element has a `src` or `srcset` attribute", or use the `error`
-   event's condition.
+   selected source is null … set the current request's state to broken"), without an `error` event.
+
+   By the normative sentence it matches `:failed`; the example table says "No", and the text under it says it "has not
+   failed". The tests follow the example. They treat `srcset=""` (the attribute is there, HTML fires `error`) as
+   failed, like `src=""`.
+
+   The definition could say "broken, and the element has a `src` or `srcset` attribute", or use the `error` event's
+   condition.
 2. **"An element never matches both `:loading` and `:failed`"** is not true of the two definitions for a `video` with
    a poster: it is waiting while its poster loads, whatever its own state, and it matches `:failed` if its source has
-   failed or its `networkState` is `NETWORK_NO_SOURCE`. Also, a `video` with a `src` is `NETWORK_NO_SOURCE` for a
-   moment right after insertion, before resource selection runs, so by the letter it matches `:failed` then. The
-   tests assert "never both" for `img` and for `video` without a poster, after one task. Should a poster's loading
-   hide the failure, or the failure end the waiting?
+   failed or its `networkState` is `NETWORK_NO_SOURCE`.
+
+   Also, a `video` with a `src` is `NETWORK_NO_SOURCE` for a moment right after insertion, before resource selection
+   runs, so by the letter it matches `:failed` then. The tests assert "never both" for `img` and for `video` without a
+   poster, after one task. Should a poster's loading hide the failure, or the failure end the waiting?
 3. **Author `opacity: 1` on an element that isn't showing.** The pseudo-element "is generated whether or not the
    element is showing", and the only thing that hides it is the user agent's `opacity: 0`, which any author rule
-   beats. But #painting says the placeholder is painted "while an element is showing its placeholder". With
+   beats.
+
+   But #painting says the placeholder is painted "while an element is showing its placeholder". With
    `::image-placeholder { opacity: 1 }`, is a spinner painted over a loaded image? The tests check the computed
    opacity only.
 4. **"About 2em across"** has no bound, and "never larger than the box" doesn't say what happens in a box smaller than
@@ -321,10 +400,11 @@ Listed for the editor; the spec is unchanged.
    never paints partial data would fail the first and should not.
 7. **`::image-placeholder` on an element the property doesn't apply to.** The property "applies to" replaced elements
    and elements with a `background-image`, but the pseudo-element is generated for "an element whose
-   `image-placeholder` is not `none`". For a `div` with `image-placeholder: red` and no background image, the tests
-   expect a computed style with the user agent rules and opacity 0 (never showing). If no pseudo-element should exist
-   there, that assertion in "the user agent styles apply to the placeholder of img, video, and any other element"
-   changes.
+   `image-placeholder` is not `none`".
+
+   For a `div` with `image-placeholder: red` and no background image, the tests expect a computed style with the user
+   agent rules and opacity 0 (never showing). If no pseudo-element should exist there, that assertion in "the user
+   agent styles apply to the placeholder of img, video, and any other element" changes.
 8. **Not exposed as busy** can't be tested: testdriver has no way to read a state such as busy. Manual only.
 9. **"Nothing" and `none`.** An empty attribute gives no hint and `placeholder="none"` gives a hint of `none`. Since a
    hint loses to every author rule and the initial value is `none`, no test can tell them apart. That is fine, and
@@ -333,10 +413,11 @@ Listed for the editor; the spec is unchanged.
     only be checked by eye. The spec could require something observable, for example that the indicator is a CSS
     animation on the pseudo-element that `getAnimations()` returns.
 11. **An `img` or `video` with a loading background image.** "Waiting for its image" has a case for "any element, for
-    its backgrounds", and `:loading` matches "an `img` or `video` element that is waiting for its image". So an `img`
-    whose own image has loaded, with a `background-image` that is still loading, matches `:loading` by the letter,
-    though the note says that for backgrounds none of the three ever matches. Its placeholder box is also unclear:
-    the content box (replaced element) or the padding box (backgrounds)? No test asserts either way.
+    its backgrounds", and `:loading` matches "an `img` or `video` element that is waiting for its image".
+
+    So an `img` whose own image has loaded, with a `background-image` that is still loading, matches `:loading` by the
+    letter, though the note says that for backgrounds none of the three ever matches. Its placeholder box is also
+    unclear: the content box (replaced element) or the padding box (backgrounds)? No test asserts either way.
 12. **The stall timeout** for images (an open issue in the spec). The test waits up to 15 seconds for `:stalled`.
 13. **A placeholder URL that is the document's own URL, or empty after resolving.** `placeholder="#top"` or `"?"`
     parse as URLs that name the document itself. CSS has the same case for `url()`; the spec could say the same thing

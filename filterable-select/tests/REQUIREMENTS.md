@@ -2,7 +2,12 @@
 
 Every testable requirement in [Filterable Select](https://arronei.github.io/HTML-Additions/filterable-select/spec/), section by section, with the subtests that check it.
 
-Summary: 73 requirements. **67 covered**, **2 partly**, **3 manual**, **1 gap**.
+Summary: 73 requirements.
+
+- **67 covered**
+- **2 partly**
+- **3 manual**
+- **1 gap**
 
 There are 117 subtests, up from 50 before the review. One passes in a browser without the feature, on purpose: it guards what the proposal must not change. [baseline-passes.json](baseline-passes.json) lists it.
 Manual steps are in [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html).

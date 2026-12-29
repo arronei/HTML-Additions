@@ -4,15 +4,20 @@ Every testable requirement in the [JSON Templates spec](https://arronei.github.i
 subtests that check it. It covers the explicit "must" statements and the requirements the spec states as plain
 declaratives: the algorithms, the IDL, the binding guards, the notes that describe behavior, and the examples.
 
-How it's checked: **automated** (testharness.js, no input), **automated (service worker)** (a worker that stands in
-for the server: it logs every request, and holds back or shapes responses; these are the `.https` files, since a
-service worker needs a secure context), **testdriver** (testdriver.js for the computed role and name, run by
-`tools/run-tests.mjs`), **manual** (a person with a screen reader, with the page in [manual/](manual/) or the
-[native demo](../demo/)).
+How it's checked:
 
-Summary: 109 requirements. **104 covered**, **1 proxy** (JT-31: the request's client is seen only through which service
-worker gets the request), **2 partly** (JT-91, what a screen reader says; JT-93, two of the CSP directives that govern
-bound URLs), **2 untestable** (JT-3, a rule for authors, and JT-28, the task source).
+- **automated** (testharness.js, no input)
+- **automated (service worker)** (a worker that stands in for the server: it logs every request, and holds back or
+  shapes responses; these are the `.https` files, since a service worker needs a secure context)
+- **testdriver** (testdriver.js for the computed role and name, run by `tools/run-tests.mjs`)
+- **manual** (a person with a screen reader, with the page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 109 requirements.
+
+- **104 covered**
+- **1 proxy** (JT-31: the request's client is seen only through which service worker gets the request)
+- **2 partly** (JT-91, what a screen reader says; JT-93, two of the CSP directives that govern bound URLs)
+- **2 untestable** (JT-3, a rule for authors, and JT-28, the task source)
 
 The tests are 262 subtests in 19 testharness files, and one manual page.
 

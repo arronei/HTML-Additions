@@ -1,16 +1,27 @@
 # Clearable attribute: requirements and tests
 
-Every testable requirement in the [Clearable Attribute spec](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/),
-section by section, with the subtests that check it: explicit "must" statements, and what the spec states as plain
-declaratives (definitions, algorithm steps, the IDL, rendering, the style sheet, the accessibility mapping). The
-introduction, "For later", the alternate proposals, and the open issues aren't rows. The table follows the spec as of
-commit ff33ef8 (2026-12-23), which puts a select's cross between the selected option and the arrow.
+Every testable requirement in the [Clearable Attribute
+spec](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/), section by section, with the subtests that
+check it: explicit "must" statements, and what the spec states as plain declaratives (definitions, algorithm steps,
+the IDL, rendering, the style sheet, the accessibility mapping).
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js clicks and keys, run by
-`tools/run-tests.mjs`), **reftest** (a page that must look like its reference), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+The introduction, "For later", the alternate proposals, and the open issues aren't rows. The table follows the spec as
+of commit ff33ef8 (2026-12-23), which puts a select's cross between the selected option and the arrow.
 
-Summary: 94 requirements. **78 covered**, **14 partly** (by eye, or in part), **0 gaps**, **1 untestable**, **1 n/a**.
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js clicks and keys, run by `tools/run-tests.mjs`)
+- **reftest** (a page that must look like its reference)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 94 requirements.
+
+- **78 covered**
+- **14 partly** (by eye, or in part)
+- **0 gaps**
+- **1 untestable**
+- **1 n/a**
 
 Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 238 in 20 files
 (4 of them reftests), and none passes without the feature, so [baseline-passes.json](baseline-passes.json) is empty. There are 4
@@ -160,10 +171,13 @@ since the browser drops rules with selectors it doesn't know. **Polyfill gap**: 
 | | events.html "a click or a key press that script dispatches does not clear" | `isTrusted` isn't checked on a click with a position, or on a key (14). |
 | | events.html "clearing typed text fires change once, and leaving the control fires no other" | The browser's own `change` on blur isn't stopped (14). |
 
-One more polyfill bug doesn't show in these results, because the local runner hides scrollbars. Where a scrollbar takes up space, a
-click on the cross of a textarea that scrolls does nothing: the polyfill looks for it under the scrollbar (14). There slot.html "the slot
-of a textarea that scrolls is before the scrollbar" and examples.html "the beforeinput example: a page asks before a long draft is
-thrown away" fail too. The reference model below, with its slot before the scrollbar, passes the first.
+One more polyfill bug doesn't show in these results, because the local runner hides scrollbars. Where a scrollbar
+takes up space, a click on the cross of a textarea that scrolls does nothing: the polyfill looks for it under the
+scrollbar (14).
+
+There slot.html "the slot of a textarea that scrolls is before the scrollbar" and examples.html "the beforeinput
+example: a page asks before a long draft is thrown away" fail too. The reference model below, with its slot before the
+scrollbar, passes the first.
 
 ## Mutation check
 
@@ -209,13 +223,18 @@ subtest that its original passes. Those marked † change the reference model de
   partial entries, shadow trees, vertical text, the file list's remove buttons, the list box, and all 3 base-select clicks.
 - **Three reftests** (slot, clear-icon, clear-icon-color) match their references, for their `input` rows, when Chromium's own search
   field button stands in for `::clear-icon`.
-- **Stand-ins made by the reviewer** (2026-12-23), for what the two above can't reach. Custom elements whose shadow parts play the
-  pseudo-elements, with only the tags and selectors in the tests rewritten, pass all 8 styling.html subtests, all 12 of file-list.html,
-  slot.html "the text of a textarea is laid out before a slot of 1em, …", and the reftests slot, clear-icon, and clear-icon-color with
-  their `textarea` rows. A `select::after` box, which Chromium lays out just before `::picker-icon`, matches the reference of
-  reftests/clear-icon-select.html once it is centered in the slot, as the spec says; without that it sits at the top, and the reftest
-  fails. A polyfill that clears through an editing command passes the 2 undo subtests. The reference model with two more fixes passes
-  "a click or a key press that script dispatches does not clear" and "clearing typed text fires change once, …".
+- **Stand-ins made by the reviewer** (2026-12-23), for what the two above can't reach.
+
+  Custom elements whose shadow parts play the pseudo-elements, with only the tags and selectors in the tests
+  rewritten, pass all 8 styling.html subtests, all 12 of file-list.html, slot.html "the text of a textarea is laid out
+  before a slot of 1em, …", and the reftests slot, clear-icon, and clear-icon-color with their `textarea` rows.
+
+  A `select::after` box, which Chromium lays out just before `::picker-icon`, matches the reference of
+  reftests/clear-icon-select.html once it is centered in the slot, as the spec says; without that it sits at the top,
+  and the reftest fails. A polyfill that clears through an editing command passes the 2 undo subtests.
+
+  The reference model with two more fixes passes "a click or a key press that script dispatches does not clear" and
+  "clearing typed text fires change once, …".
 - **Never seen to pass anywhere**: events.html "the events of a clear are trusted". The styling.html and file-list.html subtests, and
   the reftests of `::clear-icon`, passed only with other names in place of the spec's pseudo-elements. If a patch fails one of these,
   suspect the test as well as the patch.
@@ -224,17 +243,22 @@ subtest that its original passes. Those marked † change the reference model de
 
 The spec wasn't changed. These are for its owner.
 
-1. **Does a drop-down select keep its slot when there is no cross?** #rendering-and-styling says of every control that "the slot is
-   there whether or not the button is shown", and then of a drop-down that "It is there only while an option other than the empty
-   option is selected". "It" can be the slot or the cross. An open issue in the spec before ff33ef8 asked "should
-   the slot be kept when there is no cross", so the sentence was written about the slot; the move before the arrow removed the issue
-   and kept the sentence. No test takes a side: slot.html gives the select a width, and doesn't test one with an auto width.
+1. **Does a drop-down select keep its slot when there is no cross?** #rendering-and-styling says of every control that
+   "the slot is there whether or not the button is shown", and then of a drop-down that "It is there only while an
+   option other than the empty option is selected". "It" can be the slot or the cross.
+
+   An open issue in the spec before ff33ef8 asked "should the slot be kept when there is no cross", so the sentence
+   was written about the slot; the move before the arrow removed the issue and kept the sentence. No test takes a
+   side: slot.html gives the select a width, and doesn't test one with an auto width.
 2. **How wide is the slot when `::clear-icon` doesn't exist?** The pseudo-element "exists only while the button is shown", and the
    slot is as wide as its used inline size, also while it isn't shown. The same goes for `display: none`: is the slot gone, and does
    Delete still clear a file control? Not tested.
-3. **What else a clear commits.** HTML's select update notifications also set the user validity and update `selectedcontent`, and a
-   committed change of an `input` sets its user validity (`:user-invalid`). The clear's events "stand in for" the notifications, but its
-   steps do neither. Not tested. events.html does take the clear's own `change` as the commit, so no second `change` may fire when the
+3. **What else a clear commits.** HTML's select update notifications also set the user validity and update
+   `selectedcontent`, and a committed change of an `input` sets its user validity (`:user-invalid`).
+
+   The clear's events "stand in for" the notifications, but its steps do neither.
+
+   Not tested. events.html does take the clear's own `change` as the commit, so no second `change` may fire when the
    control loses focus: HTML fires that one only for a change made "without committing" it.
 4. **"Fires nothing" and `cancel`.** For a pick that adds no file, HTML lets a browser fire `cancel`. Does "nothing" rule it out? The
    manual page doesn't check for `cancel`.

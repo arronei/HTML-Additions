@@ -3,24 +3,33 @@
 <!-- {% raw %} The site is built with Jekyll, which could read braces below as Liquid. -->
 
 Every testable requirement in [The Note Element spec](https://arronei.github.io/HTML-Additions/note-element/spec/),
-section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the
-spec states as plain declaratives: the elements, footnote scopes, note numbers and marks, notes areas, the two
-presentations, the call and the marker, the user agent style sheet, focus and activation, copying, dynamic changes,
-the accessibility mapping, printing, and security. Rows marked derived follow from the normative text together with
-HTML or CSS.
+section by section, with the subtests that check it.
+
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: the elements,
+footnote scopes, note numbers and marks, notes areas, the two presentations, the call and the marker, the user agent
+style sheet, focus and activation, copying, dynamic changes, the accessibility mapping, printing, and security.
+
+Rows marked derived follow from the normative text together with HTML or CSS.
 
 The sections "The default style sheet, and the CSS it needs", "More examples", "Alternate proposals", "For later", and
 "Open issues" are not normative and have no rows. Sidenotes, popover notes, and footnotes at the foot of a printed
 page are a second document, Note Presentations, in CSS-Additions, and nothing here tests them.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keys, clicks, drags, the
-clipboard, or an element's computed role and label, run by `tools/run-tests.mjs`), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 73 requirements. **62 covered** (7 of them marked derived), **6 partly** (the call's and the
-marker's role and name, a footnote's place in the accessibility tree, the user's language, the size of the call as a
-target, and printing: a person checks them, because no script or testdriver command can), **0 gaps**,
-**5 untestable** (authoring requirements, reader modes, and editorial changes to other specifications).
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keys, clicks, drags, the clipboard, or an element's computed role and label, run by
+  `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 73 requirements.
+
+- **62 covered** (7 of them marked derived)
+- **6 partly** (the call's and the marker's role and name, a footnote's place in the accessibility tree, the user's
+  language, the size of the call as a target, and printing: a person checks them, because no script or testdriver
+  command can)
+- **0 gaps**
+- **5 untestable** (authoring requirements, reader modes, and editorial changes to other specifications)
 
 The tests have 182 subtests in 12 files (each case of a loop counts as one). In a browser without the elements 7 pass:
 the no-regression guards in [baseline-passes.json](baseline-passes.json), all in parsing.html. With the polyfill 138
@@ -28,11 +37,12 @@ pass, and the other 44 are expected failures: 0 limits of script, 31 polyfill ga
 ([below](#polyfill-differences-found-by-the-subtests)).
 
 History: the tests had 27 subtests in 6 files before the requirement-by-requirement pass of 2026-12-23. Eight of them
-passed in a browser without the elements, with no reason recorded: the four parsing subtests, now listed as guards, and four that
-were vacuous (see [the approval table](#changes-to-existing-subtests-needs-owner-approval)). The pass added 154
-subtests: new files calls.html, copying.https.html, dom.html, focus.html, interface.html, and numbering.html, and new
-subtests in five of the six existing files (none in keyboard.html), under a comment that marks them. It also added the
-four manual pages and the [native demo](../demo/).
+passed in a browser without the elements, with no reason recorded: the four parsing subtests, now listed as guards,
+and four that were vacuous (see [the approval table](#changes-to-existing-subtests-needs-owner-approval)).
+
+The pass added 154 subtests: new files calls.html, copying.https.html, dom.html, focus.html, interface.html, and
+numbering.html, and new subtests in five of the six existing files (none in keyboard.html), under a comment that marks
+them. It also added the four manual pages and the [native demo](../demo/).
 
 | ID | Section | Requirement | Test and subtest | How | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -113,9 +123,12 @@ four manual pages and the [native demo](../demo/).
 ## Subtests that pass in a browser without the feature
 
 The seven subtests of parsing.html, listed in [baseline-passes.json](baseline-passes.json) with a reason each: "The
-parser doesn't change", so they guard against an implementation that gives the new elements parsing rules of their own.
+parser doesn't change", so they guard against an implementation that gives the new elements parsing rules of their
+own.
+
 Every other subtest that asserts that something is absent, in place, or unchanged first asserts, in the same subtest,
-that a note is shown as a footnote here (`assert_shown_as_footnote()`, or `assert_notes_supported()` with a probe note).
+that a note is shown as a footnote here (`assert_shown_as_footnote()`, or `assert_notes_supported()` with a probe
+note).
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -133,20 +146,25 @@ browser without the elements.
 
 ## Polyfill differences found by the subtests
 
-`node tools/run-tests.mjs --polyfill note-element` passes 138 of 182. The 44 expected failures are in
-[polyfill/expected-failures.json](../polyfill/expected-failures.json), which is new (written only by
-`--update-expectations`), and each is in the
-[polyfill README's differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec). All 27 subtests from
-before this pass still pass. No subtest was dropped or weakened because the polyfill fails it, and the polyfill's
-JavaScript was not changed.
+`node tools/run-tests.mjs --polyfill note-element` passes 138 of 182.
 
-A failure is a **limit of script** only when no script could do what the subtest asks. That was tried, not guessed. A
-scratch copy of the polyfill with about 120 more lines (wrappers around `getComputedStyle()`, `activeElement`, the
+The 44 expected failures are in [polyfill/expected-failures.json](../polyfill/expected-failures.json), which is new
+(written only by `--update-expectations`), and each is in the [polyfill README's
+differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec). All 27 subtests from before this pass
+still pass.
+
+No subtest was dropped or weakened because the polyfill fails it, and the polyfill's JavaScript was not changed.
+
+A failure is a **limit of script** only when no script could do what the subtest asks. That was tried, not guessed.
+
+A scratch copy of the polyfill with about 120 more lines (wrappers around `getComputedStyle()`, `activeElement`, the
 style object, `insertRule()`, `attachShadow()` and `createElement()`, a `copy` listener, more rewriting of style
-sheets, and fixes for the bugs below) passes 39 of the 44 and breaks none of the other 137. A second script, about 30
-lines, leaves the notes where they were written and positions them over space reserved in the notes area, all from one
-constructed style sheet; it passes the other 5, the subtests of dom.html. So none of the 44 is a limit of script, and
-every one of the 182 subtests has been seen to pass.
+sheets, and fixes for the bugs below) passes 39 of the 44 and breaks none of the other 137.
+
+A second script, about 30 lines, leaves the notes where they were written and positions them over space reserved in
+the notes area, all from one constructed style sheet; it passes the other 5, the subtests of dom.html.
+
+So none of the 44 is a limit of script, and every one of the 182 subtests has been seen to pass.
 
 - **Limit of script** (0).
 - **Polyfill gap** (possible in script, not done; 31).
@@ -194,11 +212,14 @@ every one of the 182 subtests has been seen to pass.
 
 The polyfill was copied to a scratch folder outside the repository and broken in ways that a browser engineer might
 plausibly get wrong, one at a time, and the tests ran against each copy. The repository's polyfill was never swapped:
-it is byte-identical to the committed file. Mutants m01 to m50 are copies of the polyfill itself. The polyfill fails 44
-subtests, so it can't show whether those catch anything; r01 to r20 are copies of the scratch script described above
-that passes 39 of them. (m47, script events activate the call, is left out: the polyfill itself does nearly that and
-already fails the subtest that catches it, so only r01 and r02 can show it.) A mutant counts as caught when a subtest that passes against the unbroken copy fails against
-it.
+it is byte-identical to the committed file.
+
+Mutants m01 to m50 are copies of the polyfill itself. The polyfill fails 44 subtests, so it can't show whether those
+catch anything; r01 to r20 are copies of the scratch script described above that passes 39 of them.
+
+(m47, script events activate the call, is left out: the polyfill itself does nearly that and already fails the subtest
+that catches it, so only r01 and r02 can show it.) A mutant counts as caught when a subtest that passes against the
+unbroken copy fails against it.
 
 All 69 are caught. Two led to new subtests (m28: focus.html "in right-to-left text the marker starts at the note's
 right edge: …"; r01: focus.html "events that script dispatches don't activate the call: …"). The 5 subtests of dom.html
@@ -206,12 +227,16 @@ are not covered by a mutant list: the polyfill itself, which moves notes and add
 implementation that they catch.
 
 An independent review on the same day ran 32 more mutants of the scratch script. Three got through and are now caught.
-One led to a stronger subtest: numbering.html "the shadow root is the footnote scope of notes in a shadow tree that has
-no sectioning content" now has a `notes` element in the shadow tree and checks that the notes are in it. Two led to new
-subtests in dynamic.html: the generated notes area stayed above content that was added later ("the generated notes area
-stays last when content is added at the end of the scope"), and the displayed call and marker kept the old number ("the
-call and the marker that are displayed follow when notes are renumbered"). A fourth isn't caught: after renumbering,
-`getComputedStyle()` alone still gives the old `content`, while the page shows the right mark.
+
+One led to a stronger subtest: numbering.html "the shadow root is the footnote scope of notes in a shadow tree that
+has no sectioning content" now has a `notes` element in the shadow tree and checks that the notes are in it.
+
+Two led to new subtests in dynamic.html: the generated notes area stayed above content that was added later ("the
+generated notes area stays last when content is added at the end of the scope"), and the displayed call and marker
+kept the old number ("the call and the marker that are displayed follow when notes are renumbered").
+
+A fourth isn't caught: after renumbering, `getComputedStyle()` alone still gives the old `content`, while the page
+shows the right mark.
 
 | # | Broken implementation | Caught by (one of the subtests that fail) |
 | --- | --- | --- |
@@ -291,18 +316,25 @@ Questions for the spec's owner. The spec was not edited, and the subtests take n
 where the text (with CSS Display, for 8) supports the reading that they take.
 
 1. **`display` values that blockify to something other than `block`, and `display: none`.** "Its `display` is `block`,
-   whatever its computed value" ([#footnote-presentation](https://arronei.github.io/HTML-Additions/note-element/spec/#footnote-presentation)).
-   Read literally, a note with `display: flex` or `grid` is laid out as a block, and one with `display: none` is still
-   shown. A float only blockifies: `flex` stays `flex`, and `none` generates nothing. The subtests use only values for
-   which both readings give the same box. numbering.html does check that a `display: none` note still counts, since the
-   note number counts elements.
+   whatever its computed value"
+   ([#footnote-presentation](https://arronei.github.io/HTML-Additions/note-element/spec/#footnote-presentation)). Read
+   literally, a note with `display: flex` or `grid` is laid out as a block, and one with `display: none` is still
+   shown.
+
+   A float only blockifies: `flex` stays `flex`, and `none` generates nothing. The subtests use only values for which
+   both readings give the same box. numbering.html does check that a `display: none` note still counts, since the note
+   number counts elements.
 2. **A footnote scope with no principal box.** With no `notes` element the notes area is "the last child of the
-   principal box of the note's footnote scope". A shadow root, a document (for a note that is a child of `html`), and
-   an `article` with `display: contents` have none. The subtest for a shadow root as the footnote scope has a `notes`
-   element in the shadow tree, so step 1 of the notes area applies and this case doesn't come up.
+   principal box of the note's footnote scope".
+
+   A shadow root, a document (for a note that is a child of `html`), and an `article` with `display: contents` have
+   none.
+
+   The subtest for a shadow root as the footnote scope has a `notes` element in the shadow tree, so step 1 of the
+   notes area applies and this case doesn't come up.
 3. **`content: normal ". "`** in [#example-call-styles](https://arronei.github.io/HTML-Additions/note-element/spec/#example-call-styles)
    is not valid CSS: `normal` is a value on its own and can't be combined with a string. As written, the declaration is
-   dropped and the marker shows `1`, not `1. `. The subtests use the example's call rule, and `counter(footnote, …)` in the marker.
+   dropped and the marker shows `1`, not <code>1.&#32;</code>. The subtests use the example's call rule, and `counter(footnote, …)` in the marker.
 4. **`focus()` on a note.** The note is the DOM anchor of two focusable areas. Does `note.focus()` focus the call, the
    marker, or nothing?
 5. **Links and other focusable content inside a footnote.** The spec places the call and the marker in the tab order,

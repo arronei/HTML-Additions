@@ -4,12 +4,21 @@ Every testable requirement in the [Tabs Element, Version 2 spec](https://arronei
 subtests that check it: the "must" statements, and what the spec states as plain facts in its definitions, algorithms, tables, style sheet, IDL,
 parser rules, and accessibility mapping. The alternate proposals describe other designs and aren't rows.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, or accessibility),
-**reftest** (a page in [reftests/](reftests/) compared with a reference), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 118 requirements. **104 covered**, **0 covered by a proxy**, **9 partly** (the reason is in the row: 7 are manual or have a manual part, and 2 have a part
-that is a requirement on authors), **0 gaps**, and **5 untestable**.
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard, pointer, or accessibility)
+- **reftest** (a page in [reftests/](reftests/) compared with a reference)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 118 requirements.
+
+- **104 covered**
+- **0 covered by a proxy**
+- **9 partly** (the reason is in the row: 7 are manual or have a manual part, and 2 have a part that is a requirement
+  on authors)
+- **0 gaps**
+- **5 untestable**
 
 The tests had 77 subtests in 9 files. Now there are 300 subtests in 14 files (297 in 11 testharness.js files and 3 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
@@ -194,9 +203,13 @@ The spec change of 2026-12-24, which made the keys follow the layout, came with 
 
 ## Mutation check
 
-The polyfill fails too many subtests to catch mutants, so a reference model was written in a scratch folder from the spec's algorithms, not from the polyfill: one that reflects
-the selection before each DOM call returns, sorts markup with a real HTML parser (parse5, with the rules of [#parsing](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#parsing) added), and has its own
-Tab order. It passes 261 of the 267 subtests, the reftests included. Without the attributes that a model needs for roles and focus, it passes four more. The other two can't pass in a model:
+The polyfill fails too many subtests to catch mutants, so a reference model was written in a scratch folder from the
+spec's algorithms, not from the polyfill: one that reflects the selection before each DOM call returns, sorts markup
+with a real HTML parser (parse5, with the rules of
+[#parsing](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#parsing) added), and has its own Tab order.
+
+It passes 261 of the 267 subtests, the reftests included. Without the attributes that a model needs for roles and
+focus, it passes four more. The other two can't pass in a model:
 
 - events.html "the events are trusted", and idl.html "the elements can be customized built-in elements, whose reactions run before a setter returns". What they
   check does pass in stock Chromium for `details` (its `toggle` is trusted) and for a customized `ol` (its reactions run before the setter returns).

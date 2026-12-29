@@ -2,42 +2,58 @@
 
 <!-- {% raw %} The site is built with Jekyll, which would read the doubled braces below as Liquid. -->
 
-Every testable requirement in the [Formatter Attribute spec](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/),
-section by section, with the subtests that check it. It covers explicit "must" and "should" statements and the
-requirements the spec states as plain declaratives: definitions, the parsing and formatting algorithms, the
-transformations, the IDL, the patched "construct the entry list" and "entry construction" algorithms, the custom
-element opt-in, and the interactions that follow from them. Rows from the non-normative "Interaction with other
-features" section and the examples are marked as derived: they follow from the normative text and HTML, and the spec
-states them as intended behavior.
+Every testable requirement in the [Formatter Attribute
+spec](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard input, run by
-`tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" and "should" statements and the requirements the spec states as plain declaratives:
+definitions, the parsing and formatting algorithms, the transformations, the IDL, the patched "construct the entry
+list" and "entry construction" algorithms, the custom element opt-in, and the interactions that follow from them.
 
-Summary: 79 requirements. **65 covered** (19 of them marked derived: from HTML, from Web IDL, from the non-normative
-sections, or from the examples), **6 partly** (what the control displays, what assistive technology gets for a plain
-and for a transformed value, autofill, form history, and the console warning have no web-exposed or WebDriver API, so
-they are manual, with automated proxies where one exists), **0 gaps**, **8 untestable** (authoring requirements,
-editorial integration into the HTML Standard, a requirement on servers, an optional limit with no number, and design
-claims). The intro's "User agents that don't support this specification ignore the attribute" describes browsers
-without the feature and isn't a row. The "For later", "Alternate proposals", and "Open issues" sections are not part of
-the specification and have no rows.
+Rows from the non-normative "Interaction with other features" section and the examples are marked as derived: they
+follow from the normative text and HTML, and the spec states them as intended behavior.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard input, run by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 79 requirements.
+
+- **65 covered** (19 of them marked derived: from HTML, from Web IDL, from the non-normative sections, or from the
+  examples)
+- **6 partly** (what the control displays, what assistive technology gets for a plain and for a transformed value,
+  autofill, form history, and the console warning have no web-exposed or WebDriver API, so they are manual, with
+  automated proxies where one exists)
+- **0 gaps**
+- **8 untestable** (authoring requirements, editorial integration into the HTML Standard, a requirement on servers, an
+  optional limit with no number, and design claims)
+
+The intro's "User agents that don't support this specification ignore the attribute" describes browsers without the
+feature and isn't a row. The "For later", "Alternate proposals", and "Open issues" sections are not part of the
+specification and have no rows.
 
 The tests have 240 subtests (each case of a loop counts as one). In a browser without the feature exactly 1 passes,
 a deliberate guard. With the polyfill 237 pass, and the other 3 are expected failures: one limit of script, one
 polyfill gap, and one polyfill bug ([below](#polyfill-differences-found-by-the-subtests)).
 
-History: the tests had 49 subtests before the requirement-by-requirement pass of 2026-12-18, which brought them to
-124 for 54 requirements (FA-1 to FA-54). On 2026-12-22 the spec gained transformations (`{value:trim:upper}`), the
-read-only `formattedValue`, three more kinds of formattable element (hidden inputs, `textarea`, and form-associated
-custom elements that opt in with `static formattable`), the section on form history and autofill, and the console
-warning for unknown placeholders; the tests that came with that change brought the count to 180 and added rows FA-55
-to FA-66. A second pass against the changed spec, the same day, rewrote the rows the change made wrong (FA-4 to FA-6,
-FA-9, FA-11, FA-12, FA-16, FA-20 to FA-26, FA-29 to FA-31, FA-34, FA-38, FA-40, FA-42, FA-43, FA-45, FA-47, FA-48,
-FA-54), added FA-67 to FA-79, and added 60 subtests, two manual steps, and a manual page.
+History: the tests had 49 subtests before the requirement-by-requirement pass of 2026-12-18, which brought them to 124
+for 54 requirements (FA-1 to FA-54).
 
-Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
-"input type=${type} is formatted". "(guard)" marks a subtest in [baseline-passes.json](baseline-passes.json). The
-loop cases of template-parsing.html are named `formatter="…" submits "…"`, or, for the transformation cases,
+On 2026-12-22 the spec gained transformations (`{value:trim:upper}`), the read-only `formattedValue`, three more kinds
+of formattable element (hidden inputs, `textarea`, and form-associated custom elements that opt in with `static
+formattable`), the section on form history and autofill, and the console warning for unknown placeholders; the tests
+that came with that change brought the count to 180 and added rows FA-55 to FA-66.
+
+A second pass against the changed spec, the same day, rewrote the rows the change made wrong (FA-4 to FA-6, FA-9,
+FA-11, FA-12, FA-16, FA-20 to FA-26, FA-29 to FA-31, FA-34, FA-38, FA-40, FA-42, FA-43, FA-45, FA-47, FA-48, FA-54),
+added FA-67 to FA-79, and added 60 subtests, two manual steps, and a manual page.
+
+Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as "input
+type=${type} is formatted". "(guard)" marks a subtest in [baseline-passes.json](baseline-passes.json).
+
+The loop cases of template-parsing.html are named `formatter="…" submits "…"`, or, for the transformation cases,
 `formatter="…" with the value "…" submits "…"`, and are referred to by their template.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -67,12 +83,12 @@ loop cases of template-parsing.html are named `formatter="…" submits "…"`, o
 | FA-23 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute) | No other interface includes the mixin (`Element`, `HTMLElement`, the other form-associated elements, `ElementInternals`), so a custom element that opted in has neither `formatter` nor `formattedValue` (also #later-custom-element-value). | idl.html: "no interface other than HTMLInputElement, HTMLSelectElement, and HTMLTextAreaElement gains the attributes" (guard), "a custom element that opted in is formatted, but has no formatter or formattedValue property" | automated | covered |
 | FA-24 | [#dom-formatterattribute-formatter](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#dom-formatterattribute-formatter) | `formatter` "must reflect" the content attribute: `""` when absent, the attribute's value as is (invalid templates too), the setter stores the DOMString conversion (`null` → `"null"`, `undefined`, numbers) untrimmed, on every input type. | idl.html: "${name}.formatter reflects the formatter content attribute" (3), "${name}.formatter converts any value to a string, and doesn't trim it" (3), "formatter reflects on input types it does not apply to" | automated | covered |
 | FA-25 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute) | `[CEReactions]`: custom element reactions run before the setter returns. | idl.html: "the ${name}.formatter setter runs custom element reactions before it returns" (3) | automated | covered |
-| FA-26 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute) | Derived from Web IDL (the attribute getter and setter steps): each interface's accessors check their `this` value. Calling one interface's `formatter` getter or setter, or its `formattedValue` getter, on an element of another kind (the other two of `input`, `select`, `textarea`; a `button`; a `div`), on the prototype itself, or on a plain object throws a `TypeError`, and the setter sets no attribute. | idl.html: "the ${Interface.name} formatter getter and setter throw a TypeError on an object that isn't an ${Interface.name}" (3), "the formatter and formattedValue accessors of each interface throw a TypeError on the other two kinds of element", "${Interface.name}.prototype has a readonly formattedValue attribute" (3) | automated | covered (derived) |
+| FA-26 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute) | Derived from Web IDL (the attribute getter and setter steps): each interface's accessors check their `this` value.<br><br>Calling one interface's `formatter` getter or setter, or its `formattedValue` getter, on an element of another kind (the other two of `input`, `select`, `textarea`; a `button`; a `div`), on the prototype itself, or on a plain object throws a `TypeError`, and the setter sets no attribute. | idl.html: "the ${Interface.name} formatter getter and setter throw a TypeError on an object that isn't an ${Interface.name}" (3), "the formatter and formattedValue accessors of each interface throw a TypeError on the other two kinds of element", "${Interface.name}.prototype has a readonly formattedValue attribute" (3) | automated | covered (derived) |
 | FA-27 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | Select step: an entry for each option in the list of options that is selected and not disabled (also in an `optgroup`; not in a disabled one), with the result of formatting the option's value (its `value` attribute, or else its text, stripped and collapsed; never its label); each its own entry ("`select` elements with `multiple`", #other-features). | form-submission.html: "each selected, enabled option of a select is formatted on its own", "a select formats each option's value, as HTML defines it", "each selected option's value is checked for emptiness on its own" | automated | covered |
 | FA-28 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | "given field": the `select`'s own formatter is used, not an `option`'s or `optgroup`'s. | form-submission.html: "only the select's formatter is used, not an option's" | automated | covered |
 | FA-29 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | Otherwise step: for a formattable element, the result of formatting "field's value": its current value (a dirty value, not the `value` attribute), after value sanitization (color lowercased, email and URL trimmed, newlines stripped, range and color defaults); for a `textarea`, its value with the line breaks that `wrap=hard` adds. | form-submission.html: "the current value is formatted, after value sanitization", "a textarea is formatted", "a textarea with wrap=hard is formatted once, with the line breaks that wrapping adds" | automated | covered |
 | FA-30 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | Otherwise step: "or the value of field otherwise": submitters (`button` and `input type=submit`, also when they share a name with a formatted control) keep their plain values. | form-submission.html: "checkbox, radio, and submit inputs are not formatted", "button, output, and fieldset elements are not formattable", "a submitter that shares its name with a formatted control is not formatted", "a real submission sends the submitter's plain value, also when it shares its name with a formatted control" (`requestSubmit(submit input)` and `requestSubmit(button)`) | automated | covered. One expected failure with the polyfill, a polyfill gap (see below) |
-| FA-31 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The steps for checkboxes, radio buttons, file uploads, `_charset_` (and image buttons) are unchanged. Note: "A hidden input named `_charset_` with no `value` attribute keeps its special meaning, and its entry is not formatted." The formatter is never applied to the encoding's name. | form-submission.html: "every other input type is not formatted, including _charset_ and file inputs", "an image button's coordinates are not formatted", "checkbox, radio, and submit inputs are not formatted", "a hidden input named _charset_ with a value attribute never submits a formatted encoding name" | automated | covered. One expected failure with the polyfill, a polyfill bug (see below). What a `_charset_` input *with* a `value` attribute submits is ambiguity 2 |
+| FA-31 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The steps for checkboxes, radio buttons, file uploads, `_charset_` (and image buttons) are unchanged.<br><br>Note: "A hidden input named `_charset_` with no `value` attribute keeps its special meaning, and its entry is not formatted." The formatter is never applied to the encoding's name. | form-submission.html: "every other input type is not formatted, including _charset_ and file inputs", "an image button's coordinates are not formatted", "checkbox, radio, and submit inputs are not formatted", "a hidden input named _charset_ with a value attribute never submits a formatted encoding name" | automated | covered. One expected failure with the polyfill, a polyfill bug (see below). What a `_charset_` input *with* a `value` attribute submits is ambiguity 2 |
 | FA-32 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The other steps are unchanged: disabled and unchecked controls have no entries, entries are in tree order, each control of a shared name is formatted with its own formatter, and a control associated by the `form` attribute is one of the form's controls. | form-submission.html: "controls that share a name are each formatted with their own formatter", "a control associated with the form by the form attribute is formatted" | automated | covered |
 | FA-33 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The `dirname` step is unchanged ("The directionality entry is unchanged", #other-features): it follows the formatted entry, unformatted, and its direction comes from the element, whose `dir=auto` direction comes from the plain value. | form-submission.html: "the dirname entry is not formatted", "the directionality in the dirname entry comes from the plain value" | automated | covered |
 | FA-34 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The entry construction of a form-associated custom element that has not opted in is unchanged, and the other controls of its form are still formatted. | form-submission.html: "a form-associated custom element that has not opted in is not formatted", "controls in a form with a form-associated custom element are still formatted" | automated | covered |
@@ -101,37 +117,39 @@ loop cases of template-parsing.html are named `formatter="…" submits "…"`, o
 | FA-57 | [#custom-elements](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#custom-elements) | "A form-associated custom element is a formattable element only if its class says so, with a static `formattable` property that is true." | form-submission.html: "a form-associated custom element that has not opted in is not formatted", "a form-associated custom element that opted in with static formattable is formatted", "an opted-in custom element's formatter is read when the entry list is constructed" (no name or disabled: still no entry) | automated | covered |
 | FA-58 | [#apply-a-transformation](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#apply-a-transformation) | `upper` and `lower` use the Unicode default case conversion "with no tailoring for a language", as `toUpperCase()` and `toLowerCase()` do; `trim` strips leading and trailing ASCII whitespace; `pad` adds the fill at the start while the value is shorter than the length in code points ("A longer value is left as it is"), and the fill "is `0` if left out" (#transformations). | template-parsing.html: the transformation cases (`{value:lower}`, `{value:upper}` with `straße`, `[{value:trim}]`, `{value:pad(3)}`, `{value:pad(3,😀)}`, `{value:pad(4,-)}`, …), "upper and lower ignore the language of the control", "trim strips ASCII whitespace only: tab, line feed, form feed, carriage return, and space" | automated | covered |
 | FA-59 | [#transformations](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#transformations) | Transformations "are applied in the order written", a transformation can be repeated, and "Each placeholder has its own transformations". | template-parsing.html: `{value:pad(5):upper}`, `{value:pad(5,x):upper}`, `{value:upper:pad(5,x)}`, `{value:upper:lower}`, `{value:pad(3):pad(5,x)}`, `{value:trim} ({value:trim:upper})`, `{value:upper}-{value}`, `{value:trim}\|{value}\|`, `{value:pad(4)}/{value}/{value:pad(3,x)}` | automated | covered |
-| FA-60 | [#parse-a-placeholder](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parse-a-placeholder) | The identifier is strictly split on colons; each part after `value` must be exactly `upper`, `lower`, `trim`, or `pad(…)` with one or two arguments (split on commas, each stripped of ASCII whitespace): a length of ASCII digits only, and a fill of exactly one code point. Anything else returns failure, so the whole placeholder is unknown: "Everything is compared exactly". | template-parsing.html: the cases that submit `[]` (`[{value:Upper}]`, `[{value:shout}]`, `[{value:}]`, `[{value::upper}]`, `[{value: upper}]`, `[{value:upper:shout}]`, `[{value:shout:upper}]`, `[{value\|upper}]`, `[{value:pad}]`, `[{value:pad()}]`, `[{value:pad(x)}]`, `[{value:pad(-3)}]`, `[{value:pad(+3)}]`, `[{value:pad(3.5)}]`, `[{value:pad(3e1)}]`, `[{value:pad(٣)}]`, `[{value:pad(3,)}]`, `[{value:pad(,x)}]`, `[{value:pad(4, )}]`, `[{value:pad(3,xy)}]`, `[{value:pad(3,x,y)}]`, `[{value:pad(3,x)y}]`, `[{value:pad(3,:)}]`, `[{value:PAD(3)}]`, `[{value:pad (3)}]`, …), the accepted forms `{value:pad(003,x)}`, `{value:pad( 3 , x )}`, `{value:pad(3,()}`, `{value:pad(0)}`, and `{value:shout}{value}` (only the unknown placeholder is dropped) | automated | covered |
+| FA-60 | [#parse-a-placeholder](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parse-a-placeholder) | The identifier is strictly split on colons; each part after `value` must be exactly `upper`, `lower`, `trim`, or `pad(…)` with one or two arguments (split on commas, each stripped of ASCII whitespace): a length of ASCII digits only, and a fill of exactly one code point.<br><br>Anything else returns failure, so the whole placeholder is unknown: "Everything is compared exactly". | template-parsing.html: the cases that submit `[]` (`[{value:Upper}]`, `[{value:shout}]`, `[{value:}]`, `[{value::upper}]`, `[{value: upper}]`, `[{value:upper:shout}]`, `[{value:shout:upper}]`, `[{value\|upper}]`, `[{value:pad}]`, `[{value:pad()}]`, `[{value:pad(x)}]`, `[{value:pad(-3)}]`, `[{value:pad(+3)}]`, `[{value:pad(3.5)}]`, `[{value:pad(3e1)}]`, `[{value:pad(٣)}]`, `[{value:pad(3,)}]`, `[{value:pad(,x)}]`, `[{value:pad(4, )}]`, `[{value:pad(3,xy)}]`, `[{value:pad(3,x,y)}]`, `[{value:pad(3,x)y}]`, `[{value:pad(3,:)}]`, `[{value:PAD(3)}]`, `[{value:pad (3)}]`, …), the accepted forms `{value:pad(003,x)}`, `{value:pad( 3 , x )}`, `{value:pad(3,()}`, `{value:pad(0)}`, and `{value:shout}{value}` (only the unknown placeholder is dropped) | automated | covered |
 | FA-61 | [#formatting](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#formatting) | Note: "Whether a value is empty is decided before its transformations run. A value of one space with `({value:trim})` is not empty, so it submits `()`." An empty value is returned before any transformation. | template-parsing.html: "whether a value is empty is decided before its transformations run", "a value that a transformation empties is still formatted, and the next transformation gets the empty string" | automated | covered |
 | FA-62 | [#transformations](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#transformations) | Note: "Transformations change only the submitted value. The control keeps showing what the user typed, and validation checks what the user typed." | template-parsing.html: "transformations change only the submitted value"; other-features.html: "the coupon example: typing " save10" submits SAVE10, and the field keeps what was typed" (value, caret, and `pattern`) | automated + testdriver | covered (what is painted is FA-39 and FA-68) |
 | FA-63 | [#the-idl-attribute](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#the-idl-attribute) | `readonly attribute DOMString formattedValue` on `HTMLInputElement`, `HTMLSelectElement`, and `HTMLTextAreaElement`: a getter and no setter (assigning throws in strict mode), enumerable and configurable; on no other interface. | idl.html: "${Interface.name}.prototype has a readonly formattedValue attribute" (3), "input.formattedValue is what the control would submit", "no interface other than HTMLInputElement, HTMLSelectElement, and HTMLTextAreaElement gains the attributes" (guard) | automated | covered |
-| FA-64 | [#dom-formatterattribute-formattedvalue](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#dom-formatterattribute-formattedvalue) | The getter steps: `""` if the element is not formattable; otherwise the result of formatting its value (for a `select`, "the string that this's `value` getter returns": only the first selected option, also a disabled one). "It is the same string that form submission makes, so for a blank field it is the empty string. It doesn't say whether the control would be submitted at all: a control with no name, or one that is disabled, still returns its formatted value." Reading it constructs no entry list and changes nothing. | idl.html: "input.formattedValue is what the control would submit", "input.formattedValue follows the type, and is empty on types the attribute does not apply to", "select.formattedValue and textarea.formattedValue", "formattedValue is the same string that form submission makes, for every kind of formattable control", "select.formattedValue formats what select.value returns, whether or not it would be submitted", "reading formattedValue fires no formdata event, changes nothing, and follows the value and the template", "textarea.formattedValue has the line breaks that wrap=hard adds, as the submitted value does" | automated | covered. One expected failure with the polyfill, a limit of script (see below) |
+| FA-64 | [#dom-formatterattribute-formattedvalue](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#dom-formatterattribute-formattedvalue) | The getter steps: `""` if the element is not formattable; otherwise the result of formatting its value (for a `select`, "the string that this's `value` getter returns": only the first selected option, also a disabled one).<br><br>"It is the same string that form submission makes, so for a blank field it is the empty string. It doesn't say whether the control would be submitted at all: a control with no name, or one that is disabled, still returns its formatted value." Reading it constructs no entry list and changes nothing. | idl.html: "input.formattedValue is what the control would submit", "input.formattedValue follows the type, and is empty on types the attribute does not apply to", "select.formattedValue and textarea.formattedValue", "formattedValue is the same string that form submission makes, for every kind of formattable control", "select.formattedValue formats what select.value returns, whether or not it would be submitted", "reading formattedValue fires no formdata event, changes nothing, and follows the value and the template", "textarea.formattedValue has the line breaks that wrap=hard adds, as the submitted value does" | automated | covered. One expected failure with the polyfill, a limit of script (see below) |
 | FA-65 | [#form-history](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#form-history) | "When a user agent remembers what was in a formattable element, whether for form history, for autofill, for a password manager, or to put the form back when the user returns to the page, it must remember the element's value, and not the formatted value" (#example-history: the next visit offers `206`, not `(206)`). | other-features.html: "going back to a submitted form puts back the plain values, not the formatted ones" (putting the form back); [manual/autofill-manual.html](manual/autofill-manual.html) step 2 and native demo: "Form history offers what you typed, not what was sent" (form history) | automated + manual | partly: script can't read form history or autofill data. Password managers have no test |
 | FA-66 | [#parsing](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#parsing) | "When a user agent finds an unknown placeholder while it formats a value, it should report a warning to the console that names the element and gives the text of the placeholder. It should report each one once for each value the attribute is given, not every time the form is submitted" (#example-unknown-placeholder). | [manual/console-warning-manual.html](manual/console-warning-manual.html) steps 1 and 2; native demo: "An unknown placeholder is reported in the console, once". That the placeholder is replaced with nothing is FA-12 | manual | partly: script can't read the console (the polyfill's own test checks the polyfill's warning) |
 | FA-67 | [#other-features](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#other-features) | Derived: the attribute "has no rendering, so it adds nothing to the user agent's default style sheet". | other-features.html: "the formatter attribute has no rendering: computed style and size are the same with and without it" (`input`, `select`, `textarea`) | automated | covered (derived; a proxy: computed style and box size, not pixels) |
 | FA-68 | [#a11y](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#a11y) | "A transformation never changes what the user sees or hears. A field with `{value:upper}` still shows, and is still announced with, the letters the user typed." | [manual/assistive-technology-manual.html](manual/assistive-technology-manual.html) step 3; native demo: "A screen reader reads the letters you typed, not the transformed ones", "The field shows what you typed, not the transformed value"; the automated proxy is FA-62 | manual | partly: no web-exposed or WebDriver API reads what is painted or a control's accessible value |
 | FA-69 | [#custom-elements](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#custom-elements) | "The property is read once, when the element is defined, as `formAssociated` is": by `customElements.define()`, only "if formAssociated is true", and converted to a boolean (#changes-to-html); setting, clearing, or deleting it afterwards changes nothing. | form-submission.html: "static formattable is read when the custom element is defined", "static formattable is read once, by customElements.define(), and only for a form-associated class", "changing static formattable after the custom element is defined does not opt it out", "static formattable is converted to a boolean" | automated | covered |
-| FA-70 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The patched entry construction algorithm: the entry is the result of formatting the submission value "if the submission value is a string and the element is a formattable element, or the submission value otherwise". "A file, or a list of entries that the element set with a `FormData` object, is submitted as it is" (#custom-elements); an empty string is unchanged; a null value has no entry. | form-submission.html: "a form-associated custom element that opted in with static formattable is formatted", "transformations apply on every kind of formattable element", "an opted-in custom element's formatter is read when the entry list is constructed" | automated | covered |
+| FA-70 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#patch-construct-the-entry-list) | The patched entry construction algorithm: the entry is the result of formatting the submission value "if the submission value is a string and the element is a formattable element, or the submission value otherwise".<br><br>"A file, or a list of entries that the element set with a `FormData` object, is submitted as it is" (#custom-elements); an empty string is unchanged; a null value has no entry. | form-submission.html: "a form-associated custom element that opted in with static formattable is formatted", "transformations apply on every kind of formattable element", "an opted-in custom element's formatter is read when the entry list is constructed" | automated | covered |
 | FA-71 | [#apply-a-transformation](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#apply-a-transformation) | "A user agent may treat a `pad` transformation whose length is more than it can support as an unknown placeholder. This specification gives no number." | — | — | untestable: optional, and no number is given. Lengths up to 12 are tested as supported (FA-58) |
 | FA-72 | [#formatting](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#formatting) | Derived: every kind of formattable element is formatted by the same "format a value", so transformations, unknown placeholders, and the emptiness rule apply alike to a hidden input, a `textarea`, each selected option, and a custom element that opted in. | form-submission.html: "transformations apply on every kind of formattable element", "an opted-in custom element's formatter is read when the entry list is constructed"; template-parsing.html: "a value that a transformation empties is still formatted, and the next transformation gets the empty string"; idl.html: "formattedValue is the same string that form submission makes, for every kind of formattable control" | automated | covered (derived) |
-| FA-73 | [#example-transformations](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-transformations) | The transformations table: with ` ab7 ` typed, `{value:upper}` → ` AB7 `, `{value:trim:upper}` → `AB7`, `ID-{value:trim:pad(6)}` → `ID-000ab7`, `{value:trim:pad(6,*)}` → `***ab7`, `{value:trim} ({value:trim:upper})` → `ab7 (AB7)`. | template-parsing.html: the first five transformation cases | automated | covered (derived) |
+| FA-73 | [#example-transformations](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-transformations) | The transformations table: with <code>&#32;ab7&#32;</code> typed, `{value:upper}` → <code>&#32;AB7&#32;</code>, `{value:trim:upper}` → `AB7`, `ID-{value:trim:pad(6)}` → `ID-000ab7`, `{value:trim:pad(6,*)}` → `***ab7`, `{value:trim} ({value:trim:upper})` → `ab7 (AB7)`. | template-parsing.html: the first five transformation cases | automated | covered (derived) |
 | FA-74 | [#example-unknown-placeholder](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-unknown-placeholder) | `formatter="({vlaue})"`: the user types 206 and the form sends `areaCode=()`. | template-parsing.html: `({vlaue})` | automated | covered (derived; the warning is FA-66) |
 | FA-75 | [#example-custom-element](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-custom-element) | The `area-code` element: "When the element's submission value is the string `206`, the form sends `areaCode=(206)`." | form-submission.html: "the custom element example: a real submission sends areaCode=(206)" | automated | covered (derived) |
 | FA-76 | [#example-preview](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-preview) | The preview example: an `input` listener that reads `formattedValue` shows what will be sent, as the user types. | other-features.html: "the preview example: formattedValue in an input listener shows what will be sent, as the user types"; idl.html: "input.formattedValue is what the control would submit" (`M-{value:trim:pad(6)}`) | testdriver | covered (derived) |
-| FA-77 | [#example-coupon](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-coupon) | Typing ` save10` submits `coupon=SAVE10`. | other-features.html: "the coupon example: typing " save10" submits SAVE10, and the field keeps what was typed"; form-submission.html: "the coupon, hidden input, and textarea examples: real submissions send the transformed and formatted values"; template-parsing.html: `{value:trim:upper}` with ` save10` | testdriver + automated | covered (derived) |
-| FA-78 | [#example-hidden-textarea](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-hidden-textarea) | "The form sends `order=ORD-00007`. If the user writes a comment, it is sent with `[web form] ` in front. If they leave it blank, it is sent blank." | form-submission.html: "the coupon, hidden input, and textarea examples: real submissions send the transformed and formatted values" | automated | covered (derived) |
+| FA-77 | [#example-coupon](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-coupon) | Typing <code>&#32;save10</code> submits `coupon=SAVE10`. | other-features.html: "the coupon example: typing " save10" submits SAVE10, and the field keeps what was typed"; form-submission.html: "the coupon, hidden input, and textarea examples: real submissions send the transformed and formatted values"; template-parsing.html: `{value:trim:upper}` with <code>&#32;save10</code> | testdriver + automated | covered (derived) |
+| FA-78 | [#example-hidden-textarea](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#example-hidden-textarea) | "The form sends `order=ORD-00007`. If the user writes a comment, it is sent with <code>[web form]&#32;</code> in front. If they leave it blank, it is sent blank." | form-submission.html: "the coupon, hidden input, and textarea examples: real submissions send the transformed and formatted values" | automated | covered (derived) |
 | FA-79 | [#security-privacy](https://arronei.github.io/HTML-Additions/formatter-attribute/spec/#security-privacy) | "A `pad` transformation can make a submitted value much longer than what the user typed … this gives no new power", and "a template cannot be used to change what the user agent remembers". | the second half is FA-65 | — | untestable: design claims |
 
 ## Subtests that pass in a browser without the feature
 
 `node tools/run-tests.mjs --baseline formatter-attribute`, run in a stock Chromium, fails if any subtest passes that
-isn't in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before the first pass, 4 of 49 subtests
-passed in stock Chromium, and the proposal had no baseline-passes.json, so they were only warnings:
-form-submission.html: "input types whose value mode is not "value" are not formatted" (now "checkbox, radio, and
-submit inputs are not formatted") and "empty values are not formatted"; template-parsing.html:
-`formatter="{other}{value}" submits "206"` and "an empty formatter attribute leaves the value unchanged". All four
-now start by showing that a formatter is applied, so they fail without the feature. Now 1 of 240 passes, and it is the
-one listed, a deliberate no-regression guard:
+isn't in [baseline-passes.json](baseline-passes.json), or a listed one fails.
+
+Before the first pass, 4 of 49 subtests passed in stock Chromium, and the proposal had no baseline-passes.json, so
+they were only warnings: form-submission.html: "input types whose value mode is not "value" are not formatted" (now
+"checkbox, radio, and submit inputs are not formatted") and "empty values are not formatted"; template-parsing.html:
+`formatter="{other}{value}" submits "206"` and "an empty formatter attribute leaves the value unchanged".
+
+All four now start by showing that a formatter is applied, so they fail without the feature. Now 1 of 240 passes, and
+it is the one listed, a deliberate no-regression guard:
 
 | Subtest | Why it passes without the feature |
 | --- | --- |
@@ -147,10 +165,13 @@ assertion, or, for the custom element subtests, an element that opted in and is 
 ### Made by the first pass (2026-12-18)
 
 These subtests existed before the first pass. None was renamed by it, no assertion was removed or weakened, and cases
-that would have changed a subtest's meaning went into new subtests instead. Every assertion message was rewritten to
-say what the spec expects and which section says so, and the shared [resources/helpers.js](resources/helpers.js)
-replaced each file's copy of `form()`, `entries()`, and `submitted()` (the same fixtures: a `<form>` added for one
-subtest). Subtests are named as they were then; the next table gives the later renames.
+that would have changed a subtest's meaning went into new subtests instead.
+
+Every assertion message was rewritten to say what the spec expects and which section says so, and the shared
+[resources/helpers.js](resources/helpers.js) replaced each file's copy of `form()`, `entries()`, and `submitted()`
+(the same fixtures: a `<form>` added for one subtest).
+
+Subtests are named as they were then; the next table gives the later renames.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -167,10 +188,12 @@ subtest). Subtests are named as they were then; the next table gives the later r
 ### Made with the spec change (2026-12-22), recorded by the second pass
 
 The session that changed the spec also changed subtests that existed then, to match the new text, and renamed four of
-them. They are recorded here because the template asks that existing subtests are not renamed and that every change
-is listed for approval. Each change is right by the current spec, so the second pass kept them as they are; where one
-dropped a check that the spec still requires, the check is back in a new subtest. The second pass itself changed no
-existing subtest: everything it added is a new subtest.
+them. They are recorded here because the template asks that existing subtests are not renamed and that every change is
+listed for approval.
+
+Each change is right by the current spec, so the second pass kept them as they are; where one dropped a check that the
+spec still requires, the check is back in a new subtest. The second pass itself changed no existing subtest:
+everything it added is a new subtest.
 
 | Subtest (current name) | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -182,8 +205,8 @@ existing subtest: everything it added is a new subtest.
 | form-submission.html: "a form-associated custom element that has not opted in is not formatted" | **Renamed** from "a form-associated custom element is not formattable". | The same fixture and assertion (`c=face`); the message cites #custom-elements. | The old name is false for an element whose class opted in (#custom-elements). |
 | form-submission.html: "requestSubmit() sends the formatted values, as new FormData() has them", "form.submit() sends the formatted values", "a POST multipart/form-data submission sends the formatted values" (in form-submission.https.html) | The fixtures' control that must stay unformatted, `plain`, was a hidden input with `value="h"`. | It is a checked checkbox with `value="h"`; the expected `plain=h` is unchanged. | A hidden input would now be sent as `(h)` (#formattable-elements), so the fixture needed a control the attribute doesn't apply to. |
 | idl.html: "no interface other than HTMLInputElement, HTMLSelectElement, and HTMLTextAreaElement gains the attributes" (guard) | **Renamed** from "no interface other than HTMLInputElement and HTMLSelectElement gains a formatter attribute". `HTMLTextAreaElement` was in its list, and it checked that a `textarea` element has no `formatter` property. | `HTMLTextAreaElement` is out of the list, each interface is also checked for `formattedValue`, and the element checked is a `button`. Its key in baseline-passes.json was renamed with it. | Wrong per the current spec: `HTMLTextAreaElement includes FormatterAttribute` (#the-idl-attribute). |
-| idl.html: "the ${Interface.name} formatter getter and setter throw a TypeError on an object that isn't an ${Interface.name}" (the `HTMLInputElement` and `HTMLSelectElement` cases) | The receivers included a `textarea` element. | The `textarea` receiver was replaced with a `button` element. | Not required by the spec change, and it dropped a check the spec still requires: the `input` and `select` accessors must throw on a `textarea`, which now has accessors of its own (Web IDL). The second pass didn't touch these subtests; the check is back in the new subtest "the formatter and formattedValue accessors of each interface throw a TypeError on the other two kinds of element". |
-| template-parsing.html: `formatter="[{value:upper}]" submits "[]"` | A loop case: `{value:upper}` was an unknown placeholder, replaced with nothing. | **Removed.** | Wrong per the current spec: `{value:upper}` is a value placeholder with a transformation (#transformations), so with `206` it submits `[206]`. Its replacements are the transformation cases, such as `{value:upper}` with ` ab7 `. |
+| idl.html: "the ${Interface.name} formatter getter and setter throw a TypeError on an object that isn't an ${Interface.name}" (the `HTMLInputElement` and `HTMLSelectElement` cases) | The receivers included a `textarea` element. | The `textarea` receiver was replaced with a `button` element. | Not required by the spec change, and it dropped a check the spec still requires: the `input` and `select` accessors must throw on a `textarea`, which now has accessors of its own (Web IDL).<br><br>The second pass didn't touch these subtests; the check is back in the new subtest "the formatter and formattedValue accessors of each interface throw a TypeError on the other two kinds of element". |
+| template-parsing.html: `formatter="[{value:upper}]" submits "[]"` | A loop case: `{value:upper}` was an unknown placeholder, replaced with nothing. | **Removed.** | Wrong per the current spec: `{value:upper}` is a value placeholder with a transformation (#transformations), so with `206` it submits `[206]`. Its replacements are the transformation cases, such as `{value:upper}` with <code>&#32;ab7&#32;</code>. |
 | idl.html: the loops over `input` and `select` ("…prototype has a formatter attribute", "…reflects…", "…converts any value to a string…", "…setter runs custom element reactions…", "…throw a TypeError…") | Two cases each. | A third case each, for `textarea` and `HTMLTextAreaElement`. The custom element reactions loop reads its base class from the loop's `Interface` instead of working it out from the name. | New subtests for the third interface (#the-idl-attribute); the existing cases do the same as before. |
 
 ## Polyfill differences found by the subtests
@@ -195,21 +218,27 @@ dropped or weakened because the polyfill fails it.
 
 - **Limit of script.** idl.html: "textarea.formattedValue has the line breaks that wrap=hard adds, as the submitted
   value does" (difference 4). HTML defines a `textarea`'s value as its API value with the wrapping transformation
-  applied, and script can read only the API value. The one way to see the wrapped value is to construct the form's
-  entry list, which fires a `formdata` event and works only for a named, enabled control in a form, so the polyfill's
-  getter formats the unwrapped value. What is submitted is right.
+  applied, and script can read only the API value.
+
+  The one way to see the wrapped value is to construct the form's entry list, which fires a `formdata` event and works
+  only for a named, enabled control in a form, so the polyfill's getter formats the unwrapped value. What is submitted
+  is right.
 - **Polyfill gap** (possible in script, not done). form-submission.html: "a submitter that shares its name with a
-  formatted control is not formatted" (difference 2). The polyfill learns the submitter only from the `submit` event,
-  which `new FormData(form, submitter)` doesn't fire, so a submitter before a formatted control with the same name
-  shifts the matching. Wrapping the `FormData` constructor would let it see the `submitter` argument. Real submissions
-  are not affected: "a real submission sends the submitter's plain value, also when it shares its name with a
-  formatted control" passes with the polyfill.
+  formatted control is not formatted" (difference 2).
+
+  The polyfill learns the submitter only from the `submit` event, which `new FormData(form, submitter)` doesn't fire,
+  so a submitter before a formatted control with the same name shifts the matching. Wrapping the `FormData`
+  constructor would let it see the `submitter` argument.
+
+  Real submissions are not affected: "a real submission sends the submitter's plain value, also when it shares its
+  name with a formatted control" passes with the polyfill.
 - **Polyfill bug.** form-submission.html: "a hidden input named _charset_ with a value attribute never submits a
   formatted encoding name" (difference 9). For a hidden input named `_charset_` that has a `value` attribute, the
-  polyfill expects the browser to submit the attribute's value. Chromium submits the encoding's name whether or not
-  the attribute is there, and the polyfill then formats that: `formatter="({value})"` sends `_charset_=(UTF-8)`. In
-  `entriesOf`, a hidden `_charset_` input's entry should never be formatted in a browser that submits the encoding's
-  name for it.
+  polyfill expects the browser to submit the attribute's value.
+
+  Chromium submits the encoding's name whether or not the attribute is there, and the polyfill then formats that:
+  `formatter="({value})"` sends `_charset_=(UTF-8)`. In `entriesOf`, a hidden `_charset_` input's entry should never
+  be formatted in a browser that submits the encoding's name for it.
 
 Two earlier differences are gone. The polyfill's accessors now check their `this` value, so the two
 "…throw a TypeError on an object that isn't an…" subtests pass; and it now follows a custom element's submission
@@ -218,16 +247,17 @@ element are still formatted" passes.
 
 ## Mutation check
 
-**First pass.** The polyfill was copied and broken in 16 ways that a browser engineer might plausibly get wrong; with
-each in place of the polyfill, `--polyfill` failed subtests beyond the expected ones: formatting empty values;
-trimming the formatter before the emptiness check; a naive `replaceAll('{value}', …)` then unescaping braces;
-`String.replace` with the value as a replacement pattern (`$&`); checking the control's `value` (the select's first
-selected option) for emptiness instead of each option's; formatting the control's value in place; keeping unknown
-placeholders as literal text; formatting only for `new FormData()`, not for a navigation; formatting the `value`
-attribute instead of the current value; matching `{VALUE}`; matching `{ value }`; reading the `type` attribute's text
-instead of its state; dropping unmatched braces; replacing only the first `{value}`; and two that the spec has since
-turned into the right behavior, treating hidden inputs and `textarea` as formattable (their opposites are mutants 13
-and 14 below).
+**First pass.**
+
+The polyfill was copied and broken in 16 ways that a browser engineer might plausibly get wrong; with each in place of
+the polyfill, `--polyfill` failed subtests beyond the expected ones: formatting empty values; trimming the formatter
+before the emptiness check; a naive `replaceAll('{value}', …)` then unescaping braces; `String.replace` with the value
+as a replacement pattern (`$&`); checking the control's `value` (the select's first selected option) for emptiness
+instead of each option's; formatting the control's value in place; keeping unknown placeholders as literal text;
+formatting only for `new FormData()`, not for a navigation; formatting the `value` attribute instead of the current
+value; matching `{VALUE}`; matching `{ value }`; reading the `type` attribute's text instead of its state; dropping
+unmatched braces; replacing only the first `{value}`; and two that the spec has since turned into the right behavior,
+treating hidden inputs and `textarea` as formattable (their opposites are mutants 13 and 14 below).
 
 **Second pass, for the changed spec.** 26 more broken copies, each run the same way; the polyfill was put back after
 each and checked with `cmp`. Every one failed at least one subtest that isn't an expected failure:
@@ -265,37 +295,49 @@ Mutants 1, 12, 16, 22, 23, and 25 were caught only by subtests the second pass a
 
 ## Ambiguities and possible problems in the spec
 
-Listed for the editor; the spec is unchanged. Three points from the first pass are settled by the changed spec and
-are gone from this list: "placeholder" meaning two things (there is now "unknown placeholder" for the syntax that
-makes no token), unknown placeholders erasing the value (now a stated choice, with a warning and
-#alt-unknown-placeholders), and form history (now #form-history).
+Listed for the editor; the spec is unchanged.
+
+Three points from the first pass are settled by the changed spec and are gone from this list: "placeholder" meaning
+two things (there is now "unknown placeholder" for the syntax that makes no token), unknown placeholders erasing the
+value (now a stated choice, with a warning and #alt-unknown-placeholders), and form history (now #form-history).
 
 1. **dirname's direction.** "The directionality entry is unchanged" is read as: computed from the element as before,
    so for `dir=auto` from the plain value, not the formatted one (which could change it, as in the tests' Hebrew
    literal text). A sentence saying so would settle it.
-2. **`_charset_` with a `value` attribute.** The note says a hidden input named `_charset_` "with no `value`
-   attribute keeps its special meaning, and its entry is not formatted", and the patched algorithm says the
-   `_charset_` step is unchanged. HTML's step, as Chromium implements it, makes the entry from the encoding's name
-   whether or not the input has a `value` attribute, so by the algorithm such an input is never formatted, while the
-   note suggests one with a `value` attribute is an ordinary hidden input, sent as its formatted value. The tests
-   accept either and check only that the encoding's name is never formatted. `formattedValue` on such an input
-   formats its value (`""` without the attribute), which is not "what the control would submit".
+2. **`_charset_` with a `value` attribute.** The note says a hidden input named `_charset_` "with no `value` attribute
+   keeps its special meaning, and its entry is not formatted", and the patched algorithm says the `_charset_` step is
+   unchanged.
+
+   HTML's step, as Chromium implements it, makes the entry from the encoding's name whether or not the input has a
+   `value` attribute, so by the algorithm such an input is never formatted, while the note suggests one with a `value`
+   attribute is an ordinary hidden input, sent as its formatted value.
+
+   The tests accept either and check only that the encoding's name is never formatted. `formattedValue` on such an
+   input formats its value (`""` without the attribute), which is not "what the control would submit".
 3. **`formattedValue` and what is submitted.** "It is the same string that form submission makes", but the getter
    steps format `select.value`, which is the first selected option's value even when that option is disabled and so
-   has no entry, and only the first of several. The tests follow the steps ("It doesn't say whether the control would
-   be submitted at all" covers the disabled case). For a `textarea`, "this's value" is HTML's value, which has the
-   line breaks of `wrap=hard`; the tests read it so, to match what is sent, and a sentence saying so would help,
-   because the `value` IDL attribute returns the unwrapped string.
+   has no entry, and only the first of several.
+
+   The tests follow the steps ("It doesn't say whether the control would be submitted at all" covers the disabled
+   case).
+
+   For a `textarea`, "this's value" is HTML's value, which has the line breaks of `wrap=hard`; the tests read it so,
+   to match what is sent, and a sentence saying so would help, because the `value` IDL attribute returns the unwrapped
+   string.
 4. **A closing parenthesis as `pad`'s fill.** The open issue on `pad`'s arguments says the fill can't be a closing
    parenthesis, but "parse a placeholder" takes the code points "between the first U+0028 (() and the last code
    point", so `{value:pad(3,))}` parses with the fill `)`. No test covers it.
 5. **"A static `formattable` property that is true."** #custom-elements says "that is true"; #changes-to-html says
    the value is converted to a boolean, so `static formattable = 1` opts in. The tests follow #changes-to-html. The
    same section reads the property only "if formAssociated is true"; the tests check that too.
-6. **"Once for each value the attribute is given."** It isn't said whether setting the attribute to the same value
-   again counts as giving it a value, whether `formattedValue` (which formats a value) reports the warning, or
-   whether a blank field, whose value is returned before the template is parsed, reports nothing. The manual page
-   checks only what is clear: one warning however often the value is formatted, and new ones after the value changes.
+6. **"Once for each value the attribute is given."**
+
+   It isn't said whether setting the attribute to the same value again counts as giving it a value, whether
+   `formattedValue` (which formats a value) reports the warning, or whether a blank field, whose value is returned
+   before the template is parsed, reports nothing.
+
+   The manual page checks only what is clear: one warning however often the value is formatted, and new ones after the
+   value changes.
 7. **`[Reflect]` in the IDL.** `[Reflect]` isn't a Web IDL extended attribute that the HTML Standard defines today (it
    uses prose, which the spec also gives). It is harmless, but the HTML integration would drop it.
 8. **`pad` lengths.** "A user agent may treat a `pad` transformation whose length is more than it can support as an

@@ -7,7 +7,13 @@ How each is checked: **automated** (testharness.js), **testdriver** (testdriver.
 **manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 requirement holds.
 
-Summary: 92 requirements. **79 covered**, **2 by a proxy**, **8 partly**, **1 gap**, **2 untestable**.
+Summary: 92 requirements.
+
+- **79 covered**
+- **2 by a proxy**
+- **8 partly**
+- **1 gap**
+- **2 untestable**
 
 There are 161 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
@@ -109,11 +115,15 @@ There are 161 subtests in 9 files, and two manual pages with 17 steps. None pass
 
 ## Changes to existing subtests
 
-One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new HTMLRangeGroupElement()` to make a
-group. The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)), which
-[throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is called
-directly, as `new HTMLDivElement()` does. Two subtests replace it: "the interface can't be constructed directly" and "a customized
-built-in element can extend the interface". Everything else added since the first version is in new subtests.
+One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new
+HTMLRangeGroupElement()` to make a group.
+
+The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)),
+which [throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is
+called directly, as `new HTMLDivElement()` does.
+
+Two subtests replace it: "the interface can't be constructed directly" and "a customized built-in element can extend
+the interface". Everything else added since the first version is in new subtests.
 
 ## Expected failures with the polyfill
 

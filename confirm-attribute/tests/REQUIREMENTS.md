@@ -1,34 +1,51 @@
 # The confirm attribute: requirements and tests
 
-Every testable requirement in the [Confirm Attribute spec](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/),
-section by section, with the subtests that check it. It covers explicit "must" and "should" statements and the
-requirements the spec states as plain declaratives: where the attribute applies, the IDL, the events, the prompt and
-its algorithms, the changes to the button, input, hyperlink, and form submission steps, `::confirm` and its user agent
-style sheet, the accessibility mappings, and the security answers. Rows marked "derived" follow from the normative
-text and the specs it calls into (HTML, DOM, WebIDL, CSS) rather than from a sentence of their own. The introduction,
-the examples, the "For later" and alternate proposals sections, and the open issues are non-normative and aren't rows,
-except where #other-features restates a normative rule (those rows say so).
+Every testable requirement in the [Confirm Attribute
+spec](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real clicks and key presses through
-testdriver.js, run by `tools/run-tests.mjs`; the prompt isn't in the DOM, so the tests answer it with keys: focus
-starts on Cancel, so Enter declines, Tab then Enter confirms, and Esc declines), **reftest** (screenshots compared by
-`tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+It covers explicit "must" and "should" statements and the requirements the spec states as plain declaratives: where
+the attribute applies, the IDL, the events, the prompt and its algorithms, the changes to the button, input,
+hyperlink, and form submission steps, `::confirm` and its user agent style sheet, the accessibility mappings, and the
+security answers.
+
+Rows marked "derived" follow from the normative text and the specs it calls into (HTML, DOM, WebIDL, CSS) rather than
+from a sentence of their own.
+
+The introduction, the examples, the "For later" and alternate proposals sections, and the open issues are
+non-normative and aren't rows, except where #other-features restates a normative rule (those rows say so).
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (real clicks and key presses through testdriver.js, run by `tools/run-tests.mjs`; the prompt isn't in
+  the DOM, so the tests answer it with keys: focus starts on Cancel, so Enter declines, Tab then Enter confirms, and
+  Esc declines)
+- **reftest** (screenshots compared by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
 A subtest that checks that something didn't happen first proves, in the same subtest, that the feature is there: a
 control element asks, or `assert_prompt_open()` in [resources/helpers.js](resources/helpers.js) finds the page inert,
 as the spec makes it while a prompt is open.
 
-Summary: 88 requirements. **65 covered** (two of them by no-regression guards), **0 proxy**, **16 partly** (what
-the prompt shows, its labels, its look, the default backdrop's color, its accessibility mappings, the context menu,
-close requests other than Esc, and a download itself have no web-exposed or WebDriver API, so those parts are manual;
-a sample of the properties that apply to `::confirm`), **0 gaps**, **7 untestable** (translation tools, editorial changes to other
-specs, authoring and server advice, statements about the design or other user agents, and a branch with no observable
-difference).
+Summary: 88 requirements.
+
+- **65 covered** (two of them by no-regression guards)
+- **0 proxy**
+- **16 partly** (what the prompt shows, its labels, its look, the default backdrop's color, its accessibility
+  mappings, the context menu, close requests other than Esc, and a download itself have no web-exposed or WebDriver
+  API, so those parts are manual; a sample of the properties that apply to `::confirm`)
+- **0 gaps**
+- **7 untestable** (translation tools, editorial changes to other specs, authoring and server advice, statements about
+  the design or other user agents, and a branch with no observable difference)
 
 Before this work the tests had 45 subtests in 6 files. In stock Chromium, 6 passed without the feature, and
 new-tab.html followed its link in the test's own tab (the key that declines a prompt pressed Enter on the focused
-link), which ended the run, so `--baseline` never finished. Now there are 113 subtests in 10 files and a reftest, and
-only 2, deliberate guards, pass without the feature; `node tools/run-tests.mjs --baseline confirm-attribute` runs to
-the end and exits 0. With the polyfill, 96 pass; the 17 expected failures are [below](#polyfill-results).
+link), which ended the run, so `--baseline` never finished.
+
+Now there are 113 subtests in 10 files and a reftest, and only 2, deliberate guards, pass without the feature; `node
+tools/run-tests.mjs --baseline confirm-attribute` runs to the end and exits 0. With the polyfill, 96 pass; the 17
+expected failures are [below](#polyfill-results).
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
 "${iface}.confirmMessage reflects the confirm content attribute". "(guard)" marks a subtest in
@@ -129,12 +146,16 @@ https://arronei.github.io/HTML-Additions/confirm-attribute/spec/.
 ## Subtests that pass in a browser without the feature
 
 Before this work, 6 of the 45 subtests passed in stock Chromium, and new-tab.html couldn't run there at all (see
-above). The 6: actions.html "checkboxes and disabled buttons don't ask"; prompt.html "removing the element closes its
-prompt without an answer"; submit.html "an empty attribute doesn't ask", "a canceled click doesn't ask"; and two
-guards, kept: idl.html "other elements have no confirmMessage, and buttons have no confirm property", "inline event
-handlers on a button still reach window.confirm()". The four that weren't guards checked only that nothing happened,
-which is also what a browser without the feature does; each now first shows the feature working (a control element
-asks, or the page is inert because a prompt is open), so it fails without it.
+above).
+
+The 6: actions.html "checkboxes and disabled buttons don't ask"; prompt.html "removing the element closes its prompt
+without an answer"; submit.html "an empty attribute doesn't ask", "a canceled click doesn't ask"; and two guards,
+kept: idl.html "other elements have no confirmMessage, and buttons have no confirm property", "inline event handlers
+on a button still reach window.confirm()".
+
+The four that weren't guards checked only that nothing happened, which is also what a browser without the feature
+does; each now first shows the feature working (a control element asks, or the page is inert because a prompt is
+open), so it fails without it.
 
 Now 2 of 113 pass in stock Chromium, both listed in [baseline-passes.json](baseline-passes.json) with a reason.
 `node tools/run-tests.mjs --baseline confirm-attribute` exits 0.
@@ -151,7 +172,7 @@ spec expects and where (most had none); that changes what a failure prints, not 
 | prompt.html: "removing the element closes its prompt without an answer" | Clicked, removed the button, pressed Tab and Enter, and checked that no event fired. | Asserts, between the click and the removal, that a prompt is open (`assert_prompt_open()`: the page is inert). | Vacuous on stock: without a prompt no event fires either. #close-the-confirm-prompt. |
 | submit.html: "an empty attribute doesn't ask" | Clicked a submit button with `confirm=""` and checked for `click` and `submit` only. | First submits the same form from a second button with a non-empty attribute (added to the fixture) and asserts that it asks and declines; the form's submissions are canceled. | Vacuous on stock. #the-content-attribute. The cancellation keeps a browser without the feature on the test page. |
 | submit.html: "a canceled click doesn't ask" | Canceled the click and checked for `click` only. | First clicks the same button without canceling and asserts that it asks and declines; the form's submissions are canceled. | Vacuous on stock. #the-content-attribute, note. |
-| new-tab.html: "a link opened with ${how} asks first, and opens nothing if the user declines", "a link opened with ${how} opens elsewhere after the user confirms" (Control and a click, a middle click) | Activated the link and answered with keys. | Asserts first that `HTMLAnchorElement.prototype.confirmMessage` exists, and fails there if not. The loop also gains a third case, Shift and a click, which makes two new subtests. | Wrong on stock in a way that broke the run: with no prompt, Enter followed the focused link in the test's own tab, `opened.html` closed it, and `--baseline` stopped. A feature check is the only precondition that can run before the activation, which opens a tab on stock. |
+| new-tab.html: "a link opened with ${how} asks first, and opens nothing if the user declines", "a link opened with ${how} opens elsewhere after the user confirms" (Control and a click, a middle click) | Activated the link and answered with keys. | Asserts first that `HTMLAnchorElement.prototype.confirmMessage` exists, and fails there if not. The loop also gains a third case, Shift and a click, which makes two new subtests. | Wrong on stock in a way that broke the run: with no prompt, Enter followed the focused link in the test's own tab, `opened.html` closed it, and `--baseline` stopped.<br><br>A feature check is the only precondition that can run before the activation, which opens a tab on stock. |
 | new-tab.html: "a link opened with ${how} opens elsewhere after the user confirms" (all three) | Compared the list of opened pages as soon as the first page reported. | Waits another 100 ms first, so the list is compared after a second page would have reported. | Stronger, not weaker: the action runs once (#close-the-confirm-prompt step 6, #opening-elsewhere), and a link that opened twice passed if its second page reported late. Asked for in review. |
 | resources/opened.html | Reported on the BroadcastChannel `confirm-new-tab`. | Reports on the channel named in its URL's fragment, or on `confirm-new-tab` when there is none, as new-tab.html uses it. | activation.html now has a channel of its own (`confirm-activation`), so a page that new-tab.html opened late isn't counted there. new-tab.html is unaffected. |
 | resources/helpers.js | — | Adds `SPACE`, `pageIsInert()`, `assert_prompt_open()`, and `eventsAt()` for the new subtests; the existing helpers are unchanged. | — |
@@ -170,14 +191,17 @@ there:
 - **Limit of script** (difference 9, untrusted events): events.html "confirm and decline are trusted events".
 - **Limit of script** (difference 10, user involvement): actions.html "a link the user clicked is followed as a
   user-initiated navigation after the user confirms"; submit.html "a form the user submitted with a click is submitted
-  as a user-initiated navigation after the user confirms". The polyfill follows the link with a copy of the click, and
-  submits the form with `requestSubmit()`; neither is a trusted event, so the browser counts the navigation as not
-  started by the user.
+  as a user-initiated navigation after the user confirms".
+
+  The polyfill follows the link with a copy of the click, and submits the form with `requestSubmit()`; neither is a
+  trusted event, so the browser counts the navigation as not started by the user.
 - **Limit of script** (difference 15, removal is seen a frame late): prompt.html "removing the element removes its
-  prompt at once, and putting it back in the same task doesn't bring the prompt back". Script has no hook that runs
-  when an element is removed; the polyfill looks once per frame, so the prompt stays until then, and stays for good if
-  the element is back by then. (A mutation observer would see the removal sooner, at the end of the task's script, but
-  still not when it happens.)
+  prompt at once, and putting it back in the same task doesn't bring the prompt back".
+
+  Script has no hook that runs when an element is removed; the polyfill looks once per frame, so the prompt stays
+  until then, and stays for good if the element is back by then.
+
+  (A mutation observer would see the removal sooner, at the end of the task's script, but still not when it happens.)
 - **Polyfill gap** (difference 7, content attributes): idl.html "onconfirm is an event handler content attribute on
   HTML elements", "ondecline is an event handler content attribute on HTML elements"; events.html "onconfirm and
   ondecline content attributes run when the user answers".
@@ -216,10 +240,13 @@ result differs from the expected failures. All ten were caught; the mutation obs
 
 \* a subtest added in this work.
 
-An independent review then ran 23 more. Twenty were already caught. Three passed every subtest (marked † below), so
-the earlier claim that every plausible mutant was caught didn't hold; the subtests named for them were added, or, for
-the third, an existing one made to wait. Two more were run for the other subtests added after review. All 25 are now
-caught, except the one noted under the table, which changes nothing a page can see in this browser:
+An independent review then ran 23 more. Twenty were already caught.
+
+Three passed every subtest (marked † below), so the earlier claim that every plausible mutant was caught didn't hold;
+the subtests named for them were added, or, for the third, an existing one made to wait.
+
+Two more were run for the other subtests added after review. All 25 are now caught, except the one noted under the
+table, which changes nothing a page can see in this browser:
 
 | Mutant | Caught by |
 | --- | --- |
@@ -229,10 +256,11 @@ caught, except the one noted under the table, which changes nothing a page can s
 | A removed element's prompt is dropped without closing it as in step 3, so focus doesn't go back | prompt.html: "removing the element gives focus back to the element that had it before the prompt opened" * |
 | A link with a `download` attribute doesn't ask | actions.html: "a link with a download attribute asks, and declining fires decline" * |
 
-The review's own double-open mutant called `window.open()` twice in the confirmed action. Chromium's popup blocker
-allows one window per user activation and blocks the second call, so that mutant opens one page and nothing differs for
-a test to catch; the row above is the same mistake made in a way the browser lets through (the second copy loads in a
-frame, which `resources/opened.html` reports like any other).
+The review's own double-open mutant called `window.open()` twice in the confirmed action.
+
+Chromium's popup blocker allows one window per user activation and blocks the second call, so that mutant opens one
+page and nothing differs for a test to catch; the row above is the same mistake made in a way the browser lets through
+(the second copy loads in a frame, which `resources/opened.html` reports like any other).
 
 The subtests added after review for removal and for a submission's user involvement fail on the polyfill itself
 (differences 15 and 10, limits of script), so no mutant of the polyfill can show that they catch a wrong
@@ -243,26 +271,37 @@ implementation; what is checked is that they fail in a browser without the featu
 Listed for the editor; the spec is unchanged.
 
 1. **What `document.activeElement` is while the prompt is open.** #asking-steps runs the focusing steps for the cancel
-   button, which isn't in the DOM. The spec doesn't say what `activeElement` returns then (the element? `body`? the
-   root, as the Chromium patch does?). The tests only check that it isn't the element or the previously focused
-   element, and use inertness, which the spec does define, to see that a prompt is open.
+   button, which isn't in the DOM.
+
+   The spec doesn't say what `activeElement` returns then (the element? `body`? the root, as the Chromium patch
+   does?).
+
+   The tests only check that it isn't the element or the previously focused element, and use inertness, which the spec
+   does define, to see that a prompt is open.
 2. **Several prompts at once.** Each element has its own prompt, and nothing stops script from opening a second one
    (with `click()`) while the first is open. Which is on top, which one Esc closes, and whether the second makes the
    first inert aren't said. The tests rely only on both being open and on the tree order of #changes-while-open.
 3. **Whether the page hears the prompt's events.** The spec doesn't say whether key and click events on the prompt's
-   buttons are dispatched to the page (for example to capturing listeners on the window). If they are, a page can
-   change the element in the same task as the user's answer. The tests don't listen for them; the subtest for the "with
-   false if element can no longer ask" branch of activating the confirm button gets there another way (ambiguity 10).
+   buttons are dispatched to the page (for example to capturing listeners on the window).
+
+   If they are, a page can change the element in the same task as the user's answer.
+
+   The tests don't listen for them; the subtest for the "with false if element can no longer ask" branch of activating
+   the confirm button gets there another way (ambiguity 10).
 4. **"A localized string for 'OK'"** when the accessible name is empty: the accessible name computation can return
    white space only (for example `aria-label=" "`). Is that "empty"?
 5. **The message's line breaks.** "Line breaks in it are kept" and `white-space: pre-line` agree for LF, but the
    attribute value can hold CR or CRLF from script; `pre-line` treats them as segment breaks too, so this is probably
    fine, but the spec could say "segment breaks".
 6. **Removal "as in step 3".** The removal steps say to remove the prompt "as in step 3 above", which also moves focus
-   back to the element that was focused before. The tests check that for another element that is still in the
-   document, and check it, with inertness, right after `remove()` returns, reading "when an element is removed" as
-   part of the removal and not of the next rendering update; the spec could say so. If the element that had focus was
-   the one removed, or is also gone, the focus fixup rule applies; the tests don't depend on that case.
+   back to the element that was focused before.
+
+   The tests check that for another element that is still in the document, and check it, with inertness, right after
+   `remove()` returns, reading "when an element is removed" as part of the removal and not of the next rendering
+   update; the spec could say so.
+
+   If the element that had focus was the one removed, or is also gone, the focus fixup rule applies; the tests don't
+   depend on that case.
 7. **Inheritance of `::confirm::backdrop`.** `::confirm` inherits from its element, but the spec doesn't say what
    `::confirm::backdrop` inherits from (CSS Position 4 says a `::backdrop` inherits from its originating element, which
    here is a pseudo-element). The tests don't check the backdrop's inherited values.
@@ -278,17 +317,26 @@ Listed for the editor; the spec is unchanged.
     after resize observers. changes.html "activating the confirm button of an element that can no longer ask declines"
     assumes it comes after the animation frame callbacks, as the focus fixup step does: a callback puts the attribute
     back in each frame and a timer removes it again, so the prompt stays open while the element can't ask between
-    frames. If the check ran before those callbacks, the prompt would close at the first frame and the subtest would
-    fail at "the prompt is still open". That is also the only way a page can reach the "with false if element can no
-    longer ask" branch without hearing the prompt's own events (ambiguity 3); the spec could name the step the check
-    follows.
+    frames.
+
+    If the check ran before those callbacks, the prompt would close at the first frame and the subtest would fail at
+    "the prompt is still open".
+
+    That is also the only way a page can reach the "with false if element can no longer ask" branch without hearing
+    the prompt's own events (ambiguity 3); the spec could name the step the check follows.
 11. **The user agent rules don't center the prompt.** #styling says its rules "match those for a modal `dialog`", and
-    CA-75's `margin: auto` reads as centering. HTML's rules for a modal dialog also have `inset-inline-start: 0`,
-    `inset-inline-end: 0`, `width: fit-content`, and `height: fit-content`, which the spec's rules leave out. Without
-    them, the inline insets are `auto`, so the auto margins are zero in that direction and the box sits at its static
-    position; and with `inset-block: 0` and an automatic block size, the box stretches to the viewport's height (up to
-    `max-block-size`) instead of being centered in it. A `div` with exactly the spec's declarations, in an 800 by 600
-    viewport in Chromium, is 600px tall at the left edge of the body; with the four declarations added it is centered.
-    Either the rules are missing those declarations or the prompt isn't meant to be centered. The manual page's step 4
-    and the native demo don't ask where the prompt sits or how large it is; styling.html checks the declarations the
-    spec lists and no others.
+    CA-75's `margin: auto` reads as centering.
+
+    HTML's rules for a modal dialog also have `inset-inline-start: 0`, `inset-inline-end: 0`, `width: fit-content`,
+    and `height: fit-content`, which the spec's rules leave out.
+
+    Without them, the inline insets are `auto`, so the auto margins are zero in that direction and the box sits at its
+    static position; and with `inset-block: 0` and an automatic block size, the box stretches to the viewport's height
+    (up to `max-block-size`) instead of being centered in it.
+
+    A `div` with exactly the spec's declarations, in an 800 by 600 viewport in Chromium, is 600px tall at the left
+    edge of the body; with the four declarations added it is centered. Either the rules are missing those declarations
+    or the prompt isn't meant to be centered.
+
+    The manual page's step 4 and the native demo don't ask where the prompt sits or how large it is; styling.html
+    checks the declarations the spec lists and no others.

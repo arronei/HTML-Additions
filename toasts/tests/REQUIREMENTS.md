@@ -1,17 +1,32 @@
 # Toasts: requirements and tests
 
-Every testable requirement in the [Toasts spec](https://arronei.github.io/HTML-Additions/toasts/spec/), section by section, with the subtests that
-check it. It covers explicit "must" statements and the requirements that the spec states as plain declaratives: definitions, algorithm steps,
-timing, placement, and the accessibility mapping. Rows marked "Derived from HTML" follow from the definition of a toast and the HTML Standard. The
-introduction, the default style sheet, "For later", and "Alternate proposals" are not normative and have no rows, except where a normative section
-relies on an example. [Changes to HTML](https://arronei.github.io/HTML-Additions/toasts/spec/#changes-to-html) has none of its own: what it says is in the rows of the
-sections that it carries out. The open issues have none either: the tests check what the normative text says today, and a row that an open issue could change says so.
+Every testable requirement in the [Toasts spec](https://arronei.github.io/HTML-Additions/toasts/spec/), section by
+section, with the subtests that check it. It covers explicit "must" statements and the requirements that the spec
+states as plain declaratives: definitions, algorithm steps, timing, placement, and the accessibility mapping.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse, touch, and keyboard input, or
-accessibility queries), **reftest**, **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
+Rows marked "Derived from HTML" follow from the definition of a toast and the HTML Standard. The introduction, the
+default style sheet, "For later", and "Alternate proposals" are not normative and have no rows, except where a
+normative section relies on an example.
 
-Summary: 113 requirements. **94 covered**, **0 proxy**, **15 partly** (announcements, the browser's key, the user's setting, past toasts, and leaving
-the window need a person), **0 gaps**, **4 untestable** (advice to authors, and rules with nothing to observe).
+[Changes to HTML](https://arronei.github.io/HTML-Additions/toasts/spec/#changes-to-html) has none of its own: what it
+says is in the rows of the sections that it carries out. The open issues have none either: the tests check what the
+normative text says today, and a row that an open issue could change says so.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse, touch, and keyboard input, or accessibility queries)
+- **reftest**
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 113 requirements.
+
+- **94 covered**
+- **0 proxy**
+- **15 partly** (announcements, the browser's key, the user's setting, past toasts, and leaving the window need a
+  person)
+- **0 gaps**
+- **4 untestable** (advice to authors, and rules with nothing to observe)
 
 Before this work there were 21 subtests, none of which passed in a browser without the feature. Now there are 127: 125 in ten testharness.js files and 2
 reftests. Still none passes without the feature.
@@ -147,17 +162,25 @@ of one word with a button:
 | controls.optional.html | the longer of C and T + 20 | 26 |
 | the other eight | 17 seconds in all, whatever the times are | 17 |
 
-- **controls.html** has to see a toast with a button go. web-platform-tests gives a file with the `long` timeout 60 seconds, so it waits for 50. A browser whose toast with a button stays longer than that
-  conforms, because the spec sets no upper limit, and fails the first subtest of this file. For one that leaves a word 6 seconds, that is 44 seconds more than without a button. In controls.optional.html, the first subtest
-  waits until 39 seconds after the toast without a button.
+- **controls.html** has to see a toast with a button go. web-platform-tests gives a file with the `long` timeout 60
+  seconds, so it waits for 50.
+
+  A browser whose toast with a button stays longer than that conforms, because the spec sets no upper limit, and fails
+  the first subtest of this file. For one that leaves a word 6 seconds, that is 44 seconds more than without a button.
+
+  In controls.optional.html, the first subtest waits until 39 seconds after the toast without a button.
 - **clock.html** runs thirteen frames at once, each with a toast list and clocks of its own, and compares every toast with one that nothing touches. Its 17 subtests share the one run.
 - **time.html** runs its second subtest beside the first one, in three frames. It fits in 60 seconds also in a browser that leaves a word for 20.
 - What makes a toast wait is seen without waiting: whether a toast has controls decides at once whether a message may pass it (#waiting).
 - In a browser without the feature, everything fails in 3 seconds.
 
-The tests assume no number of seconds, except that no toast goes within 2 seconds (#display-time), that a one-word toast that nothing holds goes within 20, and the 50 above.
-**They need the default setting**: a browser or system that is set to keep messages until they are closed conforms, and fails these four files. **They need the window to have the focus**, and say so first when it doesn't: toasts are held in a window
-that the user isn't working in. Chromium's own web test runner is believed to give a `long` test only 30 seconds (not checked here). There, the two files about controls would need longer.
+The tests assume no number of seconds, except that no toast goes within 2 seconds (#display-time), that a one-word
+toast that nothing holds goes within 20, and the 50 above. **They need the default setting**: a browser or system that
+is set to keep messages until they are closed conforms, and fails these four files.
+
+**They need the window to have the focus**, and say so first when it doesn't: toasts are held in a window that the
+user isn't working in. Chromium's own web test runner is believed to give a `long` test only 30 seconds (not checked
+here). There, the two files about controls would need longer.
 
 Not automated, because this repository's runner has no command for it: `test_driver.minimize_window()` could check that a hidden document holds its toasts
 where a runner supports it.
@@ -199,9 +222,12 @@ The questions about existing subtests that were here are settled: the 20 seconds
 
 **Polyfill gap** (22): script could do it, and the polyfill doesn't.
 
-- showing.html "a toast's default role is status" (listed before), and accessibility.html "an element with no role of its own is a status when it is a toast",
-  "a toast keeps a role of its own" (for the plain toast it compares with), "the default role is only for the toast state", and "a toast with role="none", presentation, or generic is a status": the polyfill leaves the role that the
-  browser gives. It could write a `role` attribute, which the page would see.
+- showing.html "a toast's default role is status" (listed before), and accessibility.html "an element with no role of
+  its own is a status when it is a toast", "a toast keeps a role of its own" (for the plain toast it compares with),
+  "the default role is only for the toast state", and "a toast with role="none", presentation, or generic is a
+  status": the polyfill leaves the role that the browser gives.
+
+  It could write a `role` attribute, which the page would see.
 - modal.html "a dialog doesn't change where a toast is in the document" (listed before): the toast is moved into the dialog, because script can't
   undo the inertness. Leaving it would take an imitation of the modal dialog, with `inert` on the rest of the page. The model lies to the page about `parentNode`.
 - modal.html "no click in a toast light dismisses a dialog, and one outside does", and "a press that begins or ends in a toast doesn't light dismiss a dialog opened with show()": only for a dialog that isn't modal, which toasts aren't moved into. The `closedby` attribute could be
@@ -233,9 +259,13 @@ Both failures listed before this work are polyfill gaps. The polyfill's README h
 
 ## Mutation check
 
-Wrong implementations were made from a reference model: a separate script, outside this repository, that began as a copy of the polyfill and passes all 127 subtests, in a window
-of 1024 × 768 and one of 800 × 600. It looks at every toast in every frame, writes a `role` attribute, and overrides `parentNode` and `source`, which a real page would notice. Each
-row is one tempting mistake. The four files with long waits were run only for mistakes about time, and the others only for the rest.
+Wrong implementations were made from a reference model: a separate script, outside this repository, that began as a
+copy of the polyfill and passes all 127 subtests, in a window of 1024 × 768 and one of 800 × 600.
+
+It looks at every toast in every frame, writes a `role` attribute, and overrides `parentNode` and `source`, which a
+real page would notice. Each row is one tempting mistake.
+
+The four files with long waits were run only for mistakes about time, and the others only for the rest.
 
 | Wrong implementation | Caught by, for example |
 | --- | --- |
@@ -376,16 +406,32 @@ row is one tempting mistake. The four files with long waits were run only for mi
 | When the mouse leaves, the clock goes on from where it was | clock.html "when the mouse leaves the toasts, their clocks start again from the beginning" |
 | Pointing at a menu inside a toast doesn't hold the toasts | clock.html "pointing at a menu inside a toast holds the toasts, wherever the menu is" |
 
-136 wrong implementations, all caught by the tests as they are now. These subtests caught none: "the inert attribute applies to toasts" (modal.html), "a toast inside an auto popover" (popovers.html), "a toast fires beforetoggle and toggle, and a button can hide it" (showing.html), "any HTML element can be a toast" (showing.html), "the popover methods work on a toast as on other popovers" (showing.html). A script on top of the browser's own popovers has those right by
-itself. A native implementation might not.
-One mistake can't be made with a script: a toast painted above a fullscreen element that is inside another toast. Chromium makes everything outside a fullscreen element inert, so the model can't tell.
+136 wrong implementations, all caught by the tests as they are now.
 
-The other way round, five versions of the model that conform and differ from it pass all 127, so the tests don't ask for more than the spec does there: toasts with a padding of 16 by 24 pixels, a shortest time of 10 seconds and one of 18, 1.2 seconds
-a word, and 35 seconds more for a button. A version that adds 10 seconds for a button, or none, fails only controls.optional.html.
+These subtests caught none: "the inert attribute applies to toasts" (modal.html), "a toast inside an auto popover"
+(popovers.html), "a toast fires beforetoggle and toggle, and a button can hide it" (showing.html), "any HTML element
+can be a toast" (showing.html), "the popover methods work on a toast as on other popovers" (showing.html).
+
+A script on top of the browser's own popovers has those right by itself. A native implementation might not. One
+mistake can't be made with a script: a toast painted above a fullscreen element that is inside another toast.
+
+Chromium makes everything outside a fullscreen element inert, so the model can't tell.
+
+The other way round, five versions of the model that conform and differ from it pass all 127, so the tests don't ask
+for more than the spec does there: toasts with a padding of 16 by 24 pixels, a shortest time of 10 seconds and one of
+18, 1.2 seconds a word, and 35 seconds more for a button.
+
+A version that adds 10 seconds for a button, or none, fails only controls.optional.html.
 
 ## Ambiguities
 
 An earlier list of 18 was settled in the spec, which now defines a toast's text, what fits, the corner, the order of the top layer, presses, <kbd>Escape</kbd>, where the focus goes, the roles, changes of digits, what opens inside a toast, and when texts are compared. One is left. It contradicts no test.
 
-1. **What is open in a toast that goes.** When a toast is hidden, a menu or a modal dialog inside it isn't rendered any more, but stays open. A dialog then keeps the page inert, with nothing to close. A toast with a menu open can time
-   out if neither the mouse nor the focus is in it. HTML has the same for a manual popover. Not tested. Recommended: hide the popovers and close the dialogs inside the toast with it, or hold a toast in which one is open.
+1. **What is open in a toast that goes.** When a toast is hidden, a menu or a modal dialog inside it isn't rendered
+   any more, but stays open. A dialog then keeps the page inert, with nothing to close.
+
+   A toast with a menu open can time out if neither the mouse nor the focus is in it. HTML has the same for a manual
+   popover. Not tested.
+
+   Recommended: hide the popovers and close the dialogs inside the toast with it, or hold a toast in which one is
+   open.

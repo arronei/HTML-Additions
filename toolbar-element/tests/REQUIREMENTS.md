@@ -4,10 +4,18 @@ Every testable requirement in [The Toolbar Element](https://arronei.github.io/HT
 check it: definitions, algorithm steps, the IDL, rendering, accessibility, and the notes that follow from them. The introduction, the alternatives, and the open
 issues have no rows.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real mouse and keyboard input, or accessibility queries), **manual** (a person,
-with a page in [manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 100 requirements. **96 covered**, **3 manual**, **0 gaps**, **1 untestable**.
+- **automated** (testharness.js, no input)
+- **testdriver** (real mouse and keyboard input, or accessibility queries)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 100 requirements.
+
+- **96 covered**
+- **3 manual**
+- **0 gaps**
+- **1 untestable**
 
 Before the review there were 70 subtests. Now there are 200, in 11 files. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty. The tests were also run against 66 copies of the polyfill that were each broken in one way, such as keys that go

@@ -1,20 +1,32 @@
 # Linked form controls: requirements and tests
 
-Every testable requirement in the [Linked Form Controls spec](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/),
-section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
-states as plain declaratives: definitions, algorithm steps, and what the notes and examples say follows from them. Rows
-from notes, examples, and the non-normative "Interaction with other features" section are marked as informative: they
-follow from the normative text, or the spec states them as intended behavior.
+Every testable requirement in the [Linked Form Controls
+spec](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keys, clicks, and the
-clipboard, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the
-[native demo](../demo/)).
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions,
+algorithm steps, and what the notes and examples say follows from them.
 
-Summary: 102 requirements. **88 covered** by the automated subtests here, **1 covered in the collector element's
-tests** (LF-14, which needs that proposal), **8 partly** (6 manual only: the user's setting in LF-25, LF-94, and LF-95, autofill in LF-41, dropped and
-autofilled text in a numeric group in LF-44, the accessibility mapping in LF-97; 2 automated in part, LF-33 and LF-34,
-where input methods, drops, spelling corrections, and autofill are manual), **0 gaps**, **0 proxies**, **4 untestable** (authoring requirements, editorial
-integration, a design claim), **1 n/a** (user agents without support).
+Rows from notes, examples, and the non-normative "Interaction with other features" section are marked as informative:
+they follow from the normative text, or the spec states them as intended behavior.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keys, clicks, and the clipboard, run by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 102 requirements.
+
+- **88 covered** by the automated subtests here
+- **1 covered in the collector element's tests** (LF-14, which needs that proposal)
+- **8 partly** (6 manual only: the user's setting in LF-25, LF-94, and LF-95, autofill in LF-41, dropped and
+  autofilled text in a numeric group in LF-44, the accessibility mapping in LF-97; 2 automated in part, LF-33 and
+  LF-34, where input methods, drops, spelling corrections, and autofill are manual)
+- **0 gaps**
+- **0 proxies**
+- **4 untestable** (authoring requirements, editorial integration, a design claim)
+- **1 n/a** (user agents without support)
 
 Before this work the five test files had 52 subtests. 17 of them passed in a stock Chromium, which has no `link`
 attribute at all, because they asserted only that nothing happened. They are listed under "Subtests that pass in a
@@ -28,7 +40,7 @@ that ends in "…" stands for a family of subtests made by a loop; the row says 
 | --- | --- | --- | --- | --- | --- |
 | LF-1 | [#linkable-elements](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-elements) | An `input` whose `type` is in the Text, Search, Telephone, or Password state is a linkable element. That includes no `type`, `type=""`, an unknown `type` (all the Text state), and keywords in any ASCII case. | form-submission.html: "&lt;input …> is linkable: two of them submit one joined entry" (9: no type, `text`, `search`, `tel`, `password`, `TEL`, `PassWord`, `""`, `unknown-type`); link-groups.html: "&lt;input …> is linkable: typing and the arrow keys move through three of them" (7) | automated + testdriver | covered |
 | LF-2 | [#linkable-elements](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-elements) | A `select` without a `multiple` attribute is a linkable element. | form-submission.html: "select elements without multiple are linkable, and contribute their selected option's value"; typing.html: "focus advances from a full control to a select"; select.html: "picking an option from a select's drop-down box moves focus to the next control and selects its contents" | automated + testdriver | covered |
-| LF-3 | [#linkable-elements](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-elements), [#the-link-content-attribute](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-content-attribute) | Nothing else is linkable: every other `input` type, `select multiple`, `textarea`, `button`, `output`, `fieldset`, a contenteditable element, a form-associated custom element. "On any other input or select element, the attribute does not apply and has no effect": such an element is not in the group, and doesn't split it. | form-submission.html: "… is not linkable: it is left out of the group around it" (21), "controls that aren't linkable aren't in a group; hidden controls are", "a form-associated custom element is not linkable, and doesn't stop the controls around it from being joined"; link-groups.html: "… with a link attribute is not in the group: focus moves past it" (10); examples.https.html: "the non-conforming example: a textarea is not in the group, and an empty value names none" | automated + testdriver | covered |
+| LF-3 | [#linkable-elements](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-elements), [#the-link-content-attribute](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-content-attribute) | Nothing else is linkable: every other `input` type, `select multiple`, `textarea`, `button`, `output`, `fieldset`, a contenteditable element, a form-associated custom element.<br><br>"On any other input or select element, the attribute does not apply and has no effect": such an element is not in the group, and doesn't split it. | form-submission.html: "… is not linkable: it is left out of the group around it" (21), "controls that aren't linkable aren't in a group; hidden controls are", "a form-associated custom element is not linkable, and doesn't stop the controls around it from being joined"; link-groups.html: "… with a link attribute is not in the group: focus moves past it" (10); examples.https.html: "the non-conforming example: a textarea is not in the group, and an empty value names none" | automated + testdriver | covered |
 | LF-4 | [#linkable-elements](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#linkable-elements) | Whether an element is linkable follows its `type` and `multiple` attributes as they are now, not as they were when it was inserted. | form-submission.html: "whether a control is linkable follows its type and multiple attributes as they change"; link-groups.html: "groups follow the document as it changes" | automated + testdriver | covered |
 | LF-5 | [#the-link-content-attribute](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-content-attribute) | "If present, the attribute's value must not be the empty string." "The attribute must only be specified on linkable elements." | — (what user agents do with such markup is LF-3 and LF-15) | — | untestable: requirements on authors, for a conformance checker |
 | LF-6 | [#the-link-content-attribute](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#the-link-content-attribute) | "Group names are case-sensitive." | form-submission.html: "an empty link value names no group, values are case-sensitive, and a group of one isn't linked"; link-groups.html: "an empty value, a missing attribute, another case, or another spelling of the value names no shared group" | automated + testdriver | covered |
@@ -47,9 +59,9 @@ that ends in "…" stands for a family of subtests made by a loop; the row says 
 | LF-19 | [#link-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups) | The group is in tree order: not `tabindex` order, not visual order, not the order of insertion. Next and previous linked control are the items after and before. | typing.html: "focus advances in tree order, not in tabindex, visual, or insertion order"; form-submission.html: "linked controls that share a name submit one entry, in tree order, where the first of them is", "the joined value is in tree order, including controls associated by the form attribute"; keyboard-navigation.html: "the arrow keys cross from one control to the next" | automated + testdriver | covered |
 | LF-20 | [#link-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups) | Groups are worked out from the tree as it is: "removing a control leaves the rest of the group linked" (note), and adding, moving, or relinking a control takes effect at once. | link-groups.html: "groups follow the document as it changes"; form-submission.html: "the joined group and the joined value are read when the entry list is constructed" | automated + testdriver | covered |
 | LF-21 | [#link-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups) | A linked control is a linkable element whose group's size is greater than 1: a control alone in its group gets none of the behavior. | typing.html: "a control that is alone in its group doesn't advance or spill over"; form-submission.html: "an empty link value names no group, values are case-sensitive, and a group of one isn't linked"; examples.https.html: "the non-conforming example: a textarea is not in the group, and an empty value names none" | automated + testdriver | covered |
-| LF-22 | [#link-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups) | A linked control is available if it is focusable and, for an `input`, mutable. The next and previous available linked controls skip the others: disabled, read-only, `hidden`, `display: none`, inert, in a disabled fieldset. A control with `tabindex="-1"` is focusable, so it is not skipped. | typing.html: "disabled, read-only, and hidden controls are skipped", "focus advances past inert, unrendered, and fieldset-disabled controls, but not past one with tabindex=-1", "focus stays when no later control in the group is available", "text that spills over skips controls that aren't available, including a disabled select"; keyboard-navigation.html: "the arrow keys and Backspace skip controls that aren't available, but not one with tabindex=-1", "Delete skips controls that aren't available, and does nothing before a select"; paste.https.html: "pasted text skips controls that aren't available"; select.html: "focus advances from select to select, skips unavailable controls, and stays in the group's last control" | testdriver | covered |
+| LF-22 | [#link-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#link-groups) | A linked control is available if it is focusable and, for an `input`, mutable.<br><br>The next and previous available linked controls skip the others: disabled, read-only, `hidden`, `display: none`, inert, in a disabled fieldset.<br><br>A control with `tabindex="-1"` is focusable, so it is not skipped. | typing.html: "disabled, read-only, and hidden controls are skipped", "focus advances past inert, unrendered, and fieldset-disabled controls, but not past one with tabindex=-1", "focus stays when no later control in the group is available", "text that spills over skips controls that aren't available, including a disabled select"; keyboard-navigation.html: "the arrow keys and Backspace skip controls that aren't available, but not one with tabindex=-1", "Delete skips controls that aren't available, and does nothing before a select"; paste.https.html: "pasted text skips controls that aren't available"; select.html: "focus advances from select to select, skips unavailable controls, and stays in the group's last control" | testdriver | covered |
 | LF-23 | [#example-nonconforming](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#example-nonconforming) | The example (informative): a `textarea` with `link` is not in the group, so the input beside it isn't linked; two inputs with `link=""` aren't linked. | examples.https.html: "the non-conforming example: a textarea is not in the group, and an empty value names none" | testdriver | covered |
-| LF-24 | [#user-interaction](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#user-interaction), [#security-privacy](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#security-privacy) | The requirements "apply only to actions the user takes, not to changes made by script": setting `value` on an input, `value` or `selectedIndex` on a select, `setSelectionRange()`, `setRangeText()`, and events that script dispatches move no focus and no text. "Focus moves only in response to the user's own editing actions." | typing.html: "filling a control from script doesn't advance focus", "an input event dispatched by script doesn't advance focus", "a beforeinput event dispatched by script distributes nothing"; keyboard-navigation.html: "key events dispatched by script move nothing and delete nothing"; select.html: "changing a select from script doesn't advance focus", "a change event dispatched by script at a select doesn't advance focus" | automated + testdriver (each first shows that the same action by the user does move focus) | covered |
+| LF-24 | [#user-interaction](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#user-interaction), [#security-privacy](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#security-privacy) | The requirements "apply only to actions the user takes, not to changes made by script": setting `value` on an input, `value` or `selectedIndex` on a select, `setSelectionRange()`, `setRangeText()`, and events that script dispatches move no focus and no text.<br><br>"Focus moves only in response to the user's own editing actions." | typing.html: "filling a control from script doesn't advance focus", "an input event dispatched by script doesn't advance focus", "a beforeinput event dispatched by script distributes nothing"; keyboard-navigation.html: "key events dispatched by script move nothing and delete nothing"; select.html: "changing a select from script doesn't advance focus", "a change event dispatched by script at a select doesn't advance focus" | automated + testdriver (each first shows that the same action by the user does move focus) | covered |
 | LF-25 | [#advancing-focus](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus), [#a11y](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#a11y) | Advance focus, step 1: "If the user has turned off automatic focus advancement, then return." | manual/user-setting-manual.html steps 2 and 4; native demo, "More to check by hand" | manual | partly: manual only. The setting is the user's and has no web-exposed or WebDriver API |
 | LF-26 | [#advancing-focus](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus) | Advance focus, steps 2 to 4: focus moves to the next available linked control; with none, nothing happens. | typing.html: "typing a whole value fills each control in turn", "the last control of a group keeps focus when it fills", "focus stays when no later control in the group is available", "focus advances from a full control to a select", "the typing rows of the spec's distribution example" | testdriver | covered |
 | LF-27 | [#advancing-focus](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#advancing-focus) | Advance focus, step 5: when the next control is an `input`, its whole value is selected, so typing replaces it. | typing.html: "advancing focus selects the next control's contents", "the typing rows of the spec's distribution example"; select.html: "picking an option from a select's drop-down box moves focus to the next control and selects its contents" | testdriver | covered |
@@ -68,12 +80,12 @@ that ends in "…" stands for a family of subtests made by a loop; the row says 
 | LF-40 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Distribute text, steps 1 and 5: with no maximum, or when the text fits, it returns false and "the user agent must insert the text as it normally would". | paste.https.html: "text that fits is pasted normally"; typing.html: "a control with no maxlength never advances or spills over", "a control whose maxlength is not a valid non-negative integer never advances or spills over", "a character typed over a selection in a full control replaces the selection, and nothing spills over" | testdriver | covered |
 | LF-41 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text), [#other-features](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#other-features) | Autofill with a string longer than the control's maximum runs distribute text over the whole value with *move focus* false, "instead of truncating the string": focus stays, and every changed control gets `input` and `change`. | manual/autofill-manual.html steps 1 and 3; native demo, "More to check by hand" | manual | partly: manual only. Script and testdriver can't start autofill |
 | LF-42 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | A group is a numeric link group if it has a linked text control and every linked text control in it has `inputmode` in the Numeric state: any ASCII case, not `decimal` or `tel`, selects don't count, a disabled input does. | paste.https.html: "a group is numeric only when every text control in it has inputmode="numeric"", "a group is numeric by its text controls' inputmode states: any case, selects aside, disabled controls included" | testdriver | covered |
-| LF-43 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Text pasted into a numeric link group first loses "every code point whose Unicode General_Category isn't Decimal_Number (Nd)": digits of any script and plane stay; letters, punctuation, spaces, `²` (No), `Ⅷ` (Nl) go. The filter runs before the text is measured, so text that fits is filtered too. | paste.https.html: "a paste into a numeric group keeps only the digits", "digits of other scripts are kept", "the numeric filter keeps decimal digits of any plane, and drops other kinds of number", "the numeric filter runs before the text is measured against the control", "a paste into a numeric group is filtered even when it fits, and can leave nothing"; examples.https.html: "the card example: a paste fills the four groups and stops at the select, and each name gets its own entry" | testdriver | covered |
+| LF-43 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Text pasted into a numeric link group first loses "every code point whose Unicode General_Category isn't Decimal_Number (Nd)": digits of any script and plane stay; letters, punctuation, spaces, `²` (No), `Ⅷ` (Nl) go.<br><br>The filter runs before the text is measured, so text that fits is filtered too. | paste.https.html: "a paste into a numeric group keeps only the digits", "digits of other scripts are kept", "the numeric filter keeps decimal digits of any plane, and drops other kinds of number", "the numeric filter runs before the text is measured against the control", "a paste into a numeric group is filtered even when it fits, and can leave nothing"; examples.https.html: "the card example: a paste fills the four groups and stops at the select, and each name gets its own entry" | testdriver | covered |
 | LF-44 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | The same filter applies to dropped text and to autofill in a numeric link group. | manual/input-methods-and-drop-manual.html step 3; manual/autofill-manual.html step 2 | manual | partly: manual only. testdriver can't drop text from outside the page or start autofill |
 | LF-45 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | "If nothing is left, nothing is inserted, and no input event fires." | paste.https.html: "a paste into a numeric group is filtered even when it fits, and can leave nothing", "a paste with no digits over a selection in a numeric group changes nothing" | testdriver | covered |
 | LF-46 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | "The beforeinput event still carries the text as it was pasted." | paste.https.html: "beforeinput carries the text as it was pasted" | testdriver | covered |
 | LF-47 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | "Typed text isn't changed." | paste.https.html: "typed text is not filtered in a numeric group" | testdriver | covered |
-| LF-48 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text), [#example-paste-formatted](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#example-paste-formatted) | A group that isn't numeric never filters pasted text: `(555) 123-4567` gives `(55`, `5) `, `123-` (the example). | paste.https.html: "a paste into a group that is not numeric keeps every character", "a group is numeric only when every text control in it has inputmode="numeric"" | testdriver | covered |
+| LF-48 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text), [#example-paste-formatted](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#example-paste-formatted) | A group that isn't numeric never filters pasted text: `(555) 123-4567` gives `(55`, <code>5)&#32;</code>, `123-` (the example). | paste.https.html: "a paste into a group that is not numeric keeps every character", "a group is numeric only when every text control in it has inputmode="numeric"" | testdriver | covered |
 | LF-49 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Steps 10.1 to 10.3 (*room*, *piece*): each control takes as much as it can hold after the insertion point. A control already over its maximum has no room and keeps its value. | paste.https.html: "the pasting rows of the spec's distribution example", "a paste into the middle of a group fills the controls from there on"; typing.html: "typing a whole value fills each control in turn", "a control already over its maximum keeps its value, and typed text goes to the next control" | testdriver | covered |
 | LF-50 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Step 10.1: a later control with no maximum has room for everything that is left, at its start, and nothing in it is replaced. | paste.https.html: "a later control with no maxlength takes everything that is left"; typing.html: "text that spills into a control with no maxlength is inserted at its start, and replaces nothing" | testdriver | covered |
 | LF-51 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Step 10.2: a piece never ends with half of a surrogate pair. | paste.https.html: "surrogate pairs are never split" | testdriver | covered |
@@ -89,11 +101,11 @@ that ends in "…" stands for a family of subtests made by a loop; the row says 
 | LF-61 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Step 12.2: a changed control that is neither the starting control nor the last target gets `change` (bubbling) straight after its `input`, and its user validity is set, so `:user-invalid` can match it. | paste.https.html: "input fires at each changed control in link order; change fires at controls focus skipped over", "the events of a distribution bubble, and fire after focus has moved", "a control that distribution fills without focusing it has its user validity set" | testdriver | covered |
 | LF-62 | [#distributing-text](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#distributing-text) | Note (informative): "The control that ends up focused, and the control the user started in, get their change events in the usual way, when they lose focus." | paste.https.html: "the control the user started in, and the one that ends up focused, get their change events when they lose focus" | testdriver | covered (see Ambiguities 2) |
 | LF-63 | [#example-distribution](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#example-distribution) | The example's table (informative), row by row. | typing.html: "the typing rows of the spec's distribution example"; paste.https.html: "the pasting rows of the spec's distribution example" | testdriver | covered |
-| LF-64 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Backspace with the selection collapsed at the start: focus moves to the previous available linked control, the caret goes to its end, and the deletion is carried out there. With no previous control, nothing happens. Not when the selection isn't collapsed or isn't at the start. | keyboard-navigation.html: "Backspace at the start of a control deletes from the previous one", "Backspace and Delete cross only when the selection is collapsed at the edge of the value", "the arrow keys and Backspace skip controls that aren't available, but not one with tabindex=-1"; typing.html: "the typing rows of the spec's distribution example"; examples.https.html: "the one-time code example: paste fills six boxes, Backspace moves back through them, and a digit can be typed over" | testdriver | covered |
+| LF-64 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Backspace with the selection collapsed at the start: focus moves to the previous available linked control, the caret goes to its end, and the deletion is carried out there.<br><br>With no previous control, nothing happens. Not when the selection isn't collapsed or isn't at the start. | keyboard-navigation.html: "Backspace at the start of a control deletes from the previous one", "Backspace and Delete cross only when the selection is collapsed at the edge of the value", "the arrow keys and Backspace skip controls that aren't available, but not one with tabindex=-1"; typing.html: "the typing rows of the spec's distribution example"; examples.https.html: "the one-time code example: paste fills six boxes, Backspace moves back through them, and a digit can be typed over" | testdriver | covered |
 | LF-65 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | The deletion is made "as if the user had made it there. This includes firing the events such a deletion fires": `beforeinput` and `input` with the request's `inputType` at the previous control; canceling that `beforeinput` keeps the text. | keyboard-navigation.html: "Backspace at the start of a control fires the deletion's beforeinput and input at the previous control" | testdriver | covered |
 | LF-66 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | It deletes "as much text as the platform's conventions say (for example, one grapheme cluster for Backspace, and one word for a word deletion)". | keyboard-navigation.html: "Backspace deletes from the previous control what it deletes in a plain field: …" (4: a letter with a combining accent, an emoji made of several code points, two flags, a surrogate pair), "word Backspace deletes from the previous control what it deletes in a plain field: …" (4: two words, leading spaces, punctuation, an apostrophe inside a word), "word deletion crosses from one control to the next" | testdriver (each compares with the same key in a plain field of the same browser) | covered |
 | LF-67 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Backspace when the previous control is empty: focus moves back and there is nothing to delete. Backspace into a `select`: focus moves, the selected option doesn't change (note). | keyboard-navigation.html: "Backspace at the start of a control moves focus back when the previous control is empty", "arrow keys never move into or out of a select"; examples.https.html: "the one-time code example: paste fills six boxes, Backspace moves back through them, and a digit can be typed over" | testdriver | covered (see Ambiguities 3) |
-| LF-68 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Delete with the selection collapsed at the end: steps 1 and 2. With no next available control, a next control that is a `select`, or an empty one, nothing happens: Delete "reaches the next field only". Not when the selection isn't collapsed or the caret isn't at the end. | keyboard-navigation.html: "Delete at the end of a control deletes from the next one", "Backspace and Delete cross only when the selection is collapsed at the edge of the value", "Delete skips controls that aren't available, and does nothing before a select" | testdriver | covered |
+| LF-68 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Delete with the selection collapsed at the end: steps 1 and 2.<br><br>With no next available control, a next control that is a `select`, or an empty one, nothing happens: Delete "reaches the next field only".<br><br>Not when the selection isn't collapsed or the caret isn't at the end. | keyboard-navigation.html: "Delete at the end of a control deletes from the next one", "Backspace and Delete cross only when the selection is collapsed at the edge of the value", "Delete skips controls that aren't available, and does nothing before a select" | testdriver | covered |
 | LF-69 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Delete, step 3: the range is what the request would delete at the start of the next control by the platform's conventions: a grapheme cluster, or a word for a word deletion. | keyboard-navigation.html: "Delete removes from the next control what it removes in a plain field: …" (4), "word Delete removes from the next control what it removes in a plain field: …" (4), "word deletion crosses from one control to the next" | testdriver (compared with a plain field) | covered |
 | LF-70 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Delete, steps 4, 5, and 7: `beforeinput` (cancelable) and `input` fire at the next control, as `InputEvent`s that bubble and are composed, with the request's `inputType`; canceling `beforeinput` stops the deletion. Fired by the user agent, they are trusted. | keyboard-navigation.html: "Delete at the end of a control fires beforeinput and input at the next control", "the events Delete fires at the next control are InputEvents that bubble, are composed, and carry the request's inputType", "the events Delete fires at the next control are trusted" | testdriver | covered |
 | LF-71 | [#moving-between-controls](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#moving-between-controls) | Delete, step 6: the removal is "a change by the user: it sets next's dirty value flag, and it can be undone." | keyboard-navigation.html: "Delete at the end of a control sets the next control's dirty value flag", "the deletion Delete makes in the next control can be undone there" | testdriver | covered |
@@ -109,9 +121,9 @@ that ends in "…" stands for a family of subtests made by a loop; the row says 
 | LF-81 | [#joined-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups) | A joined group holds the members of the link group whose `name` is identical to the control's: another case or a trailing space is another name; members with other names, or none, don't split it; each name gets its own entry. | form-submission.html: "names are compared exactly: another case or a trailing space is another name", "linked controls with different names submit one entry for each name", "members with other names, or none, don't split a joined group" | automated | covered |
 | LF-82 | [#joined-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups) | Members have the control's form owner, which is not null. | form-submission.html: "a group only holds controls with the same form owner", "the joined value is in tree order, including controls associated by the form attribute" | automated | covered |
 | LF-83 | [#joined-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups) | Disabled members and members with a `datalist` ancestor are left out, and don't split the group. Read-only, `hidden`, and inert members are joined. | form-submission.html: "disabled members, and members in a datalist, contribute nothing", "the joined entry goes where the first member that isn't disabled is, and read-only, hidden, and inert members are joined", "controls that aren't linkable aren't in a group; hidden controls are" | automated | covered |
-| LF-84 | [#joined-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups) | The joined value is the members' values, concatenated in order with nothing between them; a `select` gives the values of its selected options that aren't disabled (an option's text when it has no `value`). A member with an empty value is still a member: a partly filled group submits one entry, and an empty group one entry with the empty string. It is read when the entry list is constructed. | form-submission.html: "linked controls that share a name submit one entry, in tree order, where the first of them is", "select elements without multiple are linkable, and contribute their selected option's value", "a select contributes only its selected options that are not disabled", "the joined group and the joined value are read when the entry list is constructed", "members with an empty value are joined too: a partly filled group, and an empty one, each submit one entry" | automated | covered |
+| LF-84 | [#joined-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups) | The joined value is the members' values, concatenated in order with nothing between them; a `select` gives the values of its selected options that aren't disabled (an option's text when it has no `value`).<br><br>A member with an empty value is still a member: a partly filled group submits one entry, and an empty group one entry with the empty string. It is read when the entry list is constructed. | form-submission.html: "linked controls that share a name submit one entry, in tree order, where the first of them is", "select elements without multiple are linkable, and contribute their selected option's value", "a select contributes only its selected options that are not disabled", "the joined group and the joined value are read when the entry list is constructed", "members with an empty value are joined too: a partly filled group, and an empty one, each submit one entry" | automated | covered |
 | LF-85 | [#joined-groups](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#joined-groups) | Note: "Controls that share a name without being linked … still submit separate entries." | form-submission.html: "controls that share a name without being in one link group still submit separate entries", "an empty link value names no group, values are case-sensitive, and a group of one isn't linked" | automated | covered |
-| LF-86 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list) | For a linked control whose joined group's size is greater than 1: the first member appends one entry with the joined value, where its own entry would have been; later members are skipped. The first member is the first that is in the joined group (not disabled), also when it is a `select` with no selected option. | form-submission.html: "linked controls that share a name submit one entry, in tree order, where the first of them is", "the joined entry goes where the first member that isn't disabled is, and read-only, hidden, and inert members are joined", "the joined entry goes where the group's first member is, also when that member is a select with no selected option" | automated | covered |
+| LF-86 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list) | For a linked control whose joined group's size is greater than 1: the first member appends one entry with the joined value, where its own entry would have been; later members are skipped.<br><br>The first member is the first that is in the joined group (not disabled), also when it is a `select` with no selected option. | form-submission.html: "linked controls that share a name submit one entry, in tree order, where the first of them is", "the joined entry goes where the first member that isn't disabled is, and read-only, hidden, and inert members are joined", "the joined entry goes where the group's first member is, also when that member is a select with no selected option" | automated | covered |
 | LF-87 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list) | The steps before the inserted one are unchanged: a control with no name or an empty name submits nothing, a form-associated custom element runs its own steps, and a submit button, which isn't linkable, keeps its own entry also when it shares the group's name. | form-submission.html: "names are compared exactly: another case or a trailing space is another name", "a form-associated custom element is not linkable, and doesn't stop the controls around it from being joined", "a submitter that shares its name with a joined group keeps its own entry" | automated | covered |
 | LF-88 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list) | The `dirname` step runs for the first member only: one `dirname` entry, with the first member's name for it and its directionality; a `dirname` on a later member adds nothing. | form-submission.html: "a joined group submits one dirname entry, from its first member", "the dirname entry has the first member's direction, and a later member's dirname adds nothing" | automated | covered |
 | LF-89 | [#patch-construct-the-entry-list](https://arronei.github.io/HTML-Additions/linked-form-controls/spec/#patch-construct-the-entry-list) | Note: `FormData`'s constructor, the `formdata` event, and a real submission (`requestSubmit()`, `submit()`, a submit button) all get the joined entry. | form-submission.html: "the formdata event sees the joined value", "a real submission sends the joined entry: the spec's telephone example", "a real submission sends the joined entries of the spec's country code and card examples"; examples.https.html: "the introduction's telephone example: type 5551234567 and submit one entry" | automated + testdriver (the submissions navigate an iframe and read its query) | covered |
@@ -144,9 +156,12 @@ passed in stock Chromium. Now one passes (1 of 211), and it is the one listed:
 | idl.html: "no interface other than HTMLInputElement and HTMLSelectElement gains a link attribute, and body.link is unchanged" | Guard (new). A browser without the feature has no `link` on those interfaces either, and `document.body.link` is HTML's obsolete link color. An implementation that put `link` on `HTMLElement`, or that broke `body.link`, fails it. |
 
 The 17 that used to pass asserted only that something didn't happen: focus didn't move, text didn't spill over, a
-value wasn't joined. In a browser with no `link` attribute, nothing ever happens. Each now first shows, in the same
-subtest, that the feature is working (a positive precondition), so it fails without the feature. They are listed in
-the next section. Every new subtest about something that must not happen is built the same way.
+value wasn't joined. In a browser with no `link` attribute, nothing ever happens.
+
+Each now first shows, in the same subtest, that the feature is working (a positive precondition), so it fails without
+the feature. They are listed in the next section.
+
+Every new subtest about something that must not happen is built the same way.
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -155,19 +170,21 @@ removed. `paste.https.html` was already an `.https` file, and every subtest that
 new `examples.https.html`; their `paste()` helper first asserts `isSecureContext`.
 
 One change loosens an expectation, because the old one contradicted the spec (the first row). The others make a
-subtest stricter: 17 subtests that passed in a stock browser got a positive precondition. In three of them the
-fixture grew to make room for it (a joined pair, or a second group), and in two of those the expected entry list grew
-with it; the old expectations are all still asserted.
+subtest stricter: 17 subtests that passed in a stock browser got a positive precondition.
+
+In three of them the fixture grew to make room for it (a joined pair, or a second group), and in two of those the
+expected entry list grew with it; the old expectations are all still asserted.
 
 Every assertion message was also rewritten to say what the spec expects and which section says so, each file got
 `<link rel=help>` for the sections it tests, and the shared [resources/helpers.js](resources/helpers.js) replaced each
-file's own copies of `fixture()`, `press()`, `type()`, `paste()`, and the key constants. The shared `press()`,
-`type()`, and `paste()` wait two tasks after the input, so queued events and the queued check for automatic advance
-have run before a subtest asserts.
+file's own copies of `fixture()`, `press()`, `type()`, `paste()`, and the key constants.
+
+The shared `press()`, `type()`, and `paste()` wait two tasks after the input, so queued events and the queued check
+for automatic advance have run before a subtest asserts.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
-| paste.https.html: "input fires at each changed control in link order; change fires at controls focus skipped over" | Expected the event log to be exactly `input a`, `input b`, `change b`, `input c`: no `change` at `a`, the control the paste started in. | The same order, with `change a` left out of the comparison. Whether `a` gets its `change` is checked by the new "the control the user started in, and the one that ends up focused, get their change events when they lose focus". | Wrong per spec. The note in #distributing-text says the control the user started in gets its `change` event "in the usual way, when [it loses] focus", and it loses focus in step 11, before the queued `input` events fire. An implementation that follows the note logs `change a` first and failed the old assertion. |
+| paste.https.html: "input fires at each changed control in link order; change fires at controls focus skipped over" | Expected the event log to be exactly `input a`, `input b`, `change b`, `input c`: no `change` at `a`, the control the paste started in. | The same order, with `change a` left out of the comparison. Whether `a` gets its `change` is checked by the new "the control the user started in, and the one that ends up focused, get their change events when they lose focus". | Wrong per spec.<br><br>The note in #distributing-text says the control the user started in gets its `change` event "in the usual way, when [it loses] focus", and it loses focus in step 11, before the queued `input` events fire.<br><br>An implementation that follows the note logs `change a` first and failed the old assertion. |
 | form-submission.html: "an empty link value names no group, values are case-sensitive, and a group of one isn't linked" | Five controls, none of them joined; expected `e=1`, `e=2`, `c=1`, `c=2`, `one=S`. | The form starts with a pair that is joined (`j`), asserted first; the expected list is the old one with `j=12` in front. | Vacuous on stock: nothing is joined there. #link-groups, #the-link-content-attribute. |
 | form-submission.html: "a control in another tree is not in the group" | One control in the document and one in a shadow tree; expected `x=1` only. | The form also has a joined pair (`y`), asserted first; expected `x=1`, `y=34`. | Vacuous on stock. #link-groups. |
 | form-submission.html: "each linked control is validated on its own" | Checked `validity` of two linked controls. | First asserts that the two submit one joined entry. | Vacuous on stock: controls are always validated on their own there. #other-features. |
@@ -190,11 +207,12 @@ have run before a subtest asserts.
 ## Polyfill differences found by the subtests
 
 `node tools/run-tests.mjs --polyfill linked-form-controls` runs the same files with the polyfill loaded.
-`polyfill/expected-failures.json` was written by `--update-expectations`; before this work there was none, because
-all 52 subtests passed. Now 192 of 211 pass and 19 are expected failures. Each is a way the polyfill differs from the
-spec, labelled **limit of script** (impossible in JavaScript), **polyfill gap** (possible, not done), or **polyfill
-bug** (wrong). The polyfill's JavaScript wasn't changed. The [polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec)
-lists the same differences.
+`polyfill/expected-failures.json` was written by `--update-expectations`; before this work there was none, because all
+52 subtests passed. Now 192 of 211 pass and 19 are expected failures.
+
+Each is a way the polyfill differs from the spec, labelled **limit of script** (impossible in JavaScript), **polyfill
+gap** (possible, not done), or **polyfill bug** (wrong). The polyfill's JavaScript wasn't changed. The [polyfill
+README](../polyfill/#where-the-polyfill-differs-from-the-spec) lists the same differences.
 
 Limit of script (3):
 
@@ -209,16 +227,25 @@ Polyfill gap (10):
 
 - keyboard-navigation.html: "keydown fires at the control where the key was pressed, before focus moves". The polyfill
   moves focus inside its own `keydown` listener on `document`, so listeners that run after it see focus already moved.
+
   It could act after the dispatch instead: at the edge of a value the key's own default action does nothing, so the
   polyfill can note the key and the selection in its listener, and move focus in a task queued from it, once
-  `defaultPrevented` is final. (The independent review tried this, and a listener on `window`, in a scratch copy: each
-  passes this subtest and breaks no other. Acting a task later can race with a very fast next key, which is the cost.)
+  `defaultPrevented` is final.
+
+  (The independent review tried this, and a listener on `window`, in a scratch copy: each passes this subtest and
+  breaks no other. Acting a task later can race with a very fast next key, which is the cost.)
 - keyboard-navigation.html: "word Delete removes from the next control what it removes in a plain field: an apostrophe
-  inside a word". The polyfill approximates a word as white space and then letters, digits, and underscores, and stops
-  at the apostrophe. It could ask the browser instead: `Selection.modify('extend', 'forward', 'word')` on a scratch
-  text node gives the editing engine's own word boundary without moving focus, and `Intl.Segmenter` with word
-  granularity keeps "can't" whole. (The review tried both in a scratch copy: each passes all four word Delete subtests
-  in Chromium on Linux.) Whether either matches the conventions of every operating system is untested.
+  inside a word".
+
+  The polyfill approximates a word as white space and then letters, digits, and underscores, and stops at the
+  apostrophe.
+
+  It could ask the browser instead: `Selection.modify('extend', 'forward', 'word')` on a scratch text node gives the
+  editing engine's own word boundary without moving focus, and `Intl.Segmenter` with word granularity keeps "can't"
+  whole.
+
+  (The review tried both in a scratch copy: each passes all four word Delete subtests in Chromium on Linux.) Whether
+  either matches the conventions of every operating system is untested.
 
 - form-submission.html: "a form-associated custom element is not linkable, and doesn't stop the controls around it
   from being joined". The polyfill leaves a form with a form-associated custom element unjoined, because it can't tell
@@ -247,8 +274,10 @@ Polyfill bug (6):
   first member that is a select with nothing selected moves the entry back.
 - keyboard-navigation.html: "key events dispatched by script move nothing and delete nothing", typing.html: "an input
   event dispatched by script doesn't advance focus", "a beforeinput event dispatched by script distributes nothing",
-  and select.html: "a change event dispatched by script at a select doesn't advance focus". The polyfill's listeners
-  don't check `isTrusted`, so events that script dispatches move focus and text as the user's do.
+  and select.html: "a change event dispatched by script at a select doesn't advance focus".
+
+  The polyfill's listeners don't check `isTrusted`, so events that script dispatches move focus and text as the user's
+  do.
 - paste.https.html: "pasted line breaks are handled as in a plain field before the text is distributed". The polyfill
   removes line breaks from the pasted text; Chromium turns them into spaces in a plain field.
 
@@ -259,12 +288,15 @@ automated subtest; the manual pages cover it.
 
 Each mutant is a copy of the polyfill with one plausible mistake, swapped in for the real file while the tests ran and
 then restored (checked with `cmp`). A mutant is caught when at least one subtest fails that passes with the real
-polyfill. All 74 mutants are caught. Two were
-missed at first, 66 (Backspace crosses with a selection that starts at 0 but isn't collapsed) and 72 (Delete acts on
-the next control when the caret isn't at the end): no subtest pressed Backspace or Delete with such a selection or
-caret in a linked control. The new keyboard-navigation.html subtest "Backspace and Delete cross only when the selection
-is collapsed at the edge of the value" catches both. Some mutants are designs that the spec's "Alternate proposals"
-section weighed and turned down (25, 32, 33, 38), and 26 is one of its open issues.
+polyfill. All 74 mutants are caught.
+
+Two were missed at first, 66 (Backspace crosses with a selection that starts at 0 but isn't collapsed) and 72 (Delete
+acts on the next control when the caret isn't at the end): no subtest pressed Backspace or Delete with such a
+selection or caret in a linked control.
+
+The new keyboard-navigation.html subtest "Backspace and Delete cross only when the selection is collapsed at the edge
+of the value" catches both. Some mutants are designs that the spec's "Alternate proposals" section weighed and turned
+down (25, 32, 33, 38), and 26 is one of its open issues.
 
 | # | Mutant: what the broken implementation does | Caught by |
 | --- | --- | --- |
@@ -368,36 +400,52 @@ Listed for the editor; the spec is unchanged.
 
 1. **Does a distribution that fills the last target lead to an advance?** "Whenever the user agent queues a task to
    fire an input event … because the user inserted text into it, it must then queue … check for automatic advance for
-   control." Read literally that is the control the user typed in, which has usually lost focus by then, so nothing
-   happens. But if the same rule is meant for every control that distribute text fires `input` at, then a paste that
-   exactly fills the first two boxes of three would move focus on to the third box, with its contents selected,
-   instead of leaving the caret at the end of the second. The polyfill advances. The tests don't assert either way
-   (they avoid the case); the spec should say which. One case is asserted, because both readings agree on it: when
-   the control the user typed in is itself the last target and ends up full with the caret at its end (typing over
-   the last character of a full control), focus advances (typing.html, "a character typed inside a full control
-   replaces the character after the caret, and focus advances once the caret reaches the end"). If a distribution is
-   meant never to be followed by an advance, the spec needs a sentence that says so, and that assertion changes.
+   control."
+
+   Read literally that is the control the user typed in, which has usually lost focus by then, so nothing happens.
+
+   But if the same rule is meant for every control that distribute text fires `input` at, then a paste that exactly
+   fills the first two boxes of three would move focus on to the third box, with its contents selected, instead of
+   leaving the caret at the end of the second. The polyfill advances.
+
+   The tests don't assert either way (they avoid the case); the spec should say which.
+
+   One case is asserted, because both readings agree on it: when the control the user typed in is itself the last
+   target and ends up full with the caret at its end (typing over the last character of a full control), focus
+   advances (typing.html, "a character typed inside a full control replaces the character after the caret, and focus
+   advances once the caret reaches the end").
+
+   If a distribution is meant never to be followed by an advance, the spec needs a sentence that says so, and that
+   assertion changes.
 2. **`change` at the starting control and at the last target.** The note says both get `change` "in the usual way,
    when they lose focus". For the starting control that happens inside step 11, so its `change` fires before its own
-   queued `input` event, which is the reverse of the usual order. For the last target, HTML fires `change` on blur
-   only when the value changed while the control had focus, and distribute text changes it in step 10, before focus
-   arrives in step 11; so an implementation has to do something extra to make the note true. LF-62's subtest follows
-   the note. If the order matters, step 12 should say it. Until then no subtest asserts where the starting control's
-   `change` comes in relation to the `input` events: paste.https.html's "input fires at each changed control in link
-   order; change fires at controls focus skipped over" leaves it out of its comparison, so an implementation that
-   fires it after the control's `input` event passes.
+   queued `input` event, which is the reverse of the usual order.
+
+   For the last target, HTML fires `change` on blur only when the value changed while the control had focus, and
+   distribute text changes it in step 10, before focus arrives in step 11; so an implementation has to do something
+   extra to make the note true. LF-62's subtest follows the note. If the order matters, step 12 should say it.
+
+   Until then no subtest asserts where the starting control's `change` comes in relation to the `input` events:
+   paste.https.html's "input fires at each changed control in link order; change fires at controls focus skipped over"
+   leaves it out of its comparison, so an implementation that fires it after the control's `input` event passes.
 3. **Backspace into an empty previous control.** "Carry out the user's deletion request in previous, as if the user
-   had made it there." If the user had pressed Backspace in an empty linked control, at its start, the request would
-   move on to the control before that. The tests accept both: focus in the previous control, or one further back
-   (the one-time code example reads as one box per press, and the polyfill does that).
+   had made it there."
+
+   If the user had pressed Backspace in an empty linked control, at its start, the request would move on to the
+   control before that.
+
+   The tests accept both: focus in the previous control, or one further back (the one-time code example reads as one
+   box per press, and the polyfill does that).
 4. **"The request was not canceled."** Only the note names `keydown`. Chromium also fires `beforeinput` at the control
    for Backspace and Delete at an edge. The spec doesn't say whether that event fires here, or whether canceling it
    stops the move. Not tested.
-5. **The `input` event of a distribution** is "fire an event named input" with no interface, so a plain `Event`:
-   no `inputType`, no `data`. Delete's events use `InputEvent`. A page that reads `event.inputType` in an `input`
-   listener gets `undefined` for distributed text. Also, no `beforeinput` fires at the later controls, so a page can't
-   cancel the part of a distribution that lands in them. The tests check only what is stated (bubbles, composed,
-   order).
+5. **The `input` event of a distribution** is "fire an event named input" with no interface, so a plain `Event`: no
+   `inputType`, no `data`. Delete's events use `InputEvent`.
+
+   A page that reads `event.inputType` in an `input` listener gets `undefined` for distributed text. Also, no
+   `beforeinput` fires at the later controls, so a page can't cancel the part of a distribution that lands in them.
+
+   The tests check only what is stated (bubbles, composed, order).
 6. **What "the user inserted text" covers.** Undo, redo, and `document.execCommand('insertText')` change the value
    and fire `input`. The list ("typing, committing a composition, pasting, dropping, accepting a replacement
    suggestion") doesn't include them, and "not to changes made by script" suggests `execCommand` is out. Not tested.
@@ -418,10 +466,12 @@ Listed for the editor; the spec is unchanged.
 13. **Autofill and focus advance.** Autofill "is not inserting text", so a one-time code autofilled into the first box
     leaves focus there with every box filled. Probably intended; the example could say so.
 14. **"Focusable" and `visibility: hidden`.** Available means focusable, and HTML's definition of a focusable area
-    asks that the element is being rendered, which a `visibility: hidden` control is. Browsers don't focus such a
-    control, and the subtests ("disabled, read-only, and hidden controls are skipped", which existed before, and the
-    new ones on unavailable controls) expect it to be skipped. The spec's note ("a disabled, read-only, or hidden
-    piece") could name it.
+    asks that the element is being rendered, which a `visibility: hidden` control is.
+
+    Browsers don't focus such a control, and the subtests ("disabled, read-only, and hidden controls are skipped",
+    which existed before, and the new ones on unavailable controls) expect it to be skipped.
+
+    The spec's note ("a disabled, read-only, or hidden piece") could name it.
 15. **The selection after a paste that is filtered to nothing** (see 8). The subtest also expects the selection to stay
     as it was. "Nothing is inserted" doesn't say so in as many words.
 16. **Numeric groups and selects.** A group of a select and text controls is numeric by its text controls alone, and

@@ -1,30 +1,46 @@
 # The enabledby attribute: requirements and tests
 
-Every testable requirement in the [Enabledby Attribute spec](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/), section by section, with the subtests that check
-it. It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions,
-algorithm steps, the IDL, the user agent style sheet, focus, the accessibility mappings, and the notes that follow from
-them. Rows from the non-normative "Interaction with other features" section are marked as derived: they follow from the
-normative text and HTML, and the spec states them as intended behavior. Statements in open issues are tested only where
-they describe the current text.
+Every testable requirement in the [Enabledby Attribute
+spec](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js mouse, keyboard, or
-accessibility queries, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the
-[native demo](../demo/)).
+It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions,
+algorithm steps, the IDL, the user agent style sheet, focus, the accessibility mappings, and the notes that follow
+from them.
 
-Summary: 72 requirements. **60 covered**, **2 proxy** (the accessibility tree is checked through an accessible name, and
-"not counting the condition this specification adds" only shows as cycles terminating), **3 partly** (the exposed
-disabled state, the controls relation, and autofill have no web-exposed or WebDriver API, so they are manual), **0 gaps**, **7 untestable** (authoring requirements, a server
-requirement, rationale, an optional console message, and editorial integration into the HTML Standard). The intro's "User agents
-that don't support this specification ignore the attribute" describes browsers without the feature and isn't a row.
-The "For later" section isn't part of the specification, so it has no rows; of the alternate proposals, only the
-sentences that state what this specification does have one (EB-71, EB-72).
+Rows from the non-normative "Interaction with other features" section are marked as derived: they follow from the
+normative text and HTML, and the spec states them as intended behavior. Statements in open issues are tested only
+where they describe the current text.
 
-Before this work the tests had 29 subtests, 3 of which passed in a browser without the feature (see
-[Subtests that pass in a browser without the feature](#subtests-that-pass-in-a-browser-without-the-feature)). The
-first pass left 94. The spec then gained the `dormantchange` event (and moved most of its open issues into "Alternate
-proposals" and "For later"), with events.html and its first 6 subtests; the pass after that change checked every row
-against the new text and added 22 subtests (see [After the dormantchange event](#after-the-dormantchange-event)). Now
-there are 126, and only 1, a deliberate guard, passes without the feature.
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js mouse, keyboard, or accessibility queries, run by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 72 requirements.
+
+- **60 covered**
+- **2 proxy** (the accessibility tree is checked through an accessible name, and "not counting the condition this
+  specification adds" only shows as cycles terminating)
+- **3 partly** (the exposed disabled state, the controls relation, and autofill have no web-exposed or WebDriver API,
+  so they are manual)
+- **0 gaps**
+- **7 untestable** (authoring requirements, a server requirement, rationale, an optional console message, and
+  editorial integration into the HTML Standard)
+
+The intro's "User agents that don't support this specification ignore the attribute" describes browsers without the
+feature and isn't a row. The "For later" section isn't part of the specification, so it has no rows; of the alternate
+proposals, only the sentences that state what this specification does have one (EB-71, EB-72).
+
+Before this work the tests had 29 subtests, 3 of which passed in a browser without the feature (see [Subtests that
+pass in a browser without the feature](#subtests-that-pass-in-a-browser-without-the-feature)). The first pass left 94.
+
+The spec then gained the `dormantchange` event (and moved most of its open issues into "Alternate proposals" and "For
+later"), with events.html and its first 6 subtests; the pass after that change checked every row against the new text
+and added 22 subtests (see [After the dormantchange event](#after-the-dormantchange-event)).
+
+Now there are 126, and only 1, a deliberate guard, passes without the feature.
 
 IDs stay as they were given: rows EB-59 to EB-72 were added after the spec change, and sit beside the section they
 belong to.
@@ -58,10 +74,10 @@ Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passe
 | EB-22 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements) | "is on" step 4: a checkbox or radio button is on by its checkedness: not its value, its `checked` attribute, or indeterminate; the `type` keyword in any case. | conditions.html: "a checkbox is on when it is checked", "a checkbox is on by its checkedness: not its value, its checked attribute, or its indeterminate state", "a radio button is on when it is checked" | automated | covered |
 | EB-23 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements) | "is on" step 5: an option is on by its selectedness: selected by default, by script, in a select multiple, not by the `selected` attribute. | conditions.html: "an option is on when it is selected, and a select when its value is not empty", "an option is on by its selectedness, also when selected by default or in a select multiple", "an option outside a select is on by its own selectedness" | automated | covered |
 | EB-24 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements) | "is on" step 6: an input, select, or textarea is on when its `value` IDL attribute isn't "": the sanitized value (email " ", number "abc" are ""), whitespace counts, the default value counts, read-only counts, a select's value is its first selected option's, wherever that option is, and an option without a value attribute has its text as its value. | conditions.html: "other inputs, and textareas, are on when their value is not empty", "a value is read through the value IDL attribute: after sanitization, and whitespace counts", "a select is on when its value, the first selected option's value, is not empty", "a select is on by its value wherever the selected option is, and an option's value defaults to its text" | automated | covered |
-| EB-25 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements), [#other-features](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features), [#open-issues](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#open-issues) | Derived (Typing): "A condition on a text control's value is worked out as the user types, so a dependent element appears at the first character and goes when the control is emptied." A number control with input it can't parse has an empty value, "so it reads as off" (the open issue states the current behavior). | user-input.html: "typing in the controlling field turns the dependent element on at the first character, and off when it is emptied", "a number field with input it can't parse is off until it holds a number" | testdriver | covered |
-| EB-26 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements) | "is on" step 7: every other element is off, whatever value it has (div, an open details, button, output, form-associated custom element, data, progress, meter, li, SVG). "For later" says the same of today's text: "Only form controls and option elements can be on." | conditions.html: "other controlling elements are off, and a missing controlling element makes the element dormant", "elements other than inputs, selects, textareas, and options are off, even with a value" | automated | covered |
+| EB-25 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements), [#other-features](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features), [#open-issues](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#open-issues) | Derived (Typing): "A condition on a text control's value is worked out as the user types, so a dependent element appears at the first character and goes when the control is emptied."<br><br>A number control with input it can't parse has an empty value, "so it reads as off" (the open issue states the current behavior). | user-input.html: "typing in the controlling field turns the dependent element on at the first character, and off when it is emptied", "a number field with input it can't parse is off until it holds a number" | testdriver | covered |
+| EB-26 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements) | "is on" step 7: every other element is off, whatever value it has (div, an open details, button, output, form-associated custom element, data, progress, meter, li, SVG).<br><br>"For later" says the same of today's text: "Only form controls and option elements can be on." | conditions.html: "other controlling elements are off, and a missing controlling element makes the element dormant", "elements other than inputs, selects, textareas, and options are off, even with a value" | automated | covered |
 | EB-27 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements) | Note: range and color inputs are always on; button inputs are on when their value isn't empty; `<button>` elements are always off. | conditions.html: "range and color inputs are always on, button inputs are on by their value, and button elements are always off" | automated | covered |
-| EB-28 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements), [#open-issues](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#open-issues) | "in a dormant subtree": any DOM inclusive ancestor is dormant. It follows the DOM tree, not the flat tree: a control in a dormant host's shadow tree, or slotted into a dormant element in a shadow tree, isn't disabled (though not rendered), so a checked checkbox there is on. | forms.html: "form controls in a dormant subtree are disabled, including in the first legend, without the disabled attribute"; trees.html: "disabling follows the DOM tree, not the flat tree: shadow-tree and slotted controls of a dormant element stay enabled, but aren't rendered", "a controlling element in a dormant host's shadow tree stays on" | automated | covered (see ambiguity 7) |
+| EB-28 | [#dormant-elements](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#dormant-elements), [#open-issues](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#open-issues) | "in a dormant subtree": any DOM inclusive ancestor is dormant.<br><br>It follows the DOM tree, not the flat tree: a control in a dormant host's shadow tree, or slotted into a dormant element in a shadow tree, isn't disabled (though not rendered), so a checked checkbox there is on. | forms.html: "form controls in a dormant subtree are disabled, including in the first legend, without the disabled attribute"; trees.html: "disabling follows the DOM tree, not the flat tree: shadow-tree and slotted controls of a dormant element stay enabled, but aren't rendered", "a controlling element in a dormant host's shadow tree stays on" | automated | covered (see ambiguity 7) |
 | EB-29 | [#patch-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled) | A button, input, select, textarea, or form-associated custom element in a dormant subtree is disabled, including in a fieldset's first legend and through nested fieldsets; `formDisabledCallback` is called. | forms.html: "form controls in a dormant subtree are disabled, including in the first legend, without the disabled attribute", "only form controls and fieldsets in a dormant subtree are disabled: not other elements, or the dormant element itself if it is neither", "a form-associated custom element in a dormant subtree is disabled", "formDisabledCallback is called when a form-associated custom element enters and leaves a dormant subtree"; live-updates.html: every subtest | automated | covered |
 | EB-30 | [#patch-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled) | A fieldset in a dormant subtree is a disabled fieldset. | forms.html: "form controls in a dormant subtree are disabled, including in the first legend, without the disabled attribute" (#address), "only form controls and fieldsets in a dormant subtree are disabled: …" (#inner) | automated | covered |
 | EB-31 | [#patch-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled) | Derived: only those are disabled: a dormant `p`, `label`, or `div`, and a link in a dormant subtree, don't match `:disabled` (#alt-pseudo-class: ":disabled doesn't apply to a <p>"). | forms.html: "only form controls and fieldsets in a dormant subtree are disabled: not other elements, or the dormant element itself if it is neither" | automated | covered (options not tested, see ambiguity 2) |
@@ -73,7 +89,7 @@ Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passe
 | EB-37 | [#patch-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#patch-disabled), [#example-intro](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-intro) | "Values are kept. When the element stops being dormant, its controls come back with whatever the user entered." | forms.html: "dormant form controls are barred from constraint validation, and keep their values"; user-input.html: "what the user typed is kept while the section is dormant, and comes back" | automated, testdriver | covered |
 | EB-38 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | `:dormant` "must match any element that is dormant", and is a valid selector (in `CSS.supports()`, `matches()`, `querySelectorAll()`, `closest()`, and style sheets). | forms.html: ":dormant is a valid selector"; rendering.html: ":dormant matches every dormant element, and only those", ":dormant works in style sheets, as in the spec's examples" | automated | covered |
 | EB-39 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | "It matches only the element that has the enabledby attribute, not its descendants." | conditions.html: "a checkbox is on when it is checked"; rendering.html: ":dormant matches every dormant element, and only those"; native demo: ":dormant matches the element with the attribute, not its descendants" | automated | covered |
-| EB-40 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | The user agent rule `:dormant { display: none; }` hides a dormant element of any kind: no box. That includes an open popover or dialog, whatever the user agent's own rules for those; it stays open, and no toggle or close event fires (#other-features). That a hidden modal dialog keeps the page inert and closes with Escape is HTML's own behavior, and isn't tested. | forms.html: "the user agent style sheet hides dormant elements"; rendering.html: "the user agent rule hides a dormant element of any kind, and it has no box", "an open … that becomes dormant is hidden, and stays open" (4) | automated | covered |
+| EB-40 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | The user agent rule `:dormant { display: none; }` hides a dormant element of any kind: no box.<br><br>That includes an open popover or dialog, whatever the user agent's own rules for those; it stays open, and no toggle or close event fires (#other-features).<br><br>That a hidden modal dialog keeps the page inert and closes with Escape is HTML's own behavior, and isn't tested. | forms.html: "the user agent style sheet hides dormant elements"; rendering.html: "the user agent rule hides a dormant element of any kind, and it has no box", "an open … that becomes dormant is hidden, and stays open" (4) | automated | covered |
 | EB-41 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class) | The rule is in the user agent style sheet (its origin): `display: revert` rolls back to it. | rendering.html: "the rule is in the user agent style sheet: display: revert gives display: none"; native demo: "The hiding rule is in the user agent style sheet: display: revert gives display: none" | automated | covered |
 | EB-42 | [#the-dormant-pseudo-class](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormant-pseudo-class), [#example-show-disabled](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#example-show-disabled) | Any author rule that sets `display` wins, whatever its specificity (type selector, `:where()`, style attribute), and `:dormant`/`:not(:dormant)` author rules work, as in #example-show-disabled and the note's `.address:not(:dormant)`; the fields stay disabled. | forms.html: "an author display rule shows a dormant element, which stays disabled"; rendering.html: "any author rule that sets display wins over the user agent rule", ":dormant works in style sheets, as in the spec's examples" | automated | covered |
 | EB-60 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | Reported dormancy "is initially null", and the step fires nothing when the old value is null: no event for the state an element starts in, "whether it is parsed, inserted, or given the attribute by script. The first rendering update only records it", so a change made before that update isn't reported either. | events.html: "dormantchange fires at the element when it turns on and off, at the next rendering update", "adding the attribute fires nothing; changing what it names does", "no event fires for the state a parsed element starts in", "a change before the first rendering update is not reported: that update only records the state", "an element given the attribute by script gets no event for a change before the first rendering update" | automated | covered |
@@ -81,7 +97,7 @@ Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passe
 | EB-62 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event), [#focus](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#focus), [#other-features](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#other-features) | The step runs in "update the rendering", "before the step added by" #focus: not at once, not in a microtask, after that update's animation frame callbacks (a change made in one is reported by the same update), and before focus moves to the controlling element. | events.html: "dormantchange fires at the element when it turns on and off, at the next rendering update", "dormantchange fires in the rendering update: not at once, not in a microtask, and after animation frame callbacks", "a change made in an animation frame callback is reported in the same rendering update", "dormantchange fires before focus moves to the controlling element" | automated | covered (see ambiguity 14) |
 | EB-63 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | "For each doc of docs": the step runs for every document in the rendering update, so an element in a frame gets its event, a `ToggleEvent` of the frame's realm. | events.html: "dormantchange fires in a same-origin frame too" (a `srcdoc` iframe) | automated | covered |
 | EB-64 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | The step visits "each element in doc that has an enabledby attribute, in tree order", and reports whether that element "is dormant": an element without the attribute gets no event, nor does one in a section that turned off whose own state didn't change (it is in a dormant subtree, not dormant); one whose own state changed does, after its ancestor; tree order holds whatever the order of insertion or of the changes; any cause of a change is reported (the controlling element is checked, removed, replaced, disabled, or enabled; the attribute names another element). | events.html: "only elements with enabledby get the event, in tree order", "in a section that turns off, only elements whose own state changed get the event; a capturing ancestor sees each one", "events fire in tree order, whatever the order of insertion or of the changes", "a moved element keeps its reported state, and every kind of change is reported", "adding the attribute fires nothing; changing what it names does" | automated | covered (see ambiguities 11 and 12) |
-| EB-65 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | Steps 1.1 to 1.4: each element's state is worked out when the step reaches it, stored, and compared with the state last reported; "If old is null or is state, then continue". So "Changes are gathered up": a change undone before the frame fires nothing, three changes fire one event; a change a listener makes to a later element is reported by the same update, and to an earlier one by the next. | events.html: "changes before the next frame are gathered up", "a change made by a dormantchange listener is reported: in the same update for a later element, in the next for an earlier one" | automated | covered |
+| EB-65 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | Steps 1.1 to 1.4: each element's state is worked out when the step reaches it, stored, and compared with the state last reported; "If old is null or is state, then continue".<br><br>So "Changes are gathered up": a change undone before the frame fires nothing, three changes fire one event; a change a listener makes to a later element is reported by the same update, and to an earlier one by the next. | events.html: "changes before the next frame are gathered up", "a change made by a dormantchange listener is reported: in the same update for a later element, in the next for an earlier one" | automated | covered |
 | EB-66 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | Step 1.5: "Fire an event named dormantchange at element, using ToggleEvent", with `oldState` the state last reported and `newState` the current one ("dormant" or "enabled"); the target is the element; fired by the user agent, so trusted, and not composed; in the listener the element's dormancy and its controls' disabled state already match `newState`. | events.html: "dormantchange is a ToggleEvent that does not bubble and is not cancelable", "dormantchange fires at the element when it turns on and off, at the next rendering update", "dormantchange is fired at the element itself, whose state already matches newState", "dormantchange is fired by the user agent, so it is trusted" | automated | covered |
 | EB-67 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | "The event does not bubble and is not cancelable." Note: "A listener that needs every case can use capture on a common ancestor." | events.html: "dormantchange is a ToggleEvent that does not bubble and is not cancelable", "only elements with enabledby get the event, in tree order" (a listener on the body gets none), "in a section that turns off, only elements whose own state changed get the event; a capturing ancestor sees each one" | automated | covered |
 | EB-68 | [#the-dormantchange-event](https://arronei.github.io/HTML-Additions/enabledby-attribute/spec/#the-dormantchange-event) | "the ondormantchange event handler content attribute on all HTML elements": in markup or set with `setAttribute()`, it gives the IDL attribute a function, runs with the element as `this` and the event as `event`, and goes when the attribute is removed. | events.html: "the ondormantchange content attribute is an event handler content attribute" | automated | covered |
@@ -111,8 +127,9 @@ Subtest names are quoted exactly. "(guard)" marks the subtest in [baseline-passe
 Before this work, 3 of the 29 subtests passed in stock Chromium, because each checked only that something stayed as it
 was: focus.html "focus stays when the focused control is not in a dormant subtree", and forms.html "the disabled and
 hidden attributes still apply when the condition is met" and "a disabled attribute set while dormant stays after the
-condition is met". Each now first shows the feature working (the elements are dormant, then not), so it fails without
-it.
+condition is met".
+
+Each now first shows the feature working (the elements are dormant, then not), so it fails without it.
 
 Now 1 of 126 passes in stock Chromium, listed in [baseline-passes.json](baseline-passes.json) with a reason: idl.html
 "no interface other than HTMLElement gains enabledBy and enabledByElement". `node tools/run-tests.mjs --baseline
@@ -121,10 +138,11 @@ enabledby-attribute` exits 0.
 ## Changes to existing subtests (needs owner approval)
 
 These subtests existed before this work. None was renamed, no assertion was removed or weakened, and new cases went
-into new subtests. Every assertion message was rewritten to say what the spec expects and which section says so. The
-shared [resources/helpers.js](resources/helpers.js) replaced each file's copy of `fixture()`: existing subtests use its
-`inserted()`, which does the same (inserts the markup in a `<div>` and waits a task), and the new timing subtests use
-its `fixture()`, which doesn't wait.
+into new subtests. Every assertion message was rewritten to say what the spec expects and which section says so.
+
+The shared [resources/helpers.js](resources/helpers.js) replaced each file's copy of `fixture()`: existing subtests
+use its `inserted()`, which does the same (inserts the markup in a `<div>` and waits a task), and the new timing
+subtests use its `fixture()`, which doesn't wait.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -152,11 +170,16 @@ precondition that `undefined` passed.
 
 ## After the dormantchange event
 
-The spec changed after the first pass: it gained the `dormantchange` event, `ondormantchange`, and "reported
-dormancy"; "There is no event" went; "Typed values" and "Typing" joined #other-features; and six open issues were
-settled and moved to "Alternate proposals" and "For later" (a missing ID, a checkbox in the legend, author `display`
-rules, other controlling elements, negation, clearing values), with the typing issue cut down to number controls.
-events.html came with that change, with six subtests. This pass checked every row and subtest against the new text.
+The spec changed after the first pass:
+
+- it gained the `dormantchange` event, `ondormantchange`, and "reported dormancy"
+- "There is no event" went
+- "Typed values" and "Typing" joined #other-features
+- six open issues were settled and moved to "Alternate proposals" and "For later" (a missing ID, a checkbox in the
+  legend, author `display` rules, other controlling elements, negation, clearing values), with the typing issue cut
+  down to number controls. events.html came with that change, with six subtests.
+
+This pass checked every row and subtest against the new text.
 
 What was out of step, and is fixed:
 
@@ -165,12 +188,13 @@ What was out of step, and is fixed:
 - EB-25 and one subtest's messages cited an open issue that no longer exists (see the table above).
 - The counts here, in the tests README, and in the polyfill README still said 94 subtests and 72 passing.
 - The six event subtests met the template's rules (each fails without the feature, and each "nothing fires" assertion
-  follows a check that the feature is active), except for the messages in the table above. They left these untested:
-  the content attribute, the other `GlobalEventHandlers` interfaces, a parsed element, a change before the first
-  rendering update, removing and adding the attribute in one task, removing it from a dormant element, where in the
-  rendering update the step runs (after animation frame callbacks, before the focus step), frames, an element in a
-  dormant section whose own state didn't change, tree order against insertion order, moved elements, changes made by
-  a listener, and that the event is trusted.
+  follows a check that the feature is active), except for the messages in the table above.
+
+  They left these untested: the content attribute, the other `GlobalEventHandlers` interfaces, a parsed element, a
+  change before the first rendering update, removing and adding the attribute in one task, removing it from a dormant
+  element, where in the rendering update the step runs (after animation frame callbacks, before the focus step),
+  frames, an element in a dormant section whose own state didn't change, tree order against insertion order, moved
+  elements, changes made by a listener, and that the event is trusted.
 - No subtest written before the change asserts anything the new text contradicts: the normative changes only add the
   event.
 
@@ -181,29 +205,37 @@ and on again keeps every value, and submits them only while it is on"), and 1 in
 controlling checkbox is in its own legend never turns on").
 
 Seven of the new event subtests fail with the polyfill (see below), so the polyfill can't show that they pass in a
-correct implementation. Each was run against a copy of the polyfill, in a temporary folder, that reports from a
-`ResizeObserver` callback (after animation frame callbacks, before focus moves), forgets the reported state as soon
-as the attribute is removed, compiles the content attribute, and puts `ondormantchange` on the other interfaces: it
-passes all of them except the frame subtest (which passes when the frame loads the polyfill too) and the trusted
-one. That copy also showed that the first draft of the timing subtest was wrong: it made its change inside an
-animation frame callback, where the same rendering update reports it.
+correct implementation.
+
+Each was run against a copy of the polyfill, in a temporary folder, that reports from a `ResizeObserver` callback
+(after animation frame callbacks, before focus moves), forgets the reported state as soon as the attribute is removed,
+compiles the content attribute, and puts `ondormantchange` on the other interfaces: it passes all of them except the
+frame subtest (which passes when the frame loads the polyfill too) and the trusted one.
+
+That copy also showed that the first draft of the timing subtest was wrong: it made its change inside an animation
+frame callback, where the same rendering update reports it.
 
 The [native demo](../demo/) gained a section for the event (8 automated checks and a check by eye of a live log), and
-a check that a checkbox in a fieldset's own legend can't turn it on. One thing in it was wrong before the spec change
-and is fixed: the page's own `label { display: block }` rule showed the dormant "State" and "Message" labels, since
-any author rule that sets `display` wins over the user agent rule (#the-dormant-pseudo-class), so the check by eye
-that says "State" is not shown at first could never pass. The rule is now written as the spec's note advises, with
-`:not(:dormant)`. The polyfill demo had the same rule, and showed "State" from the start; it now uses
-`label:not([data-dormant])`.
+a check that a checkbox in a fieldset's own legend can't turn it on.
+
+One thing in it was wrong before the spec change and is fixed: the page's own `label { display: block }` rule showed
+the dormant "State" and "Message" labels, since any author rule that sets `display` wins over the user agent rule
+(#the-dormant-pseudo-class), so the check by eye that says "State" is not shown at first could never pass.
+
+The rule is now written as the spec's note advises, with `:not(:dormant)`. The polyfill demo had the same rule, and
+showed "State" from the start; it now uses `label:not([data-dormant])`.
 
 ## Polyfill results
 
 Before this work the runner passed 28 of 29 subtests with the polyfill, and
-[expected-failures.json](../polyfill/expected-failures.json) listed one. It was regenerated with
-`--update-expectations` after every failure was triaged, in the first pass (72 of 94, 22 expected failures) and again
-after the `dormantchange` event: now 97 of 126 pass, and of the 29 expected failures, 28 are subtests added in this
-work. Each is in the polyfill README's
-[differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec), which says which kind each is:
+[expected-failures.json](../polyfill/expected-failures.json) listed one.
+
+It was regenerated with `--update-expectations` after every failure was triaged, in the first pass (72 of 94, 22
+expected failures) and again after the `dormantchange` event: now 97 of 126 pass, and of the 29 expected failures, 28
+are subtests added in this work.
+
+Each is in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec), which
+says which kind each is:
 
 Limits of script (5):
 
@@ -231,10 +263,12 @@ Polyfill gaps (22):
 - events.html "the ondormantchange content attribute is an event handler content attribute": the attribute isn't
   compiled, which script could do (difference 10).
 - live-updates.html, six subtests "dormancy changes at once when …" (the attribute; an ID; insertion, moves, and
-  removal; `type`; the `checked` or `selected` attribute; the disabled state): the polyfill hears of attribute and tree
-  changes from a `MutationObserver`, a microtask late, but its patched `matches()`, `closest()`, `querySelector()`,
-  `querySelectorAll()`, and `getComputedStyle()` could take the observer's pending records and update first. A copy
-  of the polyfill that does that passes all six (difference 4).
+  removal; `type`; the `checked` or `selected` attribute; the disabled state): the polyfill hears of attribute and
+  tree changes from a `MutationObserver`, a microtask late, but its patched `matches()`, `closest()`,
+  `querySelector()`, `querySelectorAll()`, and `getComputedStyle()` could take the observer's pending records and
+  update first.
+
+  A copy of the polyfill that does that passes all six (difference 4).
 - live-updates.html "resetting the form updates dormancy by the time reset() returns": `reset()` could be wrapped
   (difference 4).
 - focus.html "focus moves in the rendering update, not at once, and fires a focus event": a `ResizeObserver` callback
@@ -333,38 +367,47 @@ Listed for the editor; the spec is unchanged.
 1. **A disabled option.** "is on" step 3 checks only the control, which for an option is its select, so a selected
    option with its own `disabled` attribute, or in a disabled optgroup, is on. The tests follow the text. If the intent
    was that a disabled option is off, step 3 should name the option too.
-2. **Options in a dormant select and `:disabled`.** #patch-disabled changes only form controls and fieldsets. HTML
-   defines an option's disabled state by its own attribute and its optgroup, so an option in a dormant select
+2. **Options in a dormant select and `:disabled`.** #patch-disabled changes only form controls and fieldsets.
+
+   HTML defines an option's disabled state by its own attribute and its optgroup, so an option in a dormant select
    shouldn't match `:disabled`; but stock Chromium already matches `:disabled` on options of a disabled select, so a
    native implementation would likely do the same for a dormant one. Not tested; the spec could say.
 3. **Non-HTML elements.** The attribute "may be specified on any HTML element", but "is dormant" step 1 only asks
    whether the element has an `enabledby` attribute. Whether an SVG or MathML element with the attribute is dormant
    (and hidden) isn't said. Not tested.
 4. **"Always current" and when.** #dormant-elements says dormancy is worked out on demand, so the tests check it
-   synchronously after each change. `formDisabledCallback`, though, is queued when a disabled state changes, and a
-   derived state has no moment of change; forms.html "formDisabledCallback is called when a form-associated custom
-   element enters and leaves a dormant subtree" checks the callback a task after the change. The spec could say when the
-   callback is queued.
+   synchronously after each change.
+
+   `formDisabledCallback`, though, is queued when a disabled state changes, and a derived state has no moment of
+   change; forms.html "formDisabledCallback is called when a form-associated custom element enters and leaves a
+   dormant subtree" checks the callback a task after the change. The spec could say when the callback is queued.
 5. **Focus and options.** A field controlled by an option loses focus to the focus fixup rule, because an option isn't
    a focusable area. Focusing the option's select (the control the user just changed) may be the intent, as step 2 of
    "is on" already maps an option to its select. The tests follow the text.
 6. **"For each doc of docs."** The focus step runs for every document being rendered. The tests check a same-origin
    frame (EB-45); whether a frame that isn't rendered, or is throttled, runs the step isn't said, and isn't tested.
-7. **Shadow trees.** "in a dormant subtree" uses DOM ancestors, so a control in a dormant host's own shadow tree is
-   hidden but not disabled (and is submitted if it is a form-associated control of a form in that tree), while the
-   focus step uses shadow-including ancestors. The open issue mentions only slotted controls; the host's own shadow tree
-   is the same question. The tests follow the text: a checked checkbox in a dormant host's shadow tree stays on.
+7. **Shadow trees.**
+
+   "in a dormant subtree" uses DOM ancestors, so a control in a dormant host's own shadow tree is hidden but not
+   disabled (and is submitted if it is a form-associated control of a form in that tree), while the focus step uses
+   shadow-including ancestors.
+
+   The open issue mentions only slotted controls; the host's own shadow tree is the same question. The tests follow
+   the text: a checked checkbox in a dormant host's shadow tree stays on.
 8. **Element reflection and "the same tree".** The authoring requirement says the ID names "an element in the same
    tree", while `enabledByElement` can name an element in a shadow-including ancestor's tree. Both follow from element
    reflection; the authoring sentence could say it applies to the attribute's value.
 9. **The range/color note.** "always on" holds only while they are enabled and not in a dormant subtree; the note could
    say "always have a value".
 10. **Focus on a non-control in a dormant section shown by author CSS.** A dormant section shown by an author rule
-    (#example-show-disabled) keeps its links and `tabindex` elements focusable: only form controls are disabled. But
-    the focus step runs in every rendering update, so if the user tabs or clicks to such a link, focus is pulled back to
-    the controlling element on the next frame, and the link can never keep focus. The user sees a focusable link they
-    can't stay on. The spec could limit the step to elements that became dormant since the last update, skip dormant
-    elements that are rendered, or say that this is intended. Not tested.
+    (#example-show-disabled) keeps its links and `tabindex` elements focusable: only form controls are disabled.
+
+    But the focus step runs in every rendering update, so if the user tabs or clicks to such a link, focus is pulled
+    back to the controlling element on the next frame, and the link can never keep focus. The user sees a focusable
+    link they can't stay on.
+
+    The spec could limit the step to elements that became dormant since the last update, skip dormant elements that
+    are rendered, or say that this is intended. Not tested.
 11. **Which elements the report step visits.** "each element in doc that has an enabledby attribute, in tree order":
     an element in a shadow tree is connected but isn't in the document tree, and tree order doesn't cross shadow
     roots. Whether such elements get the event, and in what order (shadow-including tree order?), isn't said. Not
@@ -374,14 +417,17 @@ Listed for the editor; the spec is unchanged.
     element or its attribute, or give the attribute to an element the step hasn't reached. Not tested.
 13. **An element that leaves the document.** Reported dormancy is set to null only when the attribute is removed, so
     an element that is taken out while enabled, and put back two frames later while its checkbox is unchecked, gets
-    "enabled" to "dormant" at the first update after it is back. The note says no event fires for the state an
-    element starts in when it is "inserted", which reads the other way for an element inserted a second time. The
-    tests check only a move within one task, where the element never misses a rendering update.
-14. **"Before the step added by" #focus.** The tests read it as just before, so after animation frame callbacks
-    (and resize observers) and before focus moves; they check "after animation frame callbacks" and "before focus
-    moves". If any earlier point in the rendering update was meant, the first of those is too strict. One result of
-    the order: a `dormantchange` listener that turns the section back on keeps focus where it was, because the focus
-    step then finds nothing dormant. Not tested.
+    "enabled" to "dormant" at the first update after it is back.
+
+    The note says no event fires for the state an element starts in when it is "inserted", which reads the other way
+    for an element inserted a second time. The tests check only a move within one task, where the element never misses
+    a rendering update.
+14. **"Before the step added by" #focus.** The tests read it as just before, so after animation frame callbacks (and
+    resize observers) and before focus moves; they check "after animation frame callbacks" and "before focus moves".
+
+    If any earlier point in the rendering update was meant, the first of those is too strict. One result of the order:
+    a `dormantchange` listener that turns the section back on keeps focus where it was, because the focus step then
+    finds nothing dormant. Not tested.
 15. **`ondormantchange` on documents and windows.** The IDL attribute is on `GlobalEventHandlers`, so `Document`
     and `Window` have it (tested), but the event doesn't bubble, so a handler there is never called. That matches
     other non-bubbling events in the mixin. The content attribute is "on all HTML elements", so not on SVG or MathML

@@ -1,16 +1,26 @@
 # More built-in commands: requirements and tests
 
-Every testable requirement in the [More Built-in Commands spec](https://arronei.github.io/HTML-Additions/builtin-commands/spec/),
-section by section, with the subtests that check it. It covers explicit "must" and "should" statements and the
-requirements the spec states as plain declaratives: the keyword table, the validity rules, the activation behavior,
-each command's algorithm, the IDL, the accessibility mappings, and the security answers. Rows marked "derived" follow
-from the normative text and the specs it calls into (HTML, Fullscreen, Clipboard, Web Share) rather than from a
-sentence of their own. The introduction, the examples (other than the feature detection), the alternate proposals,
-and the open issues are non-normative and aren't rows.
+Every testable requirement in the [More Built-in Commands
+spec](https://arronei.github.io/HTML-Additions/builtin-commands/spec/), section by section, with the subtests that
+check it.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (real clicks and key presses through
-testdriver.js, run by `tools/run-tests.mjs`), **manual** (a person, with a page in [manual/](manual/) or the
-[native demo](../demo/)). A test that watches behavior through a second, spec-defined effect says so in its row.
+It covers explicit "must" and "should" statements and the requirements the spec states as plain declaratives: the
+keyword table, the validity rules, the activation behavior, each command's algorithm, the IDL, the accessibility
+mappings, and the security answers.
+
+Rows marked "derived" follow from the normative text and the specs it calls into (HTML, Fullscreen, Clipboard, Web
+Share) rather than from a sentence of their own.
+
+The introduction, the examples (other than the feature detection), the alternate proposals, and the open issues are
+non-normative and aren't rows.
+
+How it's checked:
+
+- **automated** (testharness.js, no input)
+- **testdriver** (real clicks and key presses through testdriver.js, run by `tools/run-tests.mjs`)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+A test that watches behavior through a second, spec-defined effect says so in its row.
 
 > **Updated 2026-12-22 for the spec change of that day** (commit 62da331): `copy`, `fullscreen`, and `mute` replace
 > `copy-text`, `toggle-fullscreen`, and `toggle-muted` (the test file copy-text.html is now copy.https.html); a successful
@@ -26,18 +36,25 @@ testdriver.js, run by `tools/run-tests.mjs`), **manual** (a person, with a page 
 > [its tests](../../openable-attribute/tests/). The idl.html guard "Other keywords, including Open UI's longer names and later commands, are still
 > unknown" now checks `toggle-details`, `share-file`, and `copy-html` in place of `show-picker` and `step-up`.
 
-Summary: 105 requirements. **83 covered** (the links `share` builds are seen through the spec's own "should"
-fallback, which copies them where the page can't share; the tests force that case), **0 proxy**, **16 partly** (the
-share sheet's contents, the print dialog, the announcements, the permission prompt, and the accessibility mappings
-have no web-exposed or WebDriver API, so they are manual; playing with sound from a script click depends on the
-browser's autoplay policy), **0 gaps**, **6 untestable** (an unreachable branch, a read of the clipboard by the user
-agent, rationale, and editorial or authoring statements).
+Summary: 105 requirements.
 
-Before the template work the tests had 52 subtests, 12 of which passed in a browser without the feature (they
-checked that a command did nothing, which is also what a browser without it does). After it there were 123; the spec
-change's own update brought them to 130, and later work to 153; now there are 207 (each case of a loop counts as a
-subtest), and only 5, deliberate guards, pass without the feature. With the polyfill, 201 pass; the 6 expected failures are
-[below](#polyfill-results).
+- **83 covered** (the links `share` builds are seen through the spec's own "should" fallback, which copies them where
+  the page can't share; the tests force that case)
+- **0 proxy**
+- **16 partly** (the share sheet's contents, the print dialog, the announcements, the permission prompt, and the
+  accessibility mappings have no web-exposed or WebDriver API, so they are manual; playing with sound from a script
+  click depends on the browser's autoplay policy)
+- **0 gaps**
+- **6 untestable** (an unreachable branch, a read of the clipboard by the user agent, rationale, and editorial or
+  authoring statements)
+
+Before the template work the tests had 52 subtests, 12 of which passed in a browser without the feature (they checked
+that a command did nothing, which is also what a browser without it does).
+
+After it there were 123; the spec change's own update brought them to 130, and later work to 153; now there are 207
+(each case of a loop counts as a subtest), and only 5, deliberate guards, pass without the feature.
+
+With the polyfill, 201 pass; the 6 expected failures are [below](#polyfill-results).
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
 "${keyword} is valid for any HTML element". "(guard)" marks a subtest in [baseline-passes.json](baseline-passes.json).
@@ -48,7 +65,7 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 | BC-2 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "Each keyword is matched ASCII case-insensitively": any ASCII case matches; Unicode case folding (ſ, ı), a zero-width space, another hyphen character (U+2010, U+2011, U+2212), an underscore or a space in place of the hyphen, or white space around the keyword don't. | idl.html: "command returns ${keyword}", "Only an ASCII case-insensitive match is a keyword", "The setter stores a keyword as given, and the getter returns it in lowercase", "A keyword with another hyphen character, or with white space around it, is not a keyword"; events.html: "Only an ASCII case-insensitive match is a keyword", "The command event carries the lowercased command and the button", "command=\"${attribute}\" with no commandfor attribute fires the command event at the document element" (`PRINT`, `Share`) | automated | covered |
 | BC-3 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "The existing `close` keyword and its Close state gain `details` as a valid target", and `close` still closes dialogs. | events.html: "close is valid for details elements"; details.html: "open and close set one state", "close closes an open details element, with the usual toggle event", "close still closes dialogs" (guard), "close on a dialog still runs the dialog's own steps, with the button's value as the return value" (guard) | automated | covered |
 | BC-4 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | "A media element is a `video` or `audio` element." | media.html: "The media commands work on video elements", and the other subtests (on `audio`); events.html: "${keyword} is valid only for media elements" | testdriver | covered |
-| BC-5 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | Note: the keywords have no `--` prefix, so they can't collide with custom commands; `--copy` stays a custom command, and the existing keywords are unchanged. Only the keywords in the table are added: Open UI's longer names (`copy-text`, `toggle-fullscreen`, `toggle-muted`; #alt-names), `toggle-details` (#alt-details-names), and the later commands (`share-file`, `copy-html`; #later) aren't keywords. | idl.html: "Existing and custom commands are unchanged" (guard), "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard), "command returns close" (guard) | automated | covered (guards) |
+| BC-5 | [#keywords](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#keywords) | Note: the keywords have no `--` prefix, so they can't collide with custom commands; `--copy` stays a custom command, and the existing keywords are unchanged.<br><br>Only the keywords in the table are added: Open UI's longer names (`copy-text`, `toggle-fullscreen`, `toggle-muted`; #alt-names), `toggle-details` (#alt-details-names), and the later commands (`share-file`, `copy-html`; #later) aren't keywords. | idl.html: "Existing and custom commands are unchanged" (guard), "Other keywords, including Open UI's longer names and later commands, are still unknown" (guard), "command returns close" (guard) | automated | covered (guards) |
 | BC-6 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Copy, Share, the three fullscreen states, and Print "are valid for any HTML element": `div`, `span`, `video`. | events.html: "${keyword} is valid for any HTML element" (9, with the three of BC-97), "Commands for any HTML element aren't valid for SVG or MathML elements" (the `span` positive controls) | automated | covered |
 | BC-7 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Derived: "any HTML element" excludes SVG and MathML elements. | events.html: "Commands for any HTML element aren't valid for SVG or MathML elements" | automated | covered (see ambiguity 2) |
 | BC-8 | [#valid-commands](https://arronei.github.io/HTML-Additions/builtin-commands/spec/#valid-commands) | Play Pause, Play, Pause, and Mute are valid only when the target is a media element (not `div`, `span`, `img`, `details`). | events.html: "${keyword} is valid only for media elements" (4), "Details and media commands are valid only for their own elements, and other dialog commands aren't added to details" | automated | covered |
@@ -153,31 +170,44 @@ Subtest names are quoted exactly; names built in a loop are shown with the loop'
 ## Subtests that pass in a browser without the feature
 
 Before this work, 12 of the 52 subtests passed in stock Chromium, because each checked only that a command did
-nothing: copy.https.html "A click from script, without user activation, doesn't copy", "Passwords, inputs without
-text, and empty text are not copied", "Canceling the command event doesn't copy"; events.html "Canceling the command
-event stops the command", "A disabled button runs no command", "A submit button in a form submits instead of running
-the command"; fullscreen.html "A click from script, without user activation, doesn't enter fullscreen",
-"exit-fullscreen does nothing when the target isn't fullscreen"; and four guards, kept: details.html "close still
-closes dialogs", idl.html "command returns close", "Other keywords, including short names and later commands, are still
-unknown" (since renamed, see the approval table), "Existing and custom commands are unchanged". The eight that weren't guards now first show the
-feature working (the command event fired, or a positive control), so they fail without it.
+nothing:
+
+- copy.https.html "A click from script, without user activation, doesn't copy", "Passwords, inputs without text, and
+  empty text are not copied", "Canceling the command event doesn't copy"
+- events.html "Canceling the command event stops the command", "A disabled button runs no command", "A submit button
+  in a form submits instead of running the command"
+- fullscreen.html "A click from script, without user activation, doesn't enter fullscreen", "exit-fullscreen does
+  nothing when the target isn't fullscreen"
+- four guards, kept: details.html "close still closes dialogs", idl.html "command returns close", "Other keywords,
+  including short names and later commands, are still unknown" (since renamed, see the approval table), "Existing and
+  custom commands are unchanged".
+
+The eight that weren't guards now first show the feature working (the command event fired, or a positive control), so
+they fail without it.
 
 Now 5 of 207 pass in stock Chromium, all listed in [baseline-passes.json](baseline-passes.json) with a reason: the
 four guards above (the third is now "Other keywords, including Open UI's longer names and later commands, are still
-unknown") and details.html "close on a dialog still runs the dialog's own steps, with the button's value as the
-return value". `node tools/run-tests.mjs --baseline builtin-commands` exits 0. Each of the 23 subtests added for the
-2026-12-22 spec change that checks that nothing happens (no `copied` event, no `command` event, no fullscreen change)
-first or afterward shows the same feature working, so all 23 fail in stock Chromium.
+unknown") and details.html "close on a dialog still runs the dialog's own steps, with the button's value as the return
+value".
+
+`node tools/run-tests.mjs --baseline builtin-commands` exits 0. Each of the 23 subtests added for the 2026-12-22 spec
+change that checks that nothing happens (no `copied` event, no `command` event, no fullscreen change) first or
+afterward shows the same feature working, so all 23 fail in stock Chromium.
 
 ## Changes to existing subtests (needs owner approval)
 
 These subtests existed before the template work. In that work none was renamed, and no assertion was removed or
-weakened; new cases went into new subtests. The rows from "Renamed with the keywords" down record what the
-2026-12-22 spec change did to subtests that existed before it; that update renamed subtests and reversed two of them,
-which is listed here so the owner can see it, since it didn't go through this table at the time. Every assertion message was rewritten to say what the spec expects and which section says so. The
-copy.https.html helper `copied()` is now a wrapper around `copy()`, which also records the target's `command` events
-and focuses the page before it uses the clipboard (`clipboardWrite()` and `clipboardRead()` in [resources/commands.js](resources/commands.js)), because a
-click in a frame leaves focus there.
+weakened; new cases went into new subtests.
+
+The rows from "Renamed with the keywords" down record what the 2026-12-22 spec change did to subtests that existed
+before it; that update renamed subtests and reversed two of them, which is listed here so the owner can see it, since
+it didn't go through this table at the time.
+
+Every assertion message was rewritten to say what the spec expects and which section says so.
+
+The copy.https.html helper `copied()` is now a wrapper around `copy()`, which also records the target's `command`
+events and focuses the page before it uses the clipboard (`clipboardWrite()` and `clipboardRead()` in
+[resources/commands.js](resources/commands.js)), because a click in a frame leaves focus there.
 
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
@@ -190,16 +220,16 @@ click in a frame leaves focus there.
 | fullscreen.html: "A click from script, without user activation, doesn't enter fullscreen" | Checked that nothing changed after `button.click()`. | Also asserts first that the page has no transient activation and that the `command` event fired. | Vacuous on stock. #fullscreen, #patch-activation note. |
 | fullscreen.html: "exit-fullscreen does nothing when the target isn't fullscreen" | Checked that no `fullscreenchange` fired. | Also asserts that the `command` event fired. | Vacuous on stock. #fullscreen step 3. |
 | fullscreen.html (file) | Default harness timeout. | `<meta name="timeout" content="long">`; the subtests added before "exit-fullscreen does nothing …" run before any real click. | With 12 subtests, each waiting up to 2 s for an event that never comes in a browser without the feature, the stock run hit the 10 s harness timeout. |
-| media.html: "play-pause follows the paused attribute, also after script plays or pauses the element" | Played a muted `<audio>` from script, with the comment that muting lets `play()` run without user activation. | Plays a muted `<video>` (the shared `setup()` takes the element's name), and the comment says why. | Wrong assumption, so the subtest depended on order: Chromium's autoplay policy lets script play muted video without activation, but blocks muted audio until the page has had a click, so the precondition passed only because earlier subtests clicked. The spec's #media steps are unchanged; only the precondition's setup is fixed. |
+| media.html: "play-pause follows the paused attribute, also after script plays or pauses the element" | Played a muted `<audio>` from script, with the comment that muting lets `play()` run without user activation. | Plays a muted `<video>` (the shared `setup()` takes the element's name), and the comment says why. | Wrong assumption, so the subtest depended on order: Chromium's autoplay policy lets script play muted video without activation, but blocks muted audio until the page has had a click, so the precondition passed only because earlier subtests clicked.<br><br>The spec's #media steps are unchanged; only the precondition's setup is fixed. |
 | media.html: "pause and mute need no user activation" | Played a muted `<audio>` from script in a new frame. | Plays a muted `<video>` there. | The same wrong assumption: in a frame with no activation, `play()` of muted audio is allowed only after the top page has had a click, so the precondition depended on order. |
 | share.optional.https.html: "A click from script, without user activation, doesn't share or copy" (through the `share()` helper) | Called `button.click()` in the frame while the top page had focus. | The helper focuses the frame's window first, then calls `button.click()`. | The subtest could pass for the wrong reason: a copy from a document without focus fails whatever the activation, so it tested focus, not #share step 1. A real click gives the frame focus too. |
 | print.html: "print on an element prints the button's whole document", "print on an iframe prints the frame's document, not the page", "print on a cross-origin iframe prints the frame's document", "print on an iframe sandboxed without allow-modals prints nothing" (through `assert_page_not_printed()`) | Counted this page's `beforeprint` events over the whole file, so one subtest that printed the page made every later one fail too. | The count goes back to 0 when each subtest ends (`add_result_callback`), so each subtest sees only its own prints. | A failure is reported by the subtest that caused it. No assertion changed; each subtest still fails if it prints the page itself. |
 | copy.https.html (file) | Default harness timeout. | `<meta name="timeout" content="long">`. | The new subtest "A click from script after the user activation expired doesn't copy" waits about 5 s for transient activation to expire. |
 | details.html, idl.html, and the other subtests of copy.https.html, events.html, fullscreen.html, and media.html | — | Messages only (media.html's precondition that the keyword is supported is reworded). | — |
-| **Renamed with the keywords** (2026-12-22, by the spec change's own update): the file copy-text.html is now copy.https.html; idl.html "command returns copy-text", "command returns toggle-fullscreen", "command returns toggle-muted"; events.html "copy-text is valid for any HTML element", "toggle-fullscreen is valid for any HTML element", "toggle-muted is valid only for media elements"; fullscreen.html "toggle-fullscreen enters and leaves fullscreen", "toggle-fullscreen requests fullscreen for its target while another element is fullscreen, and exits only one level", "exit-fullscreen and toggle-fullscreen exit fullscreen without user activation", "toggle-fullscreen on the html element shows the whole page fullscreen", "toggle-fullscreen in a frame enters and exits fullscreen for the frame's document"; media.html "toggle-muted mutes and unmutes", "toggle-muted sets the muted IDL attribute, not the muted content attribute or the volume", "pause and toggle-muted need no user activation" | Used the keywords `copy-text`, `toggle-fullscreen`, `toggle-muted`, in the subtest's name, markup, and messages. | The same subtests with `copy`, `fullscreen`, `mute`: "command returns copy", "fullscreen enters and leaves fullscreen", "mute mutes and unmutes", and so on. No assertion changed. Every other subtest that used an old keyword in its markup or messages was updated the same way, and messages that cited #copy-text cite #copy. | The spec renamed the keywords and the section (#keywords, #copy). A result history keyed by subtest name restarts for these 14. |
-| idl.html: "Other keywords, including short names and later commands, are still unknown" (guard) | Asserted that `copy`, `copytext`, `copy-text` with a trailing space, `fullscreen`, `mute`, `show-picker`, and `step-up` read as `""`. | Renamed "Other keywords, including Open UI's longer names and later commands, are still unknown"; asserts that `copy-text`, `copytext`, `copy` with a trailing space, `toggle-fullscreen`, `toggle-muted`, `show-picker`, and `step-up` read as `""`. Its entry in baseline-passes.json was renamed and reworded with it. | Wrong per the current spec: `copy`, `fullscreen`, and `mute` are now the keywords (#keywords), and Open UI's longer names are only an alternative (#alt-names). Still a guard: it passes with or without the feature, and fails in a browser that accepts both spellings. |
+| **Renamed with the keywords** (2026-12-22, by the spec change's own update): the file copy-text.html is now copy.https.html; idl.html "command returns copy-text", "command returns toggle-fullscreen", "command returns toggle-muted"; events.html "copy-text is valid for any HTML element", "toggle-fullscreen is valid for any HTML element", "toggle-muted is valid only for media elements"; fullscreen.html "toggle-fullscreen enters and leaves fullscreen", "toggle-fullscreen requests fullscreen for its target while another element is fullscreen, and exits only one level", "exit-fullscreen and toggle-fullscreen exit fullscreen without user activation", "toggle-fullscreen on the html element shows the whole page fullscreen", "toggle-fullscreen in a frame enters and exits fullscreen for the frame's document"; media.html "toggle-muted mutes and unmutes", "toggle-muted sets the muted IDL attribute, not the muted content attribute or the volume", "pause and toggle-muted need no user activation" | Used the keywords `copy-text`, `toggle-fullscreen`, `toggle-muted`, in the subtest's name, markup, and messages. | The same subtests with `copy`, `fullscreen`, `mute`: "command returns copy", "fullscreen enters and leaves fullscreen", "mute mutes and unmutes", and so on. No assertion changed.<br><br>Every other subtest that used an old keyword in its markup or messages was updated the same way, and messages that cited #copy-text cite #copy. | The spec renamed the keywords and the section (#keywords, #copy). A result history keyed by subtest name restarts for these 14. |
+| idl.html: "Other keywords, including short names and later commands, are still unknown" (guard) | Asserted that `copy`, `copytext`, `copy-text` with a trailing space, `fullscreen`, `mute`, `show-picker`, and `step-up` read as `""`. | Renamed "Other keywords, including Open UI's longer names and later commands, are still unknown"; asserts that `copy-text`, `copytext`, `copy` with a trailing space, `toggle-fullscreen`, `toggle-muted`, `show-picker`, and `step-up` read as `""`.<br><br>Its entry in baseline-passes.json was renamed and reworded with it. | Wrong per the current spec: `copy`, `fullscreen`, and `mute` are now the keywords (#keywords), and Open UI's longer names are only an alternative (#alt-names).<br><br>Still a guard: it passes with or without the feature, and fails in a browser that accepts both spellings. |
 | idl.html: "Existing and custom commands are unchanged" (guard); "Only an ASCII case-insensitive match is a keyword"; "The setter stores a keyword as given, and the getter returns it in lowercase"; "Feature detection from the spec's example reports support" | Used `--copy-text`; `toggle-fullscreen` followed by U+200B; `Copy-Text` and `TOGGLE-MUTED`; `copy-text` as the probe. | Use `--copy`; `fullscreen` followed by U+200B; `Copy` and `MUTE`; `copy` as the probe (#example-detect). | The same cases with the new keywords (#keywords, #idl). |
-| events.html: "Only an ASCII case-insensitive match is a keyword" | Positive control `Copy-Text`; rejected ` copy-text`, `copy-text ` (spaces), and `copy‑text` with U+2011 in place of the hyphen. | Positive control `Copy`; rejects ` copy`, `copy `, and still `copy‑text` with U+2011. | The new keywords (#keywords). `copy‑text` no longer differs from a keyword only in its hyphen, so that case lost its point; the new idl.html subtest "A keyword with another hyphen character, or with white space around it, is not a keyword" checks other hyphens on `play-pause`. |
+| events.html: "Only an ASCII case-insensitive match is a keyword" | Positive control `Copy-Text`; rejected <code>&#32;copy-text</code>, <code>copy-text&#32;</code> (spaces), and `copy‑text` with U+2011 in place of the hyphen. | Positive control `Copy`; rejects <code>&#32;copy</code>, <code>copy&#32;</code>, and still `copy‑text` with U+2011. | The new keywords (#keywords).<br><br>`copy‑text` no longer differs from a keyword only in its hyphen, so that case lost its point; the new idl.html subtest "A keyword with another hyphen character, or with white space around it, is not a keyword" checks other hyphens on `play-pause`. |
 | fullscreen.html: "exit-fullscreen does nothing when another element, not the target, is fullscreen" | With #stage fullscreen, `exit-fullscreen` on #inner (inside it) and on #outer (around it) both did nothing. | Renamed "exit-fullscreen does nothing on a target inside the fullscreen element, and leaves fullscreen on a target around it": on #inner it still does nothing; on #outer it now leaves fullscreen. | Wrong per the current spec for the ancestor: #outer has the fullscreen element inside it, so it is shown fullscreen (#shown-fullscreen) and Exit Fullscreen exits (#fullscreen step 3). The earlier text counted only the target itself. |
 | fullscreen.html: "exit-fullscreen does nothing when its target is fullscreen under another element" | With #stage fullscreen and #inner, inside it, fullscreen on top, `exit-fullscreen` on #stage did nothing and #inner stayed fullscreen. | Renamed "exit-fullscreen on a target under a fullscreen element inside it leaves only the top one": it now leaves fullscreen one level, and #stage is the fullscreen element again. | Wrong per the current spec: #stage is shown fullscreen (#shown-fullscreen), and "one use of the command brings the target back" (#fullscreen, note). |
 | fullscreen.html: "exit-fullscreen does nothing when the target isn't fullscreen" | Message: "exit-fullscreen exits only if the target is the fullscreen element". | Message: "exits only if the target is shown fullscreen, and nothing is fullscreen" (#fullscreen step 3). | Message only (this reconcile): the old wording stated the earlier rule. |
@@ -211,9 +241,13 @@ click in a frame leaves focus there.
 ## Polyfill results
 
 `polyfill/expected-failures.json` didn't exist before the template work; it was created with `--update-expectations`
-and has only been changed that way. Before the template work the runner passed 48 of 52 subtests with the polyfill;
-after it, 120 of 123; after the spec change's own update, 127 of 130. Now 201 of 207 pass. The 6 expected failures,
-each in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
+and has only been changed that way.
+
+Before the template work the runner passed 48 of 52 subtests with the polyfill; after it, 120 of 123; after the spec
+change's own update, 127 of 130. Now 201 of 207 pass.
+
+The 6 expected failures, each in the polyfill README's
+[differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec):
 
 | Subtest | Kind | Why |
 | --- | --- | --- |
@@ -222,12 +256,14 @@ each in the polyfill README's [differences](../polyfill/README.md#where-the-poly
 | print.html: "print on a cross-origin iframe prints the frame's document" | limit of script | Script can't call `print()` on a cross-origin window (difference 5). |
 | steps.html: "A step sets the control's user validity" | polyfill gap | The polyfill doesn't set it (difference 13). Script has no direct way, but submitting a temporary form that holds the control would. |
 | events.html: "The command event for a new keyword is composed, like the event for an existing one" | polyfill gap | The polyfill creates the event without `composed: true` (difference 8); possible in script, not done. |
-| events.html: "A print button in a shadow tree, with no commandfor attribute, targets the document element" (new) | polyfill gap | The polyfill finds the clicked button from the click event's target, which at `window` is the shadow host, so it runs no command for any button in a shadow tree (difference 12). Reading `event.composedPath()` would close it for open shadow trees; a closed one stays a limit of script. |
+| events.html: "A print button in a shadow tree, with no commandfor attribute, targets the document element" (new) | polyfill gap | The polyfill finds the clicked button from the click event's target, which at `window` is the shadow host, so it runs no command for any button in a shadow tree (difference 12).<br><br>Reading `event.composedPath()` would close it for open shadow trees; a closed one stays a limit of script. |
 
-No polyfill bug was found in the new behavior: with the 23 new subtests, the polyfill's `copied` event, its targets for
-buttons with no `commandfor`, and its "shown fullscreen" rule all do what the spec says, apart from the two new rows
-above. The polyfill's code wasn't changed in this reconcile. (In the template work one polyfill bug was fixed, with
-the owner's review: `open` sets the `open` attribute only when the element has none, #details step 2.)
+No polyfill bug was found in the new behavior: with the 23 new subtests, the polyfill's `copied` event, its targets
+for buttons with no `commandfor`, and its "shown fullscreen" rule all do what the spec says, apart from the two new
+rows above.
+
+The polyfill's code wasn't changed in this reconcile. (In the template work one polyfill bug was fixed, with the
+owner's review: `open` sets the `open` attribute only when the element has none, #details step 2.)
 
 ## Mutation check
 
@@ -299,25 +335,30 @@ The openable commands weren't in this pass, because they were moving to [a propo
 
 Listed for the editor; the spec is unchanged.
 
-1. **Which `muted` attribute.** #media says Mute sets "target's `muted` attribute to the opposite of its
-   current value". Media elements have a `muted` IDL attribute and a `muted` content attribute (which is only the
-   default, `defaultMuted`). The tests read it as the IDL attribute, like `paused` in the step before, because
-   toggling the content attribute wouldn't mute a playing element; "the `muted` IDL attribute" would settle it.
+1. **Which `muted` attribute.** #media says Mute sets "target's `muted` attribute to the opposite of its current
+   value". Media elements have a `muted` IDL attribute and a `muted` content attribute (which is only the default,
+   `defaultMuted`).
+
+   The tests read it as the IDL attribute, like `paused` in the step before, because toggling the content attribute
+   wouldn't mute a playing element; "the `muted` IDL attribute" would settle it.
 2. **"Valid for any HTML element, the way the popover states are."** In HTML the popover states aren't valid for
    every element: they act only on elements with a `popover` attribute. The comparison is confusing. The tests read
    "any HTML element" literally: every element in the HTML namespace, and no SVG or MathML element.
 3. **Share is mostly "should".** Copying the link where the page can't share is a "should", and so is telling the
    user, so a browser that does nothing there conforms, and the link the command builds can't be observed at all.
-   The tests are in `share.optional.https.html` for that reason. It also isn't said whether sharing consumes the button's
-   activation, as `navigator.share()` does, or what happens when the user cancels the share sheet.
+
+   The tests are in `share.optional.https.html` for that reason. It also isn't said whether sharing consumes the
+   button's activation, as `navigator.share()` does, or what happens when the user cancels the share sheet.
 4. **Clipboard permission.** "The user agent must not ask for permission" doesn't say what happens when the user has
    already denied `clipboard-write` for the site: is the denial ignored, too? The open issue "Clipboard permission"
    covers the rationale, not this case. In step 4 the permissions policy check also comes after "Write text", though
    it has to happen first.
 5. **Printing and activation.** The print command has no activation step, and the note lists the commands that need
-   activation without print, so the tests expect a click from script to print. HTML's printing steps let a user
-   agent ignore a print request, so a browser that blocks `print()` without activation would fail that subtest
-   while arguably conforming. The spec could say "Print needs no transient activation".
+   activation without print, so the tests expect a click from script to print.
+
+   HTML's printing steps let a user agent ignore a print request, so a browser that blocks `print()` without
+   activation would fail that subtest while arguably conforming. The spec could say "Print needs no transient
+   activation".
 6. **"Pressed while the target plays."** #a11y doesn't say whether a media element that is not paused but waiting
    for data "plays". "Pressed while the target's `paused` attribute is false" would match the command's own test.
 7. **Targets in other trees.** #security-privacy says "The target must be in the button's tree" (now with the
@@ -329,59 +370,79 @@ Listed for the editor; the spec is unchanged.
 9. *(Settled by the 2026-12-22 text, and removed: "exit fullscreen in a stack". The definition of "shown
    fullscreen" and the note under #fullscreen now say what happens to a fullscreen target under another one.)*
 10. **"Ignore the promise."** #fullscreen step 4 and #media step 5 say to ignore the promise that
-    `requestFullscreen()` or playing returns. Ignoring a rejected promise that script never sees could still report
-    it as an unhandled rejection, as an author's `element.play()` without `catch()` does. The tests read "ignore" as
-    "the page sees nothing", so no `unhandledrejection` event fires; "mark it as handled" would say so.
+    `requestFullscreen()` or playing returns.
+
+    Ignoring a rejected promise that script never sees could still report it as an unhandled rejection, as an author's
+    `element.play()` without `catch()` does.
+
+    The tests read "ignore" as "the page sees nothing", so no `unhandledrejection` event fires; "mark it as handled"
+    would say so.
 11. **Text that is only white space.** #copy step 3 returns only for the empty string, so a value of one space,
     or text that is only line breaks, is copied as it is, while #share strips and collapses a link's text. The tests
     follow the text (white space is copied, never trimmed); the spec could say whether that is meant.
 12. **Which URL a link's `href` parses against.** #share step 4 says "an `href` attribute that parses to a URL"
-    without naming the base URL, while step 5 uses "a copy of document's URL", which ignores a `base` element. The
-    tests parse the `href` against the document's base URL, as the `href` IDL attribute does, and expect the
+    without naming the base URL, while step 5 uses "a copy of document's URL", which ignores a `base` element.
+
+    The tests parse the `href` against the document's base URL, as the `href` IDL attribute does, and expect the
     document's own URL for other elements; "parses, relative to the document's base URL," would remove the doubt.
-13. **How an `id` goes into the fragment.** #share step 5 sets the URL's fragment "to that value", the raw `id`. Setting
-    a URL record's fragment directly skips the URL parser's fragment percent-encoding, so an `id` with a space, a `#`,
-    or non-ASCII text would serialize to a URL that differs from what parsing the same string gives (`#a b` versus
-    `#a%20b`), and could even be ambiguous. The tests use only `id`s that both readings serialize alike; "set the
-    fragment to the result of running the fragment percent-encode on the value" (or the URL setter's steps) would
-    settle it.
-14. **"As the user sees it" for a target that isn't rendered.** #copy step 2 says the get the text steps return
-    "the text as the user sees it", but for an element that isn't being rendered (`hidden`, `display: none`) they
-    return its descendant text content, which the user doesn't see at all. The tests follow the algorithm it names
-    (a `hidden` target copies its text content), so the note is only approximately true; the spec could say whether
-    a target that isn't rendered should copy nothing instead.
-15. **Popover targets skip the validity check.** HTML's button activation behavior runs a target's "is valid command
-    steps" only when the target isn't a popover, so for a target with a `popover` attribute every keyword passes and
-    the `command` event fires. #valid-commands says the media states are valid only for media elements and the
-    details states only for `details`, and #patch-activation then runs the media or details steps for any target
-    whose command is in one of those states, so a `play-pause` button for a `<div popover>` would run the media
-    command on a `div`. The tests only check a target that is both `details` and a popover; the spec could say that
-    the new states' steps also check the target's type, or that #valid-commands applies to popovers too.
-16. **"Share this page" on a page whose `html` element has an `id`.** With no `commandfor`, the target is the
-    document element (#no-target), and #share step 5 puts the target's `id` in the fragment. So on
-    `<html id="page">`, which the spec's own #example-no-target and #example-print use, `<button command="share">`
-    shares `…#page`, not the page's plain URL, and "This is the same as pointing the button at the html element"
-    holds only because both do that. The tests share from documents whose root has no `id`; the spec could say that a
-    button with no target shares the URL with no fragment.
-17. **Request Fullscreen on a target that is shown fullscreen through an element inside it.** Step 4 requests
-    fullscreen for the target unless the target itself is the fullscreen element, so here it does request it, and the
-    target goes on top of its own descendant (Chromium allows that; the tests expect the target to become the
-    fullscreen element). The open issue "Fullscreen inside the target" asks the matching question only for
-    `fullscreen`. It also isn't said whether a `request-fullscreen` button's exposed state changes (#a11y lists only
-    `fullscreen`).
-18. **Buttons outside the document tree with no `commandfor`.** The target is "the document element of the button's
-    node document", so a print or share button in a shadow tree acts on the page (tested, since the text is clear),
-    and so, read literally, does one that isn't connected at all when script calls `click()` on it; HTML's
-    `commandfor` never reaches outside the button's tree. For a button in a shadow tree, a listener at the `html`
-    element also sees the event's `source` retargeted to the shadow host, so "with the button as its source" is true
-    only inside the button's tree. The tests check the event's source only for buttons in the document tree.
+13. **How an `id` goes into the fragment.** #share step 5 sets the URL's fragment "to that value", the raw `id`.
+
+    Setting a URL record's fragment directly skips the URL parser's fragment percent-encoding, so an `id` with a
+    space, a `#`, or non-ASCII text would serialize to a URL that differs from what parsing the same string gives (`#a
+    b` versus `#a%20b`), and could even be ambiguous.
+
+    The tests use only `id`s that both readings serialize alike; "set the fragment to the result of running the
+    fragment percent-encode on the value" (or the URL setter's steps) would settle it.
+14. **"As the user sees it" for a target that isn't rendered.** #copy step 2 says the get the text steps return "the
+    text as the user sees it", but for an element that isn't being rendered (`hidden`, `display: none`) they return
+    its descendant text content, which the user doesn't see at all.
+
+    The tests follow the algorithm it names (a `hidden` target copies its text content), so the note is only
+    approximately true; the spec could say whether a target that isn't rendered should copy nothing instead.
+15. **Popover targets skip the validity check.**
+
+    HTML's button activation behavior runs a target's "is valid command steps" only when the target isn't a popover,
+    so for a target with a `popover` attribute every keyword passes and the `command` event fires. #valid-commands
+    says the media states are valid only for media elements and the details states only for `details`, and #patch-activation then runs the media or details steps for any target whose command is in one of those states, so
+    a `play-pause` button for a `<div popover>` would run the media command on a `div`.
+
+    The tests only check a target that is both `details` and a popover; the spec could say that the new states' steps
+    also check the target's type, or that #valid-commands applies to popovers too.
+16. **"Share this page" on a page whose `html` element has an `id`.** With no `commandfor`, the target is the document
+    element (#no-target), and #share step 5 puts the target's `id` in the fragment.
+
+    So on `<html id="page">`, which the spec's own #example-no-target and #example-print use, `<button
+    command="share">` shares `…#page`, not the page's plain URL, and "This is the same as pointing the button at the
+    html element" holds only because both do that.
+
+    The tests share from documents whose root has no `id`; the spec could say that a button with no target shares the
+    URL with no fragment.
+17. **Request Fullscreen on a target that is shown fullscreen through an element inside it.**
+
+    Step 4 requests fullscreen for the target unless the target itself is the fullscreen element, so here it does
+    request it, and the target goes on top of its own descendant (Chromium allows that; the tests expect the target to
+    become the fullscreen element).
+
+    The open issue "Fullscreen inside the target" asks the matching question only for `fullscreen`. It also isn't said
+    whether a `request-fullscreen` button's exposed state changes (#a11y lists only `fullscreen`).
+18. **Buttons outside the document tree with no `commandfor`.**
+
+    The target is "the document element of the button's node document", so a print or share button in a shadow tree
+    acts on the page (tested, since the text is clear), and so, read literally, does one that isn't connected at all
+    when script calls `click()` on it; HTML's `commandfor` never reaches outside the button's tree.
+
+    For a button in a shadow tree, a listener at the `html` element also sees the event's `source` retargeted to the
+    shadow host, so "with the button as its source" is true only inside the button's tree. The tests check the event's
+    source only for buttons in the document tree.
 19. **`commandForElement` with no `commandfor`.** That it "still returns null" is said only in the open issue "What
     the event's target is with no commandfor", not in #no-target or #idl. The tests assert null, because #no-target
     patches only the activation behavior; a sentence in #no-target would make it normative.
 20. **When the `copied` event's task is queued.** #copy step 6 queues the task after step 4 wrote the text, but
     writing "as `navigator.clipboard.writeText()` does" finishes in parallel in most engines, and the spec doesn't say
     that step 6 waits for the write to succeed; "The event fires only after text was written to the clipboard" says it
-    must. It also names only the permissions policy as a way for the write to be "not allowed"; a write that fails for
+    must.
+
+    It also names only the permissions policy as a way for the write to be "not allowed"; a write that fails for
     another reason (the system clipboard is busy, the document lost focus) isn't covered. The tests require the event
     to come in a later task than the click, and never without a successful write.
 21. **Whether a share that copies is announced twice.** #share's last step tells the user that the link was copied,

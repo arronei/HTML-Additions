@@ -4,32 +4,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 199/199 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 12 tests ran as expected. 2 didn't, restore.html and stale.html, because Chromium's own test runner presses Page Up instead of typing `!`; the same checks pass in the proposal's tests.
+**Passed**: 199/199 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 14 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/autosave-attribute`.
 
-Ran 2026-12-29 11:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2026-12-29 11:55 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-27 tests: 25 passed, 2 failed.
+27 tests: 27 passed.
 
-### Didn't pass or didn't run
-
-- `wpt_internal/autosave-attribute/restore.html`: **failed** (FAIL). Fails only in Chromium's own test runner, which presses Page Up instead of typing `!`. The same checks pass in the proposal's tests, which run in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>[FAIL] after a canceled restore, values from the markup, or set again by script, don&#39;t replace the draft
-    expected property 1 to be &quot;B!&quot; but got &quot;B&quot;</pre>
-
-  </details>
-- `wpt_internal/autosave-attribute/stale.html`: **failed** (FAIL). Fails only in Chromium's own test runner, which presses Page Up instead of typing `!`. The same checks pass in the proposal's tests, which run in Chrome.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Five subtests, each:
-    expected property 1 to be &quot;Old body!&quot; but got &quot;Old body&quot;</pre>
-
-  </details>
-
-<details markdown="1"><summary>25 passed</summary>
+<details markdown="1"><summary>27 passed</summary>
 
 - `autosave-attribute/tests/clearing.html` (15/15 subtests)
 - `autosave-attribute/tests/exclusions.html` (32/32 subtests)
@@ -53,9 +36,11 @@ Ran 2026-12-29 11:40 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `wpt_internal/autosave-attribute/recommendations.optional.html`
 - `wpt_internal/autosave-attribute/restore-timing.html`
 - `wpt_internal/autosave-attribute/restore-values.html`
+- `wpt_internal/autosave-attribute/restore.html`
 - `wpt_internal/autosave-attribute/saving.html`
 - `wpt_internal/autosave-attribute/session-history.html`
 - `wpt_internal/autosave-attribute/shadow-trees.html`
+- `wpt_internal/autosave-attribute/stale.html`
 
 </details>
 
@@ -99,5 +84,12 @@ A new interface between the page's process and the browser process, `blink.mojom
 - Drafts can hold personal text and stay until the browser exits or a week has passed, which on a shared profile matches the spec's shared-device note.
 
 Independent review: ok. It asked for the 100 MB limit, for removing a draft that no longer fits, and for a second try when the connection was lost. Those three were added after the review.
+
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `wpt_internal/autosave-attribute/resources/frame.js, and the same file of the proposal's tests`: In Chromium's own test runner, the typing helper enters the characters from `!` to `.` as an input method enters text, as it already did for the period.
+  - Why: That test runner presses another key for them (Page Up for `!`), so six subtests of `restore.html` and `stale.html` typed the wrong text. No check changed.
 
 Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

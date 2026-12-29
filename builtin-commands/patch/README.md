@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [More built-in commands](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -15,7 +15,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
 [quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
@@ -54,17 +54,16 @@ Adds `copy`, `share`, `print`, `fullscreen` and `mute` to the `command` attribut
 
 **Print**
 
-- `print` on an iframe prints the frame's document whatever its origin, when the frame is in the same process.
+- `print` on an iframe prints the frame's document whatever its origin. When the document is in another process, the page asks the browser, which asks the frame to run its own print steps.
 
 ### Not implemented yet
 
 - `share` never opens the platform share sheet: navigator.share() lives in modules/webshare, which core can't call, so every share takes the spec's fallback, copies the link and fires `copied`. The share data's title and text are not built.
-- `print` on an iframe in another process (out-of-process cross-origin frame) does nothing and logs a console warning; the spec prints it like the browser's "print frame" command.
+- `print` on an iframe in another process goes through the browser, so Chrome doesn't count it as started by the user: with print preview turned off, repeated prints of the same frame can be held back for a few seconds.
 - No assistive technology announcement after a copy or a copied link.
 - The accessibility mappings (expanded state for details commands, pressed state for play-pause, mute and fullscreen, controls relationship, and no relation for a print or share button with no commandfor) are not implemented.
 - The media and details steps are Blink's existing HTMLCommandActionsV2 code, unchanged: for example `play-pause` and `play` log a console warning and do nothing without user activation.
 - The disconnected-target check after the command event applies only to this proposal's commands; the existing popover and dialog commands keep Blink's current behavior.
-- Not built or run yet: checked by reading only.
 - The openable commands are a separate proposal (openable-attribute): openable.html and the openable keywords in the IDL and event tests are not copied into wpt_internal.
 
 ## Before you start
@@ -107,8 +106,16 @@ The patch changes these files:
 - `chrome/browser/about_flags.cc`
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
+- `content/browser/renderer_host/render_frame_proxy_host.cc`
+- `content/browser/renderer_host/render_frame_proxy_host.h`
+- `content/public/test/fake_local_frame.cc`
+- `content/public/test/fake_local_frame.h`
+- `third_party/blink/public/mojom/frame/frame.mojom`
+- `third_party/blink/public/mojom/frame/remote_frame.mojom`
 - `third_party/blink/renderer/core/dom/element.h`
 - `third_party/blink/renderer/core/events/event_type_names.json5`
+- `third_party/blink/renderer/core/frame/local_frame_mojo_handler.cc`
+- `third_party/blink/renderer/core/frame/local_frame_mojo_handler.h`
 - `third_party/blink/renderer/core/html/build.gni`
 - `third_party/blink/renderer/core/html/builtin_commands.cc`
 - `third_party/blink/renderer/core/html/builtin_commands.h`
@@ -118,6 +125,8 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/html_element.cc`
 - `third_party/blink/renderer/core/html/keywords.json5`
 - `third_party/blink/renderer/core/html/media/html_media_element.cc`
+- `third_party/blink/renderer/core/testing/fake_remote_frame_host.cc`
+- `third_party/blink/renderer/core/testing/fake_remote_frame_host.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/README.md`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/REQUIREMENTS.md`
@@ -186,7 +195,14 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-Tests resynced from the proposal, which now names `copy.https.html` and `share.optional.https.html` itself, so the patch no longer renames them.
+The print command now prints an iframe whose document is in another process.
+
+- A new message, `PrintForCommand()`, goes from the page to the browser (`RemoteFrameHost`) and from there to the frame (`LocalFrame`), which runs the same steps as its own `window.print()`, with its own sandbox checks.
+- The browser ignores the message unless the process that sent it has the document with the iframe, and the frame is active.
+
+**Third patch**
+
+- Tests resynced from the proposal, which now names `copy.https.html` and `share.optional.https.html` itself, so the patch no longer renames them.
 
 **Second patch**
 

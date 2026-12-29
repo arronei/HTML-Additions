@@ -10,7 +10,7 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=enabledby-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-17: it applied, built, and passed 121 of 122 tests |
+| Status | Verified 2026-12-27: it applied, built, and passed 126 of 126 tests |
 | Runtime flag | `EnabledbyAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 29/29 proposal tests; web_tests: All 5 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 329 tests ran as expected (326 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 324 tests ran as expected (321 passed, 3 didn't), 1 didn't: 1 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 126/126 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches. The features of this patch and of two others were on. web_tests: 11 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -74,7 +74,7 @@ Adds the `enabledby` global attribute on HTML elements, which keeps an element d
 
 ### Not implemented yet
 
-- Not verified by a build or a run: written by reading the code. In particular unverified: that every way a control's value, checkedness or selectedness changes reaches `SetNeedsValidityCheck()` or `HTMLOptionElement::SetSelectedState()` (the two places that tell the registry); a path that doesn't would leave `:dormant` styling and the disabled state stale until the next change, though `matches(':dormant')` is always current.
+- The conditions are checked again when `SetNeedsValidityCheck()` or `HTMLOptionElement::SetSelectedState()` runs. All tests pass with that, but if some way of changing a control calls neither, `:dormant` styling and the disabled state stay out of date until the next change. `matches(':dormant')` is always current.
 - Changes found during a lifecycle update (style or layout) are applied at the next microtask checkpoint, not synchronously.
 - The dormantchange and focus steps run in `PageAnimator::ServiceScriptedAnimations` after animation frame callbacks, so before the style and layout of that frame (the spec puts them just before the focus fixup rule, after them). They don't run for a document whose rendering is throttled or paused; while it isn't rendered, focus can stay on a disabled control in a dormant subtree, because the focus-clearing timer leaves that case to the rendering step.
 - In a tree that isn't connected, the ID an element names isn't watched: dormancy (`:dormant`) is right when read, but the controls' disabled state follows only control and attribute changes in that tree, not ID changes. Once the document has seen the attribute outside a connected tree, each control change in a disconnected tree walks that tree.

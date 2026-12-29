@@ -1,0 +1,131 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image placeholders: the :image-placeholder-shown pseudo-class</title>
+<meta name="timeout" content="long">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-image-placeholder-shown-pseudo-class">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#showing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const shown = (element) => element.matches(':image-placeholder-shown');
+  const loading = (element) => element.matches(':loading');
+
+  test(() => {
+    for (const selector of [':image-placeholder-shown', 'img:image-placeholder-shown', ':is(img, video):not(:image-placeholder-shown)::image-placeholder']) {
+      assert_true(CSS.supports(`selector(${selector})`), `${selector} should be a valid selector (#the-image-placeholder-shown-pseudo-class)`);
+    }
+    for (const selector of [':image-placeholder-shown()', ':image-placeholder-shown(img)', '::image-placeholder-shown']) {
+      assert_false(CSS.supports(`selector(${selector})`), `${selector} should not be valid: it is a pseudo-class that takes no argument (#the-image-placeholder-shown-pseudo-class)`);
+    }
+  }, ':image-placeholder-shown is a pseudo-class with no argument');
+
+  promise_test(async (t) => {
+    const $ = fixture(t, `
+      <img id="a" loading="lazy" src="${freshImage()}" placeholder="spinner">
+      <img id="plain" loading="lazy" src="${freshImage()}">
+      <img id="off" loading="lazy" src="${freshImage()}" placeholder="none">
+      <img id="broken" loading="lazy" src="${freshBrokenImage()}" placeholder="spinner">
+      <img id="no-src" placeholder="spinner">
+      <img id="empty" src="" placeholder="spinner">`);
+    await nextTask();
+    assert_true(shown($('a')), 'an img that is waiting for its image matches');
+    assert_true(shown($('plain')), 'an img with no placeholder matches too: the selector "can\'t depend on a property\'s value"');
+    assert_true(shown($('off')), 'and so does one whose image-placeholder is none');
+    assert_true(shown($('broken')), 'precondition: an img whose image has not failed yet matches');
+    assert_false(shown($('no-src')), 'an img with no src is not waiting, so it does not match (#waiting)');
+    assert_false(shown($('empty')), 'an img with an empty src has failed, so it does not match (#waiting)');
+    const done = Promise.all([eventOn($('a'), 'load'), eventOn($('broken'), 'error')]);
+    $('a').loading = $('broken').loading = 'eager';
+    await done;
+    assert_false(shown($('a')), 'an img whose image has loaded does not match');
+    assert_false(shown($('broken')), 'an img whose image failed does not match');
+  }, 'an img matches while it is waiting, with or without a placeholder, and not once it has loaded or failed');
+
+  promise_test(async (t) => {
+    const hold = await holdRequests(t);
+    const image = hold(PROGRESSIVE.path, PROGRESSIVE.type);
+    const top = hold(BASELINE.path, BASELINE.type);
+    const style = document.createElement('style');
+    style.textContent = `
+      .p { outline: 7px dashed rgb(7, 8, 9); }
+      .p:image-placeholder-shown { outline: 3px solid rgb(1, 2, 3); }
+      .wrap:has(#a:image-placeholder-shown) { color: rgb(10, 11, 12); }`;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    const $ = fixture(t, `<div class="wrap" id="wrap"><img class="p" id="a" src="${image.url}" placeholder="#7a8b9c" width="96" height="72"><img class="p" id="top" src="${top.url}" placeholder="#7a8b9c" width="96" height="72"></div>`);
+    const outline = (id) => getComputedStyle($(id)).outlineStyle;
+    const ids = () => [...document.querySelectorAll('.p:image-placeholder-shown')].map((element) => element.id).join(' ');
+    assert_true(shown($('a')), 'before anything has arrived the img matches');
+    assert_equals(outline('a'), 'solid', 'and an author rule with the selector applies (#example-image-placeholder-shown)');
+    assert_equals(getComputedStyle($('wrap')).color, 'rgb(10, 11, 12)', ':has() matches an ancestor');
+    assert_equals(ids(), 'a top', 'querySelectorAll() returns both');
+    await image.send(PROGRESSIVE.firstPass);
+    await top.send(BASELINE.topRows);
+    await waitFor(t, () => $('a').naturalWidth > 0 && $('top').naturalWidth > 0, 'precondition: both images are partially available');
+    await wait(t, 300); // Time to decode and paint the first pass.
+    assert_false($('a').complete, 'precondition: only the first scan of the progressive JPEG has arrived');
+    assert_true(loading($('a')), 'precondition: an img with a first pass still matches :loading (#waiting)');
+    assert_false(shown($('a')), 'it matches "unless the image has a first pass to show": the img no longer matches :image-placeholder-shown');
+    assert_equals(outline('a'), 'dashed', 'style follows the state: the author rule stops applying at the first pass (#example-image-placeholder-shown)');
+    assert_not_equals(getComputedStyle($('wrap')).color, 'rgb(10, 11, 12)', ':has() stops matching the ancestor');
+    assert_equals(await settledOpacity($('a')), '0', 'and the placeholder has opacity 0, by the user agent rule with this selector (#ua-styles)');
+    assert_true(shown($('top')), 'an img with only the top rows of its image has no first pass, so it still matches (#showing)');
+    assert_equals(await settledOpacity($('top')), '1', 'and its placeholder still shows');
+    assert_equals(ids(), 'top', 'querySelectorAll() returns only that one');
+    const loads = Promise.all([eventOn($('a'), 'load'), eventOn($('top'), 'load')]);
+    await image.finish();
+    await top.finish();
+    await loads;
+    assert_equals(ids(), '', 'once both have loaded neither matches');
+    assert_equals(outline('top'), 'dashed', 'and the author rule applies to neither');
+  }, 'an img stops matching at the first pass of a progressive image, while it still matches :loading, and styles follow');
+
+  promise_test(async (t) => {
+    const hold = await holdRequests(t);
+    const poster = hold(BASELINE.path, BASELINE.type);
+    const $ = fixture(t, `
+      <video id="spinner" preload="none" muted src="${freshVideo()}" placeholder="spinner"></video>
+      <video id="color" preload="none" muted src="${freshVideo()}" placeholder="#223"></video>
+      <video id="poster" preload="none" poster="${poster.url}" src="${freshVideo()}"></video>
+      <video id="none" placeholder="#223"></video>`);
+    await wait(t, 100);
+    assert_equals($('spinner').networkState, HTMLMediaElement.NETWORK_IDLE, 'precondition: the video with preload="none" fetches nothing');
+    assert_true(shown($('color')), 'a video that is waiting for its first frame matches');
+    assert_true(shown($('spinner')), 'a video that isn\'t fetching matches "also when its placeholder is a spinner or shimmer, which isn\'t shown then"');
+    assert_equals(await settledOpacity($('spinner')), '0', 'and that spinner has opacity 0 all the same (#ua-styles)');
+    assert_equals(await settledOpacity($('color')), '1', 'while the color shows');
+    assert_true(shown($('poster')), 'a video whose poster is still arriving matches');
+    assert_false(shown($('none')), 'a video with no source is not waiting, so it does not match (#waiting)');
+    $('color').preload = 'auto';
+    $('color').load();
+    await waitFor(t, () => $('color').readyState >= HTMLMediaElement.HAVE_CURRENT_DATA, 'precondition: the first frame has arrived');
+    assert_false(shown($('color')), 'a video whose first frame has arrived does not match');
+    await poster.finish();
+    await waitFor(t, () => !loading($('poster')), 'precondition: the poster has loaded');
+    assert_false(shown($('poster')), 'a video whose poster has loaded does not match');
+  }, 'a video matches while it waits for its poster or first frame, also when nothing is being fetched');
+
+  promise_test(async (t) => {
+    const hold = await holdRequests(t);
+    const background = hold(PREVIEW.path, PREVIEW.type);
+    const button = hold(PREVIEW.path, PREVIEW.type);
+    const $ = fixture(t, `
+      <img id="img" loading="lazy" src="${freshImage()}">
+      <div id="hero" style="width: 40px; height: 30px; image-placeholder: rgb(52, 64, 76); background-image: url('${background.url}')"></div>
+      <input id="button" type="image" src="${button.url}" alt="Send">
+      <input id="text" placeholder="Name">
+      <audio id="audio" controls preload="none" src="${freshVideo()}"></audio>`);
+    await wait(t, 100);
+    assert_true(shown($('img')), 'precondition: a waiting img matches');
+    assert_equals(await settledOpacity($('hero')), '1', 'precondition: the element with a background image that is arriving is showing its placeholder (#showing)');
+    for (const id of ['hero', 'button', 'text', 'audio']) {
+      assert_false(shown($(id)), `#${id}: the pseudo-class matches img and video only, and "never matches an element for its background images"`);
+    }
+    assert_false($('img').matches(':placeholder-shown'), ':placeholder-shown is not extended to images (#alt-placeholder-shown)');
+  }, 'only img and video match, not an element whose background image is arriving');
+</script>

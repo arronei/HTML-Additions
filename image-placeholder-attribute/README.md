@@ -21,7 +21,8 @@ arrives: a color, a tiny preview image, or a built-in loading indicator.
 - The attribute maps to a CSS property, `image-placeholder`, which also works for background images and site-wide
   defaults. The `::image-placeholder` pseudo-element styles it, and `:loading` matches while the image is
   waiting. `:failed` matches an image that could not load, including `src=""`, and `:stalled` one that has stopped
-  receiving data:
+  receiving data. `:image-placeholder-shown` matches until a progressive image's first rough pass, when the
+  placeholder leaves:
 
 ```css
 img { image-placeholder: shimmer; }

@@ -17,6 +17,7 @@ to be read, and goes away by itself.
 
 - The browser stacks the toasts of a page at its edge, above everything else, even a modal dialog. When there is no room
   for another, it waits for its turn.
+- A page can move the stack or change the space in it by styling its box, `::toasts`.
 - The browser announces each toast to assistive technologies, and showing one never moves the focus.
 - The browser decides how long a toast stays, from the length of its text and the user's own settings. The clock stops
   while the user points at a toast, focuses it, or is in another window, and starts again when the text changes in more than its digits.
@@ -35,7 +36,7 @@ to be read, and goes away by itself.
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 20 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 16 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 21 automated checks read NOT SUPPORTED, the 2 checks of behavior the feature mustn't change read UNCHANGED, and the 16 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

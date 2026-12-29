@@ -36,10 +36,11 @@ unchanged first shows, in the same subtest, that the feature is there.
 | [preview.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/preview.html) | When a rating has a preview: only while a mouse or pen is over the symbols of a mutable rating, not over the slot or padding, and not after a click until the pointer moves to another rating or comes back. A preview changes nothing but the drawing. `rating-preview` and the styling example. |
 | [dragging.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/dragging.html) | A press picks nothing until it is released, and nothing when it is released elsewhere. A press released on another symbol picks it once, or does nothing, as the spec allows. A finger dragged to the current rating never clears it, where `touch-action` says the browser supports that. `touch-action` is `pan-y` or `auto`. |
 | [styling.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/styling.html) | `:preview`, `::rating-symbol`, and `::clear-icon` parse; `rating-preview`'s grammar, initial value, inheritance, and animation; the user agent style sheet; the default size. |
+| [rating-fill.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/rating-fill.html) | `::rating-fill` parses, inherits from `::rating-symbol`, has the `accent-color` as its color, and takes author styles; the spec's example. |
 | [autofill.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/autofill.html) | `autocomplete`, and `autocomplete="off"` when the user goes back to the page. |
 | [examples.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/examples.html) | The spec's examples, and its table of symbols and rating values. |
 | [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/rating-input/tests/accessibility.html) | A rating is a `radiogroup`, whatever its attributes, named by its label and never by its `placeholder`. |
-| [reftests/](https://github.com/arronei/HTML-Additions/tree/main/rating-input/tests/reftests) | 18 reftests of the drawing: the fill, whole and fractional, right to left and vertical; the colors; the preview, at 60% and with an author's style, none after a click, and none with `rating-preview: none`; symbols from a string, an image, and an invalid value; the clear button and its empty slot; no placeholder. |
+| [reftests/](https://github.com/arronei/HTML-Additions/tree/main/rating-input/tests/reftests) | 20 reftests of the drawing: the fill, whole and fractional, right to left and vertical; the colors; the filled part with its own color, opacity, and symbol; the preview, at 60% and with an author's style, none after a click, and none with `rating-preview: none`; symbols from a string, an image, and an invalid value; the clear button and its empty slot; no placeholder. |
 
 ## Manual tests
 
@@ -54,14 +55,14 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill rating-input`: 175 of 234 subtests pass, and the 59 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 241 subtests pass, and the 66 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
   script call makes it do so for a click.
-- **Polyfill gaps** (52: script could, the polyfill doesn't):
-  - `:preview`, `rating-preview`, `::rating-symbol`, and `::clear-icon` don't exist (38: 11 in styling.html, all 13 in preview.html, 2 in
-    dragging.html, 2 in pointer.html, and 10 reftests). A script would have to parse the page's style sheets itself, replace
+- **Polyfill gaps** (59: script could, the polyfill doesn't):
+  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, and `::clear-icon` don't exist (45: 11 in styling.html, all 13 in preview.html,
+    all 5 in rating-fill.html, 2 in dragging.html, 2 in pointer.html, and 12 reftests). A script would have to parse the page's style sheets itself, replace
     `matches()`, `CSS.supports()`, `getComputedStyle()`, and `cssRules`, and draw from the result. The reference model in
     [REQUIREMENTS.md](REQUIREMENTS.md#mutation-check) does all of that but
     `cssRules`, so it isn't impossible, but it isn't worth doing in a polyfill. The variables `--rating-symbol`, `--rating-clear-icon`, and

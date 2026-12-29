@@ -27,7 +27,7 @@ touch, or keyboard.
   picks a rating.
 - It's exposed as a radio group with one radio per rating, named "3 of 5" or by a `<datalist>` option's label.
 - `::rating-symbol { content: "♥" }` changes the symbol, `accent-color` colors the filled part, and `color` the empty
-  part.
+  part. `::rating-fill` styles the filled part alone, for example with a symbol of its own: `☆` for empty and `★` for filled.
 
 | Folder | Contents |
 | --- | --- |
@@ -39,7 +39,7 @@ touch, or keyboard.
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 22 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 24 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 23 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 25 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | Try the feature in any browser. It runs the polyfill, so it doesn't say whether the browser implements the spec. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

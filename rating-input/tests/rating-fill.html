@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rating input: the ::rating-fill pseudo-element</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#the-rating-fill-pseudo-element">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/rating-input/spec/#rendering">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="resources/fixture.js"></script>
+<body>
+<script>
+  'use strict';
+
+  const parses = (selector) => CSS.supports(`selector(${selector})`);
+  function sheet(t, text) {
+    const style = document.createElement('style');
+    style.textContent = text;
+    document.head.append(style);
+    t.add_cleanup(() => style.remove());
+    return style.sheet;
+  }
+  const fill = (input) => getComputedStyle(input, '::rating-fill');
+  const symbol = (input) => getComputedStyle(input, '::rating-symbol');
+
+  test(() => {
+    for (const selector of ['::rating-fill', 'input::rating-fill', '.outline::rating-fill', '::RATING-FILL', ':preview::rating-fill']) {
+      assert_true(parses(selector), `${selector} should parse (#the-rating-fill-pseudo-element)`);
+    }
+    for (const selector of [':rating-fill', '::rating-fill(1)', '::rating-fill span']) {
+      assert_false(parses(selector), `${selector} shouldn't: ::rating-fill takes no argument and has no descendants (#the-rating-fill-pseudo-element)`);
+    }
+  }, '::rating-fill parses');
+
+  promise_test(async (t) => {
+    // The pointer may be left here by another test; it must not start a preview.
+    const $ = await fixture(t, '<div style="font-size: 20px; pointer-events: none"><input type="rating" id="r" value="3"><input type="rating" id="none"></div>');
+    for (const id of ['#r', '#none']) {
+      assert_rating($(id));
+      assert_equals(fill($(id)).content, '"★"', `${id}: ::rating-fill { content: inherit }, the star of ::rating-symbol, filled or not (#rendering)`);
+      assert_equals(fill($(id)).opacity, '1', `${id}: and full opacity without a preview (#rendering)`);
+      assert_equals(fill($(id)).fontSize, '30px', `${id}: the font is that of the symbol (#the-rating-fill-pseudo-element)`);
+    }
+  }, 'the user agent style sheet for ::rating-fill');
+
+  promise_test(async (t) => {
+    sheet(t, `
+      #r { color: rgb(1, 2, 3); accent-color: rgb(4, 5, 6); }
+      #own { accent-color: rgb(4, 5, 6); }
+      #own::rating-symbol { accent-color: rgb(7, 8, 9); }`);
+    const $ = await fixture(t, '<input type="rating" id="r" value="3"><input type="rating" id="own" value="3">');
+    assert_rating($('#r'));
+    assert_equals(fill($('#r')).color, 'rgb(4, 5, 6)', 'the default fill color should be the accent-color, not the color (#rendering)');
+    assert_equals(symbol($('#r')).color, 'rgb(1, 2, 3)', 'and the empty color still the color (#rendering)');
+    assert_equals(fill($('#own')).color, 'rgb(7, 8, 9)', 'it should be the accent-color of ::rating-symbol, where that differs (#rendering)');
+  }, 'the default color of ::rating-fill is the accent-color of ::rating-symbol');
+
+  promise_test(async (t) => {
+    sheet(t, `
+      #r::rating-symbol { content: "♥"; opacity: 0.25; font-size: 50px; }
+      #r.styled::rating-fill { content: "♦"; opacity: 0.75; color: rgb(1, 2, 3); }`);
+    const $ = await fixture(t, '<input type="rating" id="r" value="3">');
+    assert_rating($('#r'));
+    const read = (style) => [style.content, style.opacity, style.fontSize];
+    assert_array_equals(read(fill($('#r'))), ['"♥"', '0.25', '50px'], '::rating-fill should take its content, opacity, and font from ::rating-symbol (#rendering, #the-rating-fill-pseudo-element)');
+    $('#r').className = 'styled';
+    assert_array_equals(read(fill($('#r'))), ['"♦"', '0.75', '50px'], 'and its own rules should win (#the-rating-fill-pseudo-element)');
+    assert_equals(fill($('#r')).color, 'rgb(1, 2, 3)', 'also for the color (#rendering)');
+    assert_array_equals(read(symbol($('#r'))), ['"♥"', '0.25', '50px'], 'without a change to ::rating-symbol (#the-rating-fill-pseudo-element)');
+  }, '::rating-fill takes author styles and inherits from ::rating-symbol');
+
+  promise_test(async (t) => {
+    const rules = sheet(t, `
+      .outline { color: dimgray; }
+      .outline::rating-symbol { content: "☆"; }
+      .outline::rating-fill { content: "★"; color: darkorange; }`).cssRules;
+    const $ = await fixture(t, '<label>Your rating <input type="rating" class="outline" name="stars" value="3"></label>');
+    assert_rating($('input'));
+    assert_equals(rules.length, 3, 'no rule should be dropped (#example-rating-fill)');
+    assert_array_equals([symbol($('input')).content, symbol($('input')).color], ['"☆"', 'rgb(105, 105, 105)'], 'the empty part should be a grey outline (#example-rating-fill)');
+    assert_array_equals([fill($('input')).content, fill($('input')).color], ['"★"', 'rgb(255, 140, 0)'], 'and the filled part a solid orange star (#example-rating-fill)');
+  }, 'the ::rating-fill example');
+</script>

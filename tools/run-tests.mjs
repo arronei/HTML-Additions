@@ -33,8 +33,11 @@ const baseline = args.includes('--baseline');
 if (baseline && polyfill) throw new Error('--baseline runs without the polyfills, so it can\'t be combined with --polyfill.');
 const filters = args.filter((arg) => !arg.startsWith('--')).map((arg) => arg.replaceAll('\\', '/').replace(/^\.\//, ''));
 
+// Archived proposals aren't maintained, so their tests run only when they're named.
+const archived = JSON.parse(await readFile(join(root, '_data/archived.json'), 'utf8')).map((proposal) => proposal.folder);
 const files = [];
 for (const proposal of await readdir(root)) {
+  if (!filters.length && archived.includes(proposal)) continue;
   const names = await readdir(join(root, proposal, 'tests')).catch(() => []);
   files.push(...names.filter((name) => name.endsWith('.html')).map((name) => `${proposal}/tests/${name}`));
   // Reftests: every page in tests/reftests/ that isn't a reference, a file whose name ends with -ref.html.

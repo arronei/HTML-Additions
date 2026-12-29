@@ -81,6 +81,11 @@ Ideas for new HTML features, each with a spec, tests, a polyfill, and a demo. Mo
 | [More built-in commands](builtin-commands/) | Buttons that copy, share, print, go fullscreen or play media without script. | [Demo](builtin-commands/polyfill/demo.html) | [Patch](builtin-commands/patch/) |
 | [Scrollsync attribute](scrollsync-attribute/) | Panes that scroll together, like a side-by-side diff. | [Demo](scrollsync-attribute/polyfill/demo.html) | [Patch](scrollsync-attribute/patch/) |
 
+## Archived proposals
+
+Ideas that are no longer worked on, and why each one stopped, are in the
+[archive](https://arronei.github.io/HTML-Additions/archive/).
+
 ## Patches are provided as is
 
 The patches are experiments, written and updated by [Web Platform Incubator](https://arronei.github.io/project-incubator/).

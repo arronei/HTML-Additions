@@ -5,11 +5,12 @@ For the thread "Set up Linux machine for builds". Written 2026-12-29. Nothing he
 What it checks: `<proposal>-no-flag.patch` is a new download, made by a script from today's patch. The runtime feature is
 gone and the change is always on. It has never been compiled.
 
-Chromium 82d80ef58c5649e3c0adce480df0e1e476d55c7e, plain, with one patch on top (plain `git apply --index`, no 3-way needed):
+One patch on plain Chromium (`git apply --index`). The same 67 proposals, made for two revisions: use the one the checkout has.
 
-| Order | File | What is in it | sha256 |
+| Order | File (here with .xz) | Chromium | sha256, unpacked |
 |---|---|---|---|
-| A, first | no-flag-stack-a.patch | 67 proposals together | 0ff9c7ca8330d9c11cd09f245e420298524041426c2d7c9556fa305aadb8fc69 |
+| A | no-flag-stack-82d80ef58c.patch | 82d80ef58c5649e3c0adce480df0e1e476d55c7e | 72abd31b5c5a6f2d819bcc311123bf16f597f81a90462e31cb4fce5af3100991 |
+| A | no-flag-stack-dc3b9634bb.patch | dc3b9634bb4664b52211370ae928274251ffc280 | d1330d2ca47f343e13b982adbb7492ec5f669ac93101a7f2c7af0d87f60f11eb |
 | B, only if there is time | no-flag-stack-b.patch | richtext-attribute, range-multiple, tabs-element | cb9540f9578fdc9b03a2939c837b2f59067849bb5ae9ba7c4e3bdde2f944d72b |
 
 In A: hidden-visually matchvalue-attribute visibility-visually-hidden outline-radius image-fallback native-picker-size enabledby-attribute relation-attribute formatter-attribute confirm-attribute reveal-attribute autocurrent-attribute builtin-commands format-attribute json-enctype iframe-poster image-placeholder-attribute image-rendering truncated-text-copy pointer-anchor selection z-index date-media-queries astronomy-holiday-media-queries system-media-queries linked-form-controls collector-element rating-input clearable-attribute filterable-select autosave-attribute include-element note-element json-templates tooltip-pseudo tooltip-template scrollsync-attribute scroll-sync line-numbers tree-element highlight-attribute chart-element external-queries toggle-button event-state line-count-queries obstacles fielderror-element hit-area note-presentations tabs-element-v2 fit-priority pending-forms grid-decoration toasts connectors switch-element link-delegation select-multiple openable-attribute toolbar-element form-objects expiring-storage calmer-events watch-selector selector-observer range-multiple-v2. The single patches are in `no-flag/`.

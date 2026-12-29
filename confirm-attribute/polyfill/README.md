@@ -32,7 +32,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom confirm-attribute/po
 ```
 
 All 19 tests pass in Chrome. The conformance tests in [../tests/](../tests/) run with the polyfill too:
-`node tools/run-tests.mjs --polyfill confirm-attribute` passes 96 of 113, and the 17 that fail are the expected
+`node tools/run-tests.mjs --polyfill confirm-attribute` passes 96 of 118, and the 22 that fail are the expected
 failures in [expected-failures.json](expected-failures.json), each explained under
 [Where the polyfill differs from the spec](#where-the-polyfill-differs-from-the-spec).
 
@@ -49,7 +49,7 @@ failures in [expected-failures.json](expected-failures.json), each explained und
 | 3.4–3.6 Activation behavior | the `click` listeners on `window`, and the replayed click |
 | 3.6.1 Links opened in a new tab or window | `opensElsewhere`, `openElsewhere`, the `auxclick` listener on `window` |
 | 3.7 Form submission | `asksInSubmit`, the capturing `submit` listener on `window` |
-| 4 The `::confirm` pseudo-element | not polyfilled; see below |
+| 4 The `::confirm` pseudo-elements | not polyfilled; see below |
 
 ## How it works
 
@@ -72,8 +72,9 @@ failures in [expected-failures.json](expected-failures.json), each explained und
 
 ## Where the polyfill differs from the spec
 
-1. **No `::confirm`.** Script can't add a pseudo-element. Style `dialog.confirm-prompt` and
-   `dialog.confirm-prompt::backdrop` instead. The prompt inherits from `<body>`, not from the element.
+1. **No `::confirm`, `::confirm-message`, `::confirm-cancel`, or `::confirm-accept`.** Script can't add a
+   pseudo-element. Style `dialog.confirm-prompt`, `dialog.confirm-prompt::backdrop`, and the `p` and `button` elements
+   in it instead. The prompt inherits from `<body>`, not from the element.
 2. **English labels.** Cancel and the fallback OK aren't localized.
 3. **Accessible name.** The confirm button's label comes from `aria-labelledby`, `aria-label`, the text content or
    value, and `title`, which is close to, but not, the full accessible name computation.

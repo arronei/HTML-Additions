@@ -28,13 +28,14 @@ A subtest that checks that something didn't happen first proves, in the same sub
 control element asks, or `assert_prompt_open()` in [resources/helpers.js](resources/helpers.js) finds the page inert,
 as the spec makes it while a prompt is open.
 
-Summary: 88 requirements.
+Summary: 92 requirements.
 
-- **65 covered** (two of them by no-regression guards)
+- **68 covered** (two of them by no-regression guards)
 - **0 proxy**
-- **16 partly** (what the prompt shows, its labels, its look, the default backdrop's color, its accessibility
+- **17 partly** (what the prompt shows, its labels, its look, the default backdrop's color, its accessibility
   mappings, the context menu, close requests other than Esc, and a download itself have no web-exposed or WebDriver
-  API, so those parts are manual; a sample of the properties that apply to `::confirm`)
+  API, so those parts are manual; a sample of the properties that apply to
+  `::confirm` and its parts, and of the pseudo-classes that can follow the parts)
 - **0 gaps**
 - **7 untestable** (translation tools, editorial changes to other specs, authoring and server advice, statements about
   the design or other user agents, and a branch with no observable difference)
@@ -43,8 +44,8 @@ Before this work the tests had 45 subtests in 6 files. In stock Chromium, 6 pass
 new-tab.html followed its link in the test's own tab (the key that declines a prompt pressed Enter on the focused
 link), which ended the run, so `--baseline` never finished.
 
-Now there are 113 subtests in 10 files and a reftest, and only 2, deliberate guards, pass without the feature; `node
-tools/run-tests.mjs --baseline confirm-attribute` runs to the end and exits 0. With the polyfill, 96 pass; the 17
+Now there are 118 subtests in 10 files and a reftest, and only 2, deliberate guards, pass without the feature; `node
+tools/run-tests.mjs --baseline confirm-attribute` runs to the end and exits 0. With the polyfill, 96 pass; the 22
 expected failures are [below](#polyfill-results).
 
 Subtest names are quoted exactly; names built in a loop are shown with the loop's variable, such as
@@ -121,14 +122,18 @@ https://arronei.github.io/HTML-Additions/confirm-attribute/spec/.
 | CA-65 | [#patch-submit](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-submit), [#other-features](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#other-features) | The submit() method path is unchanged: `form.submit()` doesn't ask. | submit.html: "form.submit() doesn't ask" | testdriver | covered |
 | CA-66 | [#patch-submit](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#patch-submit) | The order for a submit button: `click`, validation, the prompt, `confirm`, `submit`. | submit.html: "declining fires decline at the button and doesn't submit", "confirming fires confirm, then submit with the button as submitter", "the prompt shows only after constraint validation passes" | testdriver | covered |
 | CA-67 | [#other-features](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#other-features) | Restates: the `command` event fires at the target only after the user confirms, for built-in and custom commands; popovers are shown, hidden, or toggled after. | actions.html: "a custom command fires only after the user confirms", "a built-in command runs only after the user confirms", "a popover target button shows or hides the popover only after the user confirms" | testdriver | covered |
-| CA-68 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | `::confirm` is a pseudo-element selector, also after a compound selector, with `::confirm::backdrop`; it represents the element's open prompt, and author rules on it style the prompt. | styling.html: "::confirm and ::confirm::backdrop parse", "author rules for ::confirm style the prompt"; reftests/backdrop.html | automated + reftest | covered |
-| CA-69 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | "It is rendered in the top layer, and has a `::backdrop`, like a modal dialog." | reftests/backdrop.html: "looks like backdrop-ref.html" | reftest | covered |
-| CA-70 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | "It inherits from its originating element." | styling.html: "::confirm inherits from the element that asked" | automated | covered |
-| CA-71 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | "The properties that apply to it are those that apply to a `dialog` element." | styling.html: "author rules for ::confirm style the prompt" (border-radius, padding, background), reftests/backdrop.html (opacity) | automated + reftest | partly: a sample of properties |
-| CA-72 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | "Its contents … are not exposed to selectors." | styling.html: "the prompt's contents aren't exposed to selectors" | automated | covered |
-| CA-73 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | The message is rendered with `white-space: pre-line`. | [manual/prompt-manual.html](manual/prompt-manual.html) step 1 | manual | partly: the message's box has no API |
-| CA-74 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | The user agent style sheet for `::confirm`: `position: fixed`, `inset-block: 0`, the max sizes, `overflow: auto`, `border: solid`, `padding: 1em`, Canvas and CanvasText. | styling.html: "the user agent style sheet styles ::confirm like a modal dialog" | automated | covered |
-| CA-75 | [#styling](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#styling) | `margin: auto`; `::confirm::backdrop { background: rgba(0, 0, 0, 0.1) }`. | [manual/prompt-manual.html](manual/prompt-manual.html) step 4; native demo: "The styled prompt and its backdrop" (both for the backdrop) | manual | partly: the backdrop's computed style has no API (getComputedStyle takes one pseudo-element), and 10% black is within the reftest comparison's tolerance; where `margin: auto` puts the box isn't checked, because the listed rules don't center it (ambiguity 11) |
+| CA-68 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | `::confirm` is a pseudo-element selector, also after a compound selector, with `::confirm::backdrop`; it represents the element's open prompt, and author rules on it style the prompt. | styling.html: "::confirm and ::confirm::backdrop parse", "author rules for ::confirm style the prompt"; reftests/backdrop.html | automated + reftest | covered |
+| CA-69 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "It is rendered in the top layer, and has a `::backdrop`, like a modal dialog." | reftests/backdrop.html: "looks like backdrop-ref.html" | reftest | covered |
+| CA-70 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "It inherits from its originating element." | styling.html: "::confirm inherits from the element that asked" | automated | covered |
+| CA-71 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "The properties that apply to it are those that apply to a `dialog` element." | styling.html: "author rules for ::confirm style the prompt" (border-radius, padding, background), reftests/backdrop.html (opacity) | automated + reftest | partly: a sample of properties |
+| CA-72 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | `::confirm-message`, `::confirm-cancel`, and `::confirm-accept` represent the message and the two buttons. Their originating element is the element that asked, so they follow it and can't follow `::confirm`; author rules on them style the parts. | styling.html: "the pseudo-elements for the message and the buttons parse", "author rules style the message and the buttons" | automated | covered |
+| CA-73 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | The user agent rules for the parts: the message is a block that spans the grid with `white-space: pre-line`; the button shown first has `justify-self: end`; both buttons get the rules for `button` elements. | styling.html: "the user agent style sheet styles the message and the buttons"; [manual/prompt-manual.html](manual/prompt-manual.html) step 1 | automated + manual | covered |
+| CA-74 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | The user agent style sheet for `::confirm`: `position: fixed`, `inset-block: 0`, the max sizes, `overflow: auto`, `border: solid`, `padding: 1em`, Canvas and CanvasText, and the grid with two columns and `gap: 1em 0.5em`. | styling.html: "the user agent style sheet styles ::confirm like a modal dialog" | automated | covered |
+| CA-75 | [#user-agent-styles](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#user-agent-styles) | `margin: auto`, with `inset-inline: 0` (from `inset: 0`), `width: fit-content`, and `height: fit-content`, which center the box; `::confirm::backdrop { background: rgba(0, 0, 0, 0.1) }`. | [manual/prompt-manual.html](manual/prompt-manual.html) step 4; native demo: "The styled prompt and its backdrop" (both for the backdrop) | manual | partly: the backdrop's computed style has no API (getComputedStyle takes one pseudo-element), and 10% black is within the reftest comparison's tolerance; where the box sits isn't checked |
+| CA-89 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | The boxes of the three parts are children of the `::confirm` box and inherit from it. | styling.html: "the message inherits from ::confirm" | automated | covered |
+| CA-90 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "Pseudo-classes such as `:hover`, `:active`, and `:focus-visible` can follow them, and match by the state of the part itself." | styling.html: "the pseudo-elements for the message and the buttons parse" (`:hover`), "pseudo-classes after the buttons match by the state of each button" (`:focus`) | testdriver | partly: a sample of pseudo-classes |
+| CA-91 | [#the-pseudo-elements](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#the-pseudo-elements) | "The properties that apply to `::confirm-message` are those that apply to a `div` element, and the properties that apply to the two buttons are those that apply to a `button` element." | styling.html: "author rules style the message and the buttons" | automated | partly: a sample of properties |
+| CA-92 | [#asking-steps](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#asking-steps) | If the cancel button can't be focused, focus goes to the prompt's box, never to the confirm button. | styling.html: "focus doesn't start on the confirm button when the cancel button is hidden" | testdriver | covered |
 | CA-76 | [#changes-to-html](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-to-html) | Restates CA-1, CA-4, CA-12, CA-15 for the HTML Standard. | as those rows | automated | covered |
 | CA-77 | [#changes-to-html](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-to-html) | `confirm` is a translatable attribute. | — | — | untestable: translation tools have no web-exposed API |
 | CA-78 | [#changes-to-html](https://arronei.github.io/HTML-Additions/confirm-attribute/spec/#changes-to-html) | The index of attributes and events, and a definition of `::confirm` in CSS Pseudo-Elements. | — | — | untestable: editorial |
@@ -157,7 +162,7 @@ The four that weren't guards checked only that nothing happened, which is also w
 does; each now first shows the feature working (a control element asks, or the page is inert because a prompt is
 open), so it fails without it.
 
-Now 2 of 113 pass in stock Chromium, both listed in [baseline-passes.json](baseline-passes.json) with a reason.
+Now 2 of 118 pass in stock Chromium, both listed in [baseline-passes.json](baseline-passes.json) with a reason.
 `node tools/run-tests.mjs --baseline confirm-attribute` exits 0.
 
 ## Changes to existing subtests (needs owner approval)
@@ -180,14 +185,16 @@ spec expects and where (most had none); that changes what a failure prints, not 
 ## Polyfill results
 
 `polyfill/expected-failures.json` didn't exist; it was created with `--update-expectations`, and updated the same way
-after review. Before this work the polyfill passed all 45 subtests. Now 96 of 113 pass. The 17 expected failures, each
+after review. Before this work the polyfill passed all 45 subtests. Now 96 of 118 pass. The 22 expected failures, each
 in the polyfill README's [differences](../polyfill/README.md#where-the-polyfill-differs-from-the-spec), labeled as
 there:
 
-- **Limit of script** (difference 1, no `::confirm`): styling.html, all 5 subtests ("::confirm and ::confirm::backdrop
-  parse", "the prompt's contents aren't exposed to selectors" (its precondition), "the user agent style sheet styles
-  ::confirm like a modal dialog", "::confirm inherits from the element that asked", "author rules for ::confirm style
-  the prompt"), and reftests/backdrop.html "looks like backdrop-ref.html".
+- **Limit of script** (difference 1, no `::confirm`): styling.html, all 10 subtests ("::confirm and ::confirm::backdrop
+  parse", "the pseudo-elements for the message and the buttons parse", "the user agent style sheet styles ::confirm
+  like a modal dialog", "::confirm inherits from the element that asked", "author rules for ::confirm style the
+  prompt", "the user agent style sheet styles the message and the buttons", "the message inherits from ::confirm",
+  "author rules style the message and the buttons", "pseudo-classes after the buttons match by the state of each
+  button", "focus doesn't start on the confirm button when the cancel button is hidden"), and reftests/backdrop.html "looks like backdrop-ref.html".
 - **Limit of script** (difference 9, untrusted events): events.html "confirm and decline are trusted events".
 - **Limit of script** (difference 10, user involvement): actions.html "a link the user clicked is followed as a
   user-initiated navigation after the user confirms"; submit.html "a form the user submitted with a click is submitted
@@ -324,19 +331,5 @@ Listed for the editor; the spec is unchanged.
 
     That is also the only way a page can reach the "with false if element can no longer ask" branch without hearing
     the prompt's own events (ambiguity 3); the spec could name the step the check follows.
-11. **The user agent rules don't center the prompt.** #styling says its rules "match those for a modal `dialog`", and
-    CA-75's `margin: auto` reads as centering.
-
-    HTML's rules for a modal dialog also have `inset-inline-start: 0`, `inset-inline-end: 0`, `width: fit-content`,
-    and `height: fit-content`, which the spec's rules leave out.
-
-    Without them, the inline insets are `auto`, so the auto margins are zero in that direction and the box sits at its
-    static position; and with `inset-block: 0` and an automatic block size, the box stretches to the viewport's height
-    (up to `max-block-size`) instead of being centered in it.
-
-    A `div` with exactly the spec's declarations, in an 800 by 600 viewport in Chromium, is 600px tall at the left
-    edge of the body; with the four declarations added it is centered. Either the rules are missing those declarations
-    or the prompt isn't meant to be centered.
-
-    The manual page's step 4 and the native demo don't ask where the prompt sits or how large it is; styling.html
-    checks the declarations the spec lists and no others.
+11. **The user agent rules didn't center the prompt.** Settled: #user-agent-styles now has the insets and the
+    `fit-content` sizes of HTML's rules for a modal `dialog`, which center the box.

@@ -12,7 +12,7 @@ The daily run on 2026-12-25 rebuilt this patch on Chromium [`82d80ef58c`](https:
 
 Ran 2026-12-25 09:07 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
 
-38 tests: 26 passed, 3 skipped, 1 flaky, 8 failed.
+38 tests: 26 passed, 3 skipped, 1 unsteady, 8 failed.
 
 #### Didn't pass or didn't run
 
@@ -99,7 +99,7 @@ Ran 2026-12-25 09:07 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/pending-forms/wait-until.html`: **flaky** (FAIL PASS). Passed on a retry: FAIL PASS.
+- `wpt_internal/pending-forms/wait-until.html`: **unsteady** (FAIL PASS). Failed, then passed when run again. Not yet compared with the feature off.
 - `wpt_internal/pending-forms/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/pending-forms/manual/over-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/pending-forms/manual/message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
@@ -1188,7 +1188,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -1196,7 +1196,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 **Pending**
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
@@ -1216,4 +1216,4 @@ The patch writer's review against Chromium's security guidelines.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)

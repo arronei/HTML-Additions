@@ -1,0 +1,2926 @@
+From 55a62c2d069b0bbf0fee1cf953b6a621b0cbf36a Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <4141737+arronei@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 09:29:09 -0800
+Subject: [PATCH] [WPI] The matchvalue attribute on <input>
+
+Adds the matchvalue attribute from the HTML Additions proposal:
+https://arronei.github.io/HTML-Additions/matchvalue-attribute/
+
+- An input of a text-like type whose matchvalue names another such input
+  suffers from a value mismatch while the two values differ:
+  validity.valueMismatch is true, the control is :invalid, and the form
+  doesn't submit.
+- matchValue and matchValueElement reflect the attribute.
+- Validity follows changes to either value, the attribute, the ID, the
+  type, the tree, and form reset.
+- Tests in testing/web-platform/mozilla: the proposal's conformance tests
+  plus edge cases, and disconnected.html for trees outside a document.
+
+Known gaps, all in trees outside a document, where Firefox can't watch
+IDs: form.checkValidity(), a ValidityState object kept by script, and
+:valid and :invalid can be out of date there.
+
+Not upstreamed: an experiment published by Web Platform Incubator (WPI).
+
+Behind the dom.input.matchvalue.enabled preference in about:config, which
+is off by default.
+---
+ dom/html/ConstraintValidation.cpp             |   2 +
+ dom/html/HTMLInputElement.cpp                 | 298 ++++++++
+ dom/html/HTMLInputElement.h                   |  77 ++-
+ dom/html/ValidityState.h                      |   4 +
+ dom/html/input/InputType.cpp                  |  21 +
+ dom/html/nsIConstraintValidation.h            |   1 +
+ dom/locales/en-US/dom/form-validation.ftl     |   6 +
+ dom/webidl/HTMLInputElement.webidl            |   8 +
+ dom/webidl/ValidityState.webidl               |   3 +
+ modules/libpref/init/StaticPrefList.yaml      |   8 +
+ .../forms/matchvalue-attribute/__dir__.ini    |   1 +
+ .../matchvalue-attribute/disconnected.html    |  77 +++
+ .../matchvalue-attribute/edge-cases.html      | 140 ++++
+ .../matchvalue-attribute/form-submission.html | 194 ++++++
+ .../forms/matchvalue-attribute/idl.html       | 230 +++++++
+ .../matchvalue-attribute/live-updates.html    | 412 +++++++++++
+ .../matchvalue-attribute/no-filling.html      |  48 ++
+ .../matchvalue-attribute/resources/helpers.js | 108 +++
+ .../forms/matchvalue-attribute/trees.html     | 193 ++++++
+ .../validation-message.optional.html          |  63 ++
+ .../forms/matchvalue-attribute/validity.html  | 643 ++++++++++++++++++
+ xpcom/ds/StaticAtoms.py                       |   1 +
+ 22 files changed, 2537 insertions(+), 1 deletion(-)
+ create mode 100644 testing/web-platform/mozilla/meta/html/semantics/forms/matchvalue-attribute/__dir__.ini
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/form-submission.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/idl.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/live-updates.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/no-filling.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/resources/helpers.js
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/trees.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validation-message.optional.html
+ create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validity.html
+
+diff --git a/dom/html/ConstraintValidation.cpp b/dom/html/ConstraintValidation.cpp
+index b25eb570..4589e965 100644
+--- a/dom/html/ConstraintValidation.cpp
++++ b/dom/html/ConstraintValidation.cpp
+@@ -31,6 +31,8 @@ void ConstraintValidation::GetValidationMessage(nsAString& aValidationMessage,
+       GetValidationMessage(aValidationMessage, VALIDITY_STATE_TYPE_MISMATCH);
+     } else if (GetValidityState(VALIDITY_STATE_PATTERN_MISMATCH)) {
+       GetValidationMessage(aValidationMessage, VALIDITY_STATE_PATTERN_MISMATCH);
++    } else if (GetValidityState(VALIDITY_STATE_VALUE_MISMATCH)) {
++      GetValidationMessage(aValidationMessage, VALIDITY_STATE_VALUE_MISMATCH);
+     } else if (GetValidityState(VALIDITY_STATE_RANGE_OVERFLOW)) {
+       GetValidationMessage(aValidationMessage, VALIDITY_STATE_RANGE_OVERFLOW);
+     } else if (GetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW)) {
+diff --git a/dom/html/HTMLInputElement.cpp b/dom/html/HTMLInputElement.cpp
+index 0b532627..9f4e3235 100644
+--- a/dom/html/HTMLInputElement.cpp
++++ b/dom/html/HTMLInputElement.cpp
+@@ -48,6 +48,7 @@
+ #include "mozilla/dom/GetFilesHelper.h"
+ #include "mozilla/dom/HTMLDataListElement.h"
+ #include "mozilla/dom/HTMLOptionElement.h"
++#include "mozilla/dom/IDTracker.h"
+ #include "mozilla/dom/InputType.h"
+ #include "mozilla/dom/MouseEvent.h"
+ #include "mozilla/dom/NumericInputTypes.h"
+@@ -327,6 +328,39 @@ struct HTMLInputElement::FileData {
+   }
+ };
+ 
++struct HTMLInputElement::MatchValueData {
++  // Watches the ID in the matchvalue attribute. IDTracker calls
++  // ElementChanged() when the DOM change is complete, but before script can see
++  // its result.
++  class IDObserver final : public IDTracker {
++   public:
++    explicit IDObserver(HTMLInputElement& aInput) : mInput(aInput) {}
++
++   protected:
++    void ElementChanged(Element* aFrom, Element* aTo) override {
++      IDTracker::ElementChanged(aFrom, aTo);
++      RefPtr<HTMLInputElement> input = &mInput;
++      input->UpdateValueMismatch(/* aNotify = */ true);
++    }
++    bool IsPersistent() override { return true; }
++
++   private:
++    // Owns us.
++    HTMLInputElement& mInput;
++  };
++
++  explicit MatchValueData(HTMLInputElement& aInput) : mIDObserver(aInput) {}
++
++  // For an element with the matchvalue attribute.
++  IDObserver mIDObserver;
++  // The control whose mObservers has us.
++  nsWeakPtr mObservedControl;
++
++  // For an element that a matchvalue attribute names: the elements to recheck
++  // when this one changes.
++  nsTArray<nsWeakPtr> mObservers;
++};
++
+ HTMLInputElement::nsFilePickerShownCallback::nsFilePickerShownCallback(
+     HTMLInputElement* aInput, nsIFilePicker* aFilePicker)
+     : mFilePicker(aFilePicker), mInput(aInput) {}
+@@ -1262,6 +1296,10 @@ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(HTMLInputElement,
+   if (tmp->mFileData) {
+     tmp->mFileData->Traverse(cb);
+   }
++
++  if (tmp->mMatchValueData) {
++    tmp->mMatchValueData->mIDObserver.Traverse(&cb);
++  }
+ NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
+ 
+ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN_INHERITED(HTMLInputElement,
+@@ -1278,6 +1316,8 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN_INHERITED(HTMLInputElement,
+   if (tmp->mFileData) {
+     tmp->mFileData->Unlink();
+   }
++
++  tmp->mMatchValueData = nullptr;
+   // XXX should unlink more?
+ NS_IMPL_CYCLE_COLLECTION_UNLINK_END
+ 
+@@ -1491,8 +1531,20 @@ void HTMLInputElement::AfterSetAttr(int32_t aNameSpaceID, nsAtom* aName,
+         UpdatePatternMismatchValidityState();
+       }
+       needValidityUpdate = true;
++    } else if (aName == nsGkAtoms::matchvalue) {
++      ClearExplicitlySetAttrElement(aName);
++      if (aValue && !mMatchValueData &&
++          StaticPrefs::dom_input_matchvalue_enabled()) {
++        mMatchValueData = std::make_unique<MatchValueData>(*this);
++      }
++      ResetMatchValueIDObserver();
++      UpdateValueMismatchValidityState();
++      needValidityUpdate = true;
+     } else if (aName == nsGkAtoms::multiple) {
+       UpdateTypeMismatchValidityState();
++      // An email field's value is sanitized differently with this attribute.
++      UpdateValueMismatchValidityState();
++      NotifyMatchingControls();
+       needValidityUpdate = true;
+     } else if (aName == nsGkAtoms::max) {
+       UpdateHasRange(aNotify);
+@@ -1587,6 +1639,18 @@ void HTMLInputElement::AfterSetAttr(int32_t aNameSpaceID, nsAtom* aName,
+       aNameSpaceID, aName, aValue, aOldValue, aSubjectPrincipal, aNotify);
+ }
+ 
++void HTMLInputElement::OnAttrSetButNotChanged(int32_t aNamespaceID,
++                                              nsAtom* aName,
++                                              const nsAttrValueOrString& aValue,
++                                              bool aNotify) {
++  if (aNamespaceID == kNameSpaceID_None && aName == nsGkAtoms::matchvalue) {
++    ClearExplicitlySetAttrElement(aName);
++    UpdateValueMismatch(aNotify);
++  }
++  return nsGenericHTMLFormControlElementWithState::OnAttrSetButNotChanged(
++      aNamespaceID, aName, aValue, aNotify);
++}
++
+ void HTMLInputElement::BeforeSetForm(HTMLFormElement* aForm, bool aBindToTree) {
+   // No need to remove from radio group if we are just binding to tree.
+   if (mType == FormControlType::InputRadio && !aBindToTree) {
+@@ -4589,6 +4653,10 @@ nsresult HTMLInputElement::BindToTree(BindContext& aContext, nsINode& aParent) {
+   // We have to check if we suffer from that as we are now in a document.
+   UpdateValueMissingValidityState();
+ 
++  // The matched control is looked up in our tree, which changed.
++  ResetMatchValueIDObserver();
++  RecheckMatchValueWhenSafe();
++
+   // If there is a disabled fieldset in the parent chain, the element is now
+   // barred from constraint validation and can't suffer from value missing
+   // (call done before).
+@@ -4746,6 +4814,9 @@ void HTMLInputElement::UnbindFromTree(UnbindContext& aContext) {
+   // GetCurrentDoc is returning nullptr so we can update the value
+   // missing validity state to reflect we are no longer into a doc.
+   UpdateValueMissingValidityState();
++  // The matched control is looked up in our tree, which changed.
++  ResetMatchValueIDObserver();
++  RecheckMatchValueWhenSafe();
+   // We might be no longer disabled because of parent chain changed.
+   UpdateBarredFromConstraintValidation();
+   // And now make sure our state is up to date
+@@ -4936,6 +5007,8 @@ void HTMLInputElement::HandleTypeChange(FormControlType aNewType,
+   // Update validity states, but not element state.  We'll update
+   // element state later, as part of this attribute change.
+   UpdateAllValidityStatesButNotElementState();
++  // Whether we can be a matched control, and our value, may have changed.
++  NotifyMatchingControls();
+ 
+   UpdateApzAwareFlag();
+ 
+@@ -5701,6 +5774,10 @@ bool HTMLInputElement::ParseAttribute(int32_t aNamespaceID, nsAtom* aAttribute,
+       aResult.ParseAtomArray(aValue);
+       return true;
+     }
++    if (aAttribute == nsGkAtoms::matchvalue) {
++      aResult.ParseAtom(aValue);
++      return true;
++    }
+     if (aAttribute == nsGkAtoms::capture) {
+       return aResult.ParseEnumValue(aValue, kCaptureTable, false,
+                                     kCaptureDefault);
+@@ -7004,6 +7081,208 @@ Maybe<bool> HTMLInputElement::HasPatternMismatch() const {
+   return mHasPatternAttribute ? mInputType->HasPatternMismatch() : Some(false);
+ }
+ 
++bool HTMLInputElement::IsMatchable() const {
++  // NOTE: IsSingleLineTextControl() is also true for number, month and week.
++  switch (mType) {
++    case FormControlType::InputText:
++    case FormControlType::InputSearch:
++    case FormControlType::InputTel:
++    case FormControlType::InputUrl:
++    case FormControlType::InputEmail:
++    case FormControlType::InputPassword:
++      return true;
++    default:
++      return false;
++  }
++}
++
++Element* HTMLInputElement::GetMatchValueTarget() const {
++  const nsAttrValue* value = GetParsedAttr(nsGkAtoms::matchvalue);
++  if (!value || (value->GetAtomValue()->IsEmpty() &&
++                 !GetExplicitlySetAttrElement(nsGkAtoms::matchvalue))) {
++    // Looking up an empty ID would log a warning about getElementById("").
++    return nullptr;
++  }
++  return GetAttrAssociatedElementInternal(nsGkAtoms::matchvalue);
++}
++
++HTMLInputElement* HTMLInputElement::GetMatchedControl() const {
++  if (!mMatchValueData || !IsMatchable()) {
++    return nullptr;
++  }
++  auto* control = HTMLInputElement::FromNodeOrNull(GetMatchValueTarget());
++  if (!control || control == this || !control->IsMatchable()) {
++    return nullptr;
++  }
++  return control;
++}
++
++bool HTMLInputElement::HasValueMismatch() const {
++  // A value isn't sanitized until its element is done being created.
++  // DoneCreatingElement() rechecks this for both elements.
++  if (!mDoneCreating) {
++    return false;
++  }
++  HTMLInputElement* control = GetMatchedControl();
++  if (!control || !control->mDoneCreating) {
++    return false;
++  }
++  // The same strings as the value getter returns. What the user typed in an
++  // email field is only sanitized there.
++  auto getValue = [](const HTMLInputElement& aInput, nsAString& aValue) {
++    aInput.GetNonFileValueInternal(aValue);
++    if (aInput.SanitizesOnValueGetter()) {
++      aInput.SanitizeValue(aValue, SanitizationKind::ForValueGetter);
++    }
++  };
++  nsAutoString value;
++  getValue(*this, value);
++  nsAutoString controlValue;
++  getValue(*control, controlValue);
++  return !value.Equals(controlValue);
++}
++
++void HTMLInputElement::GetMatchedControlLabel(nsAString& aLabel) {
++  aLabel.Truncate();
++  // TODO: This should be the control's accessible name. Until then, use its
++  // first label, and no label at all where ARIA would give another name.
++  RefPtr<HTMLInputElement> control = GetMatchedControl();
++  if (!control || control->HasAttr(nsGkAtoms::aria_label) ||
++      control->HasAttr(nsGkAtoms::aria_labelledby)) {
++    return;
++  }
++  RefPtr<NodeList> labels = control->GetLabelsInternal();
++  if (nsCOMPtr<nsINode> label = labels ? labels->Item(0) : nullptr) {
++    nsAutoString text;
++    label->GetTextContent(text, IgnoreErrors());
++    text.CompressWhitespace();
++    aLabel = text;
++  }
++}
++
++void HTMLInputElement::SetMatchValueElement(Element* aElement) {
++  // Sets the attribute before it stores the element, so AfterSetAttr() is too
++  // early to see the element.
++  ExplicitlySetAttrElement(nsGkAtoms::matchvalue, aElement);
++  UpdateValueMismatch(/* aNotify = */ true);
++}
++
++void HTMLInputElement::ResetMatchValueIDObserver() {
++  if (!mMatchValueData) {
++    return;
++  }
++  const nsAttrValue* value = GetParsedAttr(nsGkAtoms::matchvalue);
++  if (value && GetContainingDocumentOrShadowRoot()) {
++    // Watches nothing if the ID is empty.
++    mMatchValueData->mIDObserver.ResetToID(*this, value->GetAtomValue());
++  } else {
++    mMatchValueData->mIDObserver.Unlink();
++  }
++}
++
++void HTMLInputElement::ObserveControlForMatchValue(HTMLInputElement* aControl) {
++  MOZ_ASSERT(mMatchValueData);
++  MOZ_ASSERT(aControl != this);
++
++  nsCOMPtr<Element> oldElement =
++      do_QueryReferent(mMatchValueData->mObservedControl);
++  auto* oldControl = HTMLInputElement::FromNodeOrNull(oldElement.get());
++  if (oldControl == aControl) {
++    return;
++  }
++
++  nsWeakPtr weakThis = do_GetWeakReference(static_cast<Element*>(this));
++  if (oldControl && oldControl->mMatchValueData) {
++    oldControl->mMatchValueData->mObservers.RemoveElement(weakThis);
++  }
++  if (!aControl) {
++    mMatchValueData->mObservedControl = nullptr;
++    return;
++  }
++  if (!aControl->mMatchValueData) {
++    aControl->mMatchValueData = std::make_unique<MatchValueData>(*aControl);
++  }
++  nsTArray<nsWeakPtr>& observers = aControl->mMatchValueData->mObservers;
++  if (observers.Length() == observers.Capacity()) {
++    // Drop elements that are gone before growing the array.
++    observers.RemoveElementsBy([](const nsWeakPtr& aWeak) {
++      nsCOMPtr<Element> element = do_QueryReferent(aWeak);
++      return !element;
++    });
++  }
++  observers.AppendElement(weakThis);
++  mMatchValueData->mObservedControl =
++      do_GetWeakReference(static_cast<Element*>(aControl));
++}
++
++void HTMLInputElement::UpdateValueMismatch(bool aNotify) {
++  const bool wasValid = IsValid();
++  UpdateValueMismatchValidityState();
++  if (wasValid != IsValid()) {
++    UpdateValidityElementStates(aNotify);
++  }
++}
++
++void HTMLInputElement::RefreshValueMismatchIfUntracked() {
++  if (mMatchValueData && !GetContainingDocumentOrShadowRoot()) {
++    UpdateValueMismatch(/* aNotify = */ true);
++  }
++}
++
++void HTMLInputElement::NotifyMatchingControls() {
++  if (!mMatchValueData || mMatchValueData->mObservers.IsEmpty()) {
++    return;
++  }
++  // Updating a control can change mObservers, so make a list first.
++  nsTArray<RefPtr<HTMLInputElement>> controls;
++  mMatchValueData->mObservers.RemoveElementsBy([&](const nsWeakPtr& aWeak) {
++    nsCOMPtr<Element> element = do_QueryReferent(aWeak);
++    if (!element) {
++      return true;
++    }
++    controls.AppendElement(HTMLInputElement::FromNode(element.get()));
++    return false;
++  });
++  for (const RefPtr<HTMLInputElement>& control : controls) {
++    control->UpdateValueMismatch(/* aNotify = */ true);
++  }
++}
++
++void HTMLInputElement::RecheckMatchValue() {
++  UpdateValueMismatch(/* aNotify = */ true);
++  NotifyMatchingControls();
++}
++
++void HTMLInputElement::RecheckMatchValueWhenSafe() {
++  if (!mMatchValueData) {
++    return;
++  }
++  nsContentUtils::AddScriptRunner(
++      NewRunnableMethod("dom::HTMLInputElement::RecheckMatchValue", this,
++                        &HTMLInputElement::RecheckMatchValue));
++}
++
++void HTMLInputElement::GetValidationMessage(nsAString& aValidationMessage,
++                                            ErrorResult& aError) {
++  RefreshValueMismatchIfUntracked();
++  ConstraintValidation::GetValidationMessage(aValidationMessage, aError);
++}
++
++ValidityState* HTMLInputElement::Validity() {
++  RefreshValueMismatchIfUntracked();
++  return ConstraintValidation::Validity();
++}
++
++bool HTMLInputElement::CheckValidity() {
++  RefreshValueMismatchIfUntracked();
++  return ConstraintValidation::CheckValidity();
++}
++
++bool HTMLInputElement::ReportValidity() {
++  RefreshValueMismatchIfUntracked();
++  return ConstraintValidation::ReportValidity();
++}
++
+ bool HTMLInputElement::IsRangeOverflow() const {
+   MOZ_ASSERT_IF(!mHasRange, !mInputType->IsRangeOverflow());
+   return mHasRange && mInputType->IsRangeOverflow();
+@@ -7115,6 +7394,23 @@ void HTMLInputElement::UpdatePatternMismatchValidityState() {
+   }
+ }
+ 
++void HTMLInputElement::UpdateValueMismatchValidityState() {
++  if (!mMatchValueData) {
++    return;
++  }
++  // Watch the element even while it can't be the matched control, because of
++  // its type or, if it was set through matchValueElement, its tree. It may
++  // become one.
++  Element* element = GetMatchValueTarget();
++  if (!element) {
++    element = GetExplicitlySetAttrElement(nsGkAtoms::matchvalue);
++  }
++  auto* control = HTMLInputElement::FromNodeOrNull(element);
++  ObserveControlForMatchValue(control == this ? nullptr : control);
++
++  SetValidityState(VALIDITY_STATE_VALUE_MISMATCH, HasValueMismatch());
++}
++
+ void HTMLInputElement::UpdateRangeValidityStates() {
+   const bool wasOutOfRange = GetValidityState(VALIDITY_STATE_RANGE_OVERFLOW) ||
+                              GetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW);
+@@ -7149,6 +7445,7 @@ void HTMLInputElement::UpdateAllValidityStatesButNotElementState() {
+   UpdateValueMissingValidityState();
+   UpdateTypeMismatchValidityState();
+   UpdatePatternMismatchValidityState();
++  UpdateValueMismatchValidityState();
+   UpdateRangeValidityStates();
+   UpdateStepMismatchValidityState();
+   UpdateBadInputValidityState();
+@@ -7308,6 +7605,7 @@ void HTMLInputElement::OnValueChanged(ValueChangeKind aKind,
+   }
+ 
+   UpdateAllValidityStates(true);
++  NotifyMatchingControls();
+ 
+   ResetDirFormAssociatedElement(this, true, HasDirAuto(), aKnownNewValue);
+ }
+diff --git a/dom/html/HTMLInputElement.h b/dom/html/HTMLInputElement.h
+index a9759ab7..93cd0891 100644
+--- a/dom/html/HTMLInputElement.h
++++ b/dom/html/HTMLInputElement.h
+@@ -114,7 +114,6 @@ class HTMLInputElement final : public TextControlElement,
+   friend class InputType;
+ 
+  public:
+-  using ConstraintValidation::GetValidationMessage;
+   using nsGenericHTMLFormControlElementWithState::GetFormAction;
+   using nsGenericHTMLFormControlElementWithState::GetFormForBindings;
+   using ValueSetterOption = TextControlState::ValueSetterOption;
+@@ -314,6 +313,8 @@ class HTMLInputElement final : public TextControlElement,
+   bool IsValueMissing() const;
+   bool HasTypeMismatch() const;
+   Maybe<bool> HasPatternMismatch() const;
++  // https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#value-mismatch
++  bool HasValueMismatch() const;
+   bool IsRangeOverflow() const;
+   bool IsRangeUnderflow() const;
+   bool ValueIsStepMismatch(const Decimal& aValue) const;
+@@ -324,6 +325,7 @@ class HTMLInputElement final : public TextControlElement,
+   void UpdateValueMissingValidityState();
+   void UpdateTypeMismatchValidityState();
+   void UpdatePatternMismatchValidityState();
++  void UpdateValueMismatchValidityState();
+   void UpdateRangeValidityStates();
+   void UpdateStepMismatchValidityState();
+   void UpdateBadInputValidityState();
+@@ -352,6 +354,13 @@ class HTMLInputElement final : public TextControlElement,
+   nsresult GetValidationMessage(nsAString& aValidationMessage,
+                                 ValidityStateType aType) override;
+ 
++  // Hide the base class methods, to bring the value mismatch state up to date
++  // first. See RefreshValueMismatchIfUntracked().
++  ValidityState* Validity();
++  void GetValidationMessage(nsAString& aValidationMessage, ErrorResult& aError);
++  MOZ_CAN_RUN_SCRIPT bool CheckValidity();
++  MOZ_CAN_RUN_SCRIPT bool ReportValidity();
++
+   // Override SetCustomValidity so we update our state properly when it's called
+   // via bindings.
+   void SetCustomValidity(const nsAString& aError);
+@@ -593,6 +602,17 @@ class HTMLInputElement final : public TextControlElement,
+     SetHTMLAttr(nsGkAtoms::pattern, aValue, aRv);
+   }
+ 
++  void GetMatchValue(nsAString& aValue) {
++    GetHTMLAttr(nsGkAtoms::matchvalue, aValue);
++  }
++  void SetMatchValue(const nsAString& aValue, ErrorResult& aRv) {
++    SetHTMLAttr(nsGkAtoms::matchvalue, aValue, aRv);
++  }
++  Element* GetMatchValueElement() const {
++    return GetAttrAssociatedElementForBindings(nsGkAtoms::matchvalue);
++  }
++  void SetMatchValueElement(Element* aElement);
++
+   void GetPlaceholder(nsAString& aValue) {
+     GetHTMLAttr(nsGkAtoms::placeholder, aValue);
+   }
+@@ -1003,6 +1023,10 @@ class HTMLInputElement final : public TextControlElement,
+                     const nsAttrValue* aValue, const nsAttrValue* aOldValue,
+                     nsIPrincipal* aSubjectPrincipal, bool aNotify) override;
+ 
++  void OnAttrSetButNotChanged(int32_t aNamespaceID, nsAtom* aName,
++                              const nsAttrValueOrString& aValue,
++                              bool aNotify) override;
++
+   void BeforeSetForm(HTMLFormElement* aForm, bool aBindToTree) override;
+ 
+   void AfterClearForm(bool aUnbindOrDelete) override;
+@@ -1485,6 +1509,11 @@ class HTMLInputElement final : public TextControlElement,
+   struct FileData;
+   UniquePtr<FileData> mFileData;
+ 
++  // State for the matchvalue attribute. Null unless this element has had the
++  // attribute, or another element's attribute has named this element.
++  struct MatchValueData;
++  UniquePtr<MatchValueData> mMatchValueData;
++
+   /**
+    * The value of the input element when first initialized and it is updated
+    * when the element is either changed through a script, focused or dispatches
+@@ -1601,6 +1630,52 @@ class HTMLInputElement final : public TextControlElement,
+   bool mRemovedFromRadioGroupForAttrChange : 1 {false};
+ 
+  private:
++  /**
++   * Whether this is a matchable element: one whose type is Text, Search,
++   * Telephone, URL, Email, or Password.
++   * https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#matchable-element
++   */
++  bool IsMatchable() const;
++
++  /**
++   * The element that the matchvalue attribute refers to, whatever it is, or
++   * null.
++   */
++  Element* GetMatchValueTarget() const;
++
++  /**
++   * The control whose value this one must equal, or null.
++   * https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#matched-control
++   */
++  HTMLInputElement* GetMatchedControl() const;
++
++  /**
++   * The text of the matched control's first label, or the empty string.
++   */
++  void GetMatchedControlLabel(nsAString& aLabel);
++
++  // Starts or stops watching the ID in the matchvalue attribute, after the
++  // attribute or the tree changed.
++  void ResetMatchValueIDObserver();
++  // Asks aControl to tell us when its value, type or place in the tree changes,
++  // instead of the control we asked before. aControl may be null.
++  void ObserveControlForMatchValue(HTMLInputElement* aControl);
++  // Updates whether we suffer from a value mismatch, and then our element state
++  // as needed.
++  void UpdateValueMismatch(bool aNotify);
++  // IDs aren't watched in a tree that is neither in a document nor in a shadow
++  // tree. There, recheck when script asks for our validity.
++  void RefreshValueMismatchIfUntracked();
++  // Rechecks the controls that asked to be told about changes to this one.
++  void NotifyMatchingControls();
++  // Rechecks this control, and the controls that asked to be told about changes
++  // to this one.
++  void RecheckMatchValue();
++  // The same, once the current DOM change is complete. While a subtree is being
++  // inserted or removed, its elements don't agree on what their root is, so the
++  // matched control can't be looked up yet.
++  void RecheckMatchValueWhenSafe();
++
+   Maybe<int32_t> GetNumberInputCols() const;
+   static void ImageInputMapAttributesIntoRule(MappedDeclarationsBuilder&);
+ 
+diff --git a/dom/html/ValidityState.h b/dom/html/ValidityState.h
+index 64dc49d6..165008df 100644
+--- a/dom/html/ValidityState.h
++++ b/dom/html/ValidityState.h
+@@ -41,6 +41,10 @@ class ValidityState final : public nsISupports, public nsWrapperCache {
+     return GetValidityState(
+         nsIConstraintValidation::VALIDITY_STATE_PATTERN_MISMATCH);
+   }
++  bool ValueMismatch() const {
++    return GetValidityState(
++        nsIConstraintValidation::VALIDITY_STATE_VALUE_MISMATCH);
++  }
+   bool TooLong() const {
+     return GetValidityState(nsIConstraintValidation::VALIDITY_STATE_TOO_LONG);
+   }
+diff --git a/dom/html/input/InputType.cpp b/dom/html/input/InputType.cpp
+index c433f545..f7947c63 100644
+--- a/dom/html/input/InputType.cpp
++++ b/dom/html/input/InputType.cpp
+@@ -191,6 +191,27 @@ nsresult InputType::GetValidationMessage(
+           "dom-form-validation-pattern-mismatch-with-title"_ns,
+           {{"title"_ns, title}}, mInputElement->OwnerDoc(), aValidationMessage);
+     }
++    case nsIConstraintValidation::VALIDITY_STATE_VALUE_MISMATCH: {
++      nsAutoString label;
++      mInputElement->GetMatchedControlLabel(label);
++
++      if (label.IsEmpty()) {
++        return nsContentUtils::FormatMaybeLocalizedFluentString(
++            FluentResourceFile::DOM_FORM_VALIDATION,
++            "dom-form-validation-value-mismatch"_ns, {},
++            mInputElement->OwnerDoc(), aValidationMessage);
++      }
++
++      if (label.Length() >
++          nsIConstraintValidation::sContentSpecifiedMaxLengthMessage) {
++        label.Truncate(
++            nsIConstraintValidation::sContentSpecifiedMaxLengthMessage);
++      }
++      return nsContentUtils::FormatMaybeLocalizedFluentString(
++          FluentResourceFile::DOM_FORM_VALIDATION,
++          "dom-form-validation-value-mismatch-with-label"_ns,
++          {{"label"_ns, label}}, mInputElement->OwnerDoc(), aValidationMessage);
++    }
+     case nsIConstraintValidation::VALIDITY_STATE_RANGE_OVERFLOW:
+       return GetRangeOverflowMessage(aValidationMessage);
+     case nsIConstraintValidation::VALIDITY_STATE_RANGE_UNDERFLOW:
+diff --git a/dom/html/nsIConstraintValidation.h b/dom/html/nsIConstraintValidation.h
+index 9f8ddc38..eed1e5a6 100644
+--- a/dom/html/nsIConstraintValidation.h
++++ b/dom/html/nsIConstraintValidation.h
+@@ -50,6 +50,7 @@ class nsIConstraintValidation : public nsISupports {
+     VALIDITY_STATE_STEP_MISMATCH = 0x1 << 7,
+     VALIDITY_STATE_BAD_INPUT = 0x1 << 8,
+     VALIDITY_STATE_CUSTOM_ERROR = 0x1 << 9,
++    VALIDITY_STATE_VALUE_MISMATCH = 0x1 << 10,
+   };
+ 
+   void SetValidityState(ValidityStateType aState, bool aValue) {
+diff --git a/dom/locales/en-US/dom/form-validation.ftl b/dom/locales/en-US/dom/form-validation.ftl
+index 79f168b9..db66d9b8 100644
+--- a/dom/locales/en-US/dom/form-validation.ftl
++++ b/dom/locales/en-US/dom/form-validation.ftl
+@@ -27,6 +27,12 @@ dom-form-validation-pattern-mismatch = Please match the requested format.
+ #   $title (String) - The value of the title attribute of the field, possibly truncated.
+ dom-form-validation-pattern-mismatch-with-title = Please match the requested format: { $title }.
+ 
++# Shown when a field must have the same value as another one, such as a "confirm password" field, and the values differ.
++dom-form-validation-value-mismatch = Please enter the same value again.
++# Variables:
++#   $label (String) - The label of the other field, possibly truncated.
++dom-form-validation-value-mismatch-with-label = This doesn’t match { $label }.
++
+ # Variables:
+ #   $maximum (String) - The maximum value allowed in the field, a number.
+ dom-form-validation-number-range-overflow = Please select a value that is no more than { $maximum }.
+diff --git a/dom/webidl/HTMLInputElement.webidl b/dom/webidl/HTMLInputElement.webidl
+index efbc9b34..08d12ea6 100644
+--- a/dom/webidl/HTMLInputElement.webidl
++++ b/dom/webidl/HTMLInputElement.webidl
+@@ -324,3 +324,11 @@ partial interface HTMLInputElement {
+   [CEReactions, Pure, SetterThrows, Pref="dom.input.color_eyedropper.enabled"]
+   attribute boolean eyeDropper;
+ };
++
++// https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-idl-attributes
++partial interface HTMLInputElement {
++  [CEReactions, Pure, SetterThrows, Pref="dom.input.matchvalue.enabled"]
++  attribute DOMString matchValue;
++  [CEReactions, Pref="dom.input.matchvalue.enabled"]
++  attribute Element? matchValueElement;
++};
+diff --git a/dom/webidl/ValidityState.webidl b/dom/webidl/ValidityState.webidl
+index 50fc6906..cefc422d 100644
+--- a/dom/webidl/ValidityState.webidl
++++ b/dom/webidl/ValidityState.webidl
+@@ -14,6 +14,9 @@ interface ValidityState {
+   readonly attribute boolean valueMissing;
+   readonly attribute boolean typeMismatch;
+   readonly attribute boolean patternMismatch;
++  // https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag
++  [Pref="dom.input.matchvalue.enabled"]
++  readonly attribute boolean valueMismatch;
+   readonly attribute boolean tooLong;
+   readonly attribute boolean tooShort;
+   readonly attribute boolean rangeUnderflow;
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index d8552d7c..37509b37 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -3693,6 +3693,14 @@
+   value: 1
+   mirror: always
+ 
++# WPI: the matchvalue attribute on <input>, an experiment published by Web
++# Platform Incubator.
++# https://arronei.github.io/HTML-Additions/matchvalue-attribute/
++- name: dom.input.matchvalue.enabled
++  type: bool
++  value: false
++  mirror: always
++
+ # Whether we conform to Input Events Level 1 or Input Events Level 2.
+ # true:  conforming to Level 1
+ # false: conforming to Level 2
+diff --git a/testing/web-platform/mozilla/meta/html/semantics/forms/matchvalue-attribute/__dir__.ini b/testing/web-platform/mozilla/meta/html/semantics/forms/matchvalue-attribute/__dir__.ini
+new file mode 100644
+index 00000000..431f52b0
+--- /dev/null
++++ b/testing/web-platform/mozilla/meta/html/semantics/forms/matchvalue-attribute/__dir__.ini
+@@ -0,0 +1 @@
++prefs: [dom.input.matchvalue.enabled:true]
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html
+new file mode 100644
+index 00000000..1b214381
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html
+@@ -0,0 +1,77 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: trees that aren't in a document</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#keeping-validity-current">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++  // Gecko watches IDs only in documents and shadow trees. Elsewhere it rechecks when script asks for validity.
++
++  function detached(html) {
++    const holder = document.createElement('div');
++    holder.innerHTML = html;
++    return holder;
++  }
++
++  test(() => {
++    const holder = detached('<input matchvalue="a" value="y"><input id="a" value="x">');
++    assert_true(holder.firstChild.validity.valueMismatch);
++    holder.lastChild.id = 'b';
++    assert_false(holder.firstChild.validity.valueMismatch, 'after the ID is gone');
++    holder.lastChild.id = 'a';
++    assert_not_equals(holder.firstChild.validationMessage, '', 'validationMessage after the ID is back');
++    assert_false(holder.firstChild.checkValidity(), 'checkValidity() after the ID is back');
++  }, 'a matching control before its matched control, outside a document');
++
++  test((t) => {
++    const host = document.createElement('div');
++    const root = host.attachShadow({ mode: 'open' });
++    root.innerHTML = '<input matchvalue="a" value="y"><input id="a" value="x">';
++    assert_true(root.firstChild.matches(':invalid'), 'in a shadow tree whose host is not connected');
++    document.body.append(host);
++    t.add_cleanup(() => host.remove());
++    assert_true(root.firstChild.matches(':invalid'), 'after the host is connected');
++    root.lastChild.id = 'b';
++    assert_true(root.firstChild.matches(':valid'), 'the ID is still watched');
++    host.remove();
++    root.lastChild.id = 'a';
++    assert_true(root.firstChild.matches(':invalid'), 'after the host is removed');
++  }, 'a pair in a shadow tree, while its host is connected and removed');
++
++  test((t) => {
++    const holder = detached('<input matchvalue="a" value="y"><input id="a" value="x">');
++    document.body.append(holder);
++    t.add_cleanup(() => holder.remove());
++    assert_true(holder.firstChild.matches(':invalid'), 'inserted as a whole');
++    holder.remove();
++    assert_true(holder.firstChild.matches(':invalid'), 'removed as a whole, the pair stays a pair');
++    holder.lastChild.value = 'y';
++    assert_true(holder.firstChild.matches(':valid'), 'and value changes are still seen');
++  }, 'inserting and removing a tree with both controls');
++
++  test((t) => {
++    // The matching control comes first, so it is bound and unbound before the element that was set.
++    const holder = detached('<input value="y"><input value="x">');
++    holder.firstChild.matchValueElement = holder.lastChild;
++    assert_true(holder.firstChild.matches(':invalid'), 'outside a document');
++    document.body.append(holder);
++    t.add_cleanup(() => holder.remove());
++    assert_true(holder.firstChild.matches(':invalid'), 'inserted as a whole');
++    holder.remove();
++    assert_true(holder.firstChild.matches(':invalid'), 'removed as a whole');
++    document.body.append(holder);
++    assert_true(holder.firstChild.matches(':invalid'), 'inserted again');
++  }, 'inserting and removing a tree with both controls, paired through matchValueElement');
++
++  test(() => {
++    const holder = detached('<input id="a" type="email" value="a@example.com , b@example.com">' +
++      '<input type="email" matchvalue="a" value="a@example.com,b@example.com">');
++    const [a, b] = holder.children;
++    b.multiple = true;
++    assert_true(b.validity.valueMismatch, 'only the matching control has multiple');
++    a.multiple = true;
++    assert_true(b.matches(':valid'), 'both have it, so each address is trimmed');
++  }, 'adding multiple changes how a value is sanitized');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html
+new file mode 100644
+index 00000000..1ce10c6a
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html
+@@ -0,0 +1,140 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: edge cases</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<body>
++<script>
++  'use strict';
++  // Edge cases beyond the proposal's own tests: removal, garbage collection of either control, cycles, odd
++  // values, and many controls naming one.
++
++  function fixture(t, html) {
++    const container = document.createElement('div');
++    container.innerHTML = html;
++    document.body.append(container);
++    t.add_cleanup(() => container.remove());
++    return (id) => container.querySelector(`#${id}`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    assert_true($('b').validity.valueMismatch);
++    $('a').remove();
++    assert_false($('b').validity.valueMismatch, 'no matched control once it is removed');
++    $('b').before(document.createRange().createContextualFragment('<input id="a" value="y">'));
++    assert_false($('b').validity.valueMismatch, 'a new element with the ID matches');
++    $('a').value = 'z';
++    assert_true($('b').validity.valueMismatch, 'and is watched for changes');
++  }, 'removing and replacing the matched control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    const b = $('b');
++    b.remove();
++    $('a').value = 'y';
++    document.body.append(b);
++    t.add_cleanup(() => b.remove());
++    assert_false(b.validity.valueMismatch, 'rechecked when reinserted');
++  }, 'changing the matched control while the matching control is disconnected');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" matchvalue="b" value="1"><input id="b" matchvalue="a" value="2">');
++    assert_true($('a').validity.valueMismatch && $('b').validity.valueMismatch);
++    $('a').value = '2';
++    assert_false($('a').validity.valueMismatch || $('b').validity.valueMismatch, 'a cycle settles without looping');
++    const $$ = fixture(t, '<input id="c" matchvalue="c" value="1">');
++    assert_false($$('c').validity.valueMismatch, 'naming itself is no matched control');
++  }, 'cycles and self references');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="p">');
++    const many = [];
++    for (let i = 0; i < 200; i++) {
++      const input = document.createElement('input');
++      input.setAttribute('matchvalue', 'a');
++      input.value = i % 2 ? 'p' : 'q';
++      $('a').after(input);
++      many.push(input);
++    }
++    assert_equals(many.filter((input) => input.validity.valueMismatch).length, 100);
++    $('a').value = 'q';
++    assert_equals(many.filter((input) => input.validity.valueMismatch).length, 100, 'every control rechecked');
++    assert_true(many[0].matches(':valid') && many[1].matches(':invalid'), 'pseudo-classes follow');
++  }, 'many controls naming one');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="é"><input id="b" matchvalue="a" value="é">');
++    assert_true($('b').validity.valueMismatch, 'no Unicode normalization');
++    $('b').value = 'é';
++    assert_false($('b').validity.valueMismatch);
++    $('a').value = 'x'.repeat(100000);
++    $('b').value = 'x'.repeat(100000);
++    assert_false($('b').validity.valueMismatch, 'long values');
++  }, 'values are compared code unit for code unit');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" value="y">');
++    for (const value of ['', ' a', 'a ', 'A', '#a', 'a\u0000']) {
++      $('b').setAttribute('matchvalue', value);
++      assert_false($('b').validity.valueMismatch, JSON.stringify(value));
++    }
++    $('b').setAttribute('matchvalue', 'a');
++    assert_true($('b').validity.valueMismatch);
++  }, 'only the exact ID names a control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    $('b').matchValueElement = null;
++    assert_false($('b').hasAttribute('matchvalue'), 'setting null removes the attribute');
++    assert_false($('b').validity.valueMismatch);
++    $('b').matchValueElement = document.createElement('input');
++    assert_false($('b').validity.valueMismatch, 'a disconnected element is no matched control');
++  }, 'matchValueElement edge cases');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="y">');
++    for (const type of ['number', 'checkbox', 'hidden', 'date', 'color', 'range']) {
++      $('b').type = type;
++      assert_false($('b').validity.valueMismatch, type);
++    }
++    $('b').type = 'text';
++    $('b').value = 'y';
++    assert_true($('b').validity.valueMismatch, 'back to text');
++  }, 'switching through every non-matchable type');
++
++  // matches() reads the cached validity, so these catch a validity check that wasn't scheduled.
++  test((t) => {
++    const $ = fixture(t, '<input id="b" value="y"><div id="slot"></div>');
++    const a = document.createElement('input');
++    a.value = 'x';
++    $('b').matchValueElement = a;
++    assert_true($('b').matches(':valid'), 'an element that was never in the tree is no matched control');
++    $('slot').append(a);
++    assert_true($('b').matches(':invalid'), 'inserting it makes it the matched control at once');
++    a.remove();
++    assert_true($('b').matches(':valid'), 'removing it again');
++  }, 'an element set through matchValueElement before it was ever inserted');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" type="number" value="1"><input id="b" matchvalue="a" value="2">');
++    assert_true($('b').matches(':valid'), 'a number input is no matched control');
++    $('a').type = 'text';
++    assert_true($('b').matches(':invalid'), 'it becomes the matched control at once when its type changes');
++    $('a').setAttribute('type', 'range');
++    assert_true($('b').matches(':valid'), 'and stops being one');
++  }, 'a matched control that starts with a type that isn\'t matchable');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x">');
++    const holder = document.createElement('div');
++    holder.innerHTML = '<input id="a" value="y"><input id="b" matchvalue="a" value="y">';
++    const b = holder.lastChild;
++    assert_true(b.matches(':valid'), 'the ID is looked up in the disconnected tree');
++    $('a').after(b);
++    assert_true(b.matches(':invalid'), 'moved into the document, it uses the document\'s #a at once');
++    holder.append(b);
++    assert_true(b.matches(':valid'), 'moved back, it uses the holder\'s #a at once');
++  }, 'moving the matching control between trees');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/form-submission.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/form-submission.html
+new file mode 100644
+index 00000000..cbe0314a
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/form-submission.html
+@@ -0,0 +1,194 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: form submission</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#value-mismatch">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-email">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-type-to-confirm">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // A form for the length of one subtest. Its submissions are counted and cancelled; entries() is the form data of the
++  // last submission, read in the submit event.
++  function form(t, html) {
++    const element = document.createElement('form');
++    element.innerHTML = html;
++    document.body.append(element);
++    t.add_cleanup(() => element.remove());
++    let submits = 0;
++    let entries = null;
++    element.addEventListener('submit', (event) => {
++      submits++;
++      entries = [...new FormData(element, event.submitter)].flat();
++      event.preventDefault();
++    });
++    return { element, submits: () => submits, entries: () => entries };
++  }
++  const PAIR_NAMED = '<input type="password" id="pw" name="password"><input type="password" id="confirm" matchvalue="pw">';
++
++  test((t) => {
++    const f = form(t, PAIR_NAMED);
++    f.element.elements.pw.value = 'hunter2';
++    assert_false(f.element.checkValidity(),
++      '"hunter2" and an empty matching control: the form\'s checkValidity() should return false; an empty value is compared like any other (#value-mismatch)');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 0, 'requestSubmit() should not submit the form while the values differ (#the-validitystate-flag)');
++    f.element.elements.confirm.value = 'hunter2';
++    assert_true(f.element.checkValidity(), 'equal values: the form\'s checkValidity() should return true');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'equal values: requestSubmit() should submit the form');
++  }, 'a mismatch blocks submission, even when the matching control is empty');
++
++  test((t) => {
++    const f = form(t, PAIR_NAMED);
++    f.element.elements.pw.value = 'x';
++    assert_false(f.element.checkValidity(),
++      'precondition: "x" and an empty matching control should make the form invalid, which shows the check is active (#value-mismatch)');
++    f.element.elements.pw.value = '';
++    assert_true(f.element.checkValidity(),
++      'both controls empty: there is nothing to confirm, so the form\'s checkValidity() should return true (#value-mismatch)');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'both controls empty: requestSubmit() should submit the form (#value-mismatch)');
++  }, 'two empty controls submit');
++
++  test((t) => {
++    const f = form(t, PAIR_NAMED);
++    f.element.elements.pw.value = 'hunter2';
++    assert_false(f.element.checkValidity(),
++      'precondition: "hunter2" and an empty matching control should make the form invalid, which shows the check is active (#value-mismatch)');
++    f.element.noValidate = true;
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'novalidate: requestSubmit() should submit the form, skipping the check as it skips every constraint (#other-features)');
++  }, 'novalidate skips the check');
++
++  test((t) => {
++    const f = form(t, PAIR_NAMED);
++    f.element.elements.pw.value = 'hunter2';
++    assert_false(f.element.checkValidity(), 'precondition: "hunter2" and an empty matching control should make the form invalid');
++    f.element.elements.confirm.value = 'hunter2';
++    assert_true(f.element.checkValidity(), 'precondition: equal values should make the form valid');
++    assert_array_equals([...new FormData(f.element)].flat(), ['password', 'hunter2'],
++      'the form data should have only the matched control\'s entry: a matching control without a name isn\'t submitted (#other-features)');
++  }, 'a matching control without a name is not submitted');
++
++  // New subtests.
++
++  test((t) => {
++    const f = form(t, `${PAIR_NAMED}<button id="go">Submit</button>`);
++    const { pw, confirm, go } = f.element.elements;
++    const invalid = count_invalid(t, confirm);
++    pw.value = 'hunter2';
++    confirm.value = 'hunter3';
++    go.click();
++    assert_equals(f.submits(), 0, 'clicking the submit button should not submit while the values differ (#the-validitystate-flag)');
++    assert_equals(invalid(), 1, 'clicking the submit button should fire an invalid event at the matching control (interactive validation)');
++    f.element.requestSubmit(go);
++    assert_equals(f.submits(), 0, 'requestSubmit(submitter) should not submit while the values differ');
++    assert_equals(invalid(), 2, 'requestSubmit(submitter) should fire an invalid event at the matching control');
++    confirm.value = 'hunter2';
++    go.click();
++    assert_equals(f.submits(), 1, 'equal values: clicking the submit button should submit');
++  }, 'a mismatch blocks submission by a submit button, and fires invalid at the matching control');
++
++  test((t) => {
++    const f = form(t, `${PAIR_NAMED}<button id="go">Submit</button><button id="skip" formnovalidate>Save draft</button>`);
++    const { pw, go, skip } = f.element.elements;
++    pw.value = 'hunter2';
++    go.click();
++    assert_equals(f.submits(), 0, 'precondition: the ordinary submit button should not submit while the values differ');
++    skip.click();
++    assert_equals(f.submits(), 1, 'formnovalidate on the submitter: the form should submit, skipping the check as it skips every other constraint (#other-features)');
++  }, 'formnovalidate on the submitter skips the check');
++
++  test((t) => {
++    const f = form(t, '<input id="pw" name="password"><input id="confirm" name="confirmation" matchvalue="pw">');
++    const { pw, confirm } = f.element.elements;
++    pw.value = 'hunter2';
++    confirm.value = 'hunter3';
++    assert_false(f.element.checkValidity(), 'precondition: different values should make the form invalid, which shows the check is active');
++    f.element.noValidate = true;
++    f.element.requestSubmit();
++    assert_array_equals(f.entries(), ['password', 'hunter2', 'confirmation', 'hunter3'],
++      'a matching control with a name submits its own value, not its matched control\'s (#other-features, Form submission)');
++  }, 'a named matching control submits its own value');
++
++  test((t) => {
++    const outside = document.createElement('input');
++    outside.id = 'outside-pw';
++    outside.value = 'hunter2';
++    document.body.append(outside);
++    t.add_cleanup(() => outside.remove());
++    const f = form(t, '<input id="confirm" matchvalue="outside-pw" value="hunter3">');
++    assert_equals(outside.form, null, 'precondition: the matched control should have no form owner');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 0,
++      'a mismatch with a matched control outside the form should block the form\'s submission: the controls don\'t need to be in the same form (#other-features, Forms)');
++    outside.value = 'hunter3';
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'equal values: the form should submit');
++  }, 'a matched control outside the form still blocks submission while the values differ');
++  test((t) => {
++    // #example-email: required on the first field only. An empty confirmation field never submits: while the first
++    // field is empty, its own valueMissing blocks the form; once it is filled in, the empty confirmation field
++    // suffers from a value mismatch. So both are required in effect.
++    const f = form(t, '<input type="email" id="email" name="email" required>' +
++      '<input type="email" id="confirm" matchvalue="email">');
++    const [email, confirm] = [f.element.elements.email, f.element.elements.confirm];
++    email.value = 'a@example.com';
++    assert_mismatch(confirm, 'precondition: "a@example.com" and an empty confirmation field without required');
++    assert_false(confirm.validity.valueMissing,
++      'the empty confirmation field has no required attribute, so valueMissing should be false: the mismatch alone blocks it (#value-mismatch)');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 0,
++      'the first field filled in and the confirmation field empty: the form should not submit, so the confirmation field is required in effect (#example-email, #the-validitystate-flag)');
++    email.value = '';
++    assert_true(email.validity.valueMissing, 'both empty: the required first field should suffer from a missing value');
++    assert_no_mismatch(confirm, 'both empty', 'there is nothing to confirm, #value-mismatch');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 0, 'both empty: the form should not submit, because the first field is required (#example-email)');
++    email.value = ' a@example.com';
++    confirm.value = 'a@example.com ';
++    assert_no_mismatch(confirm, '" a@example.com" and "a@example.com "', 'the Email state\'s sanitization trims both values, #example-email');
++    f.element.requestSubmit();
++    assert_equals(f.submits(), 1, 'both filled in with the same address: the form should submit (#example-email)');
++  }, 'required on the first of two email fields makes both required in effect');
++
++  // #example-type-to-confirm: "The name sits in a read-only field, which is still compared, so the button does nothing
++  // until the user has typed it exactly", and "The same works with a disabled first field." The markup is the
++  // example's, with the attribute under test on the first field.
++  for (const attribute of ['readonly', 'disabled']) {
++    test((t) => {
++      const f = form(t, `<label>Project <input id="project" value="apollo" ${attribute}></label>` +
++        '<label>Type the project name to confirm <input id="confirm" matchvalue="project" autocomplete="off"></label>' +
++        '<button id="delete">Delete project</button>');
++      const [project, confirm, button] = ['project', 'confirm', 'delete'].map((id) => f.element.querySelector(`#${id}`));
++      const invalid = count_invalid(t, confirm);
++      const invalidAtProject = count_invalid(t, project);
++      assert_mismatch(confirm, `precondition: the ${attribute} first field holds "apollo" and the confirmation field is empty`);
++      assert_false(project.willValidate,
++        `the ${attribute} first field is barred from constraint validation itself; it is only read for the comparison (#other-features)`);
++      button.click();
++      assert_equals(f.submits(), 0,
++        `with nothing typed, the button should do nothing: the ${attribute} first field is still compared (#example-type-to-confirm, #other-features)`);
++      assert_equals(invalid(), 1, 'the blocked submission should fire an invalid event at the confirmation field (#the-validitystate-flag)');
++      for (const typed of ['Apollo', 'apollo ', 'apoll']) {
++        confirm.value = typed;
++        assert_mismatch(confirm, `${JSON.stringify(typed)} typed for "apollo": the name must be typed exactly (#example-type-to-confirm, #value-mismatch)`);
++        button.click();
++        assert_equals(f.submits(), 0,
++          `${JSON.stringify(typed)} typed for "apollo": the button should do nothing until the name is typed exactly (#example-type-to-confirm)`);
++      }
++      assert_equals(invalidAtProject(), 0,
++        'no invalid event should fire at the first field: only the matching control suffers from a value mismatch (#value-mismatch)');
++      confirm.value = 'apollo';
++      assert_no_mismatch(confirm, '"apollo" typed for "apollo"', 'identical values, #value-mismatch');
++      button.click();
++      assert_equals(f.submits(), 1, 'once "apollo" is typed exactly, the button should submit the form (#example-type-to-confirm)');
++    }, `the type-to-confirm example: with a ${attribute} first field, the button submits only once its value is typed exactly`);
++  }
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/idl.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/idl.html
+new file mode 100644
+index 00000000..026f2c1d
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/idl.html
+@@ -0,0 +1,230 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: IDL attributes</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-idl-attributes">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag">
++<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#reflecting-content-attributes-in-idl-attributes">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test(() => {
++    assert_true('matchValue' in HTMLInputElement.prototype,
++      'HTMLInputElement should have a matchValue attribute (the feature detection in #example-idl; #the-idl-attributes)');
++    assert_true('matchValueElement' in HTMLInputElement.prototype,
++      'HTMLInputElement should have a matchValueElement attribute (#the-idl-attributes)');
++    assert_true('valueMismatch' in ValidityState.prototype,
++      'ValidityState should have a valueMismatch attribute (#the-validitystate-flag)');
++  }, 'the IDL attributes exist');
++
++  test(() => {
++    const input = document.createElement('input');
++    assert_equals(input.matchValue, '',
++      'no matchvalue attribute: matchValue should return "" (it reflects the content attribute, #the-idl-attributes)');
++    input.matchValue = 'pw';
++    assert_equals(input.getAttribute('matchvalue'), 'pw',
++      'matchValue = "pw": the setter should set the matchvalue content attribute to "pw" (#the-idl-attributes)');
++    input.setAttribute('matchvalue', 'other');
++    assert_equals(input.matchValue, 'other',
++      'matchvalue="other": matchValue should return "other" (#the-idl-attributes)');
++    const checkbox = document.createElement('input');
++    checkbox.type = 'checkbox';
++    checkbox.matchValue = 'pw';
++    assert_equals(checkbox.matchValue, 'pw',
++      'type=checkbox: matchValue should still reflect the attribute; reflection doesn\'t depend on the type (#the-idl-attributes)');
++  }, 'matchValue reflects the matchvalue content attribute');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input id="pw"><input id="pw" class="second">
++      <input type="checkbox" id="box">
++      <input id="confirm" matchvalue="pw">`);
++    assert_equals($('confirm').matchValueElement, document.querySelector('#pw'),
++      'matchvalue="pw" with two elements with that ID: matchValueElement should return the first in tree order ' +
++      '(get the attr-associated element, #the-matched-control)');
++    $('confirm').matchValue = 'box';
++    assert_equals($('confirm').matchValueElement, $('box'),
++      'matchvalue="box", a checkbox: matchValueElement should return it, though it isn\'t a matchable element (note in #the-idl-attributes)');
++    $('confirm').matchValue = 'nowhere';
++    assert_equals($('confirm').matchValueElement, null,
++      'matchvalue="nowhere": no element has that ID, so matchValueElement should return null (#the-matched-control)');
++    $('confirm').removeAttribute('matchvalue');
++    assert_equals($('confirm').matchValueElement, null,
++      'no matchvalue attribute: matchValueElement should return null (#the-idl-attributes)');
++  }, 'matchValueElement returns the element the ID refers to');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw"><input id="confirm" matchvalue="pw">');
++    const other = document.createElement('input');
++    document.body.append(other);
++    t.add_cleanup(() => other.remove());
++    $('confirm').matchValueElement = other;
++    assert_equals($('confirm').getAttribute('matchvalue'), '',
++      'matchValueElement = an element: the setter should set the content attribute to "" (element reflection, #the-idl-attributes)');
++    assert_equals($('confirm').matchValueElement, other,
++      'matchValueElement should then return the element that was set (#the-idl-attributes)');
++    $('confirm').setAttribute('matchvalue', 'pw');
++    assert_equals($('confirm').matchValueElement, $('pw'),
++      'setting the content attribute should forget the element set through matchValueElement, so the ID is used (#the-idl-attributes)');
++    $('confirm').matchValueElement = null;
++    assert_false($('confirm').hasAttribute('matchvalue'),
++      'matchValueElement = null: the setter should remove the content attribute (#the-idl-attributes)');
++  }, 'matchValueElement can be set to an element');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm">');
++    const detached = document.createElement('input');
++    $('confirm').matchValueElement = detached;
++    assert_equals($('confirm').matchValueElement, null,
++      'matchValueElement = an element that isn\'t in the document: the getter should return null, because the element ' +
++      'isn\'t a descendant of a shadow-including ancestor of the input (get the attr-associated element, #the-idl-attributes)');
++  }, 'matchValueElement returns null for an element in another tree');
++
++  // New subtests.
++
++  test(() => {
++    const input = document.createElement('input');
++    input.matchValue = ' pw ';
++    assert_equals(input.getAttribute('matchvalue'), ' pw ',
++      'matchValue = " pw ": the setter should store the string as it is, without trimming (reflect, #the-idl-attributes)');
++    assert_equals(input.matchValue, ' pw ', 'matchvalue=" pw ": matchValue should return it as it is (#the-idl-attributes)');
++    for (const [value, expected] of [[null, 'null'], [undefined, 'undefined'], [42, '42']]) {
++      input.matchValue = value;
++      assert_equals(input.getAttribute('matchvalue'), expected,
++        `matchValue = ${String(value)}: matchValue is a DOMString, not nullable, so the setter should store "${expected}" ` +
++        'and keep the attribute (#the-idl-attributes)');
++    }
++    input.removeAttribute('matchvalue');
++    assert_equals(input.matchValue, '', 'no matchvalue attribute: matchValue should return "" (#the-idl-attributes)');
++  }, 'matchValue converts any value to a string, and doesn\'t trim it');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw"><input id="confirm"><input id="other">');
++    const [confirm, other] = [$('confirm'), $('other')];
++    confirm.matchValueElement = other;
++    assert_equals(confirm.matchValueElement, other, 'precondition: matchValueElement = other should return other (#the-idl-attributes)');
++    confirm.setAttribute('matchvalue', 'pw');
++    assert_equals(confirm.matchValueElement, $('pw'),
++      'setAttribute("matchvalue", "pw") after matchValueElement = other: the attribute change forgets the explicitly set ' +
++      'element, so the getter should return the element with ID "pw" (element reflection, #the-idl-attributes)');
++    confirm.matchValueElement = other;
++    confirm.matchValue = 'nowhere';
++    assert_equals(confirm.matchValueElement, null,
++      'matchValue = "nowhere" after matchValueElement = other: the getter should return null, not the forgotten element (#the-idl-attributes)');
++    confirm.matchValueElement = other;
++    confirm.removeAttribute('matchvalue');
++    assert_equals(confirm.matchValueElement, null,
++      'removeAttribute("matchvalue") after matchValueElement = other: the getter should return null (#the-idl-attributes)');
++  }, 'setting or removing the content attribute forgets the element set through matchValueElement');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm"><input id="other">');
++    const [confirm, other] = [$('confirm'), $('other')];
++    confirm.matchValueElement = other;
++    assert_equals(confirm.matchValueElement, other, 'precondition: matchValueElement = other should return other (#the-idl-attributes)');
++    confirm.setAttribute('matchvalue', '');
++    assert_equals(confirm.matchValueElement, null,
++      'setAttribute("matchvalue", "") after matchValueElement = other: every change of the content attribute, even to the ' +
++      'value it already has, forgets the explicitly set element, and "" is no element\'s ID, so the getter should return ' +
++      'null (element reflection, #the-idl-attributes)');
++    confirm.matchValueElement = other;
++    confirm.matchValue = '';
++    assert_equals(confirm.matchValueElement, null,
++      'matchValue = "" after matchValueElement = other: the getter should return null (#the-idl-attributes)');
++  }, 'setting the content attribute to the empty string also forgets the element set through matchValueElement');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm"><input id="other">');
++    const [confirm, other] = [$('confirm'), $('other')];
++    confirm.matchValueElement = other;
++    assert_equals(confirm.getAttribute('matchvalue'), '',
++      'precondition: matchValueElement = other should set the content attribute to "" (#the-idl-attributes)');
++    for (const [label, value] of [['the string "other"', 'other'], ['a Text node', document.createTextNode('x')],
++      ['a plain object', {}], ['a number', 1]]) {
++      assert_throws_js(TypeError, () => { confirm.matchValueElement = value; },
++        `matchValueElement = ${label}: the attribute's type is Element?, so the setter should throw a TypeError (#the-idl-attributes)`);
++      assert_equals(confirm.matchValueElement, other,
++        `after matchValueElement = ${label} threw, the getter should still return the element set before (#the-idl-attributes)`);
++    }
++    confirm.matchValueElement = undefined;
++    assert_false(confirm.hasAttribute('matchvalue'),
++      'matchValueElement = undefined: undefined converts to null for Element?, so the setter should remove the content attribute (#the-idl-attributes)');
++    assert_equals(confirm.matchValueElement, null, 'matchValueElement = undefined: the getter should then return null');
++  }, 'the matchValueElement setter accepts only an element or null');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input id="pw"><textarea id="notes"></textarea><div id="box"></div>
++      <input type="number" id="count"><input id="confirm" matchvalue="pw">`);
++    const confirm = $('confirm');
++    assert_equals(confirm.matchValueElement, $('pw'),
++      'precondition: matchvalue="pw" should make matchValueElement return the input with that ID (#the-idl-attributes)');
++    for (const id of ['notes', 'box', 'count', 'confirm']) {
++      confirm.matchValue = id;
++      assert_equals(confirm.matchValueElement, $(id),
++        `matchvalue="${id}": the getter should return the element with that ID, even though it can't be the matched ` +
++        'control: only the matched control checks the element (note in #the-idl-attributes, #the-matched-control)');
++    }
++  }, 'the matchValueElement getter returns the element even when it can\'t be the matched control');
++
++  test((t) => {
++    // matchValue and matchValueElement exist only on HTMLInputElement, and an autonomous custom element can't be an
++    // input, so this needs a customized built-in element (is="…"). In a browser without customized built-ins (Safari)
++    // the precondition fails, and this subtest can't tell whether [CEReactions] is there.
++    const log = [];
++    class ReactionsInput extends HTMLInputElement {
++      static observedAttributes = ['matchvalue'];
++      attributeChangedCallback(name, oldValue, newValue) { log.push(newValue); }
++    }
++    customElements.define('matchvalue-reactions-input', ReactionsInput, { extends: 'input' });
++    const input = document.createElement('input', { is: 'matchvalue-reactions-input' });
++    assert_true(input instanceof ReactionsInput, 'precondition: the browser should support customized built-in elements');
++    input.matchValue = 'pw';
++    assert_array_equals(log, ['pw'],
++      'matchValue = "pw": the setter has [CEReactions], so attributeChangedCallback should have run when it returns (#the-idl-attributes)');
++    input.matchValueElement = document.createElement('input');
++    assert_array_equals(log, ['pw', ''],
++      'matchValueElement = an element: the setter has [CEReactions], so attributeChangedCallback should have run with "" when it returns (#the-idl-attributes)');
++    input.matchValueElement = null;
++    assert_array_equals(log, ['pw', '', null],
++      'matchValueElement = null: attributeChangedCallback should have run for the removal when the setter returns (#the-idl-attributes)');
++  }, 'the matchValue and matchValueElement setters run custom element reactions before they return');
++
++  test(() => {
++    for (const name of ['matchValue', 'matchValueElement']) {
++      const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, name);
++      assert_not_equals(d, undefined, `HTMLInputElement.prototype should have its own ${name} attribute (#the-idl-attributes)`);
++      assert_equals(typeof d.get, 'function', `${name} should be an accessor with a getter (Web IDL attribute, #the-idl-attributes)`);
++      assert_equals(typeof d.set, 'function', `${name} isn't readonly, so it should have a setter (#the-idl-attributes)`);
++    }
++    const d = Object.getOwnPropertyDescriptor(ValidityState.prototype, 'valueMismatch');
++    assert_not_equals(d, undefined, 'ValidityState.prototype should have its own valueMismatch attribute (#the-validitystate-flag)');
++    assert_equals(typeof d.get, 'function', 'valueMismatch should be an accessor with a getter (#the-validitystate-flag)');
++    assert_equals(d.set, undefined, 'valueMismatch is readonly, so it should have no setter (#the-validitystate-flag)');
++    const validity = document.createElement('input').validity;
++    assert_equals(validity.valueMismatch, false,
++      'an input without matchvalue: valueMismatch should be the boolean false (#the-validitystate-flag)');
++    assert_throws_js(TypeError, () => { validity.valueMismatch = true; },
++      'assigning to the readonly valueMismatch in strict mode should throw a TypeError (#the-validitystate-flag)');
++    assert_equals(validity.valueMismatch, false, 'the assignment should not change valueMismatch');
++  }, 'the attributes have the IDL types and read-only-ness the spec gives them');
++
++  test(() => {
++    // These pass in a browser without the feature too. They guard against an implementation that adds the members to
++    // more interfaces than the spec's partial interfaces: HTMLInputElement and ValidityState only.
++    for (const iface of [Element, HTMLElement, HTMLTextAreaElement, HTMLSelectElement, HTMLButtonElement,
++      HTMLOutputElement, HTMLFieldSetElement, HTMLFormElement, ElementInternals]) {
++      for (const name of ['matchValue', 'matchValueElement', 'valueMismatch']) {
++        assert_false(name in iface.prototype,
++          `${iface.name}.prototype should not have ${name}: the spec adds it only to HTMLInputElement or ValidityState ` +
++          '(#the-idl-attributes, #the-validitystate-flag)');
++      }
++    }
++    assert_false('valueMismatch' in HTMLInputElement.prototype,
++      'HTMLInputElement.prototype should not have valueMismatch: it is on ValidityState (#the-validitystate-flag)');
++    assert_false('matchValue' in ValidityState.prototype, 'ValidityState.prototype should not have matchValue (#the-idl-attributes)');
++  }, 'no interface other than HTMLInputElement and ValidityState gains the new members');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/live-updates.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/live-updates.html
+new file mode 100644
+index 00000000..cdcd6614
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/live-updates.html
+@@ -0,0 +1,412 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: keeping validity current</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#keeping-validity-current">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-live">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<!-- Applied by the style helpers in resources/helpers.js, which check getComputedStyle() as well as matches(), so a
++     style that the engine didn't invalidate is caught (#keeping-validity-current). -->
++<style id="validity-style">
++  input:invalid { outline-style: dashed; }
++  input:user-invalid { outline-color: rgb(204, 0, 0); }
++  form:invalid, fieldset:invalid { outline-style: dotted; }
++</style>
++<body>
++<!-- Parsed from markup: the matching control comes before its matched control. -->
++<form id="markup"><input id="markup-confirm" matchvalue="markup-pw" value="a"><input id="markup-pw" value="b"></form>
++<script>
++  'use strict';
++
++  // Style updates after DOM changes are checked at the next frame.
++  const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'hunter2';
++    $('confirm').value = 'hunter2';
++    assert_true($('confirm').matches(':valid'), 'equal values: the matching control should match :valid');
++    $('pw').value = 'hunter3';
++    assert_true($('confirm').matches(':invalid'),
++      'after the matched control\'s value changes, the matching control should match :invalid without being edited (#keeping-validity-current)');
++  }, 'changing the matched control\'s value updates the matching control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PAIR, 'form');
++    await test_driver.send_keys($('pw'), 'ab');
++    await test_driver.send_keys($('confirm'), 'ab');
++    assert_true($('confirm').matches(':valid'), 'the user typed "ab" in both: the matching control should match :valid');
++    await test_driver.send_keys($('pw'), 'c');
++    assert_true($('confirm').matches(':invalid'),
++      'the user typed "c" in the matched control: the matching control should match :invalid at once (#keeping-validity-current, #example-live)');
++    assert_true($('confirm').matches(':user-invalid'),
++      'the user already interacted with the matching control, so it should match :user-invalid too (#example-live)');
++    await test_driver.send_keys($('confirm'), 'c');
++    assert_true($('confirm').matches(':valid'), 'the user typed "c" in the matching control too: it should match :valid');
++  }, 'typing in either field updates :invalid and :user-invalid');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `${PAIR}<input type="password" id="other">`, 'form');
++    $('pw').value = 'a';
++    $('other').value = 'b';
++    $('confirm').value = 'b';
++    assert_true($('confirm').validity.valueMismatch, 'matchvalue="pw", values "a" and "b": valueMismatch should be true');
++    $('confirm').matchValue = 'other';
++    assert_false($('confirm').validity.valueMismatch,
++      'after matchvalue changes to "other" (value "b"), the matched control changes, so valueMismatch should be false (#keeping-validity-current)');
++    $('other').id = 'renamed';
++    assert_false($('confirm').validity.valueMismatch,
++      'after the matched control loses its ID, there is no matched control, so valueMismatch should be false');
++    $('pw').id = 'other';
++    assert_true($('confirm').validity.valueMismatch,
++      'after another control (value "a") takes the ID "other", it is the matched control, so valueMismatch should be true (#keeping-validity-current)');
++    await frame();
++    assert_true($('confirm').matches(':invalid'), 'the matching control should match :invalid');
++  }, 'changing an ID or the matchvalue attribute changes the matched control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PAIR, 'form');
++    const pw = $('pw');
++    pw.value = 'a';
++    assert_true($('confirm').validity.valueMismatch, 'values "a" and "": valueMismatch should be true');
++    pw.remove();
++    assert_false($('confirm').validity.valueMismatch,
++      'after the matched control is removed, there is no matched control, so valueMismatch should be false (#keeping-validity-current)');
++    await frame();
++    assert_true($('confirm').matches(':valid'), 'after the matched control is removed, the matching control should match :valid');
++    $('confirm').before(pw);
++    assert_true($('confirm').validity.valueMismatch, 'after the matched control is inserted again, valueMismatch should be true');
++    pw.type = 'number';
++    assert_false($('confirm').validity.valueMismatch,
++      'after the matched control changes to type=number, it isn\'t matchable, so valueMismatch should be false (#keeping-validity-current)');
++    await frame();
++    assert_true($('confirm').matches(':valid'), 'after the type change, the matching control should match :valid');
++  }, 'inserting, removing, and retyping the matched control');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">', 'form');
++    $('pw').value = 'b';
++    assert_true($('confirm').validity.valueMismatch, 'values "b" and "a": valueMismatch should be true');
++    $('pw').form.reset();
++    await frame();
++    assert_false($('confirm').validity.valueMismatch,
++      'after the form is reset, both values are "a" again, so valueMismatch should be false (#keeping-validity-current)');
++    assert_true($('confirm').matches(':valid'), 'after the form is reset, the matching control should match :valid');
++  }, 'resetting the form updates the matching control');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="password" id="pw" value="a"><input type="password" id="confirm" matchvalue="pw" value="a">', 'form');
++    $('pw').type = 'text';
++    $('confirm').type = 'text';
++    assert_false($('confirm').validity.valueMismatch,
++      'both changed from password to text, equal values: valueMismatch should be false (#other-features, Showing the password)');
++    $('pw').value = 'b';
++    assert_true($('confirm').validity.valueMismatch,
++      'both type=text, different values: both are still matchable, so valueMismatch should be true (#other-features, Showing the password)');
++  }, 'showing the password keeps the check');
++
++  // New subtests. Each step checks :valid and :invalid first, synchronously, and only then validity: reading validity
++  // computes the state afresh, which would hide a style that wasn't updated. "The state is defined at every moment"
++  // (#keeping-validity-current), so no step waits for a frame.
++
++  test((t) => {
++    const $ = fixture(t, `<fieldset id="set">${PAIR}</fieldset>`, 'form');
++    const [pw, confirm, set] = [$('pw'), $('confirm'), $('set')];
++    assert_valid_style(confirm, 'two empty values', 'identical values');
++    pw.value = 'a';
++    assert_invalid_style(confirm, 'after pw.value = "a"');
++    assert_group_style(set, true, 'after pw.value = "a"', 'it has a control suffering from a value mismatch');
++    assert_group_style(confirm.form, true, 'after pw.value = "a"', 'it has a control suffering from a value mismatch');
++    assert_true(set.matches(':invalid'), 'after pw.value = "a": the fieldset should match :invalid at once (#keeping-validity-current)');
++    assert_true(confirm.form.matches(':invalid'), 'after pw.value = "a": the form should match :invalid at once (#keeping-validity-current)');
++    assert_mismatch(confirm, 'after pw.value = "a"');
++    confirm.value = 'a';
++    assert_valid_style(confirm, 'after confirm.value = "a"', 'identical values');
++    assert_group_style(set, false, 'after confirm.value = "a"', 'no control in it is invalid');
++    assert_group_style(confirm.form, false, 'after confirm.value = "a"', 'no control in it is invalid');
++    assert_true(set.matches(':valid') && confirm.form.matches(':valid'), 'after confirm.value = "a": the fieldset and form should match :valid at once');
++    pw.value = 'A';
++    assert_invalid_style(confirm, 'after pw.value = "A"', 'the comparison is case-sensitive');
++    pw.value = 'a';
++    assert_valid_style(confirm, 'after pw.value = "a" again', 'identical values');
++  }, 'a change to either control\'s value from script restyles the matching control, its fieldset, and its form at once');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">');
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    assert_no_mismatch(confirm, 'precondition: both values "a"', 'identical values, #value-mismatch');
++    assert_valid_style(confirm, 'both values "a"', 'identical values');
++    pw.setAttribute('value', 'b');
++    assert_equals(pw.value, 'b', 'precondition: the matched control\'s value isn\'t dirty, so it follows its value attribute');
++    assert_invalid_style(confirm, 'after the matched control\'s value attribute changes to "b"', 'the matched control\'s value changed');
++    pw.defaultValue = 'a';
++    assert_valid_style(confirm, 'after the matched control\'s defaultValue changes back to "a"', 'the matched control\'s value changed back');
++    assert_no_mismatch(confirm, 'after defaultValue = "a"', 'identical values, #value-mismatch');
++  }, 'a change to the matched control\'s value attribute, while its value isn\'t dirty, restyles the matching control at once');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    pw.value = 'ab';
++    confirm.value = 'ab';
++    assert_valid_style(confirm, 'both values "ab"', 'identical values');
++    pw.setRangeText('x', 0, 1);
++    assert_equals(pw.value, 'xb', 'precondition: setRangeText() should change the matched control\'s value to "xb"');
++    assert_invalid_style(confirm, 'after setRangeText() changed the matched control\'s value', 'either control\'s value changed');
++    confirm.setRangeText('x', 0, 1);
++    assert_valid_style(confirm, 'after setRangeText() made the matching control\'s value "xb" too', 'identical values');
++  }, 'setRangeText() on either control restyles the matching control at once');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="1"><input id="b" value="2"><input id="confirm" matchvalue="pw" value="2">');
++    const [a, b, confirm] = [$('a'), $('b'), $('confirm')];
++    assert_no_mismatch(confirm, 'precondition: no element has the ID "pw"', 'there is no matched control, #the-matched-control');
++    assert_valid_style(confirm, 'no element has the ID "pw"', 'there is no matched control');
++    a.id = 'pw';
++    assert_invalid_style(confirm, 'after #a ("1") takes the ID "pw"', 'it is now the matched control');
++    a.id = 'a';
++    assert_valid_style(confirm, 'after #a gives the ID up', 'there is no matched control');
++    b.id = 'pw';
++    assert_valid_style(confirm, 'after #b ("2") takes the ID', 'the values are identical');
++    a.id = 'pw';
++    assert_invalid_style(confirm, 'after #a, earlier in tree order, takes the ID too', 'the first element with the ID is the matched control');
++    a.removeAttribute('id');
++    assert_valid_style(confirm, 'after #a\'s id attribute is removed', '#b is the matched control again');
++    assert_no_mismatch(confirm, 'after #a\'s id attribute is removed', '#b has the same value, #value-mismatch');
++  }, 'a change of an ID restyles the matching control at once');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="1"><input id="other" value="2"><input id="confirm" value="2">');
++    const [pw, other, confirm] = [$('pw'), $('other'), $('confirm')];
++    assert_no_mismatch(confirm, 'precondition: no matchvalue attribute', 'there is no matched control, #the-matched-control');
++    assert_valid_style(confirm, 'no matchvalue attribute', 'there is no matched control');
++    confirm.setAttribute('matchvalue', 'pw');
++    assert_invalid_style(confirm, 'after setAttribute("matchvalue", "pw")', '#pw has another value');
++    confirm.matchValue = 'other';
++    assert_valid_style(confirm, 'after matchValue = "other"', '#other has the same value');
++    confirm.matchValueElement = pw;
++    assert_invalid_style(confirm, 'after matchValueElement = #pw', '#pw has another value');
++    confirm.matchValueElement = other;
++    assert_valid_style(confirm, 'after matchValueElement = #other', '#other has the same value');
++    confirm.matchValueElement = pw;
++    confirm.removeAttribute('matchvalue');
++    assert_valid_style(confirm, 'after the attribute is removed', 'there is no matched control');
++    assert_no_mismatch(confirm, 'after the attribute is removed', 'there is no matched control, #the-matched-control');
++  }, 'a change of matchvalue or matchValueElement restyles the matching control at once');
++
++  test((t) => {
++    // The values are valid numbers, so changing a control to type=number keeps its value.
++    const $ = fixture(t, '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">');
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    assert_mismatch(confirm, 'precondition: values "1" and "2"');
++    assert_invalid_style(confirm, 'values "1" and "2"');
++    pw.type = 'number';
++    assert_equals(pw.value, '1', 'precondition: the matched control keeps its value "1" as type=number');
++    assert_valid_style(confirm, 'after the matched control changes to type=number', 'it isn\'t a matchable element, so there is no matched control');
++    pw.type = 'text';
++    assert_invalid_style(confirm, 'after the matched control changes back to type=text');
++    confirm.type = 'number';
++    assert_valid_style(confirm, 'after the matching control changes to type=number', 'the attribute has no effect on it');
++    confirm.type = 'password';
++    assert_invalid_style(confirm, 'after the matching control changes to type=password');
++    pw.setAttribute('type', 'checkbox');
++    assert_valid_style(confirm, 'after the matched control changes to type=checkbox', 'it isn\'t a matchable element');
++    pw.removeAttribute('type');
++    assert_invalid_style(confirm, 'after the matched control\'s type attribute is removed (the Text state)');
++    assert_mismatch(confirm, 'after the matched control\'s type attribute is removed');
++  }, 'a change of either control\'s type restyles the matching control at once');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="slot"></div><input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">');
++    const [slot, pw, confirm] = [$('slot'), $('pw'), $('confirm')];
++    assert_mismatch(confirm, 'precondition: values "1" and "2"');
++    assert_invalid_style(confirm, 'values "1" and "2"');
++    pw.remove();
++    assert_valid_style(confirm, 'after the matched control is removed', 'there is no matched control');
++    slot.after(pw);
++    assert_invalid_style(confirm, 'after the matched control is inserted again');
++    slot.innerHTML = '<div id="pw"></div>';
++    assert_valid_style(confirm, 'after a div with the same ID is inserted before it', 'the first element with the ID isn\'t matchable, so there is no matched control');
++    slot.replaceChildren();
++    assert_invalid_style(confirm, 'after the div is removed');
++    slot.innerHTML = '<input id="pw" value="2">';
++    assert_valid_style(confirm, 'after an input with the same ID and value "2" is inserted before it', 'it is the matched control now');
++    slot.replaceChildren();
++    assert_invalid_style(confirm, 'after that input is removed');
++    assert_mismatch(confirm, 'after that input is removed');
++  }, 'inserting or removing the matched control, or an earlier element with its ID, restyles the matching control at once');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="1"><div id="slot"></div>');
++    const confirm = document.createElement('input');
++    confirm.setAttribute('matchvalue', 'pw');
++    confirm.value = '2';
++    assert_no_mismatch(confirm, 'a matching control that isn\'t in the document yet', 'its own tree has no #pw, #the-matched-control');
++    $('slot').append(confirm);
++    assert_invalid_style(confirm, 'after the matching control is inserted next to #pw ("1")', 'the tree changed, so it has a matched control');
++    assert_mismatch(confirm, 'after the matching control is inserted');
++    confirm.remove();
++    assert_no_mismatch(confirm, 'after the matching control is removed again', 'the document\'s #pw is no longer in its tree, #the-matched-control');
++  }, 'inserting the matching control next to its matched control restyles it at once');
++
++  test((t) => {
++    const $ = fixture(t, `<form id="f1"><input id="pw" value="a"></form>
++      <form id="f2"><input id="confirm" matchvalue="pw" value="a"></form>`);
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    assert_no_mismatch(confirm, 'precondition: both values "a"', 'identical values, #value-mismatch');
++    pw.value = 'b';
++    assert_invalid_style(confirm, 'after pw.value = "b"');
++    $('f1').reset();
++    assert_equals(pw.value, 'a', 'precondition: resetting the matched control\'s form should set its value back to "a"');
++    assert_valid_style(confirm, 'when reset() returns, after the matched control\'s form (another form) was reset', 'identical values');
++    confirm.value = 'c';
++    assert_invalid_style(confirm, 'after confirm.value = "c"');
++    $('f2').reset();
++    assert_valid_style(confirm, 'when reset() returns, after the matching control\'s form was reset', 'identical values');
++    assert_no_mismatch(confirm, 'after both resets', 'identical values, #value-mismatch');
++  }, 'resetting either control\'s form restyles the matching control by the time reset() returns');
++
++  test((t) => {
++    const $ = fixture(t, `${PAIR}<button>Submit</button>`, 'form');
++    const [pw, confirm, form] = [$('pw'), $('confirm'), $('pw').form];
++    let submits = 0;
++    form.addEventListener('submit', (event) => { submits++; event.preventDefault(); });
++    pw.value = 'a';
++    confirm.value = 'a';
++    assert_false(confirm.matches(':user-valid') || confirm.matches(':user-invalid'),
++      'precondition: before any interaction, the matching control\'s user validity is false');
++    form.requestSubmit();
++    assert_equals(submits, 1, 'precondition: equal values, so the form should submit');
++    assert_true(confirm.matches(':user-valid'), 'after the submission attempt, the matching control should match :user-valid (user validity is true)');
++    assert_not_user_invalid_style(confirm, 'after the submission attempt, with equal values', 'its values are equal');
++    pw.value = 'b';
++    assert_user_invalid_style(confirm, 'after the matched control changes', 'the user tried to submit, and now it suffers from a value mismatch');
++    assert_true(confirm.matches(':user-invalid'),
++      'after the matched control changes, the matching control should match :user-invalid at once, without being edited (#example-live)');
++    assert_false(confirm.matches(':user-valid'), 'and should not match :user-valid');
++    pw.value = 'a';
++    assert_not_user_invalid_style(confirm, 'after the matched control changes back', 'identical values');
++    assert_true(confirm.matches(':user-valid'), 'after the matched control changes back, the matching control should match :user-valid again');
++    form.reset();
++    pw.value = 'b';
++    assert_true(confirm.matches(':invalid'), 'after reset, then pw.value = "b": the matching control should match :invalid');
++    assert_false(confirm.matches(':user-invalid'), 'but not :user-invalid: reset sets its user validity to false');
++  }, ':user-invalid and :user-valid follow the matched control once the user has tried to submit');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="c1" matchvalue="pw" value="a"><input id="c2" matchvalue="pw" value="a">');
++    const [pw, c1, c2] = [$('pw'), $('c1'), $('c2')];
++    assert_no_mismatch(c1, 'precondition: #c1, all values "a"', 'identical values, #value-mismatch');
++    assert_no_mismatch(c2, 'precondition: #c2, all values "a"', 'identical values, #value-mismatch');
++    assert_valid_style(c1, '#c1, all values "a"', 'identical values');
++    assert_valid_style(c2, '#c2, all values "a"', 'identical values');
++    pw.value = 'b';
++    assert_invalid_style(c1, '#c1 after the shared matched control changes to "b"');
++    assert_invalid_style(c2, '#c2 after the shared matched control changes to "b"');
++    pw.value = 'a';
++    assert_valid_style(c1, '#c1 after the shared matched control changes back to "a"', 'identical values');
++    assert_valid_style(c2, '#c2 after the shared matched control changes back to "a"', 'identical values');
++  }, 'every matching control of one matched control is restyled when its value changes');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="c1" matchvalue="pw" value="b"><input id="c2" matchvalue="pw" value="b">');
++    const [pw, c1, c2] = [$('pw'), $('c1'), $('c2')];
++    assert_mismatch(c1, 'precondition: #c1 ("b") with the shared matched control "a"');
++    assert_mismatch(c2, 'precondition: #c2 ("b") with the shared matched control "a"');
++    pw.id = 'gone';
++    assert_valid_style(c1, '#c1 after the shared matched control loses its ID', 'there is no matched control');
++    assert_valid_style(c2, '#c2 after the shared matched control loses its ID', 'there is no matched control');
++    pw.id = 'pw';
++    assert_invalid_style(c1, '#c1 after the shared matched control gets its ID back');
++    assert_invalid_style(c2, '#c2 after the shared matched control gets its ID back');
++  }, 'every matching control of one matched control is restyled when it loses or gets the ID');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="host"></div>');
++    const root = $('host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">';
++    // The document's style sheet doesn't reach into the shadow tree, so it gets its own copy.
++    root.prepend(document.getElementById('validity-style').cloneNode(true));
++    const [pw, confirm] = [root.getElementById('pw'), root.getElementById('confirm')];
++    assert_valid_style(confirm, 'a pair in a shadow root, both values "a"', 'identical values');
++    pw.value = 'b';
++    assert_invalid_style(confirm, 'after the matched control in the same shadow root changes to "b"');
++    pw.id = 'gone';
++    assert_valid_style(confirm, 'after the matched control in the shadow root loses its ID', 'there is no matched control');
++    pw.id = 'pw';
++    assert_invalid_style(confirm, 'after it gets the ID back');
++    assert_mismatch(confirm, 'the matching control in a shadow root');
++  }, 'a matching control in a shadow tree is restyled at once when its matched control changes');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="other" value="b"><input id="confirm" matchvalue="pw" value="b">');
++    const [pw, other, confirm] = [$('pw'), $('other'), $('confirm')];
++    confirm.matchValueElement = pw;
++    assert_invalid_style(confirm, 'matchValueElement = #pw ("a"), its value "b"');
++    pw.remove();
++    assert_valid_style(confirm, 'after the explicitly set element is removed from the tree',
++      'it isn\'t a descendant of a shadow-including ancestor, so there is no matched control');
++    other.before(pw);
++    assert_invalid_style(confirm, 'after the explicitly set element is inserted again');
++    pw.value = 'b';
++    assert_valid_style(confirm, 'after the explicitly set element\'s value changes to "b"', 'identical values');
++    assert_no_mismatch(confirm, 'after the explicitly set element\'s value changes to "b"', 'identical values, #value-mismatch');
++  }, 'removing and inserting the element set through matchValueElement restyles the matching control at once');
++
++  // The same causes again, each in its own subtest, checked a frame later and only through :valid and :invalid. These
++  // are weaker than the "at once" subtests above, but each fails in a browser that never restyles the matching
++  // control for that cause, even one that recomputes the state whenever script reads validity.
++  const LATER = [
++    ['the matched control\'s value attribute changes while its value isn\'t dirty',
++      '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">', false, ($) => { $('pw').setAttribute('value', 'b'); }],
++    ['another control takes the ID',
++      '<input id="x" value="b"><input id="confirm" matchvalue="pw" value="a">', false, ($) => { $('x').id = 'pw'; }],
++    ['the matchvalue attribute is set',
++      '<input id="pw" value="b"><input id="confirm" value="a">', false, ($) => { $('confirm').setAttribute('matchvalue', 'pw'); }],
++    ['the matched control changes to type=number',
++      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('pw').type = 'number'; }],
++    ['the matching control changes to type=number',
++      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('confirm').type = 'number'; }],
++    ['the matched control is removed',
++      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('pw').remove(); }],
++    ['the matched control is inserted',
++      '<div id="slot"></div><input id="confirm" matchvalue="pw" value="2">', false, ($) => { $('slot').innerHTML = '<input id="pw" value="1">'; }],
++    ['the matchvalue attribute is removed',
++      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('confirm').removeAttribute('matchvalue'); }],
++    ['matchValueElement is set to null',
++      '<input id="pw" value="1"><input id="confirm" matchvalue="pw" value="2">', true, ($) => { $('confirm').matchValueElement = null; }],
++    // Two frames: a reset changes the values after the reset event, and a task queued then can run after the next
++    // frame. The synchronous check is "resetting either control's form restyles the matching control by the time
++    // reset() returns".
++    ['the form is reset',
++      '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">', true, ($) => { $('pw').form.reset(); },
++      ($) => { $('pw').value = 'b'; }, 2],
++  ];
++  for (const [cause, html, invalidBefore, act, setup, frames = 1] of LATER) {
++    promise_test(async (t) => {
++      const $ = fixture(t, html, 'form');
++      setup?.($);
++      await frame();
++      const before = invalidBefore ? assert_invalid_style : assert_valid_style;
++      const after = invalidBefore ? assert_valid_style : assert_invalid_style;
++      before($('confirm'), `precondition: before ${cause}`, invalidBefore ? 'the values differ' : 'there is no mismatch yet');
++      act($);
++      for (let i = 0; i < frames; i++) await frame();
++      const by = frames === 1 ? 'the next frame' : 'the second frame';
++      after($('confirm'), `${frames === 1 ? 'a frame' : 'two frames'} after ${cause}, with nothing reading validity`,
++        invalidBefore ? 'there is no value mismatch any more' : 'it is now suffering from a value mismatch',
++        `by ${by} at the latest`);
++    }, `the matching control is restyled by ${frames === 1 ? 'the next frame' : 'the second frame'} after ${cause}, without its validity being read`);
++  }
++
++  test(() => {
++    const [confirm, pw] = [document.getElementById('markup-confirm'), document.getElementById('markup-pw')];
++    assert_invalid_style(confirm, 'a matching control parsed before its matched control, values "a" and "b"',
++      'the matched control was found when the parser inserted it');
++    assert_equals(confirm.matchValueElement, pw, 'matchValueElement should return the later #markup-pw');
++    assert_mismatch(confirm, 'the matching control parsed before its matched control');
++  }, 'a matched control later in the markup is found when it is parsed');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/no-filling.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/no-filling.html
+new file mode 100644
+index 00000000..54dec3d6
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/no-filling.html
+@@ -0,0 +1,48 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: the user agent doesn't fill a matching control on its own</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#security-privacy">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#a11y">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#autofill">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="/resources/testdriver.js"></script>
++<script src="/resources/testdriver-vendor.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // "User agents must not fill a matching control from the matched control on their own" (#security-privacy), and
++  // "The matching control is never filled in from the matched control by default" (#a11y). Each subtest first shows
++  // that the check is active, so a browser without the feature, which never fills anything, fails it.
++
++  promise_test(async (t) => {
++    const $ = fixture(t, PAIR, 'form');
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    let inputs = 0;
++    confirm.addEventListener('input', () => { inputs++; });
++    await test_driver.send_keys(pw, 'hunter2');
++    assert_equals(pw.value, 'hunter2', 'precondition: the user typed "hunter2" in the matched control');
++    assert_true(confirm.matches(':invalid'),
++      'precondition: the empty matching control should match :invalid, which shows the check is active (#value-mismatch)');
++    assert_equals(confirm.value, '',
++      'the matching control should stay empty: the user agent must not fill it from the matched control on its own (#security-privacy)');
++    assert_equals(inputs, 0, 'no input event should fire at the matching control');
++    assert_mismatch(confirm, 'the empty matching control');
++  }, 'typing in the matched control doesn\'t fill the matching control');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    pw.value = 'hunter2';
++    assert_true(confirm.matches(':invalid'), 'precondition: the empty matching control should match :invalid (#value-mismatch)');
++    assert_equals(confirm.value, '',
++      'pw.value = "hunter2": the matching control should stay empty; it is never filled in from the matched control by default (#a11y, #security-privacy)');
++    pw.setAttribute('value', 'other');
++    pw.form.reset();
++    assert_equals(pw.value, 'other', 'precondition: after reset, the matched control\'s value is its value attribute');
++    assert_equals(confirm.value, '', 'after reset, the matching control should be empty (its own default), not the matched control\'s value');
++    assert_mismatch(confirm, 'after reset');
++  }, 'setting or resetting the matched control\'s value doesn\'t fill the matching control');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/resources/helpers.js b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/resources/helpers.js
+new file mode 100644
+index 00000000..4f4c7797
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/resources/helpers.js
+@@ -0,0 +1,108 @@
++// Shared by the matchvalue-attribute tests. Each assertion says what the spec expects and which section says so, so a
++// failure reads as a to-do: "<what>: <expectation> (<section>)", followed by the harness's "expected … but got …".
++//
++// Sections are anchors in https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/.
++'use strict';
++
++// Adds the HTML to the page, inside a new element (a <div>, or a <form> when tag is 'form'), for the length of one
++// subtest, and returns a lookup by id: the first element in tree order inside the container with that id. A subtest
++// that makes several fixtures with the same IDs in a loop calls $.remove() at the end of each pass, because an ID
++// finds the first element with it in the whole document.
++function fixture(t, html, tag = 'div') {
++  const container = document.createElement(tag);
++  container.innerHTML = html;
++  document.body.append(container);
++  t.add_cleanup(() => { container.remove(); });
++  const $ = (id) => container.querySelector(`#${CSS.escape(id)}`);
++  $.remove = () => { container.remove(); };
++  return $;
++}
++
++// A password field and a confirmation field that names it.
++const PAIR = '<input type="password" id="pw"><input type="password" id="confirm" matchvalue="pw">';
++
++// The element is suffering from a value mismatch: the flag is true and the element isn't valid. In a browser without
++// the feature, valueMismatch is undefined, so this fails there. Use it as the positive precondition of a subtest that
++// then checks that something has no effect.
++function assert_mismatch(el, what) {
++  assert_equals(el.validity.valueMismatch, true,
++    `${what}: validity.valueMismatch should be true (its matched control's value differs, so it is suffering from a ` +
++    'value mismatch, #value-mismatch)');
++  assert_false(el.validity.valid,
++    `${what}: validity.valid should be false (an element suffering from a value mismatch doesn't satisfy its ` +
++    'constraints, #the-validitystate-flag)');
++}
++
++// The element isn't suffering from a value mismatch. The flag must be false, not just falsy: valueMismatch is a
++// boolean attribute (#the-validitystate-flag), so a browser without it (undefined) fails here too.
++function assert_no_mismatch(el, what, why) {
++  assert_equals(el.validity.valueMismatch, false, `${what}: validity.valueMismatch should be false (${why})`);
++}
++
++// Style. Read these BEFORE validity in a subtest about keeping validity current: reading validity computes the state
++// afresh, which can hide a :valid or :invalid style that wasn't updated (#keeping-validity-current).
++// when says by when the style should be right: at once by default, as "the state is defined at every moment".
++//
++// Each checks the style the element actually gets, through getComputedStyle(), as well as matches(): matches() runs
++// the selector afresh, so it can be right while the element keeps a stale style because the engine didn't invalidate
++// it. The page must apply these rules to the element's tree (a <style> in the document, and in a shadow root for an
++// element inside one), as live-updates.html's <style id="validity-style"> does:
++//   input:invalid { outline-style: dashed; }   input:user-invalid { outline-color: rgb(204, 0, 0); }
++//   form:invalid, fieldset:invalid { outline-style: dotted; }
++// An element that isn't connected has no computed style, and is checked with matches() only.
++function assert_invalid_style(el, what, why = 'it is suffering from a value mismatch', when = 'at once, without waiting') {
++  if (el.isConnected) {
++    assert_equals(getComputedStyle(el).outlineStyle, 'dashed',
++      `${what}: the applied style should be input:invalid's outline-style: dashed ${when}, not a stale style (${why}; #keeping-validity-current)`);
++  }
++  assert_true(el.matches(':invalid'),
++    `${what}: should match :invalid ${when} (${why}; #keeping-validity-current)`);
++  assert_false(el.matches(':valid'), `${what}: should not match :valid (${why}; #keeping-validity-current)`);
++}
++function assert_valid_style(el, what, why = 'it is not suffering from a value mismatch', when = 'at once, without waiting') {
++  if (el.isConnected) {
++    assert_not_equals(getComputedStyle(el).outlineStyle, 'dashed',
++      `${what}: the applied style should no longer be input:invalid's outline-style: dashed ${when}, not a stale style (${why}; #keeping-validity-current)`);
++  }
++  assert_true(el.matches(':valid'),
++    `${what}: should match :valid ${when} (${why}; #keeping-validity-current)`);
++  assert_false(el.matches(':invalid'), `${what}: should not match :invalid (${why}; #keeping-validity-current)`);
++}
++// The same for :user-invalid, whose rule sets outline-color.
++function assert_user_invalid_style(el, what, why) {
++  assert_equals(getComputedStyle(el).outlineColor, 'rgb(204, 0, 0)',
++    `${what}: the applied style should be input:user-invalid's outline-color at once (${why}; #keeping-validity-current, #example-live)`);
++  assert_true(el.matches(':user-invalid'), `${what}: should match :user-invalid at once (${why}; #example-live)`);
++}
++function assert_not_user_invalid_style(el, what, why) {
++  assert_not_equals(getComputedStyle(el).outlineColor, 'rgb(204, 0, 0)',
++    `${what}: the applied style should no longer be input:user-invalid's outline-color (${why}; #keeping-validity-current)`);
++  assert_false(el.matches(':user-invalid'), `${what}: should not match :user-invalid (${why}; #keeping-validity-current)`);
++}
++// A form or fieldset: the rules give :invalid ones outline-style: dotted.
++function assert_group_style(el, invalid, what, why) {
++  const pseudo = invalid ? ':invalid' : ':valid';
++  if (invalid) {
++    assert_equals(getComputedStyle(el).outlineStyle, 'dotted',
++      `${what}: the applied style should be ${el.localName}:invalid's outline-style: dotted at once (${why}; #keeping-validity-current)`);
++  } else {
++    assert_not_equals(getComputedStyle(el).outlineStyle, 'dotted',
++      `${what}: the applied style should no longer be ${el.localName}:invalid's outline-style: dotted (${why}; #keeping-validity-current)`);
++  }
++  assert_true(el.matches(pseudo), `${what}: the ${el.localName} should match ${pseudo} at once (${why}; #keeping-validity-current)`);
++}
++
++// Counts the invalid events fired at an element for the length of one subtest.
++function count_invalid(t, el) {
++  let count = 0;
++  const listener = () => { count++; };
++  el.addEventListener('invalid', listener);
++  t.add_cleanup(() => { el.removeEventListener('invalid', listener); });
++  return () => count;
++}
++
++// The input types whose states make an input a matchable element (#the-content-attribute), and the rest, with the
++// value mode each starts in for the tests that change types.
++const MATCHABLE_TYPES = ['text', 'search', 'tel', 'url', 'email', 'password'];
++const NOT_MATCHABLE_TYPES = ['hidden', 'date', 'month', 'week', 'time', 'datetime-local', 'number', 'range', 'color',
++  'checkbox', 'radio', 'file', 'submit', 'image', 'reset', 'button'];
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/trees.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/trees.html
+new file mode 100644
+index 00000000..cc2255af
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/trees.html
+@@ -0,0 +1,193 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: finding the matched control in trees</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
++<link rel="help" href="https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#attr-associated-element">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  // The matched control is the result of HTML's "get the attr-associated element" (#the-matched-control): the
++  // element set through matchValueElement, if it is a descendant of one of the input's shadow-including ancestors;
++  // otherwise the first element, in tree order, whose root is the input's root and whose ID is the attribute's value.
++
++  test((t) => {
++    const $ = fixture(t, '<input id="Pw" value="a"><input id="confirm" matchvalue="Pw" value="b">');
++    const confirm = $('confirm');
++    assert_mismatch(confirm, 'precondition: matchvalue="Pw" names the input with ID "Pw"');
++    for (const value of ['pw', 'PW', ' Pw', 'Pw ', '']) {
++      confirm.matchValue = value;
++      assert_no_mismatch(confirm, `matchvalue=${JSON.stringify(value)}, with only the ID "Pw" in the tree`,
++        value === '' ? 'the attribute is empty, and no element has an empty ID, so there is no matched control, #the-matched-control'
++          : 'an ID matches only when it is the same string: case-sensitive and not trimmed, so there is no matched control, #the-matched-control');
++      assert_equals(confirm.matchValueElement, null, `matchvalue=${JSON.stringify(value)}: matchValueElement should be null (#the-matched-control)`);
++    }
++  }, 'the ID is matched exactly: case-sensitively and without trimming');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="first" value="a"><input id="second" value="b"><input id="confirm" matchvalue="pw" value="b">');
++    const [first, second, confirm] = [$('first'), $('second'), $('confirm')];
++    second.id = 'pw';
++    assert_no_mismatch(confirm, 'only the second input has the ID, with the same value', 'identical values, #value-mismatch');
++    first.id = 'pw';
++    assert_mismatch(confirm, 'the first input in tree order now has the ID too, with another value: it is the matched control (#the-matched-control)');
++    assert_equals(confirm.matchValueElement, first, 'matchValueElement should return the first element in tree order with the ID');
++    first.id = 'first';
++    second.id = 'second';
++    second.id = 'pw';
++    first.id = 'pw';
++    assert_mismatch(confirm, 'the ID set on the first input after the second: tree order decides, not the order in which IDs were set (#the-matched-control)');
++  }, 'with duplicate IDs, the first element in tree order is the matched control');
++
++  test((t) => {
++    // Only "get the attr-associated element" finds the matched control: an ID, never a name, as form.elements or
++    // getElementsByName would also find.
++    const $ = fixture(t, '<form><input id="ref" value="a"><input name="pw" value="a">' +
++      '<input id="confirm" matchvalue="ref" value="b"></form>');
++    const confirm = $('confirm');
++    assert_mismatch(confirm, 'precondition: matchvalue="ref" names the input with ID "ref" and another value');
++    confirm.matchValue = 'pw';
++    assert_equals(confirm.matchValueElement, null,
++      'matchvalue="pw", where no element has the ID "pw" but an input in the same form has the name "pw": matchValueElement should be null, an ID is not a name (#the-matched-control)');
++    assert_no_mismatch(confirm, 'matchvalue="pw", with "pw" only as an input\'s name',
++      'the attribute names an ID, not a name, so there is no matched control, #the-matched-control');
++  }, 'the matched control is found by ID only, not by name');
++
++  test((t) => {
++    // The first element in tree order in the matching control's tree, even when a later one shares its form.
++    const $ = fixture(t, '<input id="pw" value="b"><form><input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b"></form>');
++    const confirm = $('confirm');
++    const [outer, inner] = [$('pw'), confirm.form.querySelector('#pw')];
++    assert_not_equals(outer, inner, 'precondition: two inputs have the ID "pw", one before the form and one inside it');
++    assert_equals(confirm.matchValueElement, outer,
++      'matchValueElement should return the input before the form, the first element in tree order with the ID, not the one in the matching control\'s form (#the-matched-control)');
++    assert_no_mismatch(confirm, 'the outer #pw ("b") is first in tree order, the form\'s #pw is "a"',
++      'the first element in tree order with the ID is the matched control, and its value is the same, #the-matched-control');
++    outer.remove();
++    assert_mismatch(confirm, 'after the outer #pw is removed, the form\'s #pw ("a") is the matched control (#the-matched-control)');
++    assert_equals(confirm.matchValueElement, inner, 'after the outer #pw is removed, matchValueElement should return the form\'s #pw');
++  }, 'with duplicate IDs, tree order decides, not the matching control\'s form');
++
++  test((t) => {
++    const $ = fixture(t, '<div id="slot"></div><input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b">');
++    const confirm = $('confirm');
++    assert_mismatch(confirm, 'precondition: the only element with ID "pw" is a text input with another value');
++    for (const html of ['<textarea id="pw">b</textarea>', '<input type="number" id="pw" value="1">', '<div id="pw"></div>',
++      '<input id="pw" value="b" type="checkbox">']) {
++      $('slot').innerHTML = html;
++      assert_no_mismatch(confirm, `${html} before the text input`,
++        'the first element with the ID isn\'t a matchable element, so the matched control is null; the later text input with the ID is not used, #the-matched-control');
++      assert_equals(confirm.matchValueElement, $('slot').firstChild, `${html} before the text input: matchValueElement should return it, the first in tree order`);
++    }
++    $('slot').innerHTML = '';
++    assert_mismatch(confirm, 'after the earlier element is removed, the text input is the matched control again');
++  }, 'when the first element with the ID isn\'t matchable, there is no matched control, even if a later one is');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="outside"><div id="host"></div>');
++    const root = $('host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<input id="confirm" matchvalue="pw" value="inside">';
++    const confirm = root.getElementById('confirm');
++    assert_no_mismatch(confirm, 'a matching control in a shadow root, with "pw" only in the document',
++      'an ID only finds an element in the same tree, so there is no matched control, #the-matched-control, #other-features (Shadow trees)');
++    assert_equals(confirm.matchValueElement, null, 'matchValueElement should return null: the document\'s #pw is in another tree');
++    const inner = document.createElement('input');
++    inner.id = 'pw';
++    inner.value = 'a';
++    root.prepend(inner);
++    assert_mismatch(confirm, 'after an input with ID "pw" is added to the same shadow root (#the-matched-control)');
++    inner.value = 'inside';
++    assert_no_mismatch(confirm, 'equal values in the shadow root', 'identical values, #value-mismatch');
++
++    const outer = $('pw');
++    outer.id = 'unused';
++    const docConfirm = document.createElement('input');
++    docConfirm.setAttribute('matchvalue', 'pw');
++    docConfirm.value = 'b';
++    $('host').after(docConfirm);
++    assert_no_mismatch(docConfirm, 'a matching control in the document, with "pw" only in a shadow root',
++      'an ID doesn\'t find an element in a shadow tree, #other-features (Shadow trees)');
++    outer.id = 'pw';
++    assert_mismatch(docConfirm, 'precondition: once the document has an input with ID "pw" and another value');
++  }, 'an ID finds the matched control only in the matching control\'s own tree');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b">');
++    assert_mismatch($('confirm'), 'precondition: both controls in the document');
++    const holder = document.createElement('div');
++    holder.innerHTML = '<input id="pw" value="c"><input id="confirm" matchvalue="pw" value="d">';
++    assert_mismatch(holder.querySelector('#confirm'),
++      'both controls in a tree that isn\'t in the document: the ID is looked up in that tree (its root is the matching control\'s root, #the-matched-control)');
++    assert_equals(holder.querySelector('#confirm').matchValueElement, holder.querySelector('#pw'),
++      'matchValueElement should return the input in the same disconnected tree, not the document\'s #pw');
++    const alone = document.createElement('input');
++    alone.setAttribute('matchvalue', 'pw');
++    alone.value = 'z';
++    assert_no_mismatch(alone, 'a matching control that isn\'t in any tree but its own, while the document has #pw',
++      'the document isn\'t its root, so its #pw isn\'t found and there is no matched control, #the-matched-control');
++    const confirm = $('confirm');
++    confirm.remove();
++    assert_no_mismatch(confirm, 'the matching control after it is removed from the document, which still has #pw',
++      'its root is now the input itself, so the document\'s #pw isn\'t found and there is no matched control, #the-matched-control');
++  }, 'in a tree that isn\'t connected, the ID is looked up in that tree');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="outside"><div id="host"></div>');
++    const root = $('host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<input id="confirm" value="inside">';
++    const confirm = root.getElementById('confirm');
++    confirm.matchValueElement = $('pw');
++    assert_equals(confirm.matchValueElement, $('pw'),
++      'matchValueElement = an input in the host\'s tree: the getter should return it (a descendant of a shadow-including ancestor, #other-features Shadow trees)');
++    assert_mismatch(confirm, 'a matching control in a shadow root whose matchValueElement is an input in the document');
++    $('pw').value = 'inside';
++    assert_no_mismatch(confirm, 'equal values across the shadow boundary', 'identical values, #value-mismatch');
++  }, 'matchValueElement can name a control in a shadow-including ancestor\'s tree');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm" value="x"><div id="host"></div>');
++    const root = $('host').attachShadow({ mode: 'open' });
++    root.innerHTML = '<input id="inner" value="y">';
++    const [confirm, inner] = [$('confirm'), root.getElementById('inner')];
++    const sibling = document.createElement('input');
++    sibling.value = 'y';
++    $('host').after(sibling);
++    confirm.matchValueElement = sibling;
++    assert_mismatch(confirm, 'precondition: matchValueElement = an input in the same tree with another value');
++    confirm.matchValueElement = inner;
++    assert_equals(confirm.matchValueElement, null,
++      'matchValueElement = an input inside a shadow tree below the matching control\'s tree: the getter should return null (not a descendant of a shadow-including ancestor, #the-idl-attributes)');
++    assert_no_mismatch(confirm, 'matchValueElement = an input inside a shadow tree below', 'there is no matched control, #the-matched-control');
++    const detached = document.createElement('input');
++    detached.value = 'y';
++    confirm.matchValueElement = detached;
++    assert_no_mismatch(confirm, 'matchValueElement = an input that isn\'t in the document', 'there is no matched control, #the-matched-control');
++    const doc = document.implementation.createHTMLDocument('');
++    const foreign = doc.body.appendChild(doc.createElement('input'));
++    foreign.value = 'y';
++    confirm.matchValueElement = foreign;
++    assert_equals(confirm.matchValueElement, null, 'matchValueElement = an input in another document: the getter should return null');
++    assert_no_mismatch(confirm, 'matchValueElement = an input in another document', 'there is no matched control, #the-matched-control');
++  }, 'matchValueElement naming a control in another tree gives no matched control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="other" value="x"><input id="confirm" matchvalue="pw" value="x">');
++    const [confirm, other] = [$('confirm'), $('other')];
++    assert_mismatch(confirm, 'precondition: matchvalue="pw" with another value');
++    confirm.matchValueElement = other;
++    assert_no_mismatch(confirm, 'matchValueElement = #other with the same value, while #pw differs',
++      'the explicitly set element is the matched control, not an element found by ID, #the-matched-control');
++    other.remove();
++    assert_equals(confirm.matchValueElement, null, 'after #other leaves the tree, matchValueElement should return null (#the-idl-attributes)');
++    other.value = 'different';
++    assert_no_mismatch(confirm, 'after the explicitly set element left the tree', 'there is no matched control, #the-matched-control');
++    confirm.after(other);
++    assert_equals(confirm.matchValueElement, other,
++      'after #other is put back, matchValueElement should return it again: removing it doesn\'t forget it (#the-idl-attributes)');
++    assert_mismatch(confirm, 'after the explicitly set element is back in the tree, with another value');
++  }, 'the element set through matchValueElement is the matched control while it is in a shadow-including ancestor\'s tree');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validation-message.optional.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validation-message.optional.html
+new file mode 100644
+index 00000000..cd77db52
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validation-message.optional.html
+@@ -0,0 +1,63 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: the mismatch message names the matched control (optional)</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-validitystate-flag">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#a11y">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++  // "The message may name the matched control, using its accessible name, such as "This doesn't match New password."
++  // User agents are not required to" (#the-validitystate-flag), and "A user agent may also say which field to compare
++  // with, by naming the matched control from its label" (#a11y). This is a "may", so the file is .optional: a browser
++  // whose message never names the other field fails every subtest here and still conforms. What is required either
++  // way (a message that is never empty, and one without a name when the matched control has no accessible name) is
++  // in validity.html.
++  //
++  // The names come from a label element only, and are short: whether a long name is cut, and whether a name that
++  // comes only from aria-label or placeholder is used, are open issues in the spec. The labels are made-up words, so
++  // a message can't contain them by chance.
++
++  test((t) => {
++    for (const [how, html] of Object.entries({
++      'a label around the control': '<label>Numbat <input id="pw" value="a"></label>',
++      'a label with for': '<label for="pw">Numbat</label><input id="pw" value="a">',
++    })) {
++      const $ = fixture(t, `${html}<label>Confirm <input id="confirm" matchvalue="pw" value="b"></label>`, 'form');
++      assert_mismatch($('confirm'), `precondition: ${how}, "a" and "b"`);
++      const message = $('confirm').validationMessage;
++      assert_true(message.includes('Numbat'),
++        `${how}: the message may name the matched control, using its accessible name "Numbat", but is ${JSON.stringify(message)} ` +
++        '(#the-validitystate-flag, #a11y)');
++      $.remove();
++    }
++  }, 'the mismatch message names the matched control from its label');
++
++  test((t) => {
++    const $ = fixture(t, '<label>Numbat <input id="pw" value="a"></label><label>Bilby <input id="other" value="c"></label>' +
++      '<input id="confirm" matchvalue="pw" value="b">', 'form');
++    assert_mismatch($('confirm'), 'precondition: "a" and "b"');
++    assert_true($('confirm').validationMessage.includes('Numbat'),
++      `precondition: the message names the matched control "Numbat", but is ${JSON.stringify($('confirm').validationMessage)} (#the-validitystate-flag)`);
++    $('confirm').matchValue = 'other';
++    assert_mismatch($('confirm'), 'after matchvalue changes to the control labelled "Bilby", "c" and "b"');
++    const message = $('confirm').validationMessage;
++    assert_true(message.includes('Bilby'),
++      `after matchvalue changes, the message names the new matched control "Bilby", but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
++    assert_false(message.includes('Numbat'),
++      `after matchvalue changes, "Numbat" is no longer the matched control, so the message should not name it, but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
++  }, 'the mismatch message names the current matched control after matchvalue changes');
++
++  test((t) => {
++    const $ = fixture(t, '<label id="label">Numbat <input id="pw" value="a"></label><input id="confirm" matchvalue="pw" value="b">', 'form');
++    assert_mismatch($('confirm'), 'precondition: "a" and "b"');
++    assert_true($('confirm').validationMessage.includes('Numbat'),
++      `precondition: the message names the matched control "Numbat", but is ${JSON.stringify($('confirm').validationMessage)} (#the-validitystate-flag)`);
++    $('label').firstChild.data = 'Bilby ';
++    const message = $('confirm').validationMessage;
++    assert_true(message.includes('Bilby') && !message.includes('Numbat'),
++      `after the label's text changes to "Bilby", the message uses the matched control's accessible name as it is now, but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
++  }, 'the mismatch message uses the matched control\'s accessible name as it is now');
++</script>
+diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validity.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validity.html
+new file mode 100644
+index 00000000..3f6bb022
+--- /dev/null
++++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/validity.html
+@@ -0,0 +1,643 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>matchvalue attribute: suffering from a value mismatch</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#constraint-validation">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-content-attribute">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#the-matched-control">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#other-features">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/matchvalue-attribute/spec/#example-type-to-confirm">
++<script src="/resources/testharness.js"></script>
++<script src="/resources/testharnessreport.js"></script>
++<script src="resources/helpers.js"></script>
++<body>
++<script>
++  'use strict';
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'hunter2';
++    $('confirm').value = 'hunter3';
++    const { validity } = $('confirm');
++    assert_true(validity.valueMismatch, '"hunter2" and "hunter3": valueMismatch should be true (#value-mismatch)');
++    assert_false(validity.valid, 'valid should be false: it doesn\'t satisfy its constraints (#the-validitystate-flag)');
++    assert_false(validity.customError, 'customError should be false: a value mismatch is independent of a custom error (#the-validitystate-flag)');
++    assert_false(validity.patternMismatch, 'patternMismatch should be false: there is no pattern');
++    assert_not_equals($('confirm').validationMessage, '',
++      'validationMessage should be the user agent\'s message asking for the same value again, not "" (#the-validitystate-flag)');
++    assert_true($('confirm').matches(':invalid'), 'the matching control should match :invalid (#keeping-validity-current)');
++    assert_true($('pw').validity.valid, 'the matched control should stay valid: only the matching control suffers (#value-mismatch)');
++  }, 'different values are a value mismatch');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'hunter2';
++    $('confirm').value = 'hunter2';
++    assert_false($('confirm').validity.valueMismatch, 'equal values: valueMismatch should be false (#value-mismatch)');
++    assert_true($('confirm').validity.valid, 'equal values: valid should be true');
++    assert_equals($('confirm').validationMessage, '', 'equal values: validationMessage should be ""');
++    assert_true($('confirm').matches(':valid'), 'equal values: the matching control should match :valid (#keeping-validity-current)');
++  }, 'equal values are valid');
++
++  // The last case is U+00E9 against U+0065 U+0301: canonically equivalent, but different code units.
++  const CASES = [
++    ['', '', false], ['hunter2', '', true], ['', 'hunter2', true], ['hunter2', 'Hunter2', true],
++    ['hunter2', 'hunter2 ', true], ['é', 'é', true],
++  ];
++  for (const [pw, confirm, expected] of CASES) {
++    test((t) => {
++      const $ = fixture(t, PAIR, 'form');
++      $('pw').value = pw;
++      $('confirm').value = confirm;
++      assert_equals($('confirm').validity.valueMismatch, expected,
++        `matched control ${JSON.stringify(pw)}, matching control ${JSON.stringify(confirm)}: values are compared code unit ` +
++        `for code unit, case-sensitively, empty ones included, so valueMismatch should be ${expected} (#value-mismatch)`);
++    }, `${JSON.stringify(pw)} and ${JSON.stringify(confirm)} ${expected ? 'mismatch' : 'match'}`);
++  }
++
++  for (const type of MATCHABLE_TYPES) {
++    test((t) => {
++      const $ = fixture(t, `<input type="${type}" id="a" value="x@example.com"><input type="${type}" id="b" matchvalue="a">`, 'form');
++      assert_true($('b').validity.valueMismatch,
++        `type=${type}, "x@example.com" and "": a matchable element, so valueMismatch should be true (#the-content-attribute)`);
++      $('b').value = 'x@example.com';
++      assert_false($('b').validity.valueMismatch, `type=${type}, equal values: valueMismatch should be false (#value-mismatch)`);
++    }, `matchvalue applies to type=${type}`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, '<input type="email" id="a" value=" a@example.com "><input type="email" id="b" matchvalue="a" value="a@example.com">', 'form');
++    assert_false($('b').validity.valueMismatch,
++      'type=email " a@example.com " and "a@example.com": the Email state\'s sanitization trims the first, so valueMismatch should be false (#value-mismatch)');
++  }, 'values are compared after value sanitization');
++
++  test((t) => {
++    const $ = fixture(t, '<input type="password" id="a" value="x"><input type="text" id="b" matchvalue="a" value="x">', 'form');
++    assert_false($('b').validity.valueMismatch, 'type=password and type=text, equal values: valueMismatch should be false (#value-mismatch)');
++    $('b').value = 'y';
++    assert_true($('b').validity.valueMismatch,
++      'type=password and type=text, different values: both are matchable, so valueMismatch should be true (#the-content-attribute)');
++  }, 'the two controls can have different matchable types');
++
++  for (const type of ['number', 'date', 'checkbox', 'hidden', 'color']) {
++    test((t) => {
++      const $ = fixture(t, `<input id="a" value="1"><input type="${type}" id="b" matchvalue="a">`, 'form');
++      assert_false($('b').validity.valueMismatch,
++        `type=${type}: not a matchable element, so the attribute has no effect and valueMismatch should be false (#the-content-attribute)`);
++      assert_true($('b').validity.valid, `type=${type}: valid should be true`);
++    }, `matchvalue does not apply to type=${type}`);
++  }
++
++  test((t) => {
++    const $ = fixture(t, `
++      <input type="number" id="n" value="1"><input id="a" matchvalue="n" value="2">
++      <textarea id="t">1</textarea><input id="b" matchvalue="t" value="2">
++      <input id="c" matchvalue="c" value="x">
++      <input id="d" matchvalue="nowhere" value="x">
++      <input id="e" matchvalue="" value="x">`, 'form');
++    const why = {
++      a: 'the ID names a type=number input, which isn\'t matchable',
++      b: 'the ID names a textarea, which isn\'t matchable',
++      c: 'the ID names the element itself',
++      d: 'no element has the ID',
++      e: 'the attribute is empty, and no element has an empty ID',
++    };
++    for (const id of ['a', 'b', 'c', 'd', 'e']) {
++      assert_false($(id).validity.valueMismatch, `#${id}: ${why[id]}, so there is no matched control and valueMismatch should be false (#the-matched-control)`);
++    }
++  }, 'there is no mismatch without a matched control');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'a';
++    $('confirm').setCustomValidity('');
++    assert_true($('confirm').validity.valueMismatch,
++      'setCustomValidity("") should not clear a value mismatch: it is independent of customError (#the-validitystate-flag)');
++    $('confirm').setCustomValidity('Custom');
++    assert_true($('confirm').validity.customError, 'setCustomValidity("Custom"): customError should be true');
++    assert_true($('confirm').validity.valueMismatch, 'setting a custom message should not hide the value mismatch (#the-validitystate-flag)');
++    assert_equals($('confirm').validationMessage, 'Custom',
++      'with a custom error too, validationMessage should be the custom message (#the-validitystate-flag)');
++    $('confirm').value = 'a';
++    assert_false($('confirm').validity.valueMismatch, 'equal values: valueMismatch should be false');
++    assert_false($('confirm').validity.valid, 'the custom error should stay after the mismatch is fixed, so valid should be false');
++  }, 'a value mismatch is independent of a custom error');
++
++  test((t) => {
++    const $ = fixture(t, `<input id="pw" value="a" pattern="[0-9]+"><input id="confirm" matchvalue="pw" pattern="[0-9]+" value="b">`, 'form');
++    assert_true($('confirm').validity.valueMismatch, '"a" and "b": valueMismatch should be true (#value-mismatch)');
++    assert_true($('confirm').validity.patternMismatch,
++      '"b" with pattern="[0-9]+": patternMismatch should be true too: other constraints still apply (#other-features)');
++  }, 'other constraints still apply');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'a';
++    let invalid = 0;
++    $('confirm').addEventListener('invalid', () => invalid++);
++    assert_false($('confirm').checkValidity(),
++      'a value mismatch: checkValidity() should return false (#the-validitystate-flag)');
++    assert_equals(invalid, 1, 'checkValidity() should fire one invalid event at the matching control');
++    $('confirm').readOnly = true;
++    assert_false($('confirm').willValidate, 'a read-only control is barred from constraint validation, so willValidate should be false');
++    assert_true($('confirm').checkValidity(),
++      'a read-only matching control is barred, so checkValidity() should return true (#the-validitystate-flag, #other-features)');
++    $('confirm').readOnly = false;
++    $('confirm').disabled = true;
++    assert_true($('confirm').checkValidity(), 'a disabled matching control is barred, so checkValidity() should return true');
++  }, 'checkValidity() and barred controls');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'a';
++    $('pw').disabled = true;
++    assert_true($('confirm').validity.valueMismatch,
++      'a disabled matched control is still compared, so valueMismatch should be true (#other-features)');
++  }, 'a disabled matched control is still compared');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    assert_true('valueMismatch' in ValidityState.prototype, 'precondition: ValidityState should have valueMismatch (#the-validitystate-flag)');
++    $('pw').value = 'apollo';
++    $('pw').readOnly = true;
++    assert_true($('confirm').validity.valueMismatch,
++      'a read-only matched control is still compared, so an empty matching control should mismatch (#other-features, #example-type-to-confirm)');
++    assert_false($('confirm').form.checkValidity(), 'and the form should not be valid until the name is typed (#example-type-to-confirm)');
++    $('confirm').value = 'apollo';
++    assert_false($('confirm').validity.valueMismatch, 'typing the same value clears the mismatch (#value-mismatch)');
++    assert_true($('confirm').form.checkValidity(), 'and the form is valid (#example-type-to-confirm)');
++  }, 'a read-only matched control is still compared, as in the type-to-confirm example');
++
++  test((t) => {
++    const $ = fixture(t, PAIR, 'form');
++    $('pw').value = 'a';
++    // The matched control gets an accessible name here, so that "with a name" is true before the name is removed.
++    $('pw').setAttribute('aria-label', 'New password');
++    assert_true($('confirm').validity.valueMismatch, 'precondition: the values differ, so valueMismatch should be true (#value-mismatch)');
++    assert_not_equals($('confirm').validationMessage, '', 'a mismatch has a message, whether or not it names the matched control (#the-validitystate-flag)');
++    $('pw').removeAttribute('aria-label');
++    assert_not_equals($('confirm').validationMessage, '', 'a matched control with no accessible name still gives a message (#the-validitystate-flag)');
++  }, 'the mismatch message is never empty, with or without a name for the matched control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" matchvalue="b" value="1"><input id="b" matchvalue="a" value="2">', 'form');
++    assert_true($('a').validity.valueMismatch, '#a, matching #b with a different value: valueMismatch should be true (#other-features, Chains)');
++    assert_true($('b').validity.valueMismatch, '#b, matching #a with a different value: valueMismatch should be true (#other-features, Chains)');
++  }, 'controls can match each other');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm" value="x">', 'form');
++    const outside = document.createElement('input');
++    outside.value = 'y';
++    document.body.append(outside);
++    t.add_cleanup(() => outside.remove());
++    $('confirm').matchValueElement = outside;
++    assert_true($('confirm').validity.valueMismatch,
++      'matchValueElement = an input outside the form with a different value: it is the matched control, so valueMismatch should be true (#other-features, Forms)');
++    outside.value = 'x';
++    assert_false($('confirm').validity.valueMismatch, 'equal values: valueMismatch should be false');
++  }, 'matchValueElement sets the matched control, even outside the form');
++
++  // New subtests. Each one that checks that something has no effect first shows, in the same subtest, that the
++  // feature is active, so it fails in a browser without the feature.
++
++  test((t) => {
++    // The type attribute's missing value default and invalid value default are both the Text state, and its keywords
++    // match ASCII case-insensitively, so all of these are matchable elements.
++    const variants = [['no type attribute', null], ['type=""', ''], ['type="bogus"', 'bogus'],
++      ['type="PASSWORD"', 'PASSWORD'], ['type="Email"', 'Email'], ['type="TeL"', 'TeL']];
++    for (const [label, type] of variants) {
++      for (const which of ['matching', 'matched']) {
++        const $ = fixture(t, '<input id="pw" value="x"><input id="confirm" matchvalue="pw" value="y">');
++        const el = which === 'matching' ? $('confirm') : $('pw');
++        if (type === null) el.removeAttribute('type'); else el.setAttribute('type', type);
++        assert_mismatch($('confirm'), `${which} control with ${label}, values "x" and "y" (a matchable element, #the-content-attribute)`);
++        $('confirm').value = 'x';
++        assert_no_mismatch($('confirm'), `${which} control with ${label}, equal values`, 'the values are identical, #value-mismatch');
++        $.remove();
++      }
++    }
++  }, 'an input with no type, an invalid type, or a matchable type in any case is a matchable element');
++
++  test((t) => {
++    for (const type of NOT_MATCHABLE_TYPES) {
++      const $ = fixture(t, '<input id="pw" value="x"><input id="confirm" matchvalue="pw" value="y">');
++      const confirm = $('confirm');
++      assert_mismatch(confirm, `precondition: type=text, values "x" and "y"`);
++      confirm.type = type;
++      assert_no_mismatch(confirm, `type=${type}`,
++        'not a matchable element: on any other input element the attribute does not apply and has no effect, #the-content-attribute');
++      assert_false(confirm.matches(':invalid'), `type=${type}: should not match :invalid (#the-content-attribute)`);
++      assert_equals(confirm.validationMessage, '', `type=${type}: validationMessage should be "" (#the-content-attribute)`);
++      confirm.type = 'text';
++      confirm.value = 'y';
++      assert_mismatch(confirm, `type=${type}, then type=text again with value "y": the attribute applies again`);
++      $.remove();
++    }
++  }, 'the attribute has no effect on other input types, though it works on the same element with a matchable type');
++
++  test((t) => {
++    const targets = {
++      'an input with type=number': '<input type="number" id="target" value="1">',
++      'an input with type=hidden': '<input type="hidden" id="target" value="1">',
++      'an input with type=checkbox': '<input type="checkbox" id="target" value="1">',
++      'an input with type=date': '<input type="date" id="target" value="2026-01-01">',
++      'an input with type=submit': '<input type="submit" id="target" value="1">',
++      'a textarea': '<textarea id="target">1</textarea>',
++      'a select': '<select id="target"><option>1</option></select>',
++      'an output': '<output id="target">1</output>',
++      'a button': '<button id="target" value="1">1</button>',
++      'a div': '<div id="target">1</div>',
++    };
++    for (const [label, html] of Object.entries(targets)) {
++      const $ = fixture(t, `<input id="ref" value="1">${html}<input id="confirm" matchvalue="ref" value="2">`);
++      const confirm = $('confirm');
++      assert_mismatch(confirm, 'precondition: matchvalue names a text input with value "1", and the value is "2"');
++      confirm.matchValue = 'target';
++      assert_no_mismatch(confirm, `matchvalue names ${label}`,
++        'it isn\'t a matchable element, so the matched control is null, #the-matched-control');
++      assert_true(confirm.validity.valid, `matchvalue names ${label}: valid should be true (#the-matched-control)`);
++      confirm.matchValue = 'ref';
++      assert_mismatch(confirm, 'precondition: matchvalue names the text input again');
++      confirm.matchValueElement = $('target');
++      assert_no_mismatch(confirm, `matchValueElement = ${label}`,
++        'the matched control checks the element whichever way it was set, #the-matched-control');
++      $.remove();
++    }
++  }, 'an element that isn\'t a matchable element is never the matched control');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="confirm" matchvalue="ref" value="x"><input id="ref" value="y">');
++    const confirm = $('confirm');
++    assert_mismatch(confirm, 'precondition: matchvalue names another input with a different value');
++    confirm.matchValue = 'confirm';
++    assert_no_mismatch(confirm, 'matchvalue names the element itself', 'the matched control is null when the target is the element, #the-matched-control');
++    confirm.matchValueElement = $('ref');
++    assert_mismatch(confirm, 'precondition: matchValueElement = the other input');
++    confirm.matchValueElement = confirm;
++    assert_no_mismatch(confirm, 'matchValueElement = the element itself', 'the matched control is null when the target is the element, #the-matched-control');
++  }, 'an element is never its own matched control');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    // Pairs that are equal under some comparison other than code units: Unicode normalization (NFC and NFKC), case
++    // folding, conversion to UTF-8 (a lone surrogate becomes U+FFFD), and locale-aware collation.
++    const pairs = [['\u00E9', 'e\u0301'], ['\uFB01', 'fi'], ['\u212A', 'K'], ['stra\u00DFe', 'strasse'],
++      ['\uFF21', 'A'], ['\uD800', '\uFFFD'], ['a\u200Bb', 'ab']];
++    for (const [a, b] of pairs) {
++      const label = `${JSON.stringify(a)} and ${JSON.stringify(b)}`;
++      $('pw').value = a;
++      $('confirm').value = a;
++      assert_equals($('pw').value, a, `precondition: the matched control should keep the value ${JSON.stringify(a)}`);
++      assert_no_mismatch($('confirm'), `${JSON.stringify(a)} in both`, 'identical code units, #value-mismatch');
++      $('confirm').value = b;
++      assert_equals($('confirm').validity.valueMismatch, true,
++        `${label}: values are compared code unit for code unit, so valueMismatch should be true (#value-mismatch)`);
++      $('pw').value = b;
++      $('confirm').value = a;
++      assert_equals($('confirm').validity.valueMismatch, true, `${label}, the other way round: valueMismatch should be true (#value-mismatch)`);
++    }
++  }, 'values that differ in any code unit are a mismatch, even when they look or collate the same');
++
++  test((t) => {
++    // Two controls of the same type, with values that the type treats as the same address or number but whose code
++    // units differ: the comparison doesn't know about types beyond value sanitization, which leaves these unchanged.
++    const cases = [
++      ['email', 'a@Example.com', 'a@example.com', 'an email domain is case-insensitive, but the comparison is case-sensitive'],
++      ['url', 'https://a.test', 'https://a.test/', 'both parse to the same URL, but the comparison doesn\'t parse URLs'],
++      ['tel', '555 0100', '5550100', 'both are the same phone number, but the comparison doesn\'t normalize telephone numbers'],
++    ];
++    for (const [type, a, b, why] of cases) {
++      const $ = fixture(t, `<input type="${type}" id="pw"><input type="${type}" id="confirm" matchvalue="pw">`);
++      const [pw, confirm] = [$('pw'), $('confirm')];
++      pw.value = a;
++      confirm.value = a;
++      assert_equals(confirm.value, a, `precondition: type=${type} keeps the value ${JSON.stringify(a)} after sanitization`);
++      assert_no_mismatch(confirm, `type=${type}, ${JSON.stringify(a)} in both`, 'identical values, #value-mismatch');
++      confirm.value = b;
++      assert_equals(confirm.value, b, `precondition: type=${type} keeps the value ${JSON.stringify(b)} after sanitization`);
++      assert_mismatch(confirm, `type=${type}, ${JSON.stringify(a)} and ${JSON.stringify(b)}: ${why}; values are compared ` +
++        'code unit for code unit, case-sensitively, after sanitization only (#value-mismatch)');
++      pw.value = b;
++      confirm.value = a;
++      assert_mismatch(confirm, `type=${type}, ${JSON.stringify(b)} and ${JSON.stringify(a)}, the other way round (#value-mismatch)`);
++      $.remove();
++    }
++  }, 'two controls of the same type are compared code unit for code unit, not as addresses, URLs, or phone numbers');
++
++  test((t) => {
++    // Each control's own value sanitization algorithm runs on its own value. Text, Search, Telephone, and Password
++    // strip newlines; URL and Email also strip leading and trailing ASCII whitespace; Email with multiple trims each
++    // address.
++    const cases = [
++      ['text', 'a\nb', 'text', 'ab', false, 'Text strips newlines'],
++      ['url', ' https://a.test/ ', 'url', 'https://a.test/', false, 'URL trims'],
++      ['email', ' a@example.com ', 'text', 'a@example.com', false, 'Email trims the matched control\'s value'],
++      ['text', ' a@example.com', 'email', 'a@example.com', true, 'Text keeps the matched control\'s space; only the matching control\'s Email value is trimmed'],
++      ['email', 'a@example.com', 'text', ' a@example.com', true, 'Text keeps the matching control\'s space'],
++      ['password', ' hunter2', 'password', 'hunter2', true, 'Password keeps spaces'],
++    ];
++    for (const [pwType, pwValue, confirmType, confirmValue, expected, why] of cases) {
++      const $ = fixture(t, `<input type="${pwType}" id="pw"><input type="${confirmType}" id="confirm" matchvalue="pw">`);
++      $('pw').value = pwValue;
++      $('confirm').value = confirmValue;
++      assert_equals($('confirm').validity.valueMismatch, expected,
++        `type=${pwType} ${JSON.stringify(pwValue)} and type=${confirmType} ${JSON.stringify(confirmValue)}: ${why}, ` +
++        `so valueMismatch should be ${expected} (values compared after each control's sanitization, #value-mismatch)`);
++      $.remove();
++    }
++    const $ = fixture(t, '<input type="email" multiple id="pw"><input type="email" multiple id="confirm" matchvalue="pw">');
++    $('pw').value = ' a@example.com , b@example.com';
++    $('confirm').value = 'a@example.com,b@example.com';
++    assert_equals($('confirm').validity.valueMismatch, false,
++      'type=email multiple: each address is trimmed, so " a@example.com , b@example.com" equals "a@example.com,b@example.com" (#value-mismatch)');
++    $('confirm').value = 'b@example.com,a@example.com';
++    assert_equals($('confirm').validity.valueMismatch, true,
++      'type=email multiple, the same addresses in another order: the strings differ, so valueMismatch should be true (#value-mismatch)');
++  }, 'each control\'s value is sanitized by its own type before the comparison');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="a">');
++    assert_no_mismatch($('confirm'), 'precondition: both values "a"', 'identical values, #value-mismatch');
++    $('pw').value = 'b';
++    assert_equals($('pw').getAttribute('value'), 'a', 'precondition: the matched control\'s value content attribute stays "a"');
++    assert_mismatch($('confirm'), 'the matched control\'s value is now "b" (its value attribute is still "a")');
++    $('confirm').value = 'b';
++    assert_no_mismatch($('confirm'), 'both values "b", the matching control\'s value attribute "a"',
++      'the comparison uses each control\'s value, not its value content attribute, #value-mismatch');
++  }, 'the comparison uses each control\'s current value, not its value attribute');
++
++  test((t) => {
++    const $ = fixture(t, `${PAIR}<button>Submit</button>`, 'form');
++    const [pw, confirm] = [$('pw'), $('confirm')];
++    pw.value = 'hunter2';
++    confirm.value = 'hunter3';
++    assert_mismatch(confirm, 'precondition: the matching control');
++    const invalid = count_invalid(t, pw);
++    assert_equals(pw.validity.valueMismatch, false,
++      'the matched control: valueMismatch should be false: only the matching control suffers from a value mismatch (#value-mismatch)');
++    assert_true(pw.validity.valid, 'the matched control: valid should be true; its validity doesn\'t change (#value-mismatch)');
++    assert_true(pw.matches(':valid'), 'the matched control should match :valid (#value-mismatch)');
++    assert_equals(pw.validationMessage, '', 'the matched control: validationMessage should be "" (#value-mismatch)');
++    assert_true(pw.checkValidity(), 'the matched control: checkValidity() should return true (#value-mismatch)');
++    pw.form.checkValidity();
++    assert_equals(invalid(), 0, 'form.checkValidity(): no invalid event should fire at the matched control (#value-mismatch)');
++  }, 'only the matching control suffers; the matched control\'s validity doesn\'t change');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="a" value="x"><input id="b" matchvalue="a" value="x"><input id="c" matchvalue="b" value="y">');
++    assert_mismatch($('c'), '#c ("y") matching #b ("x")');
++    assert_no_mismatch($('b'), '#b ("x") matching #a ("x"), while #c matches #b and differs',
++      'each matching control compares with its own matched control only, #other-features (Chains)');
++    $('c').value = 'x';
++    $('a').value = 'z';
++    assert_mismatch($('b'), '#b ("x") matching #a, now "z"');
++    assert_no_mismatch($('c'), '#c ("x") matching #b ("x"), while #b mismatches #a',
++      'its matched control #b has the same value; #b\'s own mismatch doesn\'t pass along the chain, #other-features (Chains)');
++  }, 'in a chain, each control compares with its own matched control only');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="c1" matchvalue="pw" value="a"><input id="c2" matchvalue="pw" value="b">');
++    assert_no_mismatch($('c1'), '#c1 ("a") with the matched control "a"', 'identical values, #value-mismatch');
++    assert_mismatch($('c2'), '#c2 ("b") with the same matched control "a"');
++    $('pw').value = 'b';
++    assert_mismatch($('c1'), '#c1 ("a") after the shared matched control changed to "b"');
++    assert_no_mismatch($('c2'), '#c2 ("b") after the shared matched control changed to "b"', 'identical values, #value-mismatch');
++  }, 'several matching controls can share one matched control');
++
++  test((t) => {
++    const setups = {
++      'a read-only matching control': '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b" readonly>',
++      'a disabled matching control': '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b" disabled>',
++      'a matching control in a disabled fieldset': '<input id="pw" value="a"><fieldset disabled><input id="confirm" matchvalue="pw" value="b"></fieldset>',
++      'a matching control in a datalist': '<input id="pw" value="a"><datalist><input id="confirm" matchvalue="pw" value="b"></datalist>',
++    };
++    for (const [label, html] of Object.entries(setups)) {
++      const $ = fixture(t, html, 'form');
++      const confirm = $('confirm');
++      const invalid = count_invalid(t, confirm);
++      // Suffering from a value mismatch doesn't depend on whether the element is mutable (#value-mismatch).
++      assert_mismatch(confirm, `${label}, values "a" and "b"`);
++      assert_false(confirm.willValidate, `${label}: willValidate should be false: it is barred from constraint validation (#other-features)`);
++      assert_true(confirm.checkValidity(),
++        `${label}: checkValidity() should return true because the element is barred from constraint validation (#the-validitystate-flag)`);
++      assert_equals(invalid(), 0, `${label}: checkValidity() should fire no invalid event`);
++      assert_equals(confirm.validationMessage, '', `${label}: validationMessage should be "" for an element that isn't a candidate`);
++      assert_false(confirm.matches(':invalid') || confirm.matches(':valid'),
++        `${label}: should match neither :valid nor :invalid, which apply only to candidates for constraint validation`);
++      assert_true(confirm.form.checkValidity(), `${label}: the form's checkValidity() should return true`);
++      $.remove();
++    }
++  }, 'a barred matching control still suffers from a value mismatch, but doesn\'t block validation');
++
++  test((t) => {
++    const setups = {
++      'a read-only matched control': '<input id="pw" value="a" readonly><input id="confirm" matchvalue="pw" value="b">',
++      'a matched control in a disabled fieldset': '<fieldset disabled><input id="pw" value="a"></fieldset><input id="confirm" matchvalue="pw" value="b">',
++    };
++    for (const [label, html] of Object.entries(setups)) {
++      const $ = fixture(t, html, 'form');
++      assert_mismatch($('confirm'), `${label}, values "a" and "b": a read-only or disabled matched control is still compared (#other-features)`);
++      assert_false($('confirm').checkValidity(), `${label}: the matching control's checkValidity() should return false`);
++      $('confirm').value = 'a';
++      assert_no_mismatch($('confirm'), `${label}, equal values`, 'identical values, #value-mismatch');
++      $.remove();
++    }
++  }, 'a read-only matched control is still compared');
++
++  test((t) => {
++    const $ = fixture(t, `${PAIR}
++      <input id="pattern" pattern="[0-9]+" value="x"><input id="required" required>
++      <input type="email" id="email" value="x">`, 'form');
++    $('pw').value = 'a';
++    $('confirm').value = 'b';
++    assert_mismatch($('confirm'), 'the matching control, "a" and "b"');
++    const message = $('confirm').validationMessage;
++    assert_not_equals(message, '',
++      'a value mismatch and no other constraint: validationMessage should be a user agent defined message that asks the ' +
++      'user to type the same value again, not "" (#the-validitystate-flag)');
++    for (const [id, constraint] of [['pattern', 'a pattern mismatch'], ['required', 'a missing value'], ['email', 'a type mismatch']]) {
++      const other = $(id).validationMessage;
++      assert_not_equals(other, '', `precondition: the control with ${constraint} should have a message`);
++      assert_not_equals(message, other,
++        `validationMessage should ask the user to type the same value again, so it shouldn't be the message for ${constraint} ` +
++        `(${JSON.stringify(other)}) (#the-validitystate-flag)`);
++    }
++    $('confirm').setCustomValidity('Custom');
++    $('confirm').setCustomValidity('');
++    assert_equals($('confirm').validationMessage, message,
++      'after setCustomValidity("Custom") then setCustomValidity(""), the mismatch remains, so validationMessage should be the default message again (#the-validitystate-flag)');
++    assert_false($('confirm').validity.customError, 'after setCustomValidity(""), customError should be false');
++  }, 'the default message is its own, and returns when a custom message is cleared');
++
++  test((t) => {
++    const $ = fixture(t, `<input type="email" id="pw" value="a@example.com">
++      <input type="email" id="confirm" matchvalue="pw" required>`, 'form');
++    const confirm = $('confirm');
++    assert_mismatch(confirm, 'the matching control, empty, with "a@example.com" in the matched control');
++    assert_true(confirm.validity.valueMissing, 'required and empty: valueMissing should be true too: other constraints check the matching control\'s own value (#other-features)');
++    confirm.value = 'not an email';
++    assert_mismatch(confirm, 'the matching control, "not an email"');
++    assert_true(confirm.validity.typeMismatch, '"not an email" in type=email: typeMismatch should be true too (#other-features)');
++    assert_false(confirm.validity.valueMissing, 'not empty: valueMissing should be false');
++    confirm.value = 'a@example.com';
++    assert_true(confirm.validity.valid, 'the same address: every flag should be false');
++  }, 'more than one validity flag can be true at once');
++
++  test((t) => {
++    const $ = fixture(t, `<form id="f1"><input id="pw" value="a"></form>
++      <form id="f2"><input id="confirm" matchvalue="pw" value="b"></form>
++      <input id="loose" matchvalue="pw" value="c">`);
++    assert_not_equals($('pw').form, $('confirm').form, 'precondition: the controls should be in different forms');
++    assert_mismatch($('confirm'), 'a matching control in another form than its matched control (#other-features, Forms)');
++    assert_mismatch($('loose'), 'a matching control in no form (#other-features, Forms)');
++    assert_false($('f2').checkValidity(), 'the matching control\'s form: checkValidity() should return false');
++    assert_true($('f1').checkValidity(), 'the matched control\'s form: checkValidity() should return true (only the matching control suffers)');
++    $('confirm').value = 'a';
++    assert_no_mismatch($('confirm'), 'equal values across forms', 'identical values, #value-mismatch');
++  }, 'the matched control is found by ID whether or not the controls share a form');
++
++  test((t) => {
++    const $ = fixture(t, `${PAIR}<button>Submit</button>`, 'form');
++    $('pw').value = 'a';
++    const invalid = count_invalid(t, $('confirm'));
++    assert_false($('confirm').reportValidity(), 'a value mismatch: reportValidity() should return false (#the-validitystate-flag)');
++    assert_equals(invalid(), 1, 'reportValidity() should fire one invalid event at the matching control');
++    assert_false($('pw').form.checkValidity(), 'the form\'s checkValidity() should return false (#the-validitystate-flag)');
++    assert_equals(invalid(), 2, 'the form\'s checkValidity() should fire an invalid event at the matching control');
++    assert_true($('pw').form.matches(':invalid'), 'the form should match :invalid, as it does for any invalid control in it');
++    $('confirm').value = 'a';
++    assert_true($('pw').form.checkValidity(), 'equal values: the form\'s checkValidity() should return true');
++  }, 'reportValidity() and the form\'s checkValidity() see the mismatch');
++
++  test((t) => {
++    const $ = fixture(t, `${PAIR}
++      <textarea id="textarea" matchvalue="pw">x</textarea>
++      <select id="select" matchvalue="pw"><option>x</option></select>
++      <button id="button" matchvalue="pw" value="x">x</button>
++      <fieldset id="fieldset" matchvalue="pw"></fieldset>
++      <output id="output" matchvalue="pw">x</output>
++      <object id="object" matchvalue="pw"></object>
++      <input type="number" id="number" matchvalue="pw" value="1">`, 'form');
++    $('pw').value = 'x';
++    assert_mismatch($('confirm'), 'precondition: an empty input matching "x" in the same form');
++    for (const id of ['textarea', 'select', 'button', 'fieldset', 'output', 'object', 'number']) {
++      assert_equals($(id).validity.valueMismatch, false,
++        `<${$(id).localName}${id === 'number' ? ' type=number' : ''} matchvalue="pw">: it isn't a matchable element, so ` +
++        'valueMismatch should be the boolean false: the getter returns false for any element not suffering from a value ' +
++        'mismatch (#the-validitystate-flag)');
++      assert_true($(id).validity.valid, `<${$(id).localName}>: valid should be true`);
++    }
++    const name = 'matchvalue-validity-custom';
++    if (!customElements.get(name)) {
++      customElements.define(name, class extends HTMLElement {
++        static formAssociated = true;
++        constructor() { super(); this.internals = this.attachInternals(); }
++      });
++    }
++    const custom = document.createElement(name);
++    custom.setAttribute('matchvalue', 'pw');
++    $('confirm').after(custom);
++    assert_equals(custom.internals.validity.valueMismatch, false,
++      'a form-associated custom element with matchvalue: its ElementInternals validity is a ValidityState, so ' +
++      'valueMismatch should be the boolean false (#the-validitystate-flag)');
++  }, 'valueMismatch is false for elements that aren\'t matchable, including other form controls');
++
++  test((t) => {
++    const $ = fixture(t, PAIR);
++    const validity = $('confirm').validity;
++    $('pw').value = 'a';
++    assert_true(validity.valueMismatch,
++      'a ValidityState object read before the values differed: valueMismatch should be true now: the getter reflects the element\'s current state (#the-validitystate-flag)');
++    $('confirm').value = 'a';
++    assert_false(validity.valueMismatch, 'the same ValidityState object after the values became equal: valueMismatch should be false');
++  }, 'a ValidityState object is live');
++
++  // The message and the matched control's name (#the-validitystate-flag): "The message may name the matched control,
++  // using its accessible name … User agents are not required to, and must fall back to a message without a name when
++  // the matched control has no accessible name." Naming is optional, so it is checked in
++  // validation-message.optional.html; these check the "must", which holds whether or not the user agent names.
++  // A matched control here has no accessible name when it has no label, aria-label, aria-labelledby, title, or
++  // placeholder.
++
++  test((t) => {
++    for (const type of ['text', 'password']) {
++      const $ = fixture(t, `<input type="${type}" id="quokka-id" name="wombat-name" value="a">` +
++        `<input type="${type}" id="confirm" matchvalue="quokka-id" value="b">`, 'form');
++      assert_mismatch($('confirm'), `precondition: two type=${type} fields, "a" and "b"`);
++      const message = $('confirm').validationMessage;
++      assert_not_equals(message, '',
++        `type=${type}, a matched control with no accessible name: validationMessage should still be a message that asks for the ` +
++        'same value again, not "" (#the-validitystate-flag)');
++      assert_false(message.includes('quokka-id'),
++        `type=${type}: the matched control has no accessible name, so the message must fall back to one without a name; it ` +
++        `should not use the control's ID instead, but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
++      assert_false(message.includes('wombat-name'),
++        `type=${type}: the matched control has no accessible name, so the message must fall back to one without a name; it ` +
++        `should not use the control's name attribute instead, but is ${JSON.stringify(message)} (#the-validitystate-flag)`);
++      $.remove();
++    }
++  }, 'with no accessible name for the matched control, the mismatch message has no name: not its ID or its name attribute');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="pw" value="a"><input id="confirm" matchvalue="pw" value="b">', 'form');
++    assert_mismatch($('confirm'), 'precondition: "a" and "b"');
++    const unnamed = $('confirm').validationMessage;
++    assert_not_equals(unnamed, '', 'precondition: a mismatch with an unnamed matched control should have a message (#the-validitystate-flag)');
++    const label = document.createElement('label');
++    label.htmlFor = 'pw';
++    label.textContent = 'Kookaburra';
++    $('pw').before(label);
++    assert_not_equals($('confirm').validationMessage, '',
++      'with a label on the matched control, the message may name it or not, but should not be "" (#the-validitystate-flag)');
++    label.remove();
++    const after = $('confirm').validationMessage;
++    assert_false(after.includes('Kookaburra'),
++      'once the label is removed the matched control has no accessible name, so the message must fall back to one without ' +
++      `a name; it should no longer contain the old label, but is ${JSON.stringify(after)} (#the-validitystate-flag)`);
++    assert_equals(after, unnamed,
++      'once the label is removed, the message should be the one this control had before it was labelled: the same state ' +
++      'gives the same message without a name (#the-validitystate-flag)');
++    $.remove();
++
++    // The same for a control that is labelled when its message is first read.
++    const $2 = fixture(t, '<label id="label">Kookaburra <input id="pw" value="a"></label><input id="confirm" matchvalue="pw" value="b">', 'form');
++    assert_mismatch($2('confirm'), 'precondition: a labelled matched control, "a" and "b"');
++    assert_not_equals($2('confirm').validationMessage, '',
++      'with a label on the matched control from the start, the message may name it or not, but should not be "" (#the-validitystate-flag)');
++    $2('label').replaceWith($2('pw'));
++    const fallback = $2('confirm').validationMessage;
++    assert_false(fallback.includes('Kookaburra'),
++      'once the label that was there from the start is removed, the matched control has no accessible name, so the message ' +
++      `must fall back to one without a name, but is ${JSON.stringify(fallback)} (#the-validitystate-flag)`);
++    assert_equals(fallback, unnamed,
++      'once the label is removed, the message should be the one an unlabelled matched control gives (#the-validitystate-flag)');
++  }, 'the mismatch message falls back to the message without a name when the matched control loses its label');
++
++  // #other-features: "A disabled or read-only matched control is still compared", which #example-type-to-confirm
++  // relies on. "Still compared" at every moment (#keeping-validity-current), not once when the control became
++  // read-only or disabled: script can still change such a control's value.
++  test((t) => {
++    for (const attribute of ['readonly', 'disabled']) {
++      const $ = fixture(t, `<input id="pw" value="apollo" ${attribute}><input id="confirm" matchvalue="pw" value="apollo">` +
++        '<style>#confirm:invalid { outline-style: dashed; }</style>', 'form');
++      const what = `a ${attribute} matched control`;
++      $('pw').value = 'zeus';
++      assert_invalid_style($('confirm'), `${what}, after script changes its value from "apollo" to "zeus"`,
++        `a read-only or disabled matched control is still compared, #other-features`);
++      assert_mismatch($('confirm'), `${what}, "zeus" and "apollo"`);
++      $('confirm').value = 'Zeus';
++      assert_mismatch($('confirm'), `${what}, "zeus" and "Zeus": the comparison stays exact (case-sensitive, #value-mismatch)`);
++      $('confirm').value = 'zeus';
++      assert_valid_style($('confirm'), `${what}, both "zeus"`, 'identical values, #value-mismatch');
++      assert_no_mismatch($('confirm'), `${what}, both "zeus"`, 'identical values, #value-mismatch');
++      $('pw').toggleAttribute(attribute, false);
++      $('confirm').value = 'x';
++      assert_mismatch($('confirm'), `the matched control with ${attribute} removed, "zeus" and "x"`);
++      $('pw').toggleAttribute(attribute, true);
++      assert_invalid_style($('confirm'), `after the matched control gets ${attribute} again, "zeus" and "x"`,
++        `making the matched control read-only or disabled doesn't stop the comparison, #other-features`);
++      assert_mismatch($('confirm'), `after the matched control gets ${attribute} again, "zeus" and "x"`);
++      $.remove();
++    }
++  }, 'a read-only or disabled matched control is compared with its current value, exactly, at every moment');
++</script>
+diff --git a/xpcom/ds/StaticAtoms.py b/xpcom/ds/StaticAtoms.py
+index fc281ca3..8b89ca91 100644
+--- a/xpcom/ds/StaticAtoms.py
++++ b/xpcom/ds/StaticAtoms.py
+@@ -692,6 +692,7 @@ STATIC_ATOMS = [
+     Atom("marquee", "marquee"),
+     Atom("match", "match"),
+     Atom("match_element", "match-element"),
++    Atom("matchvalue", "matchvalue"),
+     Atom("max", "max"),
+     Atom("maxheight", "maxheight"),
+     Atom("maximum_scale", "maximum-scale"),

@@ -32,7 +32,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom confirm-attribute/po
 ```
 
 All 19 tests pass in Chrome. The conformance tests in [../tests/](../tests/) run with the polyfill too:
-`node tools/run-tests.mjs --polyfill confirm-attribute` passes 96 of 118, and the 22 that fail are the expected
+`node tools/run-tests.mjs --polyfill confirm-attribute` passes 96 of 119, and the 23 that fail are the expected
 failures in [expected-failures.json](expected-failures.json), each explained under
 [Where the polyfill differs from the spec](#where-the-polyfill-differs-from-the-spec).
 

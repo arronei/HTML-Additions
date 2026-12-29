@@ -26,7 +26,7 @@ names for different things, so only one of them could ship. They are kept side b
   `selected` on the tab and `active` on its panel, in one step. Authors set only `selected`. One tab is always
   selected: the one marked `selected`, or else the first that isn't disabled.
 - **No new CSS.** Every part is a real element in the place it is drawn, so the default style sheet is ordinary CSS:
-  a flex strip, `tab[selected]`, `tabpanel[active]`, and `content-visibility: hidden` for the other panels. Authors
+  a flex strip, `tab[selected]`, `tabpanel[active]`, and `visibility: hidden-until-found` for the other panels. Authors
   move or restyle the strip and the panel area like any other box, and writing the strip after the panels gives tabs
   along the bottom.
 - **IDs scoped to the widget.** `for` is looked up only among the panels of the same `<tabs>`, so the same markup can

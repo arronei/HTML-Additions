@@ -566,7 +566,10 @@
     :where(tabs > tabstrip > tab[disabled]) { color: GrayText; }
     :where(tabs > tabpanels) { display: block; padding: 0.5em; }
     :where(tabs > tabpanels > tabpanel) { display: block; }
-    :where(tabs > tabpanels > tabpanel:not([active])) { content-visibility: hidden; }
+    /* In place of visibility: hidden-until-found. */
+    :where(tabs > tabpanels > tabpanel:not([active])) { content-visibility: hidden !important; position: absolute !important; inline-size: 0 !important; min-inline-size: 0 !important;
+      block-size: 0 !important; min-block-size: 0 !important; margin: 0 !important; border: none !important; padding: 0 !important;
+      outline: none !important; box-shadow: none !important; }
     :where(tabs, tabs > tabstrip, tabs > tabstrip > tab, tabs > tabpanels, tabs > tabpanels > tabpanel):where([hidden]:not([hidden=until-found i])) { display: none; }
   `;
   (document.head ?? document.documentElement).prepend(style);

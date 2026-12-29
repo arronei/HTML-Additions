@@ -22,7 +22,10 @@
   style.textContent = `@namespace "http://www.w3.org/1999/xhtml";
   @layer openable-attribute-polyfill {
     ${OPENABLE}:not([open]) { display: none; }
-    ${OPENABLE}[hidden="until-found" i]:not([open], embed, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title) { display: block; }
+    ${OPENABLE}[hidden="until-found" i]:not([open], embed, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title) { /* In place of visibility: hidden-until-found. */ display: block;
+      content-visibility: hidden !important; position: absolute !important; inline-size: 0 !important; min-inline-size: 0 !important;
+      block-size: 0 !important; min-block-size: 0 !important; margin: 0 !important; border: none !important; padding: 0 !important;
+      outline: none !important; box-shadow: none !important; }
     ${OPENABLE}[open][hidden="until-found" i] { content-visibility: visible; }
   }`;
   (document.head ?? document.documentElement).prepend(style);

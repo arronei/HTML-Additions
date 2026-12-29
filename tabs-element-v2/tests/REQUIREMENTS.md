@@ -20,7 +20,7 @@ Summary: 118 requirements.
 - **0 gaps**
 - **5 untestable**
 
-The tests had 77 subtests in 9 files. Now there are 300 subtests in 14 files (297 in 11 testharness.js files and 3 reftests) and three manual tests with 14
+The tests had 77 subtests in 9 files. Now there are 301 subtests in 14 files (298 in 11 testharness.js files and 3 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
 
 Subtest names are quoted exactly.
@@ -117,7 +117,7 @@ Subtest names are quoted exactly.
 | T2-83 | [#revealing](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#revealing) | Find-in-page finds the content of inactive panels and selects the tab of the match. | [manual/find-in-page-manual.html](manual/find-in-page-manual.html) steps 1, 2, 3, and 5 | manual | partly: manual, since no API drives find-in-page |
 | T2-84 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | The tabs are in a row above the panel group, or in a column at its inline start with a vertical strip; a strip written after the group comes after it. | rendering.html: "a horizontal strip shows the tabs in a row above the active panel", "a vertical strip shows the tabs in a column at the inline start of the active panel", "the strip in right-to-left tabs", "the strip in a vertical writing mode", "the tab strip can follow the panels, for tabs along the bottom", "a vertical strip written after the panels goes on the other side"; reftests/styled-strip.html; reftests/styled-vertical.html; reftests/styled-bottom.html | automated, reftest | covered |
 | T2-85 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | The strip, the tabs, the group, and the panels are ordinary boxes; a panel lays out its content as a block. | rendering.html: "the strip, the group, and what is in a panel, with a horizontal strip", "the strip, the group, and what is in a panel, with a vertical strip"; reftests/styled-strip.html | automated, reftest | covered |
-| T2-86 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | Only the active panel's content is drawn, and the others have no size. | rendering.html: "only the active panel's content shows, and every tab shows", "inactive panels take up no room, whatever they hold", "an inactive panel takes no space, whatever its size when it is active" | automated | covered |
+| T2-86 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | Only the active panel's content is drawn, and the others have no size. | rendering.html: "only the active panel's content shows, and every tab shows", "inactive panels take up no room, whatever they hold", "an inactive panel takes no space, whatever its size when it is active", "an inactive panel takes no space, whatever padding, border, and margin the page gives every panel" | automated | covered |
 | T2-87 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | The suggested styles, "or ones that look and behave alike": the line, the mark on the selected tab, the gray, the cursor, `user-select`. | [manual/drawing-manual.html](manual/drawing-manual.html) steps 1, 2, and 4 | manual | partly: manual, since a browser may use its platform's style |
 | T2-88 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | The styles are for the parts only: outside the structure, and in a second strip or group, there is no special rendering. | rendering.html: "the elements have no special rendering outside a tabs element", "the default styles are for the parts of a tabs element only, and the page can override them", "a second strip and a second group have no special rendering" | automated | covered |
 | T2-114 | [#rendering](https://arronei.github.io/HTML-Additions/tabs-element-v2/spec/#rendering) | The `hidden` attribute hides `tabs` and every part, also with a vertical strip. | rendering.html: "the hidden attribute hides each part, with a horizontal strip", "the hidden attribute hides each part, with a vertical strip" | automated | covered |
@@ -166,7 +166,7 @@ The spec change of 2026-12-24, which made the keys follow the layout, came with 
 
 ## Polyfill results
 
-`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 221 of 300 subtests pass, and the 79 in
+`node tools/run-tests.mjs --polyfill tabs-element-v2/`: 222 of 301 subtests pass, and the 79 in
 [expected-failures.json](../polyfill/expected-failures.json) fail.
 
 **Limit of script** (1): no script could pass it.

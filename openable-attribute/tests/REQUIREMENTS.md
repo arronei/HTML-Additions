@@ -48,7 +48,7 @@ Summary: 44 requirements.
 | OA-29 | [#revealing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing) | Find-in-page finds closed text only with `hidden=until-found`. | manual/openable-manual.html steps 4 and 5 | manual | partly: needs a person |
 | OA-30 | [#revealing](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#revealing) | A text fragment opens a closed element with `hidden=until-found`. | revealing.html: "A text fragment opens an element with hidden=until-found" | testdriver | covered |
 | OA-31 | [#rendering](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#rendering) | A closed element isn't rendered, and an open one has its own display. Author styles win. | rendering.html: "Table parts and list items open with their own display", "An author display value shows a closed element" | automated | covered |
-| OA-32 | [#rendering](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#rendering) | With `hidden=until-found` a closed element keeps its box and hides its contents, except for table parts. | rendering.html: "hidden=until-found describes the closed state only", "Table parts and embed have no box while closed, with hidden=until-found", "hidden=until-found in capitals", "Elements that are never rendered get no box" | automated | covered |
+| OA-32 | [#rendering](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#rendering) | With `hidden=until-found` a closed element hides its contents and takes up no space, and table parts have no box at all. | rendering.html: "hidden=until-found describes the closed state only", "A closed element with hidden=until-found takes up no space", "Table parts and embed have no box while closed, with hidden=until-found", "hidden=until-found in capitals", "Elements that are never rendered get no box" | automated | covered |
 | OA-33 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | `openable` and `openableGroup` reflect the attributes. There is no `open` member. | idl.html: "openable and openableGroup reflect their attributes", "There is no open IDL attribute", "Reflection keeps the value as it is" | automated | covered |
 | OA-34 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | The methods set the state, with a source, and `toggleOpenable()` returns it. | idl.html: "openOpenable() and closeOpenable()", "toggleOpenable()", "The source option", "The methods work outside a document", "The source and force options together", "toggleOpenable() on an element that stops being openable" | automated | covered |
 | OA-35 | [#idl](https://arronei.github.io/HTML-Additions/openable-attribute/spec/#idl) | They throw a `NotSupportedError` on an element that isn't openable. | idl.html: "The methods throw on an element that is not openable" | automated | covered |
@@ -64,7 +64,7 @@ Summary: 44 requirements.
 
 ## Changes to existing subtests
 
-None. The review of 2026-12-25 only added subtests.
+None. The reviews of 2026-12-25 and 2026-12-29 only added subtests.
 
 ## What the polyfill can't pass
 

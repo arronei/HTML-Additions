@@ -22,9 +22,9 @@ How it's checked:
 - **reftest** (a screenshot compared with a reference page; `rel=mismatch` where the drawing is the user agent's own)
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 99 requirements.
+Summary: 104 requirements.
 
-- **83 covered** (9 of them derived, as described above)
+- **88 covered** (9 of them derived, as described above)
 - **8 partly** (the rest of each is manual: the spinner's size, what the spinner and shimmer look like and that they
   move, that they stop under reduced motion, the fade under reduced motion, the busy state, forced colors, and "shown
   at once")
@@ -37,8 +37,8 @@ The spec's "must not animate `spinner` or `shimmer`" under reduced motion (IP-54
 have one: the indicator is the user agent's own drawing with no script-visible state. It is manual only, in
 [manual/reduced-motion-manual.https.html](manual/reduced-motion-manual.https.html) and the native demo.
 
-There are 166 subtests in 22 files: 156 testharness subtests in 12 files and 10 reftests. Before this work there were
-45 in 5 files. There are also 5 manual pages with 17 steps, and the native demo's 38 automated checks and 11 checks by
+There are 171 subtests in 23 files: 161 testharness subtests in 13 files and 10 reftests. Before this work there were
+45 in 5 files. There are also 5 manual pages with 17 steps, and the native demo's 39 automated checks and 11 checks by
 eye.
 
 Subtest names are quoted exactly. Six subtests of presentational-hint.html have the test server's origin in their
@@ -127,8 +127,13 @@ name (`placeholder="thumbs/a.jpg" gives url("http://…/thumbs/a.jpg")`); they a
 | IP-78 | [#loading-state](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state) | "For backgrounds, which depend on style, none of the three ever matches." | loading-state.html: ":loading matches only img and video: not audio, image buttons, object, embed, iframe, SVG images, picture, source, or backgrounds", ":failed matches only img and video: not audio, image buttons, object, SVG images, or backgrounds"; showing-held.https.html: "an element with image-placeholder shows it while any of its background images is still arriving" | automated | covered |
 | IP-79 | [#loading-state](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state) | "An element never matches both `:loading` and `:failed`." | loading-state.html: "no element matches :loading and :failed at once, in any state" | automated | covered for `img` and for `video` without a poster (a `video` with a poster can match both by the two definitions: Ambiguity 2) |
 | IP-80 | [#alt-placeholder-shown](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#alt-placeholder-shown), [#loading-state](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#loading-state) | Derived: `:placeholder-shown` is not extended. It doesn't match a waiting `img` or `video`, and still matches a text field showing its placeholder. | loading-state.html: ":placeholder-shown does not match a loading img", ":placeholder-shown does not match a waiting video, and still matches an input"; native demo | automated | covered (derived) |
+| IP-100 | [#the-image-placeholder-shown-pseudo-class](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-image-placeholder-shown-pseudo-class) | `:image-placeholder-shown` matches an `img` that is waiting for its image, with or without a placeholder, and stops when it loads or fails. | placeholder-shown.https.html: "an img matches while it is waiting, with or without a placeholder, and not once it has loaded or failed"; native demo | automated | covered |
+| IP-101 | [#the-image-placeholder-shown-pseudo-class](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-image-placeholder-shown-pseudo-class) | It stops matching an `img` "unless the image has a first pass to show": at the first pass of a progressive image, while `:loading` still matches. With only the top rows it still matches. | placeholder-shown.https.html: "an img stops matching at the first pass of a progressive image, while it still matches :loading, and styles follow" | automated (service worker) | covered |
+| IP-102 | [#the-image-placeholder-shown-pseudo-class](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-image-placeholder-shown-pseudo-class) | It matches a `video` that is waiting for its image, also one that isn't fetching and whose `spinner` or `shimmer` isn't shown. | placeholder-shown.https.html: "a video matches while it waits for its poster or first frame, also when nothing is being fetched"; native demo | automated (service worker) | covered |
+| IP-103 | [#the-image-placeholder-shown-pseudo-class](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-image-placeholder-shown-pseudo-class) | It matches no other element, and "never matches an element for its background images". | placeholder-shown.https.html: "only img and video match, not an element whose background image is arriving"; native demo | automated (service worker) | covered |
+| IP-104 | [#the-image-placeholder-shown-pseudo-class](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#the-image-placeholder-shown-pseudo-class) | It is a pseudo-class with no argument, usable in style sheets, `:has()`, and `querySelectorAll()`, and styles are updated when the state changes. | placeholder-shown.https.html: ":image-placeholder-shown is a pseudo-class with no argument", "an img stops matching at the first pass of a progressive image, while it still matches :loading, and styles follow" | automated | covered |
 | IP-81 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | `::image-placeholder { color: GrayText; transition: opacity 0.2s; }`, for the placeholder of every element (`img`, `video`, an element with `image-placeholder` set), whatever the element's own color. | pseudo-element.html: "the user agent styles while waiting", "the user agent styles apply to the placeholder of img, video, and any other element"; native demo | automated | covered |
-| IP-82 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | `opacity: 0` "applies to the placeholder of every element that is not showing its placeholder": loaded, failed, nothing to load, an idle video with an indicator, an image with a first pass, an element whose backgrounds aren't loading. Opacity is 1 while showing. | pseudo-element.html: "the user agent styles while waiting", "the placeholder has opacity 0 once the image has loaded", "the placeholder has opacity 0 on an img that failed or has nothing to load", "the user agent styles apply to the placeholder of img, video, and any other element", "on a video that is not fetching, spinner and shimmer wait, from the attribute or a style sheet, and colors and images show"; every subtest of showing-held.https.html; native demo | automated | covered |
+| IP-82 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | `opacity: 0` applies to the placeholder of every element that is not showing its placeholder, by the rule with `:image-placeholder-shown` and the two cases that no selector covers: loaded, failed, nothing to load, an idle video with an indicator, an image with a first pass, an element whose backgrounds aren't loading. Opacity is 1 while showing. | pseudo-element.html: "the user agent styles while waiting", "the placeholder has opacity 0 once the image has loaded", "the placeholder has opacity 0 on an img that failed or has nothing to load", "the user agent styles apply to the placeholder of img, video, and any other element", "on a video that is not fetching, spinner and shimmer wait, from the attribute or a style sheet, and colors and images show"; every subtest of showing-held.https.html; native demo | automated | covered |
 | IP-83 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles), [#a11y](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#a11y) | `@media (prefers-reduced-motion: reduce) { ::image-placeholder { transition: none; } }`: "Animated placeholders stop under prefers-reduced-motion, and so does the fade." | pseudo-element.html: "the user agent styles while waiting", "the user agent styles apply to the placeholder of img, video, and any other element", "when the image arrives, the placeholder fades out over 0.2 seconds, and with image-placeholder: none nothing fades", "authors change the fade with transition, or remove it with transition: none" (each has a branch for the preference); manual/reduced-motion-manual.https.html step 3; native demo | automated + manual | partly: the subtests expect `transition: none` and no fade when the browser reports the preference, but `tools/run-tests.mjs` can't turn it on, so its runs take the other branch.<br><br>The reduced branch was run by hand under emulation (see "Mutation check"). Otherwise the manual page. |
 | IP-84 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | The rules are in the user agent style sheet: any author rule on `::image-placeholder` wins, including `opacity: 1` on an element that is not showing its placeholder. | pseudo-element.html: "author rules win over the user agent rules, and ::placeholder rules don't reach ::image-placeholder", "authors can style ::image-placeholder" | automated | covered (what is painted then is Ambiguity 3) |
 | IP-85 | [#ua-styles](https://arronei.github.io/HTML-Additions/image-placeholder-attribute/spec/#ua-styles) | "When the image arrives, or its first pass does, the element stops showing its placeholder, and the placeholder fades out over 0.2 seconds above the image": an opacity transition from 1 to 0 of 200ms runs on the pseudo-element. | pseudo-element.html: "when the image arrives, the placeholder fades out over 0.2 seconds, and with image-placeholder: none nothing fades"; manual/fade-manual.https.html steps 1, 2, and 4; native demo (automated and by eye) | automated + manual | covered (the transition; that the image is seen through the fading placeholder is by eye) |
@@ -151,7 +156,7 @@ name (`placeholder="thumbs/a.jpg" gives url("http://…/thumbs/a.jpg")`); they a
 
 `node tools/run-tests.mjs --baseline image-placeholder-attribute`, run in a stock Chromium, fails if any subtest passes that
 isn't in [baseline-passes.json](baseline-passes.json), or a listed one fails. Before this work, two subtests passed in
-stock Chromium (2 of 45). Now one passes (1 of 166), and it is the one listed, a deliberate no-regression guard:
+stock Chromium (2 of 45). Now one passes (1 of 171), and it is the one listed, a deliberate no-regression guard:
 
 | Subtest | Why it passes without the feature |
 | --- | --- |
@@ -182,7 +187,7 @@ fixture.js also gained helpers that only the new subtests use (`placeholderStyle
 
 ## With the polyfill: expected failures
 
-`node tools/run-tests.mjs --polyfill image-placeholder-attribute` passes 111 of 166 subtests. The other 55 are in
+`node tools/run-tests.mjs --polyfill image-placeholder-attribute` passes 112 of 171 subtests. The other 59 are in
 [../polyfill/expected-failures.json](../polyfill/expected-failures.json), regenerated with `--update-expectations`
 (before: 9 of 45). No test was dropped or loosened because the polyfill fails it.
 
@@ -190,7 +195,7 @@ Each expected failure has one of three labels: **limit of script** (impossible i
 (possible, not done), **polyfill bug** (the polyfill does the wrong thing). The polyfill's JavaScript was not changed;
 the bugs are reported here and in the [polyfill README](../polyfill/#where-the-polyfill-differs-from-the-spec).
 
-**Limit of script, 47.** A script can't add a property, a pseudo-element, or a pseudo-class to the CSS engine, and
+**Limit of script, 51.** A script can't add a property, a pseudo-element, or a pseudo-class to the CSS engine, and
 can't see when an image stops receiving data.
 
 - property.html, 11 of 12 (all but "image-placeholder is not inherited"): the `image-placeholder` property in style
@@ -198,6 +203,8 @@ can't see when an image stops receiving data.
 - pseudo-element.html, 14 of 15 (all but "a placeholder never changes the element's size or its natural dimensions"):
   `::image-placeholder` as a selector and its computed style, which is how these subtests see "showing".
 - showing-held.https.html, all 8: each reads the opacity of `::image-placeholder`.
+- placeholder-shown.https.html, 4 of 5 (all but the `img` that loads or fails, which reads `matches()` only): the
+  selector in style sheets and `CSS.supports()`, and the opacity of `::image-placeholder`.
 - loading-state.html: ":loading and :failed are pseudo-classes with no argument", ":failed matches a failed img
   whatever its alt text" (its `querySelectorAll('img:failed:not([alt])')`), and "style sheets, :has(), and
   querySelectorAll() follow :loading and :failed as the state changes". The polyfill patches `matches()` only.
@@ -245,7 +252,8 @@ reference model: a script that stands in for an implementation, with the propert
 style, and the selectors faked by rewriting same-origin style sheets and patching `getComputedStyle()`, `matches()`,
 `querySelectorAll()`, and `CSS.supports()`.
 
-It passes 166 of 166. It is test scaffolding and isn't in the repository: a polyfill should not ship those patches,
+It passes 166 of the 166 subtests there were before `:image-placeholder-shown` was added; the 5 in
+placeholder-shown.https.html haven't been run with it, or in the mutation check. It is test scaffolding and isn't in the repository: a polyfill should not ship those patches,
 which is why the rows above are limits and not gaps.
 
 ## Mutation check

@@ -42,12 +42,12 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom image-placeholder-at
 All 12 tests pass in Chrome. Without the script tag, 10 fail. The tests for a broken image and for other elements pass
 either way, because a browser without support shows no placeholder there either.
 
-Of the 166 conformance subtests in [../tests/](../tests/), 111 pass with the polyfill. The other 55 are listed in
+Of the 171 conformance subtests in [../tests/](../tests/), 112 pass with the polyfill. The other 59 are listed in
 [expected-failures.json](expected-failures.json), and
 [REQUIREMENTS.md](../tests/REQUIREMENTS.md#with-the-polyfill-expected-failures) names each one. Each has a label, also
 used in the list of differences below:
 
-- **Limit of script** (impossible in JavaScript), 47: the CSS property, the pseudo-element, and the pseudo-classes as
+- **Limit of script** (impossible in JavaScript), 51: the CSS property, the pseudo-element, and the pseudo-classes as
   selectors (items 1 and 3), and `:stalled`.
 - **Polyfill gap** (possible, not done), 4: items 2, 6, and 7.
 - **Polyfill bug** (wrong), 4: items 5, 8, and 9.
@@ -61,12 +61,14 @@ used in the list of differences below:
 | 3.1 Waiting for an image | `isWaitingForImage`, `posterState` |
 | 3.2 Painting the placeholder | `background`, `spinner`, `shimmer`, `updatePlaceholder` |
 | 4.2 The `:loading`, `:failed`, and `:stalled` pseudo-classes | `isWaitingForImage`, `hasFailed`, and the `matches()` stand-in |
+| 4.3 The `:image-placeholder-shown` pseudo-class | `isWaitingForImage`, and the `matches()` stand-in |
 
 ## Where the polyfill differs from the spec
 
-1. **No CSS property or pseudo-element.** `image-placeholder`, `::image-placeholder`, `:loading`, `:failed`, and `:stalled` in a
+1. **No CSS property or pseudo-element.** `image-placeholder`, `::image-placeholder`, `:loading`, `:failed`,
+   `:stalled`, and `:image-placeholder-shown` in a
    style sheet can't be polyfilled. Use the stand-ins above. `getComputedStyle(img).getPropertyValue('image-placeholder')`
-   and `img.matches(':loading')` and `img.matches(':failed')` are patched for `img` and `video`, so scripts and the
+   and `img.matches()` with `:loading`, `:failed`, or `:image-placeholder-shown` are patched for `img` and `video`, so scripts and the
    conformance tests can read the state, but `querySelector(':loading')` doesn't see it. Script can't tell that an
    image has stopped receiving data, so `matches(':stalled')` is always false.
 2. **The placeholder is the element's background**, set with `!important` while it shows. It paints below the image,
@@ -101,7 +103,8 @@ the polyfill never sees the property (item 1).
 ## Notes for browser engines
 
 - **Waiting.** The state is already tracked: an `img`'s current request state, and a `video`'s poster, error,
-  `networkState`, and `readyState`. `:loading`, `:failed`, and `:stalled` need invalidation when they change, and `:stalled` needs a timer per
+  `networkState`, and `readyState`. `:loading`, `:failed`, and `:stalled` need invalidation when they change,
+  `:image-placeholder-shown` also at the first pass, and `:stalled` needs a timer per
   image request, as media elements have.
 - **Painting.** `::image-placeholder` is like `::backdrop` with a fixed box: the content box of a replaced element.
   Spinner and shimmer can be drawn the way native progress indicators are, and should stop under reduced motion.

@@ -161,10 +161,13 @@
     });
   }
 
-  // Stand-ins so the conformance tests can see the polyfill's state: :loading, :failed, and :stalled in matches(),
-  // and image-placeholder in getComputedStyle().
+  // Stand-ins so the conformance tests can see the polyfill's state: :loading, :failed, :stalled, and
+  // :image-placeholder-shown in matches(), and image-placeholder in getComputedStyle().
   // TODO: arronei: script can't tell that an image has stopped receiving data, so :stalled never matches.
-  const STATES = { ':loading': isWaitingForImage, ':failed': hasFailed, ':stalled': () => false };
+  // isWaitingForImage() already stops at the first pass, as :image-placeholder-shown does.
+  const STATES = {
+    ':loading': isWaitingForImage, ':failed': hasFailed, ':stalled': () => false, ':image-placeholder-shown': isWaitingForImage,
+  };
   const matches = Element.prototype.matches;
   Element.prototype.matches = function (selectors) {
     const state = STATES[String(selectors).trim()];

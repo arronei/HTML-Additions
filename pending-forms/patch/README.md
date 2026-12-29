@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=pending-forms), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 194 of 194 tests on 2026-12-29.** See the Checks table and the results page. |
+| Status | Verified 2026-12-29: it applied, built, and passed 194 of 194 tests |
 | Runtime flag | `PendingForms` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 16 tests ran as expected. 2 didn't, singlesubmit.html and submitting.html, because Chromium's own test server sends the headers of a slow answer at once; the same checks pass in the proposal's tests. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 194/194 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: All 19 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -186,6 +186,7 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/pending-forms/manual/steps.js`
 - `third_party/blink/web_tests/wpt_internal/pending-forms/message.html`
 - `third_party/blink/web_tests/wpt_internal/pending-forms/navigation-over.https.html`
+- `third_party/blink/web_tests/wpt_internal/pending-forms/real-navigations.https.html`
 - `third_party/blink/web_tests/wpt_internal/pending-forms/refused.https.html`
 - `third_party/blink/web_tests/wpt_internal/pending-forms/replaced.https.html`
 - `third_party/blink/web_tests/wpt_internal/pending-forms/resources/back.html`
@@ -250,6 +251,12 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+Six tests moved to `real-navigations.https.html`, where the tests' own server holds back each response.
+
+- Before, they relied on a slow response, which a web-platform-tests server starts to send at once. Their checks are the same, and so is the patch's code.
+
+**Before that**
 
 A form sent to a new tab stays submitting until the tab has its response, and a move to a fragment that a `navigate` listener takes over ends the submission.
 

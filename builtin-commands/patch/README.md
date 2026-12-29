@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=builtin-commands), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 207 of 207 tests on 2026-12-29.** See the Checks table and the results page. |
+| Status | Verified 2026-12-29: it applied, built, and passed 207 of 207 tests |
 | Runtime flag | `BuiltinCommands` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 207/207 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 9 tests ran as expected. 2 didn't, print.html and pickers.html, because Chromium's own test runner doesn't print, and doesn't click inside a frame of another origin; the same checks pass in the proposal's tests. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 207/207 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: All 11 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
@@ -110,6 +110,7 @@ The patch changes these files:
 - `content/browser/renderer_host/render_frame_proxy_host.h`
 - `content/public/test/fake_local_frame.cc`
 - `content/public/test/fake_local_frame.h`
+- `content/web_test/renderer/web_frame_test_proxy.cc`
 - `third_party/blink/public/mojom/frame/frame.mojom`
 - `third_party/blink/public/mojom/frame/remote_frame.mojom`
 - `third_party/blink/renderer/core/dom/element.h`
@@ -128,6 +129,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/testing/fake_remote_frame_host.cc`
 - `third_party/blink/renderer/core/testing/fake_remote_frame_host.h`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/printing/resources/remove-iframe-beforeprint-crash-child.html`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/README.md`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/REQUIREMENTS.md`
 - `third_party/blink/web_tests/wpt_internal/builtin-commands/baseline-passes.json`
@@ -194,6 +196,14 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+The patch's own tests all pass in Chromium's own test runner now.
+
+- `window.print()` in content_shell fires `beforeprint` and `afterprint`, as in Chrome. Before, it fired neither, so no web test could see the print command.
+- Chromium's `printing/remove-iframe-beforeprint-crash.html` now reaches the case it was written for, so its frame keeps a reference to the top window while it's removed.
+- `pickers.html` waits until pointer input reaches a frame of another origin before it clicks there.
+
+**Before that**
 
 The print command now prints an iframe whose document is in another process.
 

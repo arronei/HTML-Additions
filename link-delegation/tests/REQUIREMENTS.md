@@ -10,14 +10,14 @@ How it's checked:
 - **testdriver** (real mouse and keyboard input, or accessibility queries)
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 65 requirements.
+Summary: 71 requirements.
 
-- **61 covered**
+- **67 covered**
 - **1 partly**
 - **0 gaps**
 - **3 untestable**
 
-Before this work there were 48 subtests. Now there are 147, in seven files. None passes in a browser without the feature, so
+Before this work there were 48 subtests. Now there are 157, in eight files. None passes in a browser without the feature, so
 [baseline-passes.json](baseline-passes.json) is empty.
 
 | ID | Section | Requirement | Test and subtest | How | Status |
@@ -75,7 +75,7 @@ Before this work there were 48 subtests. Now there are 147, in seven files. None
 | LD-51 | [#idl](https://arronei.github.io/HTML-Additions/link-delegation/spec/#idl) | The setter takes an `HTMLElement` or null, and writes an empty attribute or removes it. | idl.html: "the setter connects a link that has no ID", "the setter throws for an element that is not an HTML element", "the setter converts its value as a nullable HTMLElement" | automated | covered |
 | LD-52 | [#idl](https://arronei.github.io/HTML-Additions/link-delegation/spec/#idl) | An element that script set is returned only while it is in the area's tree or one around it, and until the attribute changes. | idl.html: "shadow trees limit which element is returned", "an element that script set and that is removed is not returned", "changing the attribute disconnects an element that script set" | automated | covered |
 | LD-53 | [#idl](https://arronei.github.io/HTML-Additions/link-delegation/spec/#idl) | [CEReactions]. | idl.html: "the setter runs custom element reactions" | automated | covered |
-| LD-54 | [#rendering](https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering) | The default style sheet: a pointer in an area, and `auto` in an empty one and in the parts that don't delegate. | rendering.html: "the default cursor", "the default cursor on the parts that do not delegate", "controls keep their cursors" | automated | covered |
+| LD-54 | [#rendering](https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering) | The default style sheet: a pointer in an area with a target, and `auto` in the parts that don't delegate, such as an inner area without a target. | delegates.html: "the default cursor is a pointer only in an area with a target"; rendering.html: "the default cursor", "the default cursor on the parts that do not delegate", "controls keep their cursors" | automated | covered |
 | LD-55 | [#rendering](https://arronei.github.io/HTML-Additions/link-delegation/spec/#rendering) | They are default styles, and an area has no box or layout of its own. | rendering.html: "the page can change the cursor", "an area looks like any other element" | automated | covered |
 | LD-56 | [#pseudo-classes](https://arronei.github.io/HTML-Additions/link-delegation/spec/#pseudo-classes) | `:delegate-hover` matches the target while the pointer is on a node whose area has it as its target, for links and buttons. | rendering.html: ":delegate-hover", ":delegate-hover follows the innermost area" | testdriver | covered |
 | LD-57 | [#pseudo-classes](https://arronei.github.io/HTML-Additions/link-delegation/spec/#pseudo-classes) | It follows changes to the area and the target. | rendering.html: ":delegate-hover changes with the target while the pointer stays" | testdriver | covered |
@@ -87,6 +87,12 @@ Before this work there were 48 subtests. Now there are 147, in seven files. None
 | LD-63 | [#accessibility](https://arronei.github.io/HTML-Additions/link-delegation/spec/#accessibility) | It isn't exposed as clickable or as related to the target. A click from assistive technology is delegated. | manual/assistive-technology-manual.html | manual | covered |
 | LD-64 | [#security-privacy](https://arronei.github.io/HTML-Additions/link-delegation/spec/#security-privacy) | An ID finds no target in another tree. | idl.html: "shadow trees limit which element is returned"; delegation.html: "an area in a shadow tree" | automated, testdriver | covered |
 | LD-65 | [#security-privacy](https://arronei.github.io/HTML-Additions/link-delegation/spec/#security-privacy) | The sanitizer's default configuration removes the attribute. | idl.html: "the default sanitizer removes the attribute" | automated | covered |
+| LD-66 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | `:delegates` matches a click area with a connected target, and not the target or what is in the area. | delegates.html: ":delegates matches an area with a target, and not what is in it", ":delegates in a shadow tree" | automated | covered |
+| LD-67 | [#connected-target](https://arronei.github.io/HTML-Additions/link-delegation/spec/#connected-target) | A connected target is a link with an `href` or an enabled button, found by the ID or set by script. | delegates.html: ":delegates does not match an area without a target", ":delegates matches an area that script connected" | automated | covered |
+| LD-68 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It doesn't match an element that isn't a click area. | delegates.html: ":delegates does not match an element that is not a click area" | automated | covered |
+| LD-69 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It doesn't depend on how the target is styled. | delegates.html: ":delegates does not depend on how the target is styled" | automated | covered |
+| LD-70 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | Style follows a change to the page at the next update of the rendering at the latest. | delegates.html: "styles for :delegates follow changes to the page", "styles for :delegates follow a button that is disabled" | automated | covered |
+| LD-71 | [#the-delegates-pseudo-class](https://arronei.github.io/HTML-Additions/link-delegation/spec/#the-delegates-pseudo-class) | It is a pseudo-class with no arguments. | delegates.html: ":delegates parses" | automated | covered |
 
 ## Changes to existing subtests
 
@@ -95,16 +101,17 @@ without the feature fails at once instead of timing out, and four files have a l
 
 ## Expected failures with the polyfill
 
-129 of 147 subtests pass with the polyfill. The 18 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
-[reference model](#mutation-check) passes all of them, the first one by handing listeners a stand-in for the event.
+129 of 157 subtests pass with the polyfill. The 28 in [expected-failures.json](../polyfill/expected-failures.json) were sorted with a script that can do more: the
+[reference model](#mutation-check) passes 18 of them, all but those for `:delegates`, which are newer than it, the first one by handing listeners a stand-in for the event.
 
 **Limit of script** (1): no script could make it so.
 
 - events.html "a click by the user stays trusted": an event that script dispatches is never trusted.
 
-**Polyfill gap** (15): script could do it, and the polyfill doesn't.
+**Polyfill gap** (25): script could do it, and the polyfill doesn't.
 
 - rendering.html ":delegate-hover", ":delegate-active", ":delegate-hover follows the innermost area", ":delegate-hover changes with the target while the pointer stays", ":delegate-active follows the press", and "the pseudo-classes parse": the polyfill sets attributes instead. Style sheets and selectors could be rewritten.
+- delegates.html, all 10: the polyfill has no `:delegates`, and gives the pointer to an area whose ID is wrong.
 - events.html "stopping propagation does not stop the delegation", "a click that is stopped at the window is delegated", and "clicks that do not bubble": the polyfill works in a listener on `window`, which these clicks don't reach. It could wrap `stopPropagation()` and `dispatchEvent()`.
 - buttons.html "the button, not the press in the area, closes the popover", "selecting text in the area leaves the popover open", and "a press and a release that are not both in the area leave the popover open": the browser closes the popover at the press or the release, and the polyfill then sends no click to the button. It could open the popover again.
 - delegation.html "a ::scroll-button() in the area keeps its click": the browser reports a click on the scroller. Its place on the page could be compared.
@@ -116,8 +123,8 @@ runs before one that the page adds there later.
 
 ## Mutation check
 
-The polyfill can't do everything, so the wrong implementations are variants of a reference model that can: a script, loaded by no page here, that passes all 147
-subtests.
+The polyfill can't do everything, so the wrong implementations are variants of a reference model that can: a script, loaded by no page here, that passed all 147
+subtests before delegates.html. That file was checked with a stand-in for the selector, and has no wrong implementations here yet.
 
 113 wrong implementations, all caught. With two of them, `activate-only` and `no-modifiers`, a link leads the page away from its tests, which stops the run of events.html (and of
 delegation.html). The names are those in the model, which is kept outside this repository.

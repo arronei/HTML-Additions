@@ -25,15 +25,9 @@ A and B are separate: B goes on plain Chromium, not on A.
    less than half an hour more.
 3. Send back every distinct compiler error and warning-as-error with its file and line. Don't fix them there: the fix goes in
    the script. If only a few files fail, keep the tree: a new A will change only those files.
-4. When it builds, run with the features Chromium ships by default only. That shows that the changes are on with no flag:
-
-```
-third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--stable-release-mode wpt_internal
-third_party/blink/tools/run_web_tests.py -t Default virtual/stable/webexposed webexposed
-```
-
-   Only folders of `wpt_internal` that our patches add count. Send the list of failing tests with their text diffs, not a
-   verdict: some tests check the behavior with the feature off, or were written for one proposal alone.
+4. No test runs: these versions only have to compile.
+5. Then the same with `experimental-stack-dc3b9634bb.patch` (66 proposals behind their own features, with status "experimental" and
+   without our chrome://flags entries), on its own on plain Chromium.
 
 It changes widely used generated headers, so expect close to a full Blink rebuild. Your order stands: this comes after
 scroll-sync's round and batch 7. If A would hold up batch 7 or later rounds for more than about 3 hours, say so first.

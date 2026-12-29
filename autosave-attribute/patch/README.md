@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 199/199 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: 14 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 301 tests ran as expected, 5 didn't: 3 of them also fail without the feature. New failures: wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/restore.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 289 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

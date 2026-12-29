@@ -51,4 +51,4 @@ without the feature, each step fails at once with its buttons disabled.
 | Test | What to check |
 | --- | --- |
 | [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/toggle-button/tests/manual/assistive-technology-manual.html) | With a screen reader or the accessibility inspector: each state, a change of state, an author's `aria-pressed`, a group, and a submit button with `toggle`. |
-| [manual/appearance-manual.html](https://github.com/arronei/HTML-Additions/blob/main/toggle-button/tests/manual/appearance-manual.html) | The states can be told apart, without color, and in forced colors mode. |
+| [manual/appearance-manual.html](https://github.com/arronei/HTML-Additions/blob/main/toggle-button/tests/manual/appearance-manual.html) | The states can be told apart, also in forced colors mode, and the look follows the state. |

@@ -15,17 +15,17 @@ How it's checked:
 - **reftest** (a page that must look like its reference)
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 94 requirements.
+Summary: 101 requirements.
 
-- **78 covered**
+- **85 covered**
 - **14 partly** (by eye, or in part)
 - **0 gaps**
 - **1 untestable**
 - **1 n/a**
 
-Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 238 in 20 files
-(4 of them reftests), and none passes without the feature, so [baseline-passes.json](baseline-passes.json) is empty. There are 4
-manual pages. With the polyfill 186 pass and 52 are expected failures.
+Before this work there were 68 subtests in 7 files, and 19 of them passed in stock Chromium. Now there are 261 in 22 files
+(5 of them reftests), and none passes without the feature, so [baseline-passes.json](baseline-passes.json) is empty. There are 4
+manual pages. With the polyfill 186 pass and 75 are expected failures.
 
 No browser implements the spec yet. See [What was run against what](#what-was-run-against-what) for how far the tests themselves are proven.
 
@@ -110,7 +110,7 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-75 | [#target-size](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#target-size) | For a finger, the target of the cross, and of each remove button, is at least the platform’s smallest target size. | manual/interaction-manual.html step 4; native demo | manual | partly: the size is the platform’s, and the spec gives no number |
 | CL-76 | [#target-size](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#target-size) | The inline size of `::clear-icon` is the inline size of the slot. | styling.html: "the inline size of ::clear-icon widens the button", "the inline size of ::clear-icon is the inline size of the slot" | testdriver + automated | covered |
 | CL-77 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | `::clear-icon` is the button of every element that has one, and author rules apply to it. | styling.html: "::clear-icon is a supported selector", "input::clear-icon:hover is a supported selector", "textarea::clear-icon is a supported selector", "select::clear-icon is a supported selector"; reftests/clear-icon.html | automated + reftest | covered |
-| CL-78 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | It exists only while the button is shown. | reftests/clear-icon.html; reftests/clear-icon-select.html | reftest | covered |
+| CL-78 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | It exists while the element has a clear button, shown or not, so its inline size is that of the slot of a control whose button isn't shown too. | clearable-pseudo.html: "the inline size of ::clear-icon applies while the button isn't shown" | automated | covered |
 | CL-79 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | It inherits from the element. | reftests/clear-icon-color.html | reftest | covered |
 | CL-80 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | Default style: a cross in `GrayText`. | reftests/clear-icon-color.html (the color); manual/rendering-manual.html step 1 (the cross) | reftest + manual | covered |
 | CL-81 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | Under the pointer the cross is `FieldText`, and the cursor is `default`. | styling.html: "::clear-icon:hover matches while the pointer is over the cross, and not over the text"; manual/rendering-manual.html step 1; native demo | testdriver + manual | partly: `:hover` is checked; the color and the cursor are by eye |
@@ -127,6 +127,16 @@ Subtest names are quoted exactly; "…" stands for part of a name.
 | CL-92 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing) | The click fires `click` at the element, and the clear comes after its listeners: canceling it, also on an ancestor, stops the clear, with no `beforeinput`. | events.html: the 5 "…: canceling the click on the clear button stops the clear", "canceling the click in a listener on an ancestor stops the clear" | testdriver | covered, but for a drop-down select, whose button has no standard place |
 | CL-93 | [#clearing](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#clearing), [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | Canceling `keydown` stops what the key does: Delete and Backspace clear nothing and remove no file, and the arrow keys don’t move the active file. | events.html: the 4 "…: canceling keydown keeps Delete and Backspace from clearing"; files.html: "canceling keydown keeps the active file, and keeps the arrow keys from moving" | testdriver | covered |
 | CL-94 | [#files](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#files) | A click on a remove button fires `click` at the element, and canceling it keeps the file. | file-list.html: "canceling the click on a file's remove button keeps the file" | testdriver | covered |
+| CL-95 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | While the button isn't shown it is invisible, and a page can't make it visible. | reftests/clear-icon-hidden.html; reftests/clear-icon.html | reftest | covered |
+| CL-96 | [#the-clear-icon-pseudo-element](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clear-icon-pseudo-element) | With `display: none` it has no box, and so no slot. | clearable-pseudo.html: "::clear-icon { display: none } takes the slot away" | automated | covered |
+| CL-97 | [#the-clearable-pseudo-class](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-pseudo-class) | `:clearable` matches a control that has a clear button, is mutable, and isn't empty. | clearable-pseudo.html: ":clearable parses", ":clearable matches an input of type …", ":clearable matches a textarea while it has text", ":clearable matches a select while an option other than the empty one is selected", ":clearable matches a file control while it has files" | automated | covered |
+| CL-98 | [#the-clearable-pseudo-class](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-pseudo-class) | It never matches without the attribute, or where the attribute doesn't apply. | clearable-pseudo.html: ":clearable doesn't match where the attribute doesn't apply", ":clearable matches an input of type …" | automated | covered |
+| CL-99 | [#the-clearable-pseudo-class](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-pseudo-class) | It doesn't match a disabled or read-only control. | clearable-pseudo.html: ":clearable follows disabled, readonly, clearable, and type" | automated | covered |
+| CL-100 | [#the-clearable-pseudo-class](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#the-clearable-pseudo-class) | It matches with or without focus, and follows the value as the user changes it. | clearable-pseudo.html: ":clearable follows what the user types and clears, with or without focus" | testdriver | covered |
+| CL-101 | [#example-clearable](https://arronei.github.io/HTML-Additions/clearable-attribute/spec/#example-clearable) | The example: the filters that are set. | clearable-pseudo.html: "the :clearable example" | automated | covered |
+
+`reftests/clear-icon.html` said that there is "no ::clear-icon" on an empty, read-only, or disabled control. Since 2026-12-29 the
+spec keeps an invisible one there, so its description now says that none is drawn. What it compares is the same.
 
 ## Changes to existing subtests (approved by the owner 2026-12-23)
 
@@ -149,15 +159,16 @@ subtest, that the button works.
 
 ## Polyfill results
 
-52 expected failures. **Limit of script**: no script can do it, short of fetching and parsing the page's style sheets as text,
+75 expected failures. **Limit of script**: no script can do it, short of fetching and parsing the page's style sheets as text,
 since the browser drops rules with selectors it doesn't know. **Polyfill gap**: a script could, and this one doesn't.
 **Polyfill bug**: the polyfill does something wrong. The numbers are the differences in the
 [polyfill README](../polyfill/README.md#where-the-polyfill-differs-from-the-spec).
 
 | Label | Subtests | Why |
 | --- | --- | --- |
-| limit of script (18) | events.html "the events of a clear are trusted" | Script can't fire a trusted event (6). |
-| | styling.html, all 8; file-list.html, the 4 "… is a supported selector", "::file-list exists only on a file control with both multiple and clearable", "::file-item::clear-icon styles the remove buttons, and not the clear button of the control"; reftests/clear-icon.html, clear-icon-color.html, clear-icon-select.html | Script can't add a pseudo-element (2). |
+| limit of script (41) | events.html "the events of a clear are trusted" | Script can't fire a trusted event (6). |
+| | styling.html, all 8; file-list.html, the 4 "… is a supported selector", "::file-list exists only on a file control with both multiple and clearable", "::file-item::clear-icon styles the remove buttons, and not the clear button of the control"; reftests/clear-icon.html, clear-icon-color.html, clear-icon-select.html, clear-icon-hidden.html | Script can't add a pseudo-element (2). |
+| | clearable-pseudo.html, all 22 | Script can't add a pseudo-class (2). |
 | polyfill gap (27) | types.html "the slot is inside the content box, so a clearable control is no wider"; slot.html "a clearable text control that shows its button is no wider than a plain one", "the text of a textarea is laid out before a slot of 1em, which stays when the button is not shown"; pointer.html "the slot is inside the content box, before the padding and the border"; reftests/slot.html | The slot is extra padding, which an author's padding replaces (1). |
 | | file-list.html, the other 7 | The list is an element after the control, not in its box (9), and the test's padding replaces the slot (1). |
 | | types.html, the 4 "…: a partial entry is not empty, and is cleared" | `validity.badInput` shows a partial entry, and the polyfill doesn't look (4). |
@@ -218,7 +229,7 @@ subtest that its original passes. Those marked † change the reference model de
 
 ## What was run against what
 
-- **The polyfill** passes 186 of the 238.
+- **The polyfill** passes 186 of the 261.
 - **A reference model**, a scratch copy of the polyfill with its gaps and bugs closed where the tests need it, passes 26 more: the
   partial entries, shadow trees, vertical text, the file list's remove buttons, the list box, and all 3 base-select clicks.
 - **Three reftests** (slot, clear-icon, clear-icon-color) match their references, for their `input` rows, when Chromium's own search
@@ -250,9 +261,7 @@ The spec wasn't changed. These are for its owner.
    An open issue in the spec before ff33ef8 asked "should the slot be kept when there is no cross", so the sentence
    was written about the slot; the move before the arrow removed the issue and kept the sentence. No test takes a
    side: slot.html gives the select a width, and doesn't test one with an auto width.
-2. **How wide is the slot when `::clear-icon` doesn't exist?** The pseudo-element "exists only while the button is shown", and the
-   slot is as wide as its used inline size, also while it isn't shown. The same goes for `display: none`: is the slot gone, and does
-   Delete still clear a file control? Not tested.
+2. **`display: none` and the keys.** With `::clear-icon { display: none }` there is no button. Does Delete still clear a file control? Not tested.
 3. **What else a clear commits.** HTML's select update notifications also set the user validity and update
    `selectedcontent`, and a committed change of an `input` sets its user validity (`:user-invalid`).
 

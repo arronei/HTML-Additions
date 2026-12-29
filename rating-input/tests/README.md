@@ -55,13 +55,13 @@ browser without the feature, the step fails at once and its buttons are disabled
 
 ## With the polyfill
 
-`node tools/run-tests.mjs --polyfill rating-input`: 175 of 241 subtests pass, and the 66 in
+`node tools/run-tests.mjs --polyfill rating-input`: 175 of 242 subtests pass, and the 67 in
 [expected-failures.json](../polyfill/expected-failures.json) fail for these reasons (the polyfill was not changed):
 
 - **Limit of script** (1): clearable.html "the clear button's events are trusted". Only the browser can fire a trusted `beforeinput`, and no
   script call makes it do so for a click.
-- **Polyfill gaps** (59: script could, the polyfill doesn't):
-  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, and `::clear-icon` don't exist (45: 11 in styling.html, all 13 in preview.html,
+- **Polyfill gaps** (60: script could, the polyfill doesn't):
+  - `:preview`, `rating-preview`, `::rating-symbol`, `::rating-fill`, `::clear-icon`, and `:clearable` don't exist (46: 11 in styling.html, 1 in clearable.html, all 13 in preview.html,
     all 5 in rating-fill.html, 2 in dragging.html, 2 in pointer.html, and 12 reftests). A script would have to parse the page's style sheets itself, replace
     `matches()`, `CSS.supports()`, `getComputedStyle()`, and `cssRules`, and draw from the result. The reference model in
     [REQUIREMENTS.md](REQUIREMENTS.md#mutation-check) does all of that but

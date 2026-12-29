@@ -30,7 +30,7 @@ chrome --headless=new --virtual-time-budget=5000 --dump-dom clearable-attribute/
 ```
 
 All 15 tests pass in Chrome. Without the script tag, 14 fail. The conformance tests in [tests/](../tests/) also
-run with the polyfill: 186 of 238 pass, and the 52 listed in [expected-failures.json](expected-failures.json) fail. 18 are
+run with the polyfill: 186 of 261 pass, and the 75 listed in [expected-failures.json](expected-failures.json) fail. 41 are
 limits of script, 27 are gaps that a script could close, and 7 are bugs; [REQUIREMENTS.md](../tests/REQUIREMENTS.md#polyfill-results)
 labels each one. Run `node tools/run-tests.mjs --polyfill clearable-attribute` from the repository root.
 
@@ -68,7 +68,8 @@ A form control can't have a button as a child, so the polyfill can't put a real 
 1. **The box.** The slot is padding added to the control, not space inside its content box, so a clearable control
    whose width is not set with `box-sizing: border-box` is about 1.25em wider than a plain one. An author's own `padding`
    on the control replaces the slot's, and a click anywhere in that padding clears.
-2. **Styling.** There is no `::clear-icon`, `::file-list`, or `::file-item`. Style `ul[data-clear-files]`, its
+2. **Styling.** There is no `:clearable`, `::clear-icon`, `::file-list`, or `::file-item`. An input that shows its cross has
+   `data-clear-shown`, which can stand in for `:clearable`. Style `ul[data-clear-files]`, its
    `li`s, and their `button`s instead. The cross is always a grey ✕; `input[data-clear-shown]` can restyle the
    `background-image`, and `input[data-clear-hover]` matches while the pointer is over the slot.
 3. **Accessibility.** The button isn't in the accessibility tree. A screen reader user clears the control with the

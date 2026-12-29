@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`toolbar-element.patch`](toolbar-element.patch) · <a href="toolbar-element.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toolbar-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-27: it applied, built, and passed 203 of 203 tests |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | **Latest run 2026-12-29 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. Last verified 2026-12-27. |
 | Runtime flag | `ToolbarElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 203/203 proposal tests on Chromium 82d80ef58c, in a one-off build with seven other patches and all their features on. 1 more subtest needs CSS Fit Priority, which wasn't in the build, so it couldn't run and isn't counted. web_tests: 11 tests ran as expected, 1 couldn't be checked here (precondition failed). | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 3022 tests ran as expected, 11 didn't: 8 of them also fail with every proposal feature off, 2 failed once and then passed 15 of 15 times, and 1 passes though Chromium expects it to fail. Not compared with Chromium without the patches. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 203/203 proposal tests; web_tests: 11 tests ran as expected, 1 didn't: New failures: wpt_internal/toolbar-element/more-menu.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 3010 tests ran as expected, 35 didn't: 33 of them also fail without the feature. New failures: wpt_internal/toolbar-element/more-menu.html | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 2999 tests ran as expected, 34 didn't: 33 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -95,8 +95,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 82d80ef58c5649e3c0adce480df0e1e476d55c7e
-git checkout -b incubator/toolbar-element 82d80ef58c5649e3c0adce480df0e1e476d55c7e
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/toolbar-element 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/toolbar-element.patch
 ```

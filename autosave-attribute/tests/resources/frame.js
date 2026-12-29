@@ -37,8 +37,8 @@ const uniqueKey = () => `wpt-${Math.random().toString(36).slice(2)}`;
 // Focuses a control in a frame and types into it, as a user would.
 //
 // WebDriver puts the caret at the end of a control it focuses, and types a period as a period. Chromium's own test
-// runner leaves the caret at the start, and its period is a press of the Delete key, so there the caret is moved first
-// and a period is entered as an input method enters text.
+// runner leaves the caret at the start, and presses another key for the characters from ! to . (Page Up for !, Delete
+// for a period), so there the caret is moved first and those characters are entered as an input method enters text.
 async function typeInto(control, text) {
   const win = control.ownerDocument.defaultView;
   win.focus();
@@ -50,8 +50,8 @@ async function typeInto(control, text) {
     control.focus();
     if (typeof control.selectionStart === 'number') control.setSelectionRange(control.value.length, control.value.length);
   }
-  for (const part of text.split(/(\.)/)) {
-    if (part === '.') win.textInputController.insertText('.');
+  for (const part of text.split(/([!-.]+)/)) {
+    if (/^[!-.]/.test(part)) win.textInputController.insertText(part);
     else if (part) await test_driver.send_keys(control, part);
   }
 }

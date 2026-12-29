@@ -1,4 +1,4 @@
-From 32934286d7040822528327da977204891d9ec700 Mon Sep 17 00:00:00 2001
+From 685516800ee6877c1716320573525f74769624f9 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 02:45:36 -0800
 Subject: [PATCH] [WPI] Pending forms: singlesubmit, :submitting, waitUntil()
@@ -14,19 +14,28 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 Behind the PendingForms runtime feature, which Chromium's
 Experimental Web Platform features flag turns on.
 ---
+ .../renderer_host/navigation_request.h        |  13 +
+ .../renderer_host/render_frame_host_impl.cc   |  13 +
+ content/common/frame.mojom                    |   6 +
+ content/renderer/render_frame_impl.cc         |   5 +
+ third_party/blink/public/mojom/BUILD.gn       |   1 +
+ .../mojom/forms/pending_form_navigation.mojom |  13 +
+ .../blink/public/web/web_local_frame.h        |   8 +
  .../blink/renderer/core/css/css_selector.cc   |  24 +
  .../blink/renderer/core/css/css_selector.h    |   2 +
  .../rule_invalidation_data_visitor.cc         |   3 +
  .../renderer/core/css/selector_checker.cc     |   8 +
  .../blink/renderer/core/frame/frame.cc        |   9 +
  .../blink/renderer/core/frame/remote_frame.cc |   8 +
+ .../core/frame/web_local_frame_impl.cc        |   6 +
+ .../core/frame/web_local_frame_impl.h         |   3 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../core/html/forms/html_form_element.cc      |  93 ++
  .../core/html/forms/html_form_element.h       |  21 +
  .../core/html/forms/html_form_element.idl     |   4 +
  .../core/html/forms/listed_element.cc         |   5 +
- .../html/forms/pending_form_submissions.cc    | 845 ++++++++++++++++++
- .../html/forms/pending_form_submissions.h     | 222 +++++
+ .../html/forms/pending_form_submissions.cc    | 921 ++++++++++++++++++
+ .../html/forms/pending_form_submissions.h     | 242 +++++
  .../renderer/core/html/forms/submit_event.cc  |  21 +
  .../renderer/core/html/forms/submit_event.h   |  18 +
  .../renderer/core/html/forms/submit_event.idl |   3 +
@@ -35,12 +44,13 @@ Experimental Web Platform features flag turns on.
  .../renderer/core/loader/form_submission.h    |  18 +
  .../renderer/core/loader/frame_loader.cc      |   5 +
  .../core/navigation_api/navigate_event.cc     |   7 +
+ .../core/navigation_api/navigation_api.cc     |  11 +
  .../core/navigation_api/navigation_api.h      |   4 +
  .../modules/accessibility/ax_object.cc        |  12 +
  .../platform/runtime_enabled_features.json5   |   6 +
  .../wpt_internal/pending-forms/README.md      |  68 ++
  .../pending-forms/REQUIREMENTS.md             | 328 +++++++
- .../wpt_internal/pending-forms/algorithm.html | 257 ++++++
+ .../wpt_internal/pending-forms/algorithm.html | 257 +++++
  .../pending-forms/baseline-passes.json        |   1 +
  .../wpt_internal/pending-forms/blocking.html  | 242 +++++
  .../pending-forms/edge-cases.html             |  93 ++
@@ -51,25 +61,26 @@ Experimental Web Platform features flag turns on.
  .../pending-forms/manual/message-manual.html  | 134 +++
  .../manual/over-manual.https.html             |  65 ++
  .../pending-forms/manual/steps.js             |  85 ++
- .../wpt_internal/pending-forms/message.html   |  54 ++
+ .../wpt_internal/pending-forms/message.html   |  54 +
  .../pending-forms/navigation-over.https.html  | 132 +++
  .../pending-forms/refused.https.html          | 118 +++
  .../pending-forms/replaced.https.html         | 137 +++
  .../pending-forms/resources/back.html         |   4 +
  .../pending-forms/resources/form.html         |   8 +
- .../pending-forms/resources/helpers.js        | 256 ++++++
+ .../pending-forms/resources/helpers.js        | 256 +++++
  .../pending-forms/resources/next.html         |   4 +
  .../pending-forms/resources/restored.html     |  45 +
- .../pending-forms/resources/server-sw.js      |  53 ++
+ .../pending-forms/resources/server-sw.js      |  53 +
  .../wpt_internal/pending-forms/selector.html  | 191 ++++
  .../pending-forms/singlesubmit.html           | 143 +++
- .../pending-forms/submitting.html             | 156 ++++
+ .../pending-forms/submitting.html             | 156 +++
  .../pending-forms/targets-tab.https.html      | 119 +++
  .../pending-forms/targets.https.html          | 219 +++++
  .../pending-forms/time-limit-start.html       | 144 +++
  .../pending-forms/time-limit.html             |  87 ++
  .../pending-forms/wait-until.html             | 197 ++++
- 55 files changed, 5141 insertions(+)
+ 65 files changed, 5316 insertions(+)
+ create mode 100644 third_party/blink/public/mojom/forms/pending_form_navigation.mojom
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
  create mode 100644 third_party/blink/renderer/core/html/forms/pending_form_submissions.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/README.md
@@ -104,6 +115,165 @@ Experimental Web Platform features flag turns on.
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/time-limit.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/pending-forms/wait-until.html
 
+diff --git a/content/browser/renderer_host/navigation_request.h b/content/browser/renderer_host/navigation_request.h
+index f469d3e955f49..d29691fd25634 100644
+--- a/content/browser/renderer_host/navigation_request.h
++++ b/content/browser/renderer_host/navigation_request.h
+@@ -89,6 +89,7 @@
+ #include "third_party/blink/public/common/runtime_feature_state/runtime_feature_state_context.h"
+ #include "third_party/blink/public/common/tokens/tokens.h"
+ #include "third_party/blink/public/mojom/confidence_level.mojom.h"
++#include "third_party/blink/public/mojom/forms/pending_form_navigation.mojom.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom-forward.h"
+ #include "third_party/blink/public/mojom/frame/frame_replication_state.mojom-forward.h"
+ #include "third_party/blink/public/mojom/lcp_critical_path_predictor/lcp_critical_path_predictor.mojom.h"
+@@ -1317,6 +1318,14 @@ class CONTENT_EXPORT NavigationRequest
+ 
+   base::WeakPtr<NavigationRequest> GetWeakPtr();
+ 
++  // WPI: pending forms. Keeps `receiver` until this navigation is over, so
++  // that the renderer of the form that started it learns when that is.
++  // https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over
++  void SetPendingFormNavigation(
++      mojo::PendingReceiver<blink::mojom::PendingFormNavigation> receiver) {
++    pending_form_navigation_ = std::move(receiver);
++  }
++
+   bool is_running_potential_prerender_activation_checks() const {
+     return is_running_potential_prerender_activation_checks_;
+   }
+@@ -4061,6 +4070,10 @@ class CONTENT_EXPORT NavigationRequest
+   // `initiator_navigation_state` for this.
+   blink::InitiatorStateToken initiator_state_token_to_commit_;
+ 
++  // WPI: pending forms. Never bound: only its lifetime matters.
++  mojo::PendingReceiver<blink::mojom::PendingFormNavigation>
++      pending_form_navigation_;
++
+   base::WeakPtrFactory<NavigationRequest> weak_factory_{this};
+ };
+ 
+diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
+index df221e74d8025..6300e15df216f 100644
+--- a/content/browser/renderer_host/render_frame_host_impl.cc
++++ b/content/browser/renderer_host/render_frame_host_impl.cc
+@@ -11298,6 +11298,19 @@ void RenderFrameHostImpl::CreateNewWindow(
+         params->started_by_ad);
+   }
+ 
++  // WPI: pending forms. The new window is already navigating. If it isn't, the
++  // pipe is closed with `params`, and the form stops waiting.
++  // TODO: arronei: an embedder that delays the new window's load (Android) has
++  // no request here yet, so the form stops waiting too early.
++  if (params->is_form_submission && params->pending_form_navigation &&
++      is_new_browsing_instance && new_frame_tree) {
++    if (NavigationRequest* navigation_request =
++            new_frame_tree->root()->navigation_request()) {
++      navigation_request->SetPendingFormNavigation(
++          std::move(params->pending_form_navigation));
++    }
++  }
++
+   if (is_new_browsing_instance || !new_frame_tree) {
+     // Opener suppressed, Javascript access disabled, or delegate did not
+     // provide a handle to any windows it created. In these cases, never tell
+diff --git a/content/common/frame.mojom b/content/common/frame.mojom
+index a1e3357e9f319..b91c31c52d800 100644
+--- a/content/common/frame.mojom
++++ b/content/common/frame.mojom
+@@ -28,6 +28,7 @@ import "third_party/blink/public/mojom/blob/blob_url_store.mojom";
+ import "third_party/blink/public/mojom/browser_interface_broker.mojom";
+ import "third_party/blink/public/mojom/commit_result/commit_result.mojom";
+ import "third_party/blink/public/mojom/devtools/console_message.mojom";
++import "third_party/blink/public/mojom/forms/pending_form_navigation.mojom";
+ import "third_party/blink/public/mojom/frame/frame_owner_properties.mojom";
+ import "third_party/blink/public/mojom/frame/frame_policy.mojom";
+ import "third_party/blink/public/mojom/frame/frame_replication_state.mojom";
+@@ -522,6 +523,11 @@ struct CreateNewWindowParams {
+   // The content type from the request headers for POST requests.
+   string form_submission_post_content_type;
+ 
++  // WPI: pending forms. For a form submission: held by the browser until the
++  // new window's first navigation is over, if the new window is in another
++  // browsing context group.
++  pending_receiver<blink.mojom.PendingFormNavigation>? pending_form_navigation;
++
+   // Whether the window should be opened in the foreground, background, etc.
+   ui.mojom.WindowOpenDisposition disposition;
+ 
+diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
+index eda6b574a7168..51940b5553b1b 100644
+--- a/content/renderer/render_frame_impl.cc
++++ b/content/renderer/render_frame_impl.cc
+@@ -6415,6 +6415,11 @@ WebView* RenderFrameImpl::CreateNewWindow(
+   params->form_submission_post_data =
+       blink::GetRequestBodyForWebURLRequest(request);
+   params->form_submission_post_content_type = request.HttpContentType().Utf8();
++  if (params->is_form_submission) {
++    // WPI: pending forms. Null unless a form waits for this navigation.
++    params->pending_form_navigation =
++        GetWebFrame()->TakePendingFormNavigationReceiver();
++  }
+ 
+   if (pip_options) {
+     CHECK_EQ(policy, blink::kWebNavigationPolicyPictureInPicture);
+diff --git a/third_party/blink/public/mojom/BUILD.gn b/third_party/blink/public/mojom/BUILD.gn
+index c36d1b2e2b5c0..095707e4713f3 100644
+--- a/third_party/blink/public/mojom/BUILD.gn
++++ b/third_party/blink/public/mojom/BUILD.gn
+@@ -136,6 +136,7 @@ mojom("mojom_platform") {
+     "filesystem/file_system.mojom",
+     "font_access/font_access.mojom",
+     "forms/form_control_type.mojom",
++    "forms/pending_form_navigation.mojom",
+     "frame/policy_container.mojom",
+     "geolocation/geolocation_service.mojom",
+     "hid/hid.mojom",
+diff --git a/third_party/blink/public/mojom/forms/pending_form_navigation.mojom b/third_party/blink/public/mojom/forms/pending_form_navigation.mojom
+new file mode 100644
+index 0000000000000..a2e95308ac45e
+--- /dev/null
++++ b/third_party/blink/public/mojom/forms/pending_form_navigation.mojom
+@@ -0,0 +1,13 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++module blink.mojom;
++
++// WPI: pending forms. For a form that opens a new window in another browsing
++// context group, whose process the form's renderer knows nothing about. The
++// browser holds the receiver for as long as the new window's first navigation
++// goes on, and closes the pipe, without a message, when that navigation has
++// committed, was dropped, or was canceled. It never says which.
++// https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over
++interface PendingFormNavigation {};
+diff --git a/third_party/blink/public/web/web_local_frame.h b/third_party/blink/public/web/web_local_frame.h
+index 62ee4b29eeb5a..bdaa277d8e259 100644
+--- a/third_party/blink/public/web/web_local_frame.h
++++ b/third_party/blink/public/web/web_local_frame.h
+@@ -34,6 +34,7 @@
+ #include "third_party/blink/public/mojom/devtools/devtools_agent.mojom-shared.h"
+ #include "third_party/blink/public/mojom/devtools/inspector_issue.mojom-shared.h"
+ #include "third_party/blink/public/mojom/dom_storage/storage_area.mojom-shared.h"
++#include "third_party/blink/public/mojom/forms/pending_form_navigation.mojom-shared.h"
+ #include "third_party/blink/public/mojom/frame/lifecycle.mojom-shared.h"
+ #include "third_party/blink/public/mojom/frame/media_player_action.mojom-shared.h"
+ #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom-shared.h"
+@@ -948,6 +949,13 @@ class BLINK_EXPORT WebLocalFrame : public WebFrame {
+   // persist.
+   virtual bool IsAdScriptInStack() const = 0;
+ 
++  // WPI: pending forms. While a form submission in this process opens a new
++  // window: the pipe that the browser closes when the new window's navigation
++  // is over. Null if no form waits for it.
++  // https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over
++  virtual CrossVariantMojoReceiver<mojom::PendingFormNavigationInterfaceBase>
++  TakePendingFormNavigationReceiver() = 0;
++
+   // True iff a script tagged as an ad was on the v8 stack when the frame was
+   // created. This is not currently propagated when a frame navigates
+   // cross-origin.
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
 index 79f07052f9900..3601fd6e761c3 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
@@ -293,6 +463,51 @@ index 17ad89db55329..7e0c4d75534c8 100644
  
    // When a subframe finishes loading, an ancestor LocalFrame in this process
    // may be waiting for all descendant frames to finish loading before
+diff --git a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
+index 10ceb10025679..9fbdd608cef32 100644
+--- a/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
++++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.cc
+@@ -222,6 +222,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
+ #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
++#include "third_party/blink/renderer/core/html/forms/pending_form_submissions.h"
+ #include "third_party/blink/renderer/core/html/html_anchor_element.h"
+ #include "third_party/blink/renderer/core/html/html_collection.h"
+ #include "third_party/blink/renderer/core/html/html_frame_element_base.h"
+@@ -1093,6 +1094,11 @@ bool WebLocalFrameImpl::IsAdScriptInStack() const {
+   return GetFrame()->IsAdScriptInStack();
+ }
+ 
++CrossVariantMojoReceiver<mojom::blink::PendingFormNavigationInterfaceBase>
++WebLocalFrameImpl::TakePendingFormNavigationReceiver() {
++  return pending_forms::ScheduleScope::TakeNewWindowReceiver();
++}
++
+ void WebLocalFrameImpl::SetAdEvidence(
+     const blink::FrameAdEvidence& ad_evidence) {
+   DCHECK(GetFrame());
+diff --git a/third_party/blink/renderer/core/frame/web_local_frame_impl.h b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
+index 0c1dd53834a76..01f20a7bd0cd4 100644
+--- a/third_party/blink/renderer/core/frame/web_local_frame_impl.h
++++ b/third_party/blink/renderer/core/frame/web_local_frame_impl.h
+@@ -58,6 +58,7 @@
+ #include "third_party/blink/public/mojom/context_menu/context_menu.mojom-blink.h"
+ #include "third_party/blink/public/mojom/devtools/devtools_agent.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/devtools/inspector_issue.mojom-blink-forward.h"
++#include "third_party/blink/public/mojom/forms/pending_form_navigation.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/frame/find_in_page.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/frame/lifecycle.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/frame/tree_scope_type.mojom-blink.h"
+@@ -362,6 +363,8 @@ class CORE_EXPORT WebLocalFrameImpl final
+   WebPerformanceTimings PerformanceTimings() const override;
+   bool IsAdFrame() const override;
+   bool IsAdScriptInStack() const override;
++  CrossVariantMojoReceiver<mojom::blink::PendingFormNavigationInterfaceBase>
++  TakePendingFormNavigationReceiver() override;
+   void SetAdEvidence(const FrameAdEvidence& ad_evidence) override;
+   const std::optional<blink::FrameAdEvidence>& AdEvidence() override;
+   bool IsFrameCreatedByAdScript() override;
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index 4f06276fb30f3..c522d403aa15e 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -572,10 +787,10 @@ index 3b3977bd454ec..f0070b58d3bac 100644
      element.GetDocument().DidChangeFormRelatedElementDynamically(
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
 new file mode 100644
-index 0000000000000..1e5170171f78b
+index 0000000000000..9ad0cab7beda6
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.cc
-@@ -0,0 +1,845 @@
+@@ -0,0 +1,921 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -797,7 +1012,13 @@ index 0000000000000..1e5170171f78b
 +      SubmitButton(submitter), holds, base::TimeTicks::Now());
 +  if (holds) {
 +    if (GetExecutionContext() != form.GetExecutionContext()) {
-+      // The form moved to another document since it was last submitted.
++      // The form moved to another document since it was last submitted. The
++      // pipe of a new window belongs to the old one, and goes silent with it.
++      ReleaseWhere([this](PendingFormNavigation& navigation) {
++        return navigation.Submissions() == this &&
++               navigation.GetState() ==
++                   PendingFormNavigation::State::kNewWindow;
++      });
 +      SetExecutionContext(form.GetExecutionContext());
 +    }
 +    list_.push_back(pending);
@@ -1020,7 +1241,9 @@ index 0000000000000..1e5170171f78b
 +PendingFormNavigation::PendingFormNavigation(
 +    PendingFormSubmissions& submissions,
 +    PendingFormSubmission& pending)
-+    : submissions_(&submissions), pending_(&pending) {}
++    : submissions_(&submissions),
++      pending_(&pending),
++      new_window_(submissions.GetExecutionContext()) {}
 +
 +void PendingFormNavigation::Watch(State state,
 +                                  Frame* frame,
@@ -1031,6 +1254,7 @@ index 0000000000000..1e5170171f78b
 +  state_ = state;
 +  frame_ = frame;
 +  navigate_event_ = navigate_event;
++  new_window_.reset();
 +  Watched().insert(this);
 +  fallback_task_.Cancel();
 +  if (state == State::kRemoteWaitingForStart) {
@@ -1042,6 +1266,18 @@ index 0000000000000..1e5170171f78b
 +                 WrapWeakPersistent(this)),
 +        kRemoteStartTimeout);
 +  }
++}
++
++mojo::PendingReceiver<mojom::blink::PendingFormNavigation>
++PendingFormNavigation::WatchNewWindow() {
++  Watch(State::kNewWindow, nullptr, nullptr);
++  mojo::PendingReceiver<mojom::blink::PendingFormNavigation> receiver =
++      new_window_.BindNewPipeAndPassReceiver(
++          submissions_->Form().GetDocument().GetTaskRunner(
++              TaskType::kInternalDefault));
++  new_window_.set_disconnect_handler(
++      BindOnce(&PendingFormNavigation::Release, WrapWeakPersistent(this)));
++  return receiver;
 +}
 +
 +void PendingFormNavigation::FallbackTimerFired() {
@@ -1059,6 +1295,7 @@ index 0000000000000..1e5170171f78b
 +  Watched().erase(this);
 +  frame_ = nullptr;
 +  navigate_event_ = nullptr;
++  new_window_.reset();
 +  submissions_->ReleaseHold(pending_.Get());
 +}
 +
@@ -1067,6 +1304,7 @@ index 0000000000000..1e5170171f78b
 +  visitor->Trace(pending_);
 +  visitor->Trace(frame_);
 +  visitor->Trace(navigate_event_);
++  visitor->Trace(new_window_);
 +}
 +
 +std::optional<double> ParseDurationForPendingForms(const String& input) {
@@ -1344,13 +1582,66 @@ index 0000000000000..1e5170171f78b
 +  });
 +}
 +
++void CancelReplacedClientNavigation(LocalFrame& frame) {
++  if (!PendingFormsEnabled()) {
++    return;
++  }
++  // "Another navigation of the same navigable replaced it." Chromium goes on
++  // with a cross-document navigation here, so only a form's is stopped.
++  // https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over
++  for (const auto& navigation : Watched()) {
++    if (navigation->GetState() ==
++            PendingFormNavigation::State::kClientNavigation &&
++        navigation->GetFrame() == &frame) {
++      // Releases the holds, which changes the set: don't go on with the loop.
++      frame.Loader().CancelClientNavigation(
++          CancelNavigationReason::kNavigateEvent);
++      return;
++    }
++  }
++}
++
++// The innermost scope on the stack.
++static ScheduleScope* g_schedule_scope = nullptr;
++
++ScheduleScope::ScheduleScope(PendingFormSubmissions* submissions,
++                             PendingFormSubmission* pending)
++    : submissions_(submissions), pending_(pending), outer_(g_schedule_scope) {
++  g_schedule_scope = this;
++}
++
++// static
++mojo::PendingReceiver<mojom::blink::PendingFormNavigation>
++ScheduleScope::TakeNewWindowReceiver() {
++  ScheduleScope* const scope = g_schedule_scope;
++  // One new window for each submission: the second time, `pending_` is null.
++  if (!scope || !scope->submissions_ || !scope->pending_ ||
++      !scope->submissions_->GetExecutionContext()) {
++    return mojo::NullReceiver();
++  }
++  scope->new_window_navigation_ = MakeGarbageCollected<PendingFormNavigation>(
++      *scope->submissions_, *scope->pending_);
++  scope->pending_ = nullptr;
++  return scope->new_window_navigation_->WatchNewWindow();
++}
++
 +ScheduleScope::~ScheduleScope() {
++  g_schedule_scope = outer_;
 +  if (submissions_ && pending_) {
 +    submissions_->ReleaseHold(pending_);
 +  }
 +}
 +
 +void ScheduleScope::HandOff(FormSubmission& submission) {
++  if (new_window_navigation_) {
++    // The window is in this process: its frame tells how the navigation ends.
++    if (!new_window_navigation_->IsReleased()) {
++      new_window_navigation_->Watch(PendingFormNavigation::State::kNew, nullptr,
++                                    nullptr);
++      submission.SetPendingNavigation(new_window_navigation_);
++    }
++    return;
++  }
 +  if (!submissions_ || !pending_) {
 +    return;
 +  }
@@ -1423,10 +1714,10 @@ index 0000000000000..1e5170171f78b
 +}  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/pending_form_submissions.h b/third_party/blink/renderer/core/html/forms/pending_form_submissions.h
 new file mode 100644
-index 0000000000000..6d04eb7c4a17b
+index 0000000000000..147ddf68bc0a9
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/pending_form_submissions.h
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,242 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1440,11 +1731,14 @@ index 0000000000000..6d04eb7c4a17b
 +#include <optional>
 +
 +#include "base/time/time.h"
++#include "mojo/public/cpp/bindings/pending_receiver.h"
++#include "third_party/blink/public/mojom/forms/pending_form_navigation.mojom-blink.h"
 +#include "third_party/blink/renderer/core/core_export.h"
 +#include "third_party/blink/renderer/core/execution_context/execution_context_lifecycle_observer.h"
 +#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 +#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 +#include "third_party/blink/renderer/platform/heap/member.h"
++#include "third_party/blink/renderer/platform/mojo/heap_mojo_remote.h"
 +#include "third_party/blink/renderer/platform/scheduler/public/post_cancellable_task.h"
 +#include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
 +#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
@@ -1560,6 +1854,9 @@ index 0000000000000..6d04eb7c4a17b
 +    kRemoteWaitingForStart,
 +    // A remote frame is loading: it ends when the frame stops loading.
 +    kRemoteLoading,
++    // The browser opened a window that this process has no frame for. It ends
++    // when the browser closes the pipe.
++    kNewWindow,
 +  };
 +
 +  PendingFormNavigation(PendingFormSubmissions& submissions,
@@ -1572,6 +1869,9 @@ index 0000000000000..6d04eb7c4a17b
 +  bool IsReleased() const { return released_; }
 +
 +  void Watch(State state, Frame* frame, NavigateEvent* navigate_event);
++  // Watches a window that the browser is about to open. Returns the end of the
++  // pipe that the browser keeps until the window's navigation is over.
++  mojo::PendingReceiver<mojom::blink::PendingFormNavigation> WatchNewWindow();
 +  void Release();
 +
 +  void Trace(Visitor* visitor) const;
@@ -1583,6 +1883,7 @@ index 0000000000000..6d04eb7c4a17b
 +  Member<PendingFormSubmission> pending_;
 +  Member<Frame> frame_;
 +  Member<NavigateEvent> navigate_event_;
++  HeapMojoRemote<mojom::blink::PendingFormNavigation> new_window_;
 +  State state_ = State::kNew;
 +  bool released_ = false;
 +  TaskHandle fallback_task_;
@@ -1604,6 +1905,9 @@ index 0000000000000..6d04eb7c4a17b
 +void RemoteFrameLoadingChanged(RemoteFrame& frame, bool is_loading);
 +void FrameDetached(Frame& frame);
 +void NavigateEventEnded(NavigateEvent& navigate_event);
++// A navigate event listener intercepted a move to a fragment: stops a form's
++// navigation of `frame` that still waits for its response.
++void CancelReplacedClientNavigation(LocalFrame& frame);
 +
 +// In HTMLFormElement::ScheduleFormSubmission(): releases the navigation hold of
 +// `pending` when the steps return without planning a navigation.
@@ -1612,8 +1916,7 @@ index 0000000000000..6d04eb7c4a17b
 +
 + public:
 +  ScheduleScope(PendingFormSubmissions* submissions,
-+                PendingFormSubmission* pending)
-+      : submissions_(submissions), pending_(pending) {}
++                PendingFormSubmission* pending);
 +  ScheduleScope(const ScheduleScope&) = delete;
 +  ScheduleScope& operator=(const ScheduleScope&) = delete;
 +  ~ScheduleScope();
@@ -1621,9 +1924,17 @@ index 0000000000000..6d04eb7c4a17b
 +  // The navigation is planned: `submission` carries the hold from now on.
 +  void HandOff(FormSubmission& submission);
 +
++  // The innermost submission is about to open a new window. If a form waits for
++  // it, the hold is released when the browser closes the returned pipe, unless
++  // the window turns out to be in this process and HandOff() is called.
++  static mojo::PendingReceiver<mojom::blink::PendingFormNavigation>
++  TakeNewWindowReceiver();
++
 + private:
 +  PendingFormSubmissions* submissions_;
 +  PendingFormSubmission* pending_;
++  PendingFormNavigation* new_window_navigation_ = nullptr;
++  ScheduleScope* const outer_;
 +};
 +
 +// In FormSubmission::Navigate(): once the navigation has started, decides how
@@ -1883,6 +2194,35 @@ index 73672fd854f61..79c9882129f74 100644
    if (IsBeingDispatched()) {
      preventDefault();
    }
+diff --git a/third_party/blink/renderer/core/navigation_api/navigation_api.cc b/third_party/blink/renderer/core/navigation_api/navigation_api.cc
+index f6f2409a663c6..ecab623c81379 100644
+--- a/third_party/blink/renderer/core/navigation_api/navigation_api.cc
++++ b/third_party/blink/renderer/core/navigation_api/navigation_api.cc
+@@ -36,6 +36,7 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/html/forms/form_data.h"
+ #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
++#include "third_party/blink/renderer/core/html/forms/pending_form_submissions.h"
+ #include "third_party/blink/renderer/core/loader/document_loader.h"
+ #include "third_party/blink/renderer/core/loader/frame_load_request.h"
+ #include "third_party/blink/renderer/core/navigation_api/navigate_event.h"
+@@ -967,6 +968,16 @@ NavigationApi::DispatchResult NavigationApi::DispatchNavigateEvent(
+     transition_ = MakeGarbageCollected<NavigationTransition>(
+         window_, navigation_type, currentEntry(),
+         navigate_event->destination());
++    if (params->event_type == NavigateEventType::kFragment) {
++      // WPI: pending forms. This navigation becomes the ongoing one, so a
++      // form's navigation that still waits for its response is over. The event
++      // of this one is set aside, because canceling the other one would abort
++      // it. No script runs in between.
++      // https://arronei.github.io/HTML-Additions/pending-forms/spec/#submission-over
++      ongoing_navigate_event_ = nullptr;
++      pending_forms::CancelReplacedClientNavigation(*window_->GetFrame());
++      ongoing_navigate_event_ = navigate_event;
++    }
+     navigate_event->MaybeCommitImmediately(script_state);
+   } else if (params->event_type == NavigateEventType::kCrossDocument) {
+     if (SkeletonLoader* skeleton_loader =
 diff --git a/third_party/blink/renderer/core/navigation_api/navigation_api.h b/third_party/blink/renderer/core/navigation_api/navigation_api.h
 index 05004cf31f465..960ab5f127502 100644
 --- a/third_party/blink/renderer/core/navigation_api/navigation_api.h

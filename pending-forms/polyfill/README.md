@@ -23,8 +23,8 @@ Load it before the page's own scripts. It listens on `window`, so forms added la
 
 ## Run the tests
 
-Open `test.html` in a browser. All 7 tests pass in Chrome. Of the 194 [conformance tests](../tests/), 137 pass with the
-polyfill, 50 are [expected to fail](expected-failures.json), and 7 [depend on timing](varying-results.json). Each belongs to one of the
+Open `test.html` in a browser. All 7 tests pass in Chrome. Of the 194 [conformance tests](../tests/), 134 pass with the
+polyfill, 53 are [expected to fail](expected-failures.json), and 7 [depend on timing](varying-results.json). Each belongs to one of the
 [differences](#where-the-polyfill-differs-from-the-spec) below. Run `node tools/run-tests.mjs --polyfill pending-forms` from
 the repository root.
 
@@ -58,7 +58,7 @@ by name.
    on the attribute, unblocks the form.
    - *A polyfill bug.* It looks every 50 ms, so it misses a navigation that ends sooner than that, and **the form stays submitting**: with `singlesubmit`, it is blocked
      until the page is reloaded. This happens with a fast server, with a form that Content Security Policy refuses, and with one submitted while the page goes back. Fails six subtests of
-     navigation-over.https.html (204, 205, downloads, `POST`), refused.https.html "a navigation that Content Security Policy refuses ends the submission" and "a navigation that is refused because the page is moving through its history
+     navigation-over.https.html (204, 205, downloads, `POST`), real-navigations.https.html (204, a download), refused.https.html "a navigation that Content Security Policy refuses ends the submission" and "a navigation that is refused because the page is moving through its history
      ends the submission", and replaced.https.html "another form's submission ends this one's" and "form.submit() submits a form that blocks new submissions, and replaces its navigation".
    - *A polyfill gap.* It can't see the end while the form is out of the document. Fails refused.https.html "a submission ends while its form is out of the
      document".

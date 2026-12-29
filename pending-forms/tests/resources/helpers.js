@@ -62,20 +62,13 @@ function count_submits(form) {
   return events;
 }
 
-// A page in a frame, where a form can really navigate. Its form is #f and its button is #b. The response is
-// controlled by web-platform-tests' pipes, sent as a field, because a GET form replaces the query of its action.
-async function framed_form(t, pipe, attributes = 'singlesubmit') {
-  assert_supported();
-  const frame = document.createElement('iframe');
-  frame.src = `resources/form.html${page_query}`;
-  const loaded = new Promise((resolve) => { frame.onload = resolve; });
-  document.body.append(frame);
-  t.add_cleanup(() => frame.remove());
-  await loaded;
-  const doc = frame.contentDocument;
-  doc.body.innerHTML = `<form id="f" action="next.html" ${attributes}>
-    <input type="hidden" name="pipe" value="${pipe}"><button id="b">Go</button></form>`;
-  return { frame, window: frame.contentWindow, form: doc.getElementById('f'), button: doc.getElementById('b') };
+// A page in a frame, where a form can really navigate. Its form is #f and its button is #b, and the test answers it
+// with "to": see server() below.
+async function framed_form(t, attributes = 'singlesubmit') {
+  const to = server(t);
+  const { window, $ } = await page_in_frame(t, `<form id="f" action="server" ${attributes}>
+    ${to.field}<button id="b">Go</button></form>`);
+  return { to, window, form: $('f'), button: $('b') };
 }
 
 // The helpers below were added with the requirement-by-requirement tests (see ../REQUIREMENTS.md).

@@ -1,10 +1,12 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Built-in commands: show-picker</title>
+<meta name="timeout" content="long">
 <link rel="help" href="https://arronei.github.io/HTML-Additions/builtin-commands/spec/#pickers">
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
 <script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
 <script src="/resources/testdriver-vendor.js"></script>
 <script src="resources/commands.js"></script>
 <body>
@@ -97,6 +99,7 @@
         document.getElementById('d').addEventListener('command', (event) => commands.push(event.command));
         document.querySelector('button').addEventListener('click', () => setTimeout(() =>
           parent.postMessage({ commands, origin, active: navigator.userActivation.isActive }, '*')));
+        addEventListener('pointermove', () => parent.postMessage('pointermove', '*'), { once: true });
         requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('painted', '*')));
       <\/script>`;
     const message = () => new Promise((resolve) => addEventListener('message', (event) => resolve(event.data), { once: true }));
@@ -106,6 +109,14 @@
     // The frame can be in another process, where a click reaches it only once both documents have painted.
     await painted;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // Then until the browser sends it input: the pointer moves over the frame, which activates nothing, until it says so.
+    let reached = false;
+    message().then((data) => { reached = data === 'pointermove'; });
+    for (let i = 0; i < 50 && !reached; i++) {
+      await new test_driver.Actions().pointerMove(i % 2 ? 10 : -10, 0, { origin: frame }).send();
+      await new Promise((resolve) => t.step_timeout(resolve, 50));
+    }
+    assert_true(reached, 'precondition: pointer input over the frame reaches its document');
     const answer = message();
     await test_driver.click(frame);
     const { commands, origin, active } = await answer;

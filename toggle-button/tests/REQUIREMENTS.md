@@ -24,7 +24,7 @@ Summary: 70 requirements.
 
 - **63 covered**
 - **0 proxy**
-- **5 partly** (color, forced colors, and the exposed pressed state need a person)
+- **5 partly** (the look, forced colors, and the exposed pressed state need a person)
 - **0 gaps**
 - **2 untestable** (advice to authors)
 
@@ -97,8 +97,8 @@ Subtest names are quoted exactly.
 | TB-57 | [#idl](https://arronei.github.io/HTML-Additions/toggle-button/spec/#idl) | The `pressed` setter: "false" removes the attribute, "mixed" sets "mixed", and anything else, after conversion to a string, sets the empty string. | idl.html: "the pressed setter takes strings and booleans", "the pressed setter matches "false" and "mixed" exactly" | automated | covered (see ambiguity 11) |
 | TB-58 | [#rendering](https://arronei.github.io/HTML-Additions/toggle-button/spec/#rendering) | The states are attributes, so plain selectors match them, and an author's border and background win over the default look. | accessibility.html: "a page can restyle the states with a plain selector" | automated | covered |
 | TB-59 | [#rendering](https://arronei.github.io/HTML-Additions/toggle-button/spec/#rendering) | A user agent must make the three states look different from each other, as drawn, on a disabled button too, and as the state changes. | reftests/pressed.html, reftests/mixed.html, reftests/mixed-pressed.html, and the same three with disabled- before the name (each must not look like its reference); accessibility.html: "the three states look different", "the look follows the state" | reftest, automated | covered (the first accessibility.html subtest is stricter than the spec: see [the approval table](#changes-to-existing-subtests-needs-owner-approval)) |
-| TB-60 | [#rendering](https://arronei.github.io/HTML-Additions/toggle-button/spec/#rendering) | "… without relying on color alone." | manual/appearance-manual.html steps 1 and 2; native demo | manual | partly: the reftests show that there is a difference, and a person judges whether it is more than a color |
-| TB-61 | [#rendering](https://arronei.github.io/HTML-Additions/toggle-button/spec/#rendering) | "… including in forced colors mode." | manual/appearance-manual.html step 3; native demo | manual | partly: no WebDriver command turns forced colors on |
+| TB-60 | [#rendering](https://arronei.github.io/HTML-Additions/toggle-button/spec/#rendering) | The three states are easy to tell apart. | manual/appearance-manual.html step 1; native demo | manual | partly: the reftests show that there is a difference, and a person judges whether it is easy to see |
+| TB-61 | [#rendering](https://arronei.github.io/HTML-Additions/toggle-button/spec/#rendering) | "… including in forced colors mode." | manual/appearance-manual.html step 2; native demo | manual | partly: no WebDriver command turns forced colors on |
 | TB-62 | [#accessibility](https://arronei.github.io/HTML-Additions/toggle-button/spec/#accessibility) | A toggle button has the `button` role, and its content is its name, in every state. | accessibility.html: "the role and the name are a button's", "the role and the name are the same in every state" (the first is a guard) | testdriver | covered |
 | TB-63 | [#accessibility](https://arronei.github.io/HTML-Additions/toggle-button/spec/#accessibility) | Its state is exposed as `aria-pressed` false, true, or mixed, and follows changes. | manual/assistive-technology-manual.html steps 1, 2, 4, and 5; native demo | manual | partly: no stable WebDriver command reads the pressed state |
 | TB-64 | [#accessibility](https://arronei.github.io/HTML-Additions/toggle-button/spec/#accessibility) | The user agent ignores an author's `aria-pressed`. | manual/assistive-technology-manual.html step 3; native demo. accessibility.html: "the role and the name are the same in every state" shows that it changes neither the role nor what an activation does. | manual, testdriver | partly, as the row above |
@@ -281,7 +281,8 @@ their numbers.
    note.
 8. **Settled: the default look** (owner's decision, 2026-12-29). A pressed button is filled with the accent color, and a mixed
    one has a dashed border in that color. In forced colors mode the fill is `Highlight`, from the user's own palette.
-   Without color, a thin line inside a pressed button and the dashed border of a mixed one tell the states apart.
+   The spec no longer asks for a difference without color: the owner chose the fill alone, because a line inside the
+   button looks like a focus indicator. A note says where that falls short, and an example adds a check mark.
 
    The reftests ask only for a visible difference, whatever makes it. The existing subtest "the three states look
    different" asks for more: a difference in the computed style (see [the approval

@@ -180,15 +180,15 @@
     @layer toggle-button-polyfill {
       :where(${TOGGLE})[pressed] {
         appearance: none; border: 2px solid AccentColor; border-radius: 4px;
-        background-color: AccentColor; color: AccentColorText; box-shadow: inset 0 0 0 1px AccentColorText;
+        background-color: AccentColor; color: AccentColorText;
       }
-      :where(${TOGGLE})[pressed=mixed i] { border-style: dashed; background-color: ButtonFace; background-clip: padding-box; color: ButtonText; box-shadow: none; }
-      :where(${TOGGLE})[pressed]:disabled { border-color: GrayText; background-color: GrayText; color: Canvas; box-shadow: inset 0 0 0 1px Canvas; }
-      :where(${TOGGLE})[pressed=mixed i]:disabled { background-color: transparent; color: GrayText; box-shadow: none; }
+      :where(${TOGGLE})[pressed=mixed i] { border-style: dashed; background-color: ButtonFace; background-clip: padding-box; color: ButtonText; }
+      :where(${TOGGLE})[pressed]:disabled { border-color: GrayText; background-color: GrayText; color: Canvas; }
+      :where(${TOGGLE})[pressed=mixed i]:disabled { background-color: transparent; color: GrayText; }
       @media (forced-colors: active) {
         :where(${TOGGLE})[pressed]:not([pressed=mixed i]) { forced-color-adjust: none; }
         :where(${TOGGLE})[pressed]:not([pressed=mixed i], :disabled) {
-          border-color: Highlight; background-color: Highlight; color: HighlightText; box-shadow: inset 0 0 0 1px HighlightText;
+          border-color: Highlight; background-color: Highlight; color: HighlightText;
         }
         :where(${TOGGLE})[pressed=mixed i]:not(:disabled) { border-color: ButtonBorder; }
       }

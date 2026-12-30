@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/autocurrent-attribute`.
 
-Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 14 tests: 13 passed, 1 skipped.
 
@@ -24,13 +24,13 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `autocurrent-attribute/tests/idl.html` (16/16 subtests)
 - `autocurrent-attribute/tests/matching.html` (22/22 subtests)
 - `autocurrent-attribute/tests/updates.html` (13/13 subtests)
-- `wpt_internal/autocurrent-attribute/edge-cases.html`
 - `wpt_internal/autocurrent-attribute/examples.html`
-- `wpt_internal/autocurrent-attribute/author.html`
-- `wpt_internal/autocurrent-attribute/idl.html`
 - `wpt_internal/autocurrent-attribute/candidate-links-in-a-document-tree.html`
-- `wpt_internal/autocurrent-attribute/matching.html`
 - `wpt_internal/autocurrent-attribute/updates.html`
+- `wpt_internal/autocurrent-attribute/edge-cases.html`
+- `wpt_internal/autocurrent-attribute/author.html`
+- `wpt_internal/autocurrent-attribute/matching.html`
+- `wpt_internal/autocurrent-attribute/idl.html`
 
 </details>
 
@@ -38,7 +38,7 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 161 tests ran as expected, 2 didn't: 1 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

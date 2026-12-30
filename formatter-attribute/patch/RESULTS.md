@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/formatter-attribute`.
 
-Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 14 tests: 11 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/formatter-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/formatter-attribute/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/formatter-attribute/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/formatter-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>11 passed</summary>
 
@@ -25,12 +25,12 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `formatter-attribute/tests/idl.html` (30/30 subtests)
 - `formatter-attribute/tests/other-features.html` (9/9 subtests)
 - `formatter-attribute/tests/template-parsing.html` (131/131 subtests)
-- `wpt_internal/formatter-attribute/form-submission.https.html`
-- `wpt_internal/formatter-attribute/form-submission.html`
-- `wpt_internal/formatter-attribute/idl.html`
-- `wpt_internal/formatter-attribute/other-features.html`
 - `wpt_internal/formatter-attribute/template-parsing.html`
+- `wpt_internal/formatter-attribute/form-submission.html`
+- `wpt_internal/formatter-attribute/other-features.html`
 - `wpt_internal/formatter-attribute/edge-cases.html`
+- `wpt_internal/formatter-attribute/form-submission.https.html`
+- `wpt_internal/formatter-attribute/idl.html`
 
 </details>
 
@@ -38,7 +38,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 350 tests ran as expected, 23 didn't: 23 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

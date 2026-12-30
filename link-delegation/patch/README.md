@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | **Built; passed 157 of 159 tests on 2026-12-29.** See the Checks table and the results page. |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | Verified 2026-12-30: it applied, built, and passed 159 of 159 tests |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 157/159 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected. Two proposal tests didn't pass, both about selecting text: in this one-off build's browser, dragging over the text selected nothing. They passed when the last version of the patch was tested, on Chromium 82d80ef58c. 1 couldn't be fully checked, because of a precondition: edge-cases.html. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No crashes, no memory errors, and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 157 of 159 proposal subtests and 8 of the patch's own web tests passed; leaks were looked for in the patch's own tests. The 2 others, both about selecting text, also fail without AddressSanitizer, and 1 of the patch's own tests has a precondition that does too. Chromium's related tests haven't run under AddressSanitizer with this version yet. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 159/159 proposal tests; web_tests: All 8 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 1420 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: fast/events/platform-wheelevent-paging-y-in-scrolling-div.html. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 1411 tests ran as expected, 8 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-latching.html. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -98,8 +98,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/link-delegation dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/link-delegation 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```

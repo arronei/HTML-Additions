@@ -61,9 +61,29 @@ export async function launchChrome(port, { scrollbars = false } = {}) {
     pending.delete(message.id);
   });
 
+  // Once the connection is lost, every pending and later send() is rejected, and `disconnected` rejects, so a
+  // caller waiting on something else (a load event) can stop too.
+  let closing = false;
+  let lost = null;
+  let onLost;
+  const disconnected = new Promise((resolve, reject) => { onLost = reject; });
+  disconnected.catch(() => {}); // Rejected only if someone is listening; not an unhandled rejection.
+  function disconnect() {
+    if (lost) return;
+    lost = new Error(closing ? 'The connection to Chrome was closed.' : 'Chrome exited, or its connection was lost.');
+    for (const reply of pending.values()) reply({ lost });
+    pending.clear();
+    onLost(lost);
+  }
+  socket.addEventListener('close', disconnect);
+
   const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (lost) {
+      reject(lost);
+      return;
+    }
     const id = ++lastId;
-    pending.set(id, (message) => (message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
+    pending.set(id, (message) => (message.lost ? reject(message.lost) : message.error ? reject(new Error(`${method}: ${message.error.message}`)) : resolve(message.result)));
     socket.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (expression) =>
@@ -74,7 +94,9 @@ export async function launchChrome(port, { scrollbars = false } = {}) {
     send,
     evaluate,
     on,
+    disconnected,
     async close() {
+      closing = true;
       socket.close();
       await close();
     },

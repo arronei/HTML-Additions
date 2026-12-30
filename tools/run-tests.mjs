@@ -214,7 +214,7 @@ on('Runtime.bindingCalled', async ({ name, payload }) => {
 async function screenshot(path) {
   const loaded = new Promise((resolve) => { onLoad = resolve; });
   await send('Page.navigate', { url: `${origin}/${path}${polyfill ? '?polyfill' : ''}` });
-  await loaded;
+  await Promise.race([loaded, chrome.disconnected]);
   await evaluate(`(async () => {
     await document.fonts.ready;
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -312,14 +312,14 @@ try {
       const loaded = new Promise((resolve) => { onLoad = resolve; });
       if (!isReftest(file)) {
         await send('Page.navigate', { url: `${origin}/${file}${polyfill ? '?polyfill' : ''}` });
-        await loaded;
+        await Promise.race([loaded, chrome.disconnected]); // A lost connection to Chrome ends the whole run.
       }
       // The timer is cleared once the file finishes, so it doesn't keep the process alive after the last file.
       let timer;
       const timeout = new Promise((resolve) => {
         timer = setTimeout(() => resolve({ status: 2, message: 'The runner timed out.', tests: [] }), 120_000);
       });
-      const results = await Promise.race([isReftest(file) ? runReftest(file) : evaluate('window.__testResults'), timeout])
+      const results = await Promise.race([isReftest(file) ? runReftest(file) : evaluate('window.__testResults'), timeout, chrome.disconnected])
         ?? { status: 1, message: 'The harness did not load.', tests: [] };
       clearTimeout(timer);
 

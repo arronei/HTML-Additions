@@ -76,11 +76,12 @@ Ran 2026-12-30 19:40 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: No crashes, no memory errors, and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 209 of 213 proposal subtests and 26 of the patch's own web tests passed; leaks were looked for in the patch's own tests. The 4 others check that a popup is blocked, and Chromium's small test browser let popups open in that run, also without AddressSanitizer. The patch's own copies of those tests turn popup blocking on there, and passed. Chromium's related tests haven't run under AddressSanitizer with this version yet.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-30 21:14 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Regressions
 

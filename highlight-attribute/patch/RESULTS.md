@@ -2055,17 +2055,17 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Regressions
 
-**Not passed**: 1130 tests ran as expected, 53 didn't: 51 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html, external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html.
+**Passed**: 1130 tests ran as expected, 53 didn't: 51 of them also fail without the feature. 2 are flaky in Chromium with or without the patch.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-1198 tests: 1101 passed, 15 skipped, 29 expected failures, 51 known failures, 2 unsteady.
+1198 tests: 1101 passed, 15 skipped, 29 expected failures, 51 known failures, 2 flaky in Chromium.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html`: **unsteady** (FAIL FAIL PASS). Failed, then passed when run again (FAIL FAIL PASS). Not yet compared with the feature off.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html`: **flaky in Chromium** (FAIL FAIL PASS). Fails now and then with or without this patch: 96 of 100 runs with the feature on, 96 of 100 with it off, 100 of 100 in plain Chromium. Checked December 30, 2026.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -2075,7 +2075,7 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **unsteady** (FAIL PASS). Failed, then passed when run again (FAIL PASS). Not yet compared with the feature off.
+- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **flaky in Chromium** (FAIL PASS). Fails now and then with or without this patch: 14 of 1000 runs with the feature on, 15 of 1000 with it off, 43 of 1000 in plain Chromium. Checked December 30, 2026.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:

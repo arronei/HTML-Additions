@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/enabledby-attribute`.
 
-Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 23 tests: 21 passed, 2 skipped.
 
@@ -29,17 +29,17 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `enabledby-attribute/tests/rendering.html` (9/9 subtests)
 - `enabledby-attribute/tests/trees.html` (8/8 subtests)
 - `enabledby-attribute/tests/user-input.html` (6/6 subtests)
-- `wpt_internal/enabledby-attribute/live-updates.html`
-- `wpt_internal/enabledby-attribute/user-input.html`
-- `wpt_internal/enabledby-attribute/edge-cases.html`
-- `wpt_internal/enabledby-attribute/events.html`
-- `wpt_internal/enabledby-attribute/rendering.html`
 - `wpt_internal/enabledby-attribute/trees.html`
-- `wpt_internal/enabledby-attribute/conditions.html`
-- `wpt_internal/enabledby-attribute/idl.html`
-- `wpt_internal/enabledby-attribute/accessibility.html`
+- `wpt_internal/enabledby-attribute/live-updates.html`
 - `wpt_internal/enabledby-attribute/focus.html`
+- `wpt_internal/enabledby-attribute/conditions.html`
+- `wpt_internal/enabledby-attribute/rendering.html`
+- `wpt_internal/enabledby-attribute/user-input.html`
+- `wpt_internal/enabledby-attribute/accessibility.html`
+- `wpt_internal/enabledby-attribute/idl.html`
+- `wpt_internal/enabledby-attribute/edge-cases.html`
 - `wpt_internal/enabledby-attribute/forms.html`
+- `wpt_internal/enabledby-attribute/events.html`
 
 </details>
 
@@ -47,7 +47,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 357 tests ran as expected, 5 didn't: 5 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

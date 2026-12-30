@@ -1,13 +1,15 @@
-From 17ead29f1ab1f64a13dcfc9b78870a35201d5c43 Mon Sep 17 00:00:00 2001
+From fd6210497a2f75b31bef4b6c9be46b98717d1304 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Wed, 16 Dec 2026 23:59:03 -0800
 Subject: [PATCH] [WPI] Click-to-load iframes: loading="interaction" and poster
 
-Adds loading="interaction" for iframes, which holds back the frame's
-navigation until the user clicks the iframe or presses Enter or Space on it,
-and passes the click's activation into the new document for the fullscreen
-feature when the allow attribute names it. Adds the poster IDL attribute,
-:waiting-for-interaction, ::poster-button parsing, the UA style rules, and
+Adds loading="interaction" for iframe, embed and object, which holds back what
+the element loads until the user clicks it or presses Enter or Space on it, and
+shows a facade until then: the poster image, the title and a play button. An
+iframe passes the click's activation into its new document, also in another
+process, for the fullscreen, payment and display-capture features when the
+allow attribute names them, and no other activation. Adds the poster IDL
+attribute, :waiting-for-interaction, ::poster-button, the UA style rules, and
 button semantics while waiting. Tests in wpt_internal/iframe-poster.
 
 Not upstreamed: an experiment published by Web Platform Incubator (WPI).
@@ -15,7 +17,21 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 Behind the IframePoster runtime feature, which Chromium's
 Experimental Web Platform features flag turns on.
 ---
+ .../browser/renderer_host/frame_tree_node.cc  |  16 +
+ .../browser/renderer_host/frame_tree_node.h   |  16 +
+ .../navigation_controller_impl.cc             |   1 +
+ .../renderer_host/navigation_entry_impl.cc    |   1 +
+ .../renderer_host/navigation_request.cc       |  21 +
+ content/browser/renderer_host/navigator.cc    |   9 +
+ .../renderer_host/render_frame_host_impl.cc   |  44 ++
+ .../renderer_host/render_frame_host_impl.h    |   9 +
+ content/renderer/render_frame_impl.cc         |   9 +
+ .../delegated_capability_request_token.cc     |   5 +
+ .../delegated_capability_request_token.h      |   6 +
  .../public/devtools_protocol/domains/DOM.pdl  |   1 +
+ .../blink/public/mojom/frame/frame.mojom      |   9 +
+ .../mojom/navigation/navigation_params.mojom  |  19 +
+ .../blink/public/web/web_navigation_params.h  |   8 +
  .../blink/renderer/core/css/css_selector.cc   |  19 +
  .../blink/renderer/core/css/css_selector.h    |   5 +
  .../renderer/core/css/css_test_helpers.cc     |   2 +
@@ -24,21 +40,24 @@ Experimental Web Platform features flag turns on.
  .../blink/renderer/core/css/rule_set.cc       |   2 +
  .../renderer/core/css/selector_checker.cc     |  13 +
  .../blink/renderer/core/dom/element.cc        |   1 +
+ .../renderer/core/frame/local_dom_window.cc   |  24 +
+ .../renderer/core/frame/local_dom_window.h    |   7 +
  .../blink/renderer/core/frame/local_frame.cc  |   5 +
+ .../blink/renderer/core/frame/remote_frame.cc |   8 +
  .../blink/renderer/core/html/build.gni        |   2 +
  .../renderer/core/html/html_embed_element.cc  |   6 +
  .../renderer/core/html/html_embed_element.idl |   5 +
  .../core/html/html_frame_element_base.cc      |  15 +
- .../core/html/html_frame_owner_element.cc     | 305 +++++++++++++
- .../core/html/html_frame_owner_element.h      | 108 +++++
+ .../core/html/html_frame_owner_element.cc     | 318 ++++++++++++++
+ .../core/html/html_frame_owner_element.h      |  98 +++++
  .../renderer/core/html/html_iframe_element.cc |  76 ++++
  .../renderer/core/html/html_iframe_element.h  |  16 +
  .../core/html/html_iframe_element.idl         |   9 +-
  .../renderer/core/html/html_object_element.cc |  20 +
  .../renderer/core/html/html_object_element.h  |  13 +-
  .../core/html/html_object_element.idl         |   5 +
- .../renderer/core/html/html_plugin_element.cc |  77 +++-
- .../renderer/core/html/html_plugin_element.h  |   9 +
+ .../renderer/core/html/html_plugin_element.cc |  91 +++-
+ .../renderer/core/html/html_plugin_element.h  |  14 +
  .../renderer/core/html/interaction_facade.cc  | 252 +++++++++++
  .../renderer/core/html/interaction_facade.h   |  66 +++
  .../blink/renderer/core/html/keywords.json5   |   3 +
@@ -53,10 +72,13 @@ Experimental Web Platform features flag turns on.
  .../renderer/core/layout/layout_object.h      |   5 +
  .../core/layout/replaced_layout_algorithm.cc  |  23 +
  .../core/layout/replaced_layout_algorithm.h   |   1 +
- .../renderer/core/loader/document_loader.cc   |  77 ++++
+ .../renderer/core/loader/document_loader.cc   |  33 ++
+ .../renderer/core/loader/document_loader.h    |   7 +
  .../renderer/core/page/focus_controller.cc    |  11 +
  .../blink/renderer/core/page/frame_tree.cc    |  58 +++
  .../core/style/computed_style_constants.h     |   3 +
+ .../core/testing/fake_local_frame_host.cc     |   5 +
+ .../core/testing/fake_local_frame_host.h      |   2 +
  .../modules/accessibility/ax_node_object.cc   |  48 ++
  .../modules/accessibility/ax_object.cc        |   6 +
  .../platform/runtime_enabled_features.json5   |   6 +
@@ -100,7 +122,7 @@ Experimental Web Platform features flag turns on.
  .../wpt_internal/iframe-poster/rendering.html | 235 ++++++++++
  .../iframe-poster/requests.https.html         | 251 +++++++++++
  .../iframe-poster/resources/frame.html        |  39 ++
- .../iframe-poster/resources/helpers.js        | 106 +++++
+ .../iframe-poster/resources/helpers.js        | 110 +++++
  .../iframe-poster/resources/poster.png        | Bin 0 -> 101 bytes
  .../iframe-poster/resources/sw/control.js     |  60 +++
  .../iframe-poster/resources/sw/host.html      |  14 +
@@ -109,7 +131,7 @@ Experimental Web Platform features flag turns on.
  .../iframe-poster/target-activation.html      | 102 +++++
  .../wpt_internal/iframe-poster/target.html    | 142 ++++++
  .../wpt_internal/iframe-poster/waiting.html   | 197 +++++++++
- 94 files changed, 5872 insertions(+), 3 deletions(-)
+ 114 files changed, 6080 insertions(+), 3 deletions(-)
  create mode 100644 third_party/blink/renderer/core/html/interaction_facade.cc
  create mode 100644 third_party/blink/renderer/core/html/interaction_facade.h
  create mode 100644 third_party/blink/renderer/core/layout/layout_interaction_facade.cc
@@ -164,6 +186,314 @@ Experimental Web Platform features flag turns on.
  create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/target.html
  create mode 100644 third_party/blink/web_tests/wpt_internal/iframe-poster/waiting.html
 
+diff --git a/content/browser/renderer_host/frame_tree_node.cc b/content/browser/renderer_host/frame_tree_node.cc
+index 3e6031d9bdcd4..1cd0dce74499b 100644
+--- a/content/browser/renderer_host/frame_tree_node.cc
++++ b/content/browser/renderer_host/frame_tree_node.cc
+@@ -455,6 +455,22 @@ void FrameTreeNode::SetFrameTree(FrameTree& frame_tree) {
+   }
+ }
+ 
++void FrameTreeNode::DidEndWaitForInteraction(
++    blink::mojom::PosterActivationPtr activation) {
++  ended_wait_for_interaction_ = true;
++  pending_poster_activation_ = std::move(activation);
++}
++
++bool FrameTreeNode::TakeEndedWaitForInteraction(
++    blink::mojom::PosterActivationPtr& activation) {
++  activation = std::move(pending_poster_activation_);
++  if (activation && base::TimeTicks::Now() - activation->activation_time >=
++                        blink::kActivationLifespan) {
++    activation = nullptr;
++  }
++  return std::exchange(ended_wait_for_interaction_, false);
++}
++
+ void FrameTreeNode::SetPendingFramePolicy(blink::FramePolicy frame_policy) {
+   // Inside of a fenced frame, the sandbox flags should not be able to change
+   // from its initial value. If the flags change, we have to assume the change
+diff --git a/content/browser/renderer_host/frame_tree_node.h b/content/browser/renderer_host/frame_tree_node.h
+index 68a85cdf1d9e9..8e75f071a6c7a 100644
+--- a/content/browser/renderer_host/frame_tree_node.h
++++ b/content/browser/renderer_host/frame_tree_node.h
+@@ -35,6 +35,7 @@
+ #include "third_party/blink/public/mojom/frame/frame_replication_state.mojom-forward.h"
+ #include "third_party/blink/public/mojom/frame/tree_scope_type.mojom.h"
+ #include "third_party/blink/public/mojom/frame/user_activation_update_types.mojom-forward.h"
++#include "third_party/blink/public/mojom/navigation/navigation_params.mojom.h"
+ #include "url/gurl.h"
+ #include "url/origin.h"
+ 
+@@ -276,6 +277,17 @@ class CONTENT_EXPORT FrameTreeNode : public RenderFrameHostOwner {
+   // effect.
+   void SetPendingFramePolicy(blink::FramePolicy frame_policy);
+ 
++  // WPI: called when this click-to-load frame stops waiting for interaction,
++  // with the activation for the first document created in it, or null.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  void DidEndWaitForInteraction(blink::mojom::PosterActivationPtr activation);
++  // Returns true, once, if this frame has stopped waiting for interaction since
++  // the last document was created in it. Then sets `activation` to the
++  // activation for the new document, or to null if there is none or it has
++  // expired.
++  bool TakeEndedWaitForInteraction(
++      blink::mojom::PosterActivationPtr& activation);
++
+   // Returns the currently active frame policy for this frame, including the
+   // sandbox flags which were present at the time the document was loaded, and
+   // the permissions policy container policy, which is set by the iframe's
+@@ -803,6 +815,10 @@ class CONTENT_EXPORT FrameTreeNode : public RenderFrameHostOwner {
+   // side won't have it saved and can't pass it to new RenderFrameHost.
+   blink::FramePolicy pending_frame_policy_;
+ 
++  // WPI: see DidEndWaitForInteraction().
++  bool ended_wait_for_interaction_ = false;
++  blink::mojom::PosterActivationPtr pending_poster_activation_;
++
+   // Whether the frame was created by javascript.  This is useful to prune
+   // history entries when the frame is removed (because frames created by
+   // scripts are never recreated with the same unique name - see
+diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
+index 3ece5e9e17b58..48bd2b6f3ea81 100644
+--- a/content/browser/renderer_host/navigation_controller_impl.cc
++++ b/content/browser/renderer_host/navigation_controller_impl.cc
+@@ -5055,6 +5055,7 @@ NavigationControllerImpl::CreateNavigationRequestFromLoadParams(
+           std::vector<network::mojom::WebClientHintsType>(),
+           /*is_cross_site_cross_browsing_context_group=*/false,
+           /*should_have_sticky_user_activation=*/false,
++          /*poster_activation=*/nullptr,
+           /*old_page_info=*/nullptr,
+           /*http_response_code=*/-1,
+           blink::mojom::NavigationApiHistoryEntryArrays::New(),
+diff --git a/content/browser/renderer_host/navigation_entry_impl.cc b/content/browser/renderer_host/navigation_entry_impl.cc
+index ddfe3a605f696..520538e1100ff 100644
+--- a/content/browser/renderer_host/navigation_entry_impl.cc
++++ b/content/browser/renderer_host/navigation_entry_impl.cc
+@@ -1083,6 +1083,7 @@ NavigationEntryImpl::ConstructCommitNavigationParams(
+               network::mojom::WebClientHintsType>() /* enabled_client_hints */,
+           false /* is_cross_site_cross_browsing_context_group */,
+           false /* should_have_sticky_user_activation */,
++          nullptr /* poster_activation */,
+           nullptr /* old_page_info */, -1 /* http_response_code */,
+           blink::mojom::NavigationApiHistoryEntryArrays::New(),
+           /*early_hints_preloaded_resources=*/
+diff --git a/content/browser/renderer_host/navigation_request.cc b/content/browser/renderer_host/navigation_request.cc
+index 10cb6f1c0cd6c..21dc8bcda6ff3 100644
+--- a/content/browser/renderer_host/navigation_request.cc
++++ b/content/browser/renderer_host/navigation_request.cc
+@@ -1425,6 +1425,7 @@ std::unique_ptr<NavigationRequest> NavigationRequest::CreateRendererInitiated(
+           std::vector<network::mojom::WebClientHintsType>(),
+           /*is_cross_site_cross_browsing_context_group=*/false,
+           /*should_have_sticky_user_activation=*/false,
++          /*poster_activation=*/nullptr,
+           /*old_page_info=*/nullptr, /*http_response_code=*/-1,
+           blink::mojom::NavigationApiHistoryEntryArrays::New(),
+           /*early_hints_preloaded_resources=*/
+@@ -1595,6 +1596,7 @@ NavigationRequest::CreateForSynchronousRendererCommit(
+           std::vector<network::mojom::WebClientHintsType>(),
+           /*is_cross_site_cross_browsing_context_group=*/false,
+           /*should_have_sticky_user_activation=*/false,
++          /*poster_activation=*/nullptr,
+           /*old_page_info=*/nullptr, http_response_code,
+           blink::mojom::NavigationApiHistoryEntryArrays::New(),
+           /*early_hints_preloaded_resources=*/
+@@ -7307,6 +7309,14 @@ void NavigationRequest::CommitErrorPage(
+     CHECK_NE(ComputeErrorPageProcess(), ErrorPageProcess::kCurrentProcess);
+   }
+ 
++  // WPI: only the first document created in a click-to-load iframe gets the
++  // activation of the user's click. This error page is that document, and has
++  // no use for it.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  frame_tree_node_->TakeEndedWaitForInteraction(
++      commit_params_->poster_activation);
++  commit_params_->poster_activation = nullptr;
++
+   // Use a separate cache shard, and no cookies, for error pages.
+   isolation_info_for_subresources_ =
+       net::IsolationInfo::CreateTransient(/*nonce=*/std::nullopt);
+@@ -7533,7 +7543,18 @@ void NavigationRequest::CommitNavigation() {
+   //   the preservation of sticky activation to include same-origin navigations
+   //   to ease multi-page app development which currently face problem with, for
+   //   example, virtual keyboards.  See https://crbug.com/433729626.
++  //
++  // WPI: the first document created in a click-to-load iframe starts without
++  // the activation that the iframe's initial about:blank document may have from
++  // the page's (a click activates every same-origin frame). It gets only the
++  // activation for the features that the iframe's allow attribute names.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  // A same-document navigation creates no document, so it leaves both alone.
++  const bool ended_wait_for_interaction =
++      !IsSameDocument() && frame_tree_node_->TakeEndedWaitForInteraction(
++                               commit_params_->poster_activation);
+   commit_params_->should_have_sticky_user_activation =
++      !ended_wait_for_interaction &&
+       old_frame_host->HasStickyUserActivation() &&
+       ((!frame_tree_node_->IsMainFrame() &&
+         net::SchemefulSite::IsSameSite(old_frame_host->GetLastCommittedOrigin(),
+diff --git a/content/browser/renderer_host/navigator.cc b/content/browser/renderer_host/navigator.cc
+index f653be6dae7bb..b62fefe3082cd 100644
+--- a/content/browser/renderer_host/navigator.cc
++++ b/content/browser/renderer_host/navigator.cc
+@@ -626,6 +626,15 @@ void Navigator::DidNavigate(
+           blink::mojom::UserActivationUpdateType::kNotifyActivationStickyOnly,
+           blink::mojom::UserActivationNotificationType::kNone);
+     }
++
++    // WPI: the first document created in a click-to-load iframe gets the user's
++    // activation for the features that the iframe's allow attribute names. This
++    // mirrors DocumentLoader::CommitNavigation() too.
++    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++    if (const auto& activation =
++            navigation_request->commit_params().poster_activation) {
++      render_frame_host->ActivatePosterActivation(*activation);
++    }
+   }
+ 
+   // Save the new page's origin and other properties, and replicate them to
+diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
+index df221e74d8025..9f470d2ad7143 100644
+--- a/content/browser/renderer_host/render_frame_host_impl.cc
++++ b/content/browser/renderer_host/render_frame_host_impl.cc
+@@ -10796,6 +10796,38 @@ void RenderFrameHostImpl::DidChangeFramePolicy(
+   }
+ }
+ 
++void RenderFrameHostImpl::DidEndWaitForInteraction(
++    const blink::FrameToken& child_frame_token,
++    blink::mojom::PosterActivationPtr activation) {
++  FrameTreeNode* child = FindAndVerifyChild(
++      child_frame_token, bad_message::RFH_DID_CHANGE_IFRAME_ATTRIBUTE);
++  if (!child) {
++    return;
++  }
++
++  if (activation) {
++    // Only what a frame could also delegate with postMessage(), and never
++    // popups.
++    for (blink::mojom::DelegatedCapability capability :
++         activation->capabilities) {
++      if (capability != blink::mojom::DelegatedCapability::kFullscreenRequest &&
++          capability != blink::mojom::DelegatedCapability::kPaymentRequest &&
++          capability !=
++              blink::mojom::DelegatedCapability::kDisplayCaptureRequest) {
++        mojo::ReportBadMessage(
++            "Capability cannot be passed to a click-to-load frame.");
++        return;
++      }
++    }
++    // The renderer can't make the activation last longer than one that starts
++    // now.
++    activation->activation_time =
++        std::min(activation->activation_time, base::TimeTicks::Now());
++  }
++
++  child->DidEndWaitForInteraction(std::move(activation));
++}
++
+ void RenderFrameHostImpl::CapturePaintPreviewOfSubframe(
+     const gfx::Rect& clip_rect,
+     const base::UnguessableToken& guid) {
+@@ -11885,6 +11917,18 @@ void RenderFrameHostImpl::ReceivedDelegatedCapability(
+   }
+ }
+ 
++void RenderFrameHostImpl::ActivatePosterActivation(
++    const blink::mojom::PosterActivation& activation) {
++  // As in ReceivedDelegatedCapability(), only capabilities that are checked in
++  // the browser process are activated here.
++  if (std::ranges::contains(
++          activation.capabilities,
++          blink::mojom::DelegatedCapability::kFullscreenRequest)) {
++    fullscreen_request_token_.ActivateUntil(activation.activation_time +
++                                            blink::kActivationLifespan);
++  }
++}
++
+ void RenderFrameHostImpl::AllowPopupThroughCapabilityDelegation() {
+   if (lifecycle_state() != LifecycleStateImpl::kActive) {
+     return;
+diff --git a/content/browser/renderer_host/render_frame_host_impl.h b/content/browser/renderer_host/render_frame_host_impl.h
+index ac37821f1f0e7..0ad30d5ca128e 100644
+--- a/content/browser/renderer_host/render_frame_host_impl.h
++++ b/content/browser/renderer_host/render_frame_host_impl.h
+@@ -1909,6 +1909,12 @@ class CONTENT_EXPORT RenderFrameHostImpl
+   // Returns the last committed ServiceWorkerClient of this frame.
+   base::WeakPtr<ServiceWorkerClient> GetLastCommittedServiceWorkerClient();
+ 
++  // WPI: activates the capabilities that the document this frame has just
++  // committed gets from the click that loaded a click-to-load iframe.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  void ActivatePosterActivation(
++      const blink::mojom::PosterActivation& activation);
++
+   // Activates the transient popup delegation token when a Service Worker
+   // delegates the popup capability to this window client.
+   void AllowPopupThroughCapabilityDelegation();
+@@ -2554,6 +2560,9 @@ class CONTENT_EXPORT RenderFrameHostImpl
+       blink::mojom::IframeAttributesPtr attributes) override;
+   void DidChangeFramePolicy(const blink::FrameToken& child_frame_token,
+                             const blink::FramePolicy& frame_policy) override;
++  void DidEndWaitForInteraction(
++      const blink::FrameToken& child_frame_token,
++      blink::mojom::PosterActivationPtr activation) override;
+   void CapturePaintPreviewOfSubframe(
+       const gfx::Rect& clip_rect,
+       const base::UnguessableToken& guid) override;
+diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
+index eda6b574a7168..01768aab438f2 100644
+--- a/content/renderer/render_frame_impl.cc
++++ b/content/renderer/render_frame_impl.cc
+@@ -938,6 +938,15 @@ void FillMiscNavigationParams(
+   navigation_params->should_have_sticky_user_activation =
+       commit_params.should_have_sticky_user_activation;
+ 
++  // WPI:
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  if (commit_params.poster_activation) {
++    navigation_params->poster_activation_time =
++        commit_params.poster_activation->activation_time;
++    navigation_params->poster_activation_capabilities =
++        commit_params.poster_activation->capabilities;
++  }
++
+   navigation_params->script_injection_policy =
+       commit_params.script_injection_policy;
+ 
+diff --git a/third_party/blink/common/frame/delegated_capability_request_token.cc b/third_party/blink/common/frame/delegated_capability_request_token.cc
+index 6050285f15970..ba61b016ee3b3 100644
+--- a/third_party/blink/common/frame/delegated_capability_request_token.cc
++++ b/third_party/blink/common/frame/delegated_capability_request_token.cc
+@@ -12,6 +12,11 @@ void DelegatedCapabilityRequestToken::Activate() {
+   transient_state_expiry_time_ = base::TimeTicks::Now() + kActivationLifespan;
+ }
+ 
++void DelegatedCapabilityRequestToken::ActivateUntil(
++    base::TimeTicks expiry_time) {
++  transient_state_expiry_time_ = expiry_time;
++}
++
+ bool DelegatedCapabilityRequestToken::IsActive() const {
+   return base::TimeTicks::Now() <= transient_state_expiry_time_;
+ }
+diff --git a/third_party/blink/public/common/frame/delegated_capability_request_token.h b/third_party/blink/public/common/frame/delegated_capability_request_token.h
+index c01bf6b0e1601..de3e203788098 100644
+--- a/third_party/blink/public/common/frame/delegated_capability_request_token.h
++++ b/third_party/blink/public/common/frame/delegated_capability_request_token.h
+@@ -33,6 +33,12 @@ class BLINK_COMMON_EXPORT DelegatedCapabilityRequestToken {
+   // Activate the transient state.
+   void Activate();
+ 
++  // WPI: activates the transient state until `expiry_time`, for a click-to-load
++  // iframe, whose activation lasts for the transient activation duration of the
++  // user's click.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  void ActivateUntil(base::TimeTicks expiry_time);
++
+   // Returns the transient state; |true| if this object was recently activated.
+   bool IsActive() const;
+ 
 diff --git a/third_party/blink/public/devtools_protocol/domains/DOM.pdl b/third_party/blink/public/devtools_protocol/domains/DOM.pdl
 index f96796d77438c..42b6882f92d01 100644
 --- a/third_party/blink/public/devtools_protocol/domains/DOM.pdl
@@ -176,6 +506,96 @@ index f96796d77438c..42b6882f92d01 100644
        overscroll-area-parent
        skeleton
  
+diff --git a/third_party/blink/public/mojom/frame/frame.mojom b/third_party/blink/public/mojom/frame/frame.mojom
+index acb61014f755c..91ad2130f0456 100644
+--- a/third_party/blink/public/mojom/frame/frame.mojom
++++ b/third_party/blink/public/mojom/frame/frame.mojom
+@@ -681,6 +681,15 @@ interface LocalFrameHost {
+   DidChangeIframeAttributes(
+       blink.mojom.FrameToken child_frame_token, IframeAttributes attributes);
+ 
++  // WPI: notifies the browser that a subframe of this frame that waited for
++  // interaction (loading="interaction") stopped waiting. Sent before the
++  // navigation that ends the wait. The next document created in the subframe
++  // doesn't keep any user activation that the subframe has from before, and
++  // gets `activation` instead, if it isn't null.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  DidEndWaitForInteraction(blink.mojom.FrameToken child_frame_token,
++                           PosterActivation? activation);
++
+   // Sent by the renderer to request a paint preview of a subframe. |clip_rect|
+   // is the size of the frame in it's parent. |guid| is an an identifier for
+   // all the capture work (regardless of the process captures are happening in)
+diff --git a/third_party/blink/public/mojom/navigation/navigation_params.mojom b/third_party/blink/public/mojom/navigation/navigation_params.mojom
+index 6698d36ba22d9..540a18402ef4c 100644
+--- a/third_party/blink/public/mojom/navigation/navigation_params.mojom
++++ b/third_party/blink/public/mojom/navigation/navigation_params.mojom
+@@ -28,6 +28,7 @@ import "third_party/blink/public/mojom/frame/view_transition_state.mojom";
+ import "third_party/blink/public/mojom/lcp_critical_path_predictor/lcp_critical_path_predictor.mojom";
+ import "third_party/blink/public/mojom/loader/mixed_content.mojom";
+ import "third_party/blink/public/mojom/loader/referrer.mojom";
++import "third_party/blink/public/mojom/messaging/delegated_capability.mojom";
+ import "third_party/blink/public/mojom/messaging/task_attribution_id.mojom";
+ import "third_party/blink/public/mojom/navigation/navigation_api_history_entry_arrays.mojom";
+ import "third_party/blink/public/mojom/navigation/navigation_type_for_navigation_api.mojom";
+@@ -407,6 +408,19 @@ enum ScriptInjectionPolicy {
+   kNavigationProtection,
+ };
+ 
++// WPI: the part of a user's activation that a click-to-load iframe passes to
++// the first document created in it.
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++struct PosterActivation {
++  // When the user activated the iframe. The document can use the activation
++  // only within the transient activation duration of this time.
++  mojo_base.mojom.TimeTicks activation_time;
++
++  // What the document can use the activation for: the features that the
++  // iframe's allow attribute names, for those that have a capability.
++  array<DelegatedCapability> capabilities;
++};
++
+ // Used by commit IPC messages. Holds the parameters needed by the renderer to
+ // commit a navigation besides those in CommonNavigationParams.
+ struct CommitNavigationParams {
+@@ -583,6 +597,11 @@ struct CommitNavigationParams {
+   // the previously committed document did, and the navigation was same-site.
+   bool should_have_sticky_user_activation = false;
+ 
++  // WPI: the activation of the click that ended a click-to-load iframe's wait,
++  // for the first document created in the iframe. Null if there is none.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  PosterActivation? poster_activation;
++
+   // Should only be set to a valid value for main-frame same-site navigations
+   // where we did a proactive BrowsingInstance swap and we're reusing the old
+   // page's process.
+diff --git a/third_party/blink/public/web/web_navigation_params.h b/third_party/blink/public/web/web_navigation_params.h
+index 44cd2c10f0d64..bc9aef10a947b 100644
+--- a/third_party/blink/public/web/web_navigation_params.h
++++ b/third_party/blink/public/web/web_navigation_params.h
+@@ -31,6 +31,7 @@
+ #include "third_party/blink/public/mojom/frame/policy_container.mojom-forward.h"
+ #include "third_party/blink/public/mojom/frame/remote_frame.mojom-forward.h"
+ #include "third_party/blink/public/mojom/frame/triggering_event_info.mojom-shared.h"
++#include "third_party/blink/public/mojom/messaging/delegated_capability.mojom-shared.h"
+ #include "third_party/blink/public/mojom/navigation/navigation_params.mojom-shared.h"
+ #include "third_party/blink/public/mojom/navigation/renderer_content_settings.mojom.h"
+ #include "third_party/blink/public/mojom/runtime_feature_state/runtime_feature.mojom-shared.h"
+@@ -528,6 +529,13 @@ struct BLINK_EXPORT WebNavigationParams {
+   // the previously committed document did, and the navigation was same-site.
+   bool should_have_sticky_user_activation = false;
+ 
++  // WPI: the activation that the first document created in a click-to-load
++  // iframe gets from the click that loaded it: when the click was, and what it
++  // can be used for. Empty if there is none.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  base::TimeTicks poster_activation_time;
++  std::vector<mojom::DelegatedCapability> poster_activation_capabilities;
++
+   // Blink's copy of the policy container containing security policies to be
+   // enforced on the document created by this navigation.
+   std::unique_ptr<WebPolicyContainer> policy_container;
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
 index 79f07052f9900..8886d514368aa 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
@@ -422,6 +842,59 @@ index 31202e2644b58..87112836a0b29 100644
             type == CSSSelector::kPseudoSelectListbox ||
             id == shadow_element_names::kPickerSelect)
          << "type: " << type << ", id: " << id;
+diff --git a/third_party/blink/renderer/core/frame/local_dom_window.cc b/third_party/blink/renderer/core/frame/local_dom_window.cc
+index 3d6d0763e525e..663d93af5d1e2 100644
+--- a/third_party/blink/renderer/core/frame/local_dom_window.cc
++++ b/third_party/blink/renderer/core/frame/local_dom_window.cc
+@@ -1492,6 +1492,30 @@ void LocalDOMWindow::ActivateDelegatedCapability(
+   }
+ }
+ 
++void LocalDOMWindow::ActivatePosterActivation(
++    const Vector<mojom::blink::DelegatedCapability>& capabilities,
++    base::TimeTicks expiry_time) {
++  for (mojom::blink::DelegatedCapability capability : capabilities) {
++    switch (capability) {
++      case mojom::blink::DelegatedCapability::kPaymentRequest:
++        payment_request_token_.ActivateUntil(expiry_time);
++        break;
++      case mojom::blink::DelegatedCapability::kFullscreenRequest:
++        fullscreen_request_token_.ActivateUntil(expiry_time);
++        break;
++      case mojom::blink::DelegatedCapability::kDisplayCaptureRequest:
++        if (RuntimeEnabledFeatures::
++                CapabilityDelegationDisplayCaptureRequestEnabled(this)) {
++          display_capture_request_token_.ActivateUntil(expiry_time);
++        }
++        break;
++      default:
++        // The browser process passes nothing else.
++        break;
++    }
++  }
++}
++
+ DomSelection* LocalDOMWindow::getSelection() {
+   if (!IsCurrentlyDisplayedInFrame()) {
+     return nullptr;
+diff --git a/third_party/blink/renderer/core/frame/local_dom_window.h b/third_party/blink/renderer/core/frame/local_dom_window.h
+index 4c5eceac60be1..0c87f35a38b4b 100644
+--- a/third_party/blink/renderer/core/frame/local_dom_window.h
++++ b/third_party/blink/renderer/core/frame/local_dom_window.h
+@@ -461,6 +461,13 @@ class CORE_EXPORT LocalDOMWindow final : public DOMWindow,
+   void ActivateDelegatedCapability(
+       mojom::blink::DelegatedCapability delegated_capability);
+ 
++  // WPI: activates the capability tokens for `capabilities` until
++  // `expiry_time`, for the first document created in a click-to-load iframe.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  void ActivatePosterActivation(
++      const Vector<mojom::blink::DelegatedCapability>& capabilities,
++      base::TimeTicks expiry_time);
++
+   // Events
+   // EventTarget API
+   void RemoveAllEventListeners() override;
 diff --git a/third_party/blink/renderer/core/frame/local_frame.cc b/third_party/blink/renderer/core/frame/local_frame.cc
 index 56cb9f52988cb..21448fe61aadb 100644
 --- a/third_party/blink/renderer/core/frame/local_frame.cc
@@ -438,6 +911,25 @@ index 56cb9f52988cb..21448fe61aadb 100644
    }
  
    if (!navigation_rate_limiter().CanProceed()) {
+diff --git a/third_party/blink/renderer/core/frame/remote_frame.cc b/third_party/blink/renderer/core/frame/remote_frame.cc
+index 17ad89db55329..03bd64c6b6bba 100644
+--- a/third_party/blink/renderer/core/frame/remote_frame.cc
++++ b/third_party/blink/renderer/core/frame/remote_frame.cc
+@@ -215,6 +215,14 @@ void RemoteFrame::Navigate(FrameLoadRequest& frame_request,
+   // (so window->GetFrame() is null). This can happen for a form submission, if
+   // the frame containing the form has been deleted in between.
+ 
++  // WPI: a navigation by name or through location ends the wait of a
++  // click-to-load iframe whose frame is in another process, as in
++  // LocalFrame::Navigate().
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame
++  if (HTMLFrameOwnerElement* element = DeprecatedLocalOwner()) {
++    element->EndWaitForInteractionForNavigation(frame_request);
++  }
++
+   if (!frame_request.CanDisplay(url)) {
+     window->AddConsoleMessage(MakeGarbageCollected<ConsoleMessage>(
+         mojom::blink::ConsoleMessageSource::kSecurity,
 diff --git a/third_party/blink/renderer/core/html/build.gni b/third_party/blink/renderer/core/html/build.gni
 index 4f06276fb30f3..9dc1763206691 100644
 --- a/third_party/blink/renderer/core/html/build.gni
@@ -532,18 +1024,22 @@ index 227efa300602c..bbb3391689dc3 100644
  }
  
 diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.cc b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
-index 21b9b891f94c9..785385c63ca90 100644
+index 21b9b891f94c9..3f56fe7c965db 100644
 --- a/third_party/blink/renderer/core/html/html_frame_owner_element.cc
 +++ b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
-@@ -41,6 +41,7 @@
+@@ -39,8 +39,11 @@
+ #include "third_party/blink/public/mojom/frame/deferred_fetch_policy.mojom-blink.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
  #include "third_party/blink/public/mojom/frame/frame_owner_properties.mojom-blink.h"
++#include "third_party/blink/public/mojom/messaging/delegated_capability.mojom-blink.h"
++#include "third_party/blink/public/mojom/navigation/navigation_params.mojom-blink.h"
  #include "third_party/blink/public/mojom/timing/resource_timing.mojom-blink.h"
  #include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
 +#include "third_party/blink/renderer/core/css/css_selector.h"
  #include "third_party/blink/renderer/core/css/style_change_reason.h"
  #include "third_party/blink/renderer/core/css/style_engine.h"
  #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
-@@ -61,10 +62,13 @@
+@@ -61,10 +64,13 @@
  #include "third_party/blink/renderer/core/frame/settings.h"
  #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
  #include "third_party/blink/renderer/core/html/fenced_frame/html_fenced_frame_element.h"
@@ -557,7 +1053,7 @@ index 21b9b891f94c9..785385c63ca90 100644
  #include "third_party/blink/renderer/core/loader/document_loader.h"
  #include "third_party/blink/renderer/core/loader/frame_load_request.h"
  #include "third_party/blink/renderer/core/loader/frame_loader.h"
-@@ -182,6 +186,19 @@ bool SubframeLoadingDisabler::IsSubtreeDisabled(const Node& root) {
+@@ -182,6 +188,19 @@ bool SubframeLoadingDisabler::IsSubtreeDisabled(const Node& root) {
    return false;
  }
  
@@ -577,7 +1073,7 @@ index 21b9b891f94c9..785385c63ca90 100644
  HTMLFrameOwnerElement::HTMLFrameOwnerElement(const QualifiedName& tag_name,
                                               Document& document)
      : HTMLElement(tag_name, document),
-@@ -283,6 +300,14 @@ void HTMLFrameOwnerElement::RemovedFrom(ContainerNode& insertion_point) {
+@@ -283,6 +302,13 @@ void HTMLFrameOwnerElement::RemovedFrom(ContainerNode& insertion_point) {
           node = node->ParentOrShadowHostNode()) {
        node->DecrementConnectedSubframeCount();
      }
@@ -588,24 +1084,10 @@ index 21b9b891f94c9..785385c63ca90 100644
 +    StopWaitingForInteraction();
 +    interacted_ = false;
 +    activated_origin_ = nullptr;
-+    pending_activation_.reset();
    }
  
    HTMLElement::RemovedFrom(insertion_point);
-@@ -340,6 +365,12 @@ void HTMLFrameOwnerElement::SetContentFrame(Frame& frame) {
- 
-   content_frame_ = &frame;
- 
-+  // WPI: the navigation that a click loaded went to another
-+  // process, so no document here gets its activation.
-+  if (frame.IsRemoteFrame()) {
-+    pending_activation_.reset();
-+  }
-+
-   // Invalidate compositing inputs, because a remote frame child can cause the
-   // owner to become composited.
-   if (auto* box = GetLayoutBox()) {
-@@ -367,6 +398,10 @@ void HTMLFrameOwnerElement::ClearContentFrame() {
+@@ -367,6 +393,10 @@ void HTMLFrameOwnerElement::ClearContentFrame() {
    // TODO(dcheng): Change this back to a DCHECK asserting that no lazy load is
    // in progress once https://crbug.com/773683 is fixed.
    CancelPendingLazyLoad();
@@ -616,21 +1098,19 @@ index 21b9b891f94c9..785385c63ca90 100644
  
    DCHECK_EQ(content_frame_->Owner(), this);
    RendererResourceCoordinator::Get()->OnBeforeContentFrameDetached(
-@@ -384,6 +419,13 @@ void HTMLFrameOwnerElement::DisconnectContentFrame() {
+@@ -384,6 +414,11 @@ void HTMLFrameOwnerElement::DisconnectContentFrame() {
      return;
  
    CancelPendingLazyLoad();
-+  // WPI: the frame goes away, with its held-back navigation and
-+  // any activation waiting for a commit. (An embed or object that waits has
-+  // no frame, so this doesn't end its wait.)
++  // WPI: the frame goes away, with its held-back navigation. (An embed or
++  // object that waits has no frame, so this doesn't end its wait.)
 +  if (!IsPlugin()) {
 +    StopWaitingForInteraction();
 +  }
-+  pending_activation_.reset();
  
    // Removing a subframe that was still loading can impact the result of
    // AllDescendantsAreComplete that is consulted by Document::ShouldComplete.
-@@ -650,6 +692,13 @@ Document* HTMLFrameOwnerElement::getSVGDocument() const {
+@@ -650,6 +685,13 @@ Document* HTMLFrameOwnerElement::getSVGDocument() const {
  
  void HTMLFrameOwnerElement::SetEmbeddedContentView(
      EmbeddedContentView* embedded_content_view) {
@@ -644,7 +1124,7 @@ index 21b9b891f94c9..785385c63ca90 100644
    SetEmbeddedContentViewInternal(embedded_content_view,
                                   /*defer_display_none_notification=*/false);
  }
-@@ -837,6 +886,12 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(
+@@ -837,6 +879,12 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(
      if (replace_current_item)
        frame_load_type = WebFrameLoadType::kReplaceCurrentItem;
  
@@ -657,7 +1137,7 @@ index 21b9b891f94c9..785385c63ca90 100644
      // Check if the existing frame is eligible to be lazy-loaded. This method
      // should be called before starting the navigation.
      if (LazyLoadIfPossible(url, request, frame_load_type)) {
-@@ -883,6 +938,12 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(
+@@ -883,6 +931,12 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(
    if (IsPlugin())
      request.SetSkipServiceWorker(true);
  
@@ -670,7 +1150,7 @@ index 21b9b891f94c9..785385c63ca90 100644
    // Check if the newly created child frame is eligible to be lazy-loaded.
    // This method should be called before starting the navigation.
    if (!lazy_load_frame_observer_ &&
-@@ -909,6 +970,235 @@ void HTMLFrameOwnerElement::CancelPendingLazyLoad() {
+@@ -909,6 +963,256 @@ void HTMLFrameOwnerElement::CancelPendingLazyLoad() {
    lazy_load_frame_observer_->CancelPendingLazyLoad();
  }
  
@@ -757,7 +1237,8 @@ index 21b9b891f94c9..785385c63ca90 100644
 +}
 +
 +// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#load-an-iframe-waiting-for-interaction
-+bool HTMLFrameOwnerElement::LoadIfWaitingForInteraction() {
++bool HTMLFrameOwnerElement::LoadIfWaitingForInteraction(
++    const LocalDOMWindow* activating_window) {
 +  if (!waiting_for_interaction_) {
 +    return false;
 +  }
@@ -765,6 +1246,7 @@ index 21b9b891f94c9..785385c63ca90 100644
 +  interacted_ = true;
 +  activated_origin_ = InteractionResourceOrigin();
 +  WaitingForInteractionChanged();
++  NotifyWaitForInteractionEnded(activating_window);
 +  RunInteractionResumptionSteps();
 +  return true;
 +}
@@ -774,7 +1256,6 @@ index 21b9b891f94c9..785385c63ca90 100644
 +      std::move(interaction_request_info_);
 +  Frame* frame = ContentFrame();
 +  if (!info || !frame) {
-+    pending_activation_.reset();
 +    return;
 +  }
 +
@@ -784,7 +1265,6 @@ index 21b9b891f94c9..785385c63ca90 100644
 +                             "lazy") &&
 +      LazyLoadIfPossible(info->resource_request.Url(), info->resource_request,
 +                         info->frame_load_type)) {
-+    pending_activation_.reset();
 +    return;
 +  }
 +
@@ -794,13 +1274,6 @@ index 21b9b891f94c9..785385c63ca90 100644
 +  frame_load_request.SetClientNavigationReason(
 +      ClientNavigationReason::kFrameNavigation);
 +  frame->Navigate(frame_load_request, info->frame_load_type);
-+  // A navigation that was blocked, or that didn't start a load in this frame,
-+  // commits nothing that should get the activation.
-+  auto* local_frame = DynamicTo<LocalFrame>(ContentFrame());
-+  if (!local_frame || local_frame != frame ||
-+      !local_frame->Loader().HasProvisionalNavigation()) {
-+    pending_activation_.reset();
-+  }
 +}
 +
 +// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation
@@ -811,31 +1284,59 @@ index 21b9b891f94c9..785385c63ca90 100644
 +  if (event.type() == event_type_names::kClick) {
 +    // A click that a listener canceled doesn't get here, so the element keeps
 +    // waiting. Only a trusted click passes the page's activation on.
-+    pending_activation_.reset();
-+    if (event.isTrusted()) {
-+      SetPendingInteractionActivation(GetDocument().domWindow());
-+    }
 +    event.SetDefaultHandled();
-+    LoadIfWaitingForInteraction();
++    LoadIfWaitingForInteraction(event.isTrusted() ? GetDocument().domWindow()
++                                                  : nullptr);
 +    return true;
 +  }
 +  // Enter and Space fire a click, as on a button.
 +  return HandleKeyboardActivation(event);
 +}
 +
-+void HTMLFrameOwnerElement::SetPendingInteractionActivation(
++// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++void HTMLFrameOwnerElement::NotifyWaitForInteractionEnded(
 +    const LocalDOMWindow* window) {
-+  if (!window || !LocalFrame::HasTransientUserActivation(window->GetFrame())) {
++  // An embed or object has no content frame yet, so no frame that an earlier
++  // click could have activated. It has no named features either.
++  if (!ContentFrame() || !GetDocument().GetFrame()) {
 +    return;
 +  }
-+  Vector<network::mojom::PermissionsPolicyFeature> features = NamedFeatures();
-+  if (features.empty()) {
-+    return;
++  // The browser process passes the activation on, since the document may be
++  // created in another process.
++  mojom::blink::PosterActivationPtr activation;
++  if (window && LocalFrame::HasTransientUserActivation(window->GetFrame())) {
++    Vector<mojom::blink::DelegatedCapability> capabilities;
++    for (network::mojom::PermissionsPolicyFeature feature : NamedFeatures()) {
++      switch (feature) {
++        case network::mojom::PermissionsPolicyFeature::kFullscreen:
++          capabilities.push_back(
++              mojom::blink::DelegatedCapability::kFullscreenRequest);
++          break;
++        case network::mojom::PermissionsPolicyFeature::kPayment:
++          capabilities.push_back(
++              mojom::blink::DelegatedCapability::kPaymentRequest);
++          break;
++        case network::mojom::PermissionsPolicyFeature::kDisplayCapture:
++          capabilities.push_back(
++              mojom::blink::DelegatedCapability::kDisplayCaptureRequest);
++          break;
++        default:
++          // TODO: arronei: other policy-controlled features that need
++          // activation have no capability. Autoplay needs none: with
++          // allow="autoplay" the frame may play because the page has sticky
++          // activation after the click (AutoplayPolicy).
++          break;
++      }
++    }
++    if (!capabilities.empty()) {
++      // TODO: arronei: the spec uses the window's last activation timestamp;
++      // the activation has only just happened, so this uses the current time.
++      activation = mojom::blink::PosterActivation::New(base::TimeTicks::Now(),
++                                                       std::move(capabilities));
++    }
 +  }
-+  // TODO: arronei: the spec stores the window's last activation timestamp;
-+  // the activation has only just happened, so this uses the current time.
-+  pending_activation_ = PendingInteractionActivation{base::TimeTicks::Now(),
-+                                                     std::move(features)};
++  GetDocument().GetFrame()->GetLocalFrameHostRemote().DidEndWaitForInteraction(
++      ContentFrame()->GetFrameToken(), std::move(activation));
 +}
 +
 +// https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame
@@ -848,13 +1349,13 @@ index 21b9b891f94c9..785385c63ca90 100644
 +  waiting_for_interaction_ = false;
 +  interacted_ = true;
 +  activated_origin_ = SecurityOrigin::Create(request.GetResourceRequest().Url());
-+  pending_activation_.reset();
 +  // A link the user activated or a form the user submitted passes the user's
 +  // activation on; window.open(), location and script-fired clicks don't.
-+  if (request.GetTriggeringEventInfo() ==
-+      mojom::blink::TriggeringEventInfo::kFromTrustedEvent) {
-+    SetPendingInteractionActivation(request.GetOriginWindow());
-+  }
++  NotifyWaitForInteractionEnded(
++      request.GetTriggeringEventInfo() ==
++              mojom::blink::TriggeringEventInfo::kFromTrustedEvent
++          ? request.GetOriginWindow()
++          : nullptr);
 +  WaitingForInteractionChanged();
 +}
 +
@@ -906,7 +1407,7 @@ index 21b9b891f94c9..785385c63ca90 100644
  bool HTMLFrameOwnerElement::ShouldLazyLoadChildren() const {
    return should_lazy_load_children_;
  }
-@@ -942,6 +1232,14 @@ void HTMLFrameOwnerElement::UpdateThrottlingStatusAfterMove() {
+@@ -942,6 +1246,13 @@ void HTMLFrameOwnerElement::UpdateThrottlingStatusAfterMove() {
  void HTMLFrameOwnerElement::ParseAttribute(
      const AttributeModificationParams& params) {
    if (params.name == html_names::kLoadingAttr) {
@@ -915,13 +1416,12 @@ index 21b9b891f94c9..785385c63ca90 100644
 +    // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#changing-the-loading-attribute
 +    if (IsWaitingForInteraction() &&
 +        !EqualIgnoringAsciiCase(params.new_value, "interaction")) {
-+      pending_activation_.reset();
 +      LoadIfWaitingForInteraction();
 +    }
      LoadingAttributeValue loading = GetLoadingAttributeValue(params.new_value);
      if (loading == LoadingAttributeValue::kEager) {
        UseCounter::Count(GetDocument(),
-@@ -965,6 +1263,12 @@ void HTMLFrameOwnerElement::ParseAttribute(
+@@ -965,6 +1276,12 @@ void HTMLFrameOwnerElement::ParseAttribute(
        }
      }
    } else {
@@ -934,7 +1434,7 @@ index 21b9b891f94c9..785385c63ca90 100644
      HTMLElement::ParseAttribute(params);
    }
  }
-@@ -1010,6 +1314,7 @@ void HTMLFrameOwnerElement::Trace(Visitor* visitor) const {
+@@ -1010,6 +1327,7 @@ void HTMLFrameOwnerElement::Trace(Visitor* visitor) const {
    visitor->Trace(content_frame_);
    visitor->Trace(embedded_content_view_);
    visitor->Trace(lazy_load_frame_observer_);
@@ -943,22 +1443,18 @@ index 21b9b891f94c9..785385c63ca90 100644
    FrameOwner::Trace(visitor);
  }
 diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.h b/third_party/blink/renderer/core/html/html_frame_owner_element.h
-index 2d3097f9de078..6e0814521d637 100644
+index 2d3097f9de078..0b5f9f9f16c69 100644
 --- a/third_party/blink/renderer/core/html/html_frame_owner_element.h
 +++ b/third_party/blink/renderer/core/html/html_frame_owner_element.h
-@@ -21,8 +21,11 @@
+@@ -21,6 +21,7 @@
  #ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_FRAME_OWNER_ELEMENT_H_
  #define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_HTML_FRAME_OWNER_ELEMENT_H_
  
 +#include <memory>
  #include <optional>
-+#include <utility>
  
-+#include "base/time/time.h"
  #include "services/network/public/cpp/permissions_policy/permissions_policy_declaration.h"
- #include "services/network/public/mojom/trust_tokens.mojom-blink-forward.h"
- #include "third_party/blink/public/common/frame/frame_name_digest.h"
-@@ -30,6 +33,7 @@
+@@ -30,6 +31,7 @@
  #include "third_party/blink/public/mojom/frame/frame_owner_properties.mojom-blink.h"
  #include "third_party/blink/public/mojom/scroll/scrollbar_mode.mojom-blink.h"
  #include "third_party/blink/public/mojom/timing/resource_timing.mojom-blink-forward.h"
@@ -966,7 +1462,7 @@ index 2d3097f9de078..6e0814521d637 100644
  #include "third_party/blink/renderer/core/core_export.h"
  #include "third_party/blink/renderer/core/frame/dom_window.h"
  #include "third_party/blink/renderer/core/frame/embedded_content_view.h"
-@@ -40,6 +44,7 @@
+@@ -40,6 +42,7 @@
  #include "third_party/blink/renderer/core/scroll/scroll_types.h"
  #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
  #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
@@ -974,7 +1470,7 @@ index 2d3097f9de078..6e0814521d637 100644
  #include "third_party/blink/renderer/platform/weborigin/security_policy.h"
  #include "third_party/blink/renderer/platform/wtf/casting.h"
  #include "third_party/blink/renderer/platform/wtf/hash_counted_set.h"
-@@ -47,10 +52,15 @@
+@@ -47,10 +50,15 @@
  namespace blink {
  
  class Document;
@@ -990,7 +1486,7 @@ index 2d3097f9de078..6e0814521d637 100644
  class ResourceRequestHead;
  class SecurityOrigin;
  
-@@ -165,6 +175,41 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+@@ -165,6 +173,32 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
    // a load was initiated.
    bool LoadImmediatelyIfLazy();
  
@@ -1001,9 +1497,10 @@ index 2d3097f9de078..6e0814521d637 100644
 +  bool IsWaitingForInteraction() const { return waiting_for_interaction_; }
 +  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#load-an-iframe-waiting-for-interaction
 +  // Stops waiting and loads what the element waited for. Returns false if the
-+  // element wasn't waiting. The activation behavior sets the pending
-+  // activation first.
-+  bool LoadIfWaitingForInteraction();
++  // element wasn't waiting. If `activating_window` isn't null, what it loads
++  // gets that window's user activation for the named features.
++  bool LoadIfWaitingForInteraction(
++      const LocalDOMWindow* activating_window = nullptr);
 +  // The activation behavior while the element waits: runs it for a click (or
 +  // fires a click for Enter and Space) and returns true if it handled `event`.
 +  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#activation
@@ -1013,16 +1510,6 @@ index 2d3097f9de078..6e0814521d637 100644
 +  // location). Called before the navigation goes on.
 +  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#navigating-a-waiting-frame
 +  void EndWaitForInteractionForNavigation(const FrameLoadRequest&);
-+  // The user activation that the first document created in the content frame
-+  // gets, for the features the allow attribute names.
-+  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
-+  struct PendingInteractionActivation {
-+    base::TimeTicks timestamp;
-+    Vector<network::mojom::PermissionsPolicyFeature> features;
-+  };
-+  std::optional<PendingInteractionActivation> TakePendingInteractionActivation() {
-+    return std::exchange(pending_activation_, std::nullopt);
-+  }
 +  // The URL the element loads from when it stops waiting, for the accessible
 +  // name of a waiting element without a title.
 +  virtual KURL InteractionResourceURL() const { return KURL(); }
@@ -1032,7 +1519,7 @@ index 2d3097f9de078..6e0814521d637 100644
    // By default, inserting an HTMLFrameOwnerElement (such as <iframe>) into a
    // user-agent shadow tree triggers a CHECK failure. Bugs that expose a
    // user-agent ShadowRoot to JavaScript can otherwise be escalated into
-@@ -262,6 +307,43 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+@@ -262,6 +296,43 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
    // Pre-iframe frame-owning elements have certain policies by default.
    static network::ParsedPermissionsPolicy GetLegacyFramePolicies();
  
@@ -1076,7 +1563,7 @@ index 2d3097f9de078..6e0814521d637 100644
   private:
    // Intentionally private to prevent redundant checks when the type is
    // already HTMLFrameOwnerElement.
-@@ -282,6 +364,21 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+@@ -282,6 +353,23 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
      return network::mojom::ReferrerPolicy::kDefault;
    }
  
@@ -1087,9 +1574,11 @@ index 2d3097f9de078..6e0814521d637 100644
 +  bool WaitForInteractionIfNeeded(const KURL&,
 +                                  const ResourceRequestHead&,
 +                                  WebFrameLoadType frame_load_type);
-+  // Stores the user activation of `window` for the named features, for the
-+  // first document created in the content frame.
-+  void SetPendingInteractionActivation(const LocalDOMWindow* window);
++  // Tells the browser process that the content frame stopped waiting. The first
++  // document created in it gets the user activation of `window`, if that isn't
++  // null, for the named features, and no other activation.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  void NotifyWaitForInteractionEnded(const LocalDOMWindow* window);
 +  // Updates the pseudo-class, the layout object, the facade's shadow tree and
 +  // poster, and the accessibility role after the element starts or stops
 +  // waiting.
@@ -1098,20 +1587,19 @@ index 2d3097f9de078..6e0814521d637 100644
    // Updates `embedded_content_view_` and notifies the browser of changed
    // FrameOwnerProperties. When `defer_display_none_notification` is true and
    // clearing the view during an atomic move's eager detach, defers the
-@@ -295,6 +392,17 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
+@@ -295,6 +383,16 @@ class CORE_EXPORT HTMLFrameOwnerElement : public HTMLElement,
    FramePolicy frame_policy_;
  
    Member<LazyLoadFrameObserver> lazy_load_frame_observer_;
 +  // WPI: click-to-load iframes. The navigation held back while
-+  // waiting for interaction (non-null exactly while waiting), whether the user
-+  // or a script has loaded the frame since it was inserted, and the activation
-+  // to pass into the frame's next document.
++  // waiting for interaction (non-null exactly while waiting), and whether the
++  // user or a script has loaded the frame since it was inserted, and from which
++  // origin.
 +  struct InteractionRequestInfo;
 +  std::unique_ptr<InteractionRequestInfo> interaction_request_info_;
 +  bool waiting_for_interaction_ = false;
 +  bool interacted_ = false;
 +  scoped_refptr<const SecurityOrigin> activated_origin_;
-+  std::optional<PendingInteractionActivation> pending_activation_;
 +  Member<InteractionFacade> interaction_facade_;
    mojom::blink::ResourceTimingInfoPtr fallback_timing_info_;
    std::optional<NaturalSizingInfo> last_natural_sizing_info_;
@@ -1369,7 +1857,7 @@ index 7872c7ca4841d..b3c9cba15de94 100644
      // TODO(shanmuga.m): The spec uses the WindowProxy type for this attribute.
      readonly attribute Window? contentWindow;
 diff --git a/third_party/blink/renderer/core/html/html_plugin_element.cc b/third_party/blink/renderer/core/html/html_plugin_element.cc
-index 33e67ef909dd3..23fa3675448a6 100644
+index 33e67ef909dd3..be3dab8703810 100644
 --- a/third_party/blink/renderer/core/html/html_plugin_element.cc
 +++ b/third_party/blink/renderer/core/html/html_plugin_element.cc
 @@ -67,8 +67,10 @@
@@ -1401,7 +1889,7 @@ index 33e67ef909dd3..23fa3675448a6 100644
    LayoutObject* layout_object = GetLayoutObject();
    if (!layout_object || UseFallbackContent()) {
      // If we don't have a layoutObject we have to dispose of any plugins
-@@ -274,7 +287,22 @@ void HTMLPlugInElement::NaturalSizingInfoChanged() {
+@@ -274,7 +287,25 @@ void HTMLPlugInElement::NaturalSizingInfoChanged() {
  }
  
  void HTMLPlugInElement::UpdatePlugin() {
@@ -1410,8 +1898,11 @@ index 33e67ef909dd3..23fa3675448a6 100644
 +  // element setup steps" and "the steps that determine what the object element
 +  // represents": nothing is fetched and no plugin or content frame is created.
 +  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#embed-and-object
-+  if (IsLoadingAttributeInInteractionState() && !url_.empty() &&
-+      WillWaitForInteraction(*InteractionResourceOrigin())) {
++  const bool just_activated =
++      !activated_url_.IsNull() && activated_url_ == url_;
++  activated_url_ = String();
++  if (!just_activated && IsLoadingAttributeInInteractionState() &&
++      !url_.empty() && WillWaitForInteraction(*InteractionResourceOrigin())) {
 +    SetNeedsPluginUpdate(false);
 +    // An element that loaded before and now waits for another origin drops
 +    // what it loaded.
@@ -1425,7 +1916,18 @@ index 33e67ef909dd3..23fa3675448a6 100644
    if (is_delaying_load_event_) {
      is_delaying_load_event_ = false;
      GetDocument().DecrementLoadEventDelayCount();
-@@ -360,6 +388,12 @@ void HTMLPlugInElement::DetachLayoutTree(DetachReason reason) {
+@@ -293,6 +324,10 @@ void HTMLPlugInElement::RemovedFrom(ContainerNode& insertion_point) {
+   // update or a state-preserving atomic move.
+   CHECK(!persisted_plugin_ || IsInAtomicMoveSubtree());
+ 
++  if (!IsInAtomicMoveSubtree()) {
++    activated_url_ = String();
++  }
++
+   HTMLFrameOwnerElement::RemovedFrom(insertion_point);
+ }
+ 
+@@ -360,6 +395,12 @@ void HTMLPlugInElement::DetachLayoutTree(DetachReason reason) {
  
  LayoutObject* HTMLPlugInElement::CreateLayoutObject(
      const ComputedStyle& style) {
@@ -1438,7 +1940,7 @@ index 33e67ef909dd3..23fa3675448a6 100644
    // Fallback content breaks the DOM->layoutObject class relationship of this
    // class and all superclasses because createObject won't necessarily return
    // a LayoutEmbeddedObject or LayoutEmbeddedContent.
-@@ -576,6 +610,13 @@ void HTMLPlugInElement::CollectStyleForPresentationAttribute(
+@@ -576,6 +617,19 @@ void HTMLPlugInElement::CollectStyleForPresentationAttribute(
  }
  
  void HTMLPlugInElement::DefaultEventHandler(Event& event) {
@@ -1448,11 +1950,17 @@ index 33e67ef909dd3..23fa3675448a6 100644
 +  if (HandleWaitingForInteractionEvent(event)) {
 +    return;
 +  }
++  // Its layout object is the facade, not a LayoutEmbeddedContent, so the checks
++  // below would drop what every element does, such as moving the focus for Tab.
++  if (IsWaitingForInteraction()) {
++    HTMLFrameOwnerElement::DefaultEventHandler(event);
++    return;
++  }
 +
    // Firefox seems to use a fake event listener to dispatch events to plugin
    // (tested with mouse events only). This is observable via different order
    // of events - in Firefox, event listeners specified in HTML attributes
-@@ -615,6 +656,11 @@ LayoutEmbeddedContent* HTMLPlugInElement::LayoutEmbeddedContentForJSBindings()
+@@ -615,6 +669,11 @@ LayoutEmbeddedContent* HTMLPlugInElement::LayoutEmbeddedContentForJSBindings()
  
  bool HTMLPlugInElement::IsKeyboardFocusableSlow(
      UpdateBehavior update_behavior) const {
@@ -1464,7 +1972,7 @@ index 33e67ef909dd3..23fa3675448a6 100644
    if (HTMLFrameOwnerElement::IsKeyboardFocusableSlow(update_behavior)) {
      return true;
    }
-@@ -631,9 +677,29 @@ bool HTMLPlugInElement::IsKeyboardFocusableSlow(
+@@ -631,9 +690,30 @@ bool HTMLPlugInElement::IsKeyboardFocusableSlow(
  }
  
  bool HTMLPlugInElement::HasCustomFocusLogic() const {
@@ -1488,13 +1996,14 @@ index 33e67ef909dd3..23fa3675448a6 100644
 +  // LayoutEmbeddedObject, whose attachment schedules the plugin update that
 +  // waited. Embed and object have no named features, so no activation is
 +  // passed into what they load.
++  activated_url_ = url_;
 +  SetNeedsPluginUpdate(true);
 +}
 +
  bool HTMLPlugInElement::IsPluginElement() const {
    return true;
  }
-@@ -652,6 +718,9 @@ void HTMLPlugInElement::DisconnectContentFrame() {
+@@ -652,6 +732,9 @@ void HTMLPlugInElement::DisconnectContentFrame() {
  }
  
  bool HTMLPlugInElement::IsFocusableStyle(UpdateBehavior update_behavior) const {
@@ -1504,7 +2013,7 @@ index 33e67ef909dd3..23fa3675448a6 100644
    if (HTMLFrameOwnerElement::SupportsFocus(update_behavior) !=
            FocusableState::kNotFocusable &&
        HTMLFrameOwnerElement::IsFocusableStyle(update_behavior)) {
-@@ -936,6 +1005,12 @@ bool HTMLPlugInElement::UseFallbackContent() const {
+@@ -936,6 +1019,12 @@ bool HTMLPlugInElement::UseFallbackContent() const {
  }
  
  void HTMLPlugInElement::ReattachOnPluginChangeIfNeeded(bool require_layout) {
@@ -1518,7 +2027,7 @@ index 33e67ef909dd3..23fa3675448a6 100644
        (require_layout && !GetLayoutObject())) {
      return;
 diff --git a/third_party/blink/renderer/core/html/html_plugin_element.h b/third_party/blink/renderer/core/html/html_plugin_element.h
-index 0d7c392881e10..3b40f654af371 100644
+index 0d7c392881e10..906dce46ce159 100644
 --- a/third_party/blink/renderer/core/html/html_plugin_element.h
 +++ b/third_party/blink/renderer/core/html/html_plugin_element.h
 @@ -86,6 +86,10 @@ class CORE_EXPORT HTMLPlugInElement
@@ -1544,6 +2053,18 @@ index 0d7c392881e10..3b40f654af371 100644
    void NaturalSizingInfoChanged() final;
  
    virtual bool HasFallbackContent() const;
+@@ -146,6 +155,11 @@ class CORE_EXPORT HTMLPlugInElement
+   String service_type_;
+   String url_;
+   KURL loaded_url_;
++  // WPI: the URL that stopped waiting for interaction and hasn't been loaded
++  // yet. The next plugin update loads it without waiting again, also when it
++  // has an opaque origin, which never matches the activated origin.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#load-an-iframe-waiting-for-interaction
++  String activated_url_;
+   Member<HTMLImageLoader> image_loader_;
+   bool is_delaying_load_event_;
+ 
 diff --git a/third_party/blink/renderer/core/html/interaction_facade.cc b/third_party/blink/renderer/core/html/interaction_facade.cc
 new file mode 100644
 index 0000000000000..4751f5d1b8b53
@@ -2300,107 +2821,102 @@ index 89ef5a1559076..f069f4dd7ad06 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/loader/document_loader.cc b/third_party/blink/renderer/core/loader/document_loader.cc
-index b21392b8b28bf..91cb04a1abb81 100644
+index b21392b8b28bf..26bc00af4a6c4 100644
 --- a/third_party/blink/renderer/core/loader/document_loader.cc
 +++ b/third_party/blink/renderer/core/loader/document_loader.cc
-@@ -66,6 +66,7 @@
- #include "services/network/public/mojom/url_response_head.mojom-shared.h"
+@@ -67,6 +67,7 @@
  #include "services/network/public/mojom/web_sandbox_flags.mojom-blink.h"
  #include "third_party/blink/public/common/client_hints/client_hints.h"
-+#include "third_party/blink/public/common/frame/user_activation_state.h"
  #include "third_party/blink/public/common/features.h"
++#include "third_party/blink/public/common/frame/user_activation_state.h"
  #include "third_party/blink/public/common/loader/javascript_framework_detection.h"
  #include "third_party/blink/public/common/loader/loading_behavior_flag.h"
-@@ -75,6 +76,7 @@
- #include "third_party/blink/public/mojom/commit_result/commit_result.mojom-blink.h"
- #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-blink.h"
- #include "third_party/blink/public/mojom/frame/frame.mojom-blink.h"
-+#include "third_party/blink/public/mojom/messaging/delegated_capability.mojom-blink.h"
- #include "third_party/blink/public/mojom/loader/same_document_navigation_type.mojom-shared.h"
- #include "third_party/blink/public/mojom/origin_trials/origin_trial_feature.mojom-shared.h"
- #include "third_party/blink/public/mojom/page/page.mojom-blink.h"
-@@ -3329,6 +3331,81 @@ void DocumentLoader::CommitNavigation() {
+ #include "third_party/blink/public/common/navigation/commit_url.h"
+@@ -240,6 +241,17 @@ std::vector<int> CopyInitiatorOriginTrials(
+   return result;
+ }
+ 
++Vector<mojom::blink::DelegatedCapability> CopyPosterActivationCapabilities(
++    const std::vector<mojom::blink::DelegatedCapability>& capabilities) {
++  Vector<mojom::blink::DelegatedCapability> result;
++  result.ReserveInitialCapacity(
++      base::checked_cast<wtf_size_t>(capabilities.size()));
++  for (mojom::blink::DelegatedCapability capability : capabilities) {
++    result.push_back(capability);
++  }
++  return result;
++}
++
+ Vector<String> CopyForceEnabledOriginTrials(
+     const std::vector<WebString>& force_enabled_origin_trials) {
+   Vector<String> result;
+@@ -461,6 +473,8 @@ struct SameSizeAsDocumentLoader
+   AgentClusterKey agent_cluster_key;
+   bool is_cross_site_cross_browsing_context_group;
+   bool should_have_sticky_user_activation;
++  base::TimeTicks poster_activation_time;
++  Vector<mojom::blink::DelegatedCapability> poster_activation_capabilities;
+   HeapVector<Member<HistoryItem>> navigation_api_back_entries;
+   HeapVector<Member<HistoryItem>> navigation_api_forward_entries;
+   Member<HistoryItem> navigation_api_previous_entry;
+@@ -637,6 +651,9 @@ DocumentLoader::DocumentLoader(
+           params_->is_cross_site_cross_browsing_context_group),
+       should_have_sticky_user_activation_(
+           params_->should_have_sticky_user_activation),
++      poster_activation_time_(params_->poster_activation_time),
++      poster_activation_capabilities_(CopyPosterActivationCapabilities(
++          params_->poster_activation_capabilities)),
+       navigation_api_back_entries_(
+           CopyWebHistoryItems(params_->navigation_api_back_entries)),
+       navigation_api_forward_entries_(
+@@ -3329,6 +3346,22 @@ void DocumentLoader::CommitNavigation() {
      frame_->SetStickyUserActivationState();
    }
  
-+  // WPI: the first document created in a click-to-load iframe
-+  // gets the activation of the click that loaded it, for the features that
-+  // the iframe's allow attribute names, if it is created within the transient
-+  // activation duration of the click. The activation is passed through the
-+  // capability tokens of Capability Delegation, one for each named feature
-+  // that has one (fullscreen, payment, display-capture), which give the
-+  // document no other activation: no popups, and userActivation.isActive and
-+  // hasBeenActive stay false. An API that consumes the activation consumes
-+  // the token. Each API still checks that Permissions Policy enables its
-+  // feature in the document.
++  // WPI: the first document created in a click-to-load iframe gets the
++  // activation of the click that loaded it, for the features that the iframe's
++  // allow attribute names. It is passed as the capabilities of Capability
++  // Delegation, which give the document no other activation: no popups, and
++  // userActivation.isActive and hasBeenActive stay false. An API that consumes
++  // the activation consumes the capability, and still checks that Permissions
++  // Policy enables its feature here. Navigator::DidNavigate() does the same in
++  // the browser process.
 +  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
-+  if (commit_reason_ == CommitReason::kRegular) {
-+    if (HTMLFrameOwnerElement* owner = frame_->DeprecatedLocalOwner()) {
-+      std::optional<HTMLFrameOwnerElement::PendingInteractionActivation>
-+          activation = owner->TakePendingInteractionActivation();
-+      if (activation && frame_->DomWindow() &&
-+          base::TimeTicks::Now() - activation->timestamp <
-+              kActivationLifespan) {
-+        Vector<mojom::blink::DelegatedCapability> capabilities;
-+        for (network::mojom::PermissionsPolicyFeature feature :
-+             activation->features) {
-+          switch (feature) {
-+            case network::mojom::PermissionsPolicyFeature::kFullscreen:
-+              capabilities.push_back(
-+                  mojom::blink::DelegatedCapability::kFullscreenRequest);
-+              break;
-+            case network::mojom::PermissionsPolicyFeature::kPayment:
-+              capabilities.push_back(
-+                  mojom::blink::DelegatedCapability::kPaymentRequest);
-+              break;
-+            case network::mojom::PermissionsPolicyFeature::kDisplayCapture:
-+              capabilities.push_back(
-+                  mojom::blink::DelegatedCapability::kDisplayCaptureRequest);
-+              break;
-+            default:
-+              // TODO: arronei: other policy-controlled features that need
-+              // activation have no capability token. Autoplay needs none:
-+              // with allow="autoplay" the frame may play because the page has
-+              // sticky activation after the click (AutoplayPolicy).
-+              break;
-+          }
-+        }
-+        // Activate in a task, after DidCommitNavigation has reached the
-+        // browser, so the browser's tokens belong to the new document.
-+        // TODO: arronei: the tokens start at the commit, not at the time of
-+        // the click, so they can last up to the commit delay longer than the
-+        // spec says. They also reach only a frame in this process: a
-+        // cross-site frame that loads in another process gets nothing.
-+        if (!capabilities.empty()) {
-+          frame_->GetTaskRunner(TaskType::kUserInteraction)
-+              ->PostTask(
-+                  FROM_HERE,
-+                  blink::BindOnce(
-+                      [](LocalDOMWindow* window,
-+                         Vector<mojom::blink::DelegatedCapability>
-+                             capabilities) {
-+                        // Only the document that was committed gets it.
-+                        if (!window || !window->GetFrame() ||
-+                            window->GetFrame()->DomWindow() != window) {
-+                          return;
-+                        }
-+                        for (auto capability : capabilities) {
-+                          window->GetFrame()
-+                              ->GetLocalFrameHostRemote()
-+                              .ReceivedDelegatedCapability(capability);
-+                          window->ActivateDelegatedCapability(capability);
-+                        }
-+                      },
-+                      WrapWeakPersistent(frame_->DomWindow()),
-+                      std::move(capabilities)));
-+        }
-+      }
-+    }
++  if (!poster_activation_capabilities_.empty() &&
++      RuntimeEnabledFeatures::IframePosterEnabled()) {
++    frame_->DomWindow()->ActivatePosterActivation(
++        poster_activation_capabilities_,
++        poster_activation_time_ + kActivationLifespan);
 +  }
 +
    // The DocumentLoader was flagged as activated if it needs to notify the frame
    // that it was activated before navigation. Update the frame state based on
    // the new value.
+diff --git a/third_party/blink/renderer/core/loader/document_loader.h b/third_party/blink/renderer/core/loader/document_loader.h
+index c26162d8005a3..b5f64fe23db53 100644
+--- a/third_party/blink/renderer/core/loader/document_loader.h
++++ b/third_party/blink/renderer/core/loader/document_loader.h
+@@ -52,6 +52,7 @@
+ #include "third_party/blink/public/mojom/loader/content_security_notifier.mojom-blink.h"
+ #include "third_party/blink/public/mojom/loader/mhtml_load_result.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/loader/same_document_navigation_type.mojom-blink.h"
++#include "third_party/blink/public/mojom/messaging/delegated_capability.mojom-blink.h"
+ #include "third_party/blink/public/mojom/navigation/navigation_params.mojom-blink-forward.h"
+ #include "third_party/blink/public/mojom/navigation/navigation_params.mojom-shared.h"
+ #include "third_party/blink/public/mojom/page/page.mojom-blink-forward.h"
+@@ -866,6 +867,12 @@ class CORE_EXPORT DocumentLoader : public GarbageCollected<DocumentLoader>,
+   // the previously committed document did, and the navigation was same-site.
+   bool should_have_sticky_user_activation_ = false;
+ 
++  // WPI: the activation that this document gets as the first one created in a
++  // click-to-load iframe.
++  // https://arronei.github.io/HTML-Additions/iframe-poster/spec/#passing-activation
++  base::TimeTicks poster_activation_time_;
++  Vector<mojom::blink::DelegatedCapability> poster_activation_capabilities_;
++
+   HeapVector<Member<HistoryItem>> navigation_api_back_entries_;
+   HeapVector<Member<HistoryItem>> navigation_api_forward_entries_;
+   Member<HistoryItem> navigation_api_previous_entry_;
 diff --git a/third_party/blink/renderer/core/page/focus_controller.cc b/third_party/blink/renderer/core/page/focus_controller.cc
 index 2b346a8da5f25..f07427a65f9e2 100644
 --- a/third_party/blink/renderer/core/page/focus_controller.cc
@@ -2534,6 +3050,42 @@ index daee1fa0baa4a..8ff328f9aff2d 100644
  
    // Special values follow:
    kAfterLastInternalPseudoId,
+diff --git a/third_party/blink/renderer/core/testing/fake_local_frame_host.cc b/third_party/blink/renderer/core/testing/fake_local_frame_host.cc
+index 1ec3477ec35f5..43185b7a52c10 100644
+--- a/third_party/blink/renderer/core/testing/fake_local_frame_host.cc
++++ b/third_party/blink/renderer/core/testing/fake_local_frame_host.cc
+@@ -12,6 +12,7 @@
+ #include "third_party/blink/public/mojom/frame/frame_replication_state.mojom-blink.h"
+ #include "third_party/blink/public/mojom/frame/fullscreen.mojom-blink.h"
+ #include "third_party/blink/public/mojom/frame/remote_frame.mojom-blink.h"
++#include "third_party/blink/public/mojom/navigation/navigation_params.mojom-blink.h"
+ #include "third_party/blink/public/mojom/timing/resource_timing.mojom-blink.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ 
+@@ -219,6 +220,10 @@ void FakeLocalFrameHost::DidChangeFramePolicy(
+     const blink::FrameToken& child_frame_token,
+     const FramePolicy& frame_policy) {}
+ 
++void FakeLocalFrameHost::DidEndWaitForInteraction(
++    const blink::FrameToken& child_frame_token,
++    mojom::blink::PosterActivationPtr) {}
++
+ void FakeLocalFrameHost::CapturePaintPreviewOfSubframe(
+     const gfx::Rect& clip_rect,
+     const base::UnguessableToken& guid) {}
+diff --git a/third_party/blink/renderer/core/testing/fake_local_frame_host.h b/third_party/blink/renderer/core/testing/fake_local_frame_host.h
+index bc93263803313..b54f77faca6d6 100644
+--- a/third_party/blink/renderer/core/testing/fake_local_frame_host.h
++++ b/third_party/blink/renderer/core/testing/fake_local_frame_host.h
+@@ -159,6 +159,8 @@ class FakeLocalFrameHost : public mojom::blink::LocalFrameHost {
+                                  mojom::blink::IframeAttributesPtr) override;
+   void DidChangeFramePolicy(const blink::FrameToken& child_frame_token,
+                             const FramePolicy& frame_policy) override;
++  void DidEndWaitForInteraction(const blink::FrameToken& child_frame_token,
++                                mojom::blink::PosterActivationPtr) override;
+   void CapturePaintPreviewOfSubframe(
+       const gfx::Rect& clip_rect,
+       const base::UnguessableToken& guid) override;
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 index 22c269d932271..25cd17403ec02 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
@@ -6368,12 +6920,16 @@ index 0000000000000..ba8b2efe66ca2
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js
 new file mode 100644
-index 0000000000000..44411556a218e
+index 0000000000000..1db561b106396
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/iframe-poster/resources/helpers.js
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,110 @@
 +// Shared helpers for the click-to-load iframe tests.
 +'use strict';
++
++// Chromium's own test runner lets a page open popups without user activation. Block them, as browsers do, so the tests
++// can see whether a frame got the activation for one.
++if (window.testRunner) testRunner.setPopupBlockingEnabled(true);
 +
 +const FRAME = new URL('frame.html', document.currentScript.src).href;
 +const POSTER = new URL('poster.png', document.currentScript.src).href;

@@ -1,6 +1,6 @@
-From 55a62c2d069b0bbf0fee1cf953b6a621b0cbf36a Mon Sep 17 00:00:00 2001
+From faf749fc23221fcd9bcda7cd36088a0d249c82e1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <4141737+arronei@users.noreply.github.com>
-Date: Tue, 29 Dec 2026 09:29:09 -0800
+Date: Wed, 30 Dec 2026 05:30:19 -0800
 Subject: [PATCH] [WPI] The matchvalue attribute on <input>
 
 Adds the matchvalue attribute from the HTML Additions proposal:
@@ -16,9 +16,9 @@ https://arronei.github.io/HTML-Additions/matchvalue-attribute/
 - Tests in testing/web-platform/mozilla: the proposal's conformance tests
   plus edge cases, and disconnected.html for trees outside a document.
 
-Known gaps, all in trees outside a document, where Firefox can't watch
-IDs: form.checkValidity(), a ValidityState object kept by script, and
-:valid and :invalid can be out of date there.
+Known gap, in trees outside a document, where Firefox can't watch IDs:
+:valid and :invalid can be out of date until script asks for validity or
+the form is checked.
 
 Not upstreamed: an experiment published by Web Platform Incubator (WPI).
 
@@ -26,17 +26,18 @@ Behind the dom.input.matchvalue.enabled preference in about:config, which
 is off by default.
 ---
  dom/html/ConstraintValidation.cpp             |   2 +
+ dom/html/HTMLFormElement.cpp                  |   3 +
  dom/html/HTMLInputElement.cpp                 | 298 ++++++++
- dom/html/HTMLInputElement.h                   |  77 ++-
- dom/html/ValidityState.h                      |   4 +
+ dom/html/HTMLInputElement.h                   |  79 ++-
+ dom/html/ValidityState.h                      |  13 +-
  dom/html/input/InputType.cpp                  |  21 +
- dom/html/nsIConstraintValidation.h            |   1 +
+ dom/html/nsIConstraintValidation.h            |   8 +
  dom/locales/en-US/dom/form-validation.ftl     |   6 +
  dom/webidl/HTMLInputElement.webidl            |   8 +
  dom/webidl/ValidityState.webidl               |   3 +
  modules/libpref/init/StaticPrefList.yaml      |   8 +
  .../forms/matchvalue-attribute/__dir__.ini    |   1 +
- .../matchvalue-attribute/disconnected.html    |  77 +++
+ .../matchvalue-attribute/disconnected.html    | 130 ++++
  .../matchvalue-attribute/edge-cases.html      | 140 ++++
  .../matchvalue-attribute/form-submission.html | 194 ++++++
  .../forms/matchvalue-attribute/idl.html       | 230 +++++++
@@ -47,7 +48,7 @@ is off by default.
  .../validation-message.optional.html          |  63 ++
  .../forms/matchvalue-attribute/validity.html  | 643 ++++++++++++++++++
  xpcom/ds/StaticAtoms.py                       |   1 +
- 22 files changed, 2537 insertions(+), 1 deletion(-)
+ 23 files changed, 2610 insertions(+), 2 deletions(-)
  create mode 100644 testing/web-platform/mozilla/meta/html/semantics/forms/matchvalue-attribute/__dir__.ini
  create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html
  create mode 100644 testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html
@@ -73,8 +74,22 @@ index b25eb570..4589e965 100644
      } else if (GetValidityState(VALIDITY_STATE_RANGE_OVERFLOW)) {
        GetValidationMessage(aValidationMessage, VALIDITY_STATE_RANGE_OVERFLOW);
      } else if (GetValidityState(VALIDITY_STATE_RANGE_UNDERFLOW)) {
+diff --git a/dom/html/HTMLFormElement.cpp b/dom/html/HTMLFormElement.cpp
+index 2b7543a5..f9b72c70 100644
+--- a/dom/html/HTMLFormElement.cpp
++++ b/dom/html/HTMLFormElement.cpp
+@@ -1669,6 +1669,9 @@ bool HTMLFormElement::CheckFormValidity(
+   for (uint32_t i = 0; i < len; ++i) {
+     nsCOMPtr<nsIConstraintValidation> cvElmt =
+         do_QueryObject(sortedControls[i]);
++    if (cvElmt) {
++      cvElmt->RefreshValidity();
++    }
+     bool defaultAction = true;
+     if (cvElmt && !cvElmt->CheckValidity(MOZ_KnownLive(*sortedControls[i]),
+                                          &defaultAction)) {
 diff --git a/dom/html/HTMLInputElement.cpp b/dom/html/HTMLInputElement.cpp
-index 0b532627..9f4e3235 100644
+index 0b532627..436a48eb 100644
 --- a/dom/html/HTMLInputElement.cpp
 +++ b/dom/html/HTMLInputElement.cpp
 @@ -48,6 +48,7 @@
@@ -372,8 +387,8 @@ index 0b532627..9f4e3235 100644
 +  }
 +}
 +
-+void HTMLInputElement::RefreshValueMismatchIfUntracked() {
-+  if (mMatchValueData && !GetContainingDocumentOrShadowRoot()) {
++void HTMLInputElement::RefreshValidity() {
++  if (mMatchValueData) {
 +    UpdateValueMismatch(/* aNotify = */ true);
 +  }
 +}
@@ -413,22 +428,22 @@ index 0b532627..9f4e3235 100644
 +
 +void HTMLInputElement::GetValidationMessage(nsAString& aValidationMessage,
 +                                            ErrorResult& aError) {
-+  RefreshValueMismatchIfUntracked();
++  RefreshValidity();
 +  ConstraintValidation::GetValidationMessage(aValidationMessage, aError);
 +}
 +
 +ValidityState* HTMLInputElement::Validity() {
-+  RefreshValueMismatchIfUntracked();
++  RefreshValidity();
 +  return ConstraintValidation::Validity();
 +}
 +
 +bool HTMLInputElement::CheckValidity() {
-+  RefreshValueMismatchIfUntracked();
++  RefreshValidity();
 +  return ConstraintValidation::CheckValidity();
 +}
 +
 +bool HTMLInputElement::ReportValidity() {
-+  RefreshValueMismatchIfUntracked();
++  RefreshValidity();
 +  return ConstraintValidation::ReportValidity();
 +}
 +
@@ -476,7 +491,7 @@ index 0b532627..9f4e3235 100644
    ResetDirFormAssociatedElement(this, true, HasDirAuto(), aKnownNewValue);
  }
 diff --git a/dom/html/HTMLInputElement.h b/dom/html/HTMLInputElement.h
-index a9759ab7..93cd0891 100644
+index a9759ab7..dd48c9e1 100644
 --- a/dom/html/HTMLInputElement.h
 +++ b/dom/html/HTMLInputElement.h
 @@ -114,7 +114,6 @@ class HTMLInputElement final : public TextControlElement,
@@ -504,12 +519,17 @@ index a9759ab7..93cd0891 100644
    void UpdateRangeValidityStates();
    void UpdateStepMismatchValidityState();
    void UpdateBadInputValidityState();
-@@ -352,6 +354,13 @@ class HTMLInputElement final : public TextControlElement,
+@@ -352,6 +354,18 @@ class HTMLInputElement final : public TextControlElement,
    nsresult GetValidationMessage(nsAString& aValidationMessage,
                                  ValidityStateType aType) override;
  
-+  // Hide the base class methods, to bring the value mismatch state up to date
-+  // first. See RefreshValueMismatchIfUntracked().
++  // Brings the value mismatch state up to date. IDs aren't watched in a tree
++  // that is neither in a document nor in a shadow tree. Elsewhere, a script
++  // that is inserted together with the matched control can run before we hear
++  // about it.
++  void RefreshValidity() override;
++
++  // Hide the base class methods, to call RefreshValidity() first.
 +  ValidityState* Validity();
 +  void GetValidationMessage(nsAString& aValidationMessage, ErrorResult& aError);
 +  MOZ_CAN_RUN_SCRIPT bool CheckValidity();
@@ -518,7 +538,7 @@ index a9759ab7..93cd0891 100644
    // Override SetCustomValidity so we update our state properly when it's called
    // via bindings.
    void SetCustomValidity(const nsAString& aError);
-@@ -593,6 +602,17 @@ class HTMLInputElement final : public TextControlElement,
+@@ -593,6 +607,17 @@ class HTMLInputElement final : public TextControlElement,
      SetHTMLAttr(nsGkAtoms::pattern, aValue, aRv);
    }
  
@@ -536,7 +556,7 @@ index a9759ab7..93cd0891 100644
    void GetPlaceholder(nsAString& aValue) {
      GetHTMLAttr(nsGkAtoms::placeholder, aValue);
    }
-@@ -1003,6 +1023,10 @@ class HTMLInputElement final : public TextControlElement,
+@@ -1003,6 +1028,10 @@ class HTMLInputElement final : public TextControlElement,
                      const nsAttrValue* aValue, const nsAttrValue* aOldValue,
                      nsIPrincipal* aSubjectPrincipal, bool aNotify) override;
  
@@ -547,7 +567,7 @@ index a9759ab7..93cd0891 100644
    void BeforeSetForm(HTMLFormElement* aForm, bool aBindToTree) override;
  
    void AfterClearForm(bool aUnbindOrDelete) override;
-@@ -1485,6 +1509,11 @@ class HTMLInputElement final : public TextControlElement,
+@@ -1485,6 +1514,11 @@ class HTMLInputElement final : public TextControlElement,
    struct FileData;
    UniquePtr<FileData> mFileData;
  
@@ -559,7 +579,7 @@ index a9759ab7..93cd0891 100644
    /**
     * The value of the input element when first initialized and it is updated
     * when the element is either changed through a script, focused or dispatches
-@@ -1601,6 +1630,52 @@ class HTMLInputElement final : public TextControlElement,
+@@ -1601,6 +1635,49 @@ class HTMLInputElement final : public TextControlElement,
    bool mRemovedFromRadioGroupForAttrChange : 1 {false};
  
   private:
@@ -596,9 +616,6 @@ index a9759ab7..93cd0891 100644
 +  // Updates whether we suffer from a value mismatch, and then our element state
 +  // as needed.
 +  void UpdateValueMismatch(bool aNotify);
-+  // IDs aren't watched in a tree that is neither in a document nor in a shadow
-+  // tree. There, recheck when script asks for our validity.
-+  void RefreshValueMismatchIfUntracked();
 +  // Rechecks the controls that asked to be told about changes to this one.
 +  void NotifyMatchingControls();
 +  // Rechecks this control, and the controls that asked to be told about changes
@@ -613,20 +630,36 @@ index a9759ab7..93cd0891 100644
    static void ImageInputMapAttributesIntoRule(MappedDeclarationsBuilder&);
  
 diff --git a/dom/html/ValidityState.h b/dom/html/ValidityState.h
-index 64dc49d6..165008df 100644
+index 64dc49d6..f728cb26 100644
 --- a/dom/html/ValidityState.h
 +++ b/dom/html/ValidityState.h
-@@ -41,6 +41,10 @@ class ValidityState final : public nsISupports, public nsWrapperCache {
+@@ -41,6 +41,13 @@ class ValidityState final : public nsISupports, public nsWrapperCache {
      return GetValidityState(
          nsIConstraintValidation::VALIDITY_STATE_PATTERN_MISMATCH);
    }
 +  bool ValueMismatch() const {
++    if (mConstraintValidation) {
++      mConstraintValidation->RefreshValidity();
++    }
 +    return GetValidityState(
 +        nsIConstraintValidation::VALIDITY_STATE_VALUE_MISMATCH);
 +  }
    bool TooLong() const {
      return GetValidityState(nsIConstraintValidation::VALIDITY_STATE_TOO_LONG);
    }
+@@ -67,7 +74,11 @@ class ValidityState final : public nsISupports, public nsWrapperCache {
+         nsIConstraintValidation::VALIDITY_STATE_CUSTOM_ERROR);
+   }
+   bool Valid() const {
+-    return !mConstraintValidation || mConstraintValidation->IsValid();
++    if (!mConstraintValidation) {
++      return true;
++    }
++    mConstraintValidation->RefreshValidity();
++    return mConstraintValidation->IsValid();
+   }
+ 
+  protected:
 diff --git a/dom/html/input/InputType.cpp b/dom/html/input/InputType.cpp
 index c433f545..f7947c63 100644
 --- a/dom/html/input/InputType.cpp
@@ -660,17 +693,26 @@ index c433f545..f7947c63 100644
        return GetRangeOverflowMessage(aValidationMessage);
      case nsIConstraintValidation::VALIDITY_STATE_RANGE_UNDERFLOW:
 diff --git a/dom/html/nsIConstraintValidation.h b/dom/html/nsIConstraintValidation.h
-index 9f8ddc38..eed1e5a6 100644
+index 9f8ddc38..c9ddc91c 100644
 --- a/dom/html/nsIConstraintValidation.h
 +++ b/dom/html/nsIConstraintValidation.h
-@@ -50,6 +50,7 @@ class nsIConstraintValidation : public nsISupports {
+@@ -50,8 +50,16 @@ class nsIConstraintValidation : public nsISupports {
      VALIDITY_STATE_STEP_MISMATCH = 0x1 << 7,
      VALIDITY_STATE_BAD_INPUT = 0x1 << 8,
      VALIDITY_STATE_CUSTOM_ERROR = 0x1 << 9,
 +    VALIDITY_STATE_VALUE_MISMATCH = 0x1 << 10,
    };
  
++  /**
++   * Called before script gets to know the validity of this object. An element
++   * whose validity depends on something it can't always watch rechecks it here.
++   * This must not run script.
++   */
++  virtual void RefreshValidity() {}
++
    void SetValidityState(ValidityStateType aState, bool aValue) {
+     if (GetValidityState(aState) == aValue) {
+       return;
 diff --git a/dom/locales/en-US/dom/form-validation.ftl b/dom/locales/en-US/dom/form-validation.ftl
 index 79f168b9..db66d9b8 100644
 --- a/dom/locales/en-US/dom/form-validation.ftl
@@ -746,10 +788,10 @@ index 00000000..431f52b0
 +prefs: [dom.input.matchvalue.enabled:true]
 diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html
 new file mode 100644
-index 00000000..1b214381
+index 00000000..de935169
 --- /dev/null
 +++ b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/disconnected.html
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,130 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>matchvalue attribute: trees that aren't in a document</title>
@@ -822,10 +864,63 @@ index 00000000..1b214381
 +      '<input type="email" matchvalue="a" value="a@example.com,b@example.com">');
 +    const [a, b] = holder.children;
 +    b.multiple = true;
-+    assert_true(b.validity.valueMismatch, 'only the matching control has multiple');
++    assert_true(b.matches(':invalid'), 'only the matching control has multiple');
++    assert_true(b.validity.valueMismatch, 'only the matching control has multiple, validity');
 +    a.multiple = true;
 +    assert_true(b.matches(':valid'), 'both have it, so each address is trimmed');
 +  }, 'adding multiple changes how a value is sanitized');
++
++  test(() => {
++    const form = document.createElement('form');
++    const [confirm, password] = detached('<input matchvalue="a" value="y"><input id="a" value="x">').children;
++    form.append(confirm);
++    assert_true(form.checkValidity(), 'without the matched control');
++    form.append(password);
++    assert_false(form.checkValidity(), 'form.checkValidity() with the matched control');
++    password.id = 'b';
++    assert_true(form.checkValidity(), 'form.checkValidity() after the ID is gone');
++    password.id = 'a';
++    assert_false(form.reportValidity(), 'form.reportValidity() after the ID is back');
++  }, 'a form built up outside a document');
++
++  test(() => {
++    const holder = detached('<input matchvalue="a" value="y"><input id="a" value="x">');
++    const validity = holder.firstChild.validity;
++    assert_true(validity.valueMismatch);
++    holder.lastChild.id = 'b';
++    assert_true(validity.valid, 'valid after the ID is gone');
++    assert_false(validity.valueMismatch, 'valueMismatch after the ID is gone');
++    holder.lastChild.id = 'a';
++    assert_false(validity.valid, 'valid after the ID is back');
++    assert_true(validity.valueMismatch, 'valueMismatch after the ID is back');
++  }, 'a ValidityState object that script keeps, outside a document');
++
++  test((t) => {
++    const confirm = document.createElement('input');
++    confirm.setAttribute('matchvalue', 'a');
++    confirm.value = 'y';
++    document.body.append(confirm);
++    t.add_cleanup(() => confirm.remove());
++    assert_true(confirm.validity.valid, 'without the matched control');
++
++    const script = document.createElement('script');
++    script.textContent = 'window.mismatchSeenByScript = matchingControl.validity.valueMismatch;';
++    window.matchingControl = confirm;
++    const password = document.createElement('input');
++    password.id = 'a';
++    password.value = 'x';
++    const fragment = document.createDocumentFragment();
++    fragment.append(script, password);
++    document.body.append(fragment);
++    t.add_cleanup(() => {
++      script.remove();
++      password.remove();
++      delete window.matchingControl;
++      delete window.mismatchSeenByScript;
++    });
++    assert_true(window.mismatchSeenByScript, 'seen by the inserted script');
++    assert_true(confirm.matches(':invalid'), 'afterwards');
++  }, 'a script inserted just before the matched control, in one go');
 +</script>
 diff --git a/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html b/testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute/edge-cases.html
 new file mode 100644

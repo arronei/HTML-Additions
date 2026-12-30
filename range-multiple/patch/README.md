@@ -47,7 +47,7 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
 
 **`stepUp()` and `stepDown()`**
 
-- `stepUp(n, thumb)` and `stepDown(n, thumb)` take a thumb, `"low"` or `"high"`. Any other string is a `TypeError` on every input while the feature is on.
+- `stepUp(n, thumb)` and `stepDown(n, thumb)` take a thumb, `"low"` or `"high"`. Any other string is a `TypeError` on a multiple range. Any other input ignores the argument, so a call such as `stepUp(1, 2)` keeps working.
 - On a multiple range they move that thumb by n steps, clamped and stopped at the other thumb. They set the dirty value flag and fire no events.
 - They throw `InvalidStateError` there with no thumb or no allowed step. On other inputs the thumb is ignored.
 
@@ -98,7 +98,6 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
   - When a pointer press switches the active thumb, the tree's focus moves with the value change that follows, not on the press.
   - The new "low"/"high" strings have no translations, so every locale reads the English words.
   - The thumbs are checked only by edge-cases.html through Chromium's accessibilityController (testdriver.js can't reach them, since they aren't elements); no platform (UIA/IA2/AX API/ATK) mapping was checked.
-- The `thumb` argument of stepUp()/stepDown() is a DOMString in the IDL, converted to the spec's RangeThumb enum in C++, so that the argument changes nothing while the feature is off; the TypeError's message is Blink's enum message, written by hand.
 - `::slider-thumb(low)`, `::slider-thumb(high)` and `::slider-fill` match nothing on a range with one thumb, whose native fill can't be styled.
 - On a range with one thumb, a `::slider-thumb` background needs `appearance: none` on the input to show, as `::-webkit-slider-thumb` does.
 - `getComputedStyle()` doesn't take the new pseudo-elements.

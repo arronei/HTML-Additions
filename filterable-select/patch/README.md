@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Filterable select](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -15,9 +15,9 @@ Project Incubator updates the patch every day so that it still applies to the la
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
@@ -93,7 +93,7 @@ Adds the `<selectfilter>` element (`HTMLSelectFilterElement`), a text field in a
 - When an option is removed from a select with a filter, every `optgroup` of the select gets its `:filtered` state invalidated.
 - A list box's `size` rows include the filter (the spec's open issue).
 - No tests of the patch's own beyond the proposal's copies in `wpt_internal/filterable-select`.
-- A drop-down `<select multiple size="1">` needs Chromium's own experimental feature `CustomizableSelectMultiplePopup`, which this patch doesn't turn on (the select-multiple patch does). Without it that select is a list box, and `multiple.html` fails.
+- A drop-down `<select multiple size="1">` needs Chromium's own experimental feature `CustomizableSelectMultiplePopup`, which this patch doesn't turn on (the select-multiple patch does). Without it that select is a list box. The tests run with it, and with `ClearableAttribute`, on (`driver_flags`).
 - **Performance:** the rendering-update check updates style and layout for each in-use filter every frame; removing an option rechecks every optgroup.
 - **Accessibility:** if the filter itself has no accessibility object, the field gets no name.
 
@@ -124,7 +124,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/filterable-select.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.

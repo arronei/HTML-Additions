@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Toolbar element](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -15,9 +15,9 @@ Project Incubator updates the patch every day so that it still applies to the la
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
@@ -67,6 +67,7 @@ Adds the `toolbar` element (`HTMLToolbarElement`): one Tab stop, arrow keys, Hom
 - More menu: while the menu is open, its controls aren't measured again; that waits until it closes.
 - More menu: exit transitions of the menu don't run.
 - More menu: `counter()` in the alternative text of the button isn't in its name and tooltip.
+- More menu: with CSS Fit Priority, the computed value of `overflow-items` on such a toolbar is always `show`, also when the page takes the More button away (`display: none`).
 - A skipped focusable reading-flow item hides the items inside it from Tab (shadow hosts are entered).
 - A shadow host with a negative `tabindex` also hides its slotted light children; a removed last used item that was a shadow root's child, or whose place isn't on the flat tree walk, is placed only roughly.
 - Nested reading-flow containers keep tree order.
@@ -101,7 +102,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/toolbar-element.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -223,13 +224,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-**Code**
-- Adds the More menu: `toolbar_more_menu.cc`, the two pseudo-elements, and their hooks in flex layout, popovers, focus and the selector code.
+**What changed**
 
-**Tests**
-- Adds `more-menu-several.html`: several toolbars on a page, `content: normal`, `flex-shrink` and `content-visibility`.
-- The proposal's tests, copied into `wpt_internal/toolbar-element/`.
-- Setup changes, so that the tests also work in Chromium's own test runner: links are Tab stops, Meta+Home and Meta+End go through its own input, and the scrolling areas have narrower contents. No assertion changes.
+- The `overflow-items` property of CSS Fit Priority has no effect on a toolbar with a More menu, as the spec says. Before, with both patches in one build, `overflow-items: hide` hid the controls that don't fit before the toolbar could put them in its menu, so there was no More button.
 
 ## Feedback
 

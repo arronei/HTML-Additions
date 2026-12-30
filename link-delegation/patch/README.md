@@ -23,7 +23,7 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Not passed: 157/159 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 8 tests ran as expected. Two proposal tests didn't pass, both about selecting text: in this one-off build's browser, dragging over the text selected nothing. They passed when the last version of the patch was tested, on Chromium 82d80ef58c. 1 couldn't be fully checked, because of a precondition: edge-cases.html. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Passed: No crashes, no memory errors, and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 157 of 159 proposal subtests and 8 of the patch's own web tests passed; leaks were looked for in the patch's own tests. The 2 others, both about selecting text, also fail without AddressSanitizer, and 1 of the patch's own tests has a precondition that does too. Chromium's related tests haven't run under AddressSanitizer with this version yet. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |

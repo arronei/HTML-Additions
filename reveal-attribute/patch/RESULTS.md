@@ -8,16 +8,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/reveal-attribute`.
 
-Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 26 tests: 22 passed, 4 skipped.
 
 ### Didn't pass or didn't run
 
 - `wpt_internal/reveal-attribute/manual/reveal-button-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/reveal-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/reveal-attribute/manual/password-field-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/reveal-attribute/manual/masked-field-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/reveal-attribute/manual/password-field-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/reveal-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>22 passed</summary>
 
@@ -31,17 +31,17 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `reveal-attribute/tests/rendering.html` (3/3 subtests)
 - `reveal-attribute/tests/type-clipboard.https.html` (3/3 subtests)
 - `reveal-attribute/tests/type.html` (5/5 subtests)
-- `wpt_internal/reveal-attribute/listener-exceptions.html`
-- `wpt_internal/reveal-attribute/autofill.html`
+- `wpt_internal/reveal-attribute/type-clipboard.https.html`
 - `wpt_internal/reveal-attribute/hiding.html`
 - `wpt_internal/reveal-attribute/masked.html`
-- `wpt_internal/reveal-attribute/edge-cases.html`
-- `wpt_internal/reveal-attribute/examples.html`
-- `wpt_internal/reveal-attribute/events.html`
 - `wpt_internal/reveal-attribute/rendering.html`
 - `wpt_internal/reveal-attribute/css.html`
-- `wpt_internal/reveal-attribute/type-clipboard.https.html`
+- `wpt_internal/reveal-attribute/events.html`
+- `wpt_internal/reveal-attribute/listener-exceptions.html`
+- `wpt_internal/reveal-attribute/autofill.html`
 - `wpt_internal/reveal-attribute/type.html`
+- `wpt_internal/reveal-attribute/edge-cases.html`
+- `wpt_internal/reveal-attribute/examples.html`
 - `wpt_internal/reveal-attribute/idl.html`
 
 </details>
@@ -50,7 +50,7 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 436 tests ran as expected, 22 didn't: 22 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

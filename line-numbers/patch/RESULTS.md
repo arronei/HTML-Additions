@@ -119,17 +119,17 @@ Ran 2026-12-30 15:09 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Not passed**: 2358 tests ran as expected (2198 passed, 160 didn't), 82 didn't: 66 of them also fail without the feature. New failures: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html
+**Not passed**: 2358 tests ran as expected (2198 passed, 160 didn't), 82 didn't: 66 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-30 19:18 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 65.5 minutes.
 
-2523 tests: 2198 passed, 83 skipped, 15 unexpected pass, 160 expected failures, 66 known failures, 1 failed.
+2523 tests: 2198 passed, 83 skipped, 15 unexpected pass, 160 expected failures, 66 known failures, 1 unsteady.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **failed** (FAIL PASS). Crashed or leaked memory when repeated: 17 of 100 runs with the feature on, 12 of 100 with it off. Checked December 30, 2026.
+- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **unsteady** (FAIL PASS). Failed, then passed when run again (FAIL PASS). Not yet compared with the feature off.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:

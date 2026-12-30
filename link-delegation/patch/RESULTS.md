@@ -1699,17 +1699,17 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Regressions
 
-**Not passed**: 1411 tests ran as expected, 8 didn't: 6 of them also fail without the feature. Unsteady: fast/events/middleClickAutoscroll-latching.html.
+**Passed**: 1411 tests ran as expected, 8 didn't: 6 of them also fail without the feature. 1 is flaky in Chromium with or without the patch.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-1425 tests: 1389 passed, 6 skipped, 1 unexpected pass, 22 expected failures, 6 known failures, 1 less steady.
+1425 tests: 1389 passed, 6 skipped, 1 unexpected pass, 22 expected failures, 6 known failures, 1 flaky in Chromium.
 
 ### Didn't pass or didn't run
 
-- `fast/events/middleClickAutoscroll-latching.html`: **less steady** (TIMEOUT (alone: TIMEOUT)). Fails more often with this patch, or in a different way: 142 of 300 runs with the feature on, 157 of 300 with it off, 108 of 300 in plain Chromium. Checked December 30, 2026.
+- `fast/events/middleClickAutoscroll-latching.html`: **flaky in Chromium** (TIMEOUT (alone: TIMEOUT)). Fails now and then with or without this patch: 112 of 300 runs with the feature on, 118 of 300 with it off, 125 of 300 in plain Chromium. Checked December 30, 2026. One test at a time: 24 of 25 failed with the feature on, 24 of 25 with it off.
 - `external/wpt/html/semantics/popovers/popover-focus-source-contenteditable.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 

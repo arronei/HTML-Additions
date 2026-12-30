@@ -93,7 +93,7 @@ Adds the `<selectfilter>` element (`HTMLSelectFilterElement`), a text field in a
 - When an option is removed from a select with a filter, every `optgroup` of the select gets its `:filtered` state invalidated.
 - A list box's `size` rows include the filter (the spec's open issue).
 - No tests of the patch's own beyond the proposal's copies in `wpt_internal/filterable-select`.
-- A drop-down `<select multiple size="1">` needs Chromium's own experimental feature `CustomizableSelectMultiplePopup`, which this patch doesn't turn on (the select-multiple patch does). Without it that select is a list box, and `multiple.html` fails.
+- A drop-down `<select multiple size="1">` needs Chromium's own experimental feature `CustomizableSelectMultiplePopup`, which this patch doesn't turn on (the select-multiple patch does). Without it that select is a list box. The tests run with it, and with `ClearableAttribute`, on (`driver_flags`).
 - **Performance:** the rendering-update check updates style and layout for each in-use filter every frame; removing an option rechecks every optgroup.
 - **Accessibility:** if the filter itself has no accessibility object, the field gets no name.
 

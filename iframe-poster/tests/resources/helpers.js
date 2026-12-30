@@ -1,6 +1,10 @@
 // Shared helpers for the click-to-load iframe tests.
 'use strict';
 
+// Chromium's own test runner lets a page open popups without user activation. Block them, as browsers do, so the tests
+// can see whether a frame got the activation for one.
+if (window.testRunner) testRunner.setPopupBlockingEnabled(true);
+
 const FRAME = new URL('frame.html', document.currentScript.src).href;
 const POSTER = new URL('poster.png', document.currentScript.src).href;
 

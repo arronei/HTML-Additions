@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Range inputs with two thumbs](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -10,14 +10,14 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Builds; not tested yet.** It applied and built with every other patch on the revision above. Test results show here as they come in. |
+| Status | **Built; passed 134 of 150 tests.** See the Checks table and the results page. |
 | Runtime flag | `RangeMultiple` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
@@ -62,6 +62,19 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
 
 - A press picks and moves the nearer thumb. Before or after two thumbs that meet it picks the low or high one, and on them the drag direction picks.
 - Dragging moves the thumb up to the other thumb.
+- A touch picks the nearer thumb too.
+
+**Drawing and styling**
+
+- The control draws two thumbs, each at its own number, with the track filled between them, in every direction and writing mode. A second thumb and a box for the filled part are in the control's own shadow tree only while it has `multiple`.
+- `::slider-thumb` styles the thumb of any range, and `::slider-thumb(low)` and `::slider-thumb(high)` one thumb of a multiple range. `:focus`, `:focus-visible`, `:hover` and `:active` can follow them.
+- `::slider-fill` styles the part between the thumbs.
+- The focus ring is on the active thumb, not around the control.
+- A thumb of a multiple range with the page's own background or border loses its native look, and keeps the native size and round shape where the page sets none.
+
+**Minimum gap**
+
+- `mingap`, with the `minGap` IDL attribute, keeps the thumbs apart: when the value is sanitized, for the keyboard, the pointer, `stepUp()` and `stepDown()`, and in the limits that each thumb reports to assistive technology. This is the design in the spec's section 11.10.
 
 **Accessibility**
 
@@ -79,20 +92,19 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
 
 ### Not implemented yet
 
-- Only one thumb is drawn: the slider's existing thumb shows the active thumb's number; the second thumb, and the fill between the thumbs, aren't rendered.
-- The thumbs aren't separate focusable areas: the active thumb is tracked on the one focusable input, and Tab/Shift+Tab are intercepted to switch thumbs. The UA focus ring is drawn around the whole control, not on the active thumb.
-- A press on the drawn thumb of a multiple range picks a thumb by moving to the pressed point (as a press on the track does), so a press slightly off the thumb's center can move it by a step.
-- Touch input moves the active thumb (the low one when the touch focuses the control); it doesn't pick the nearer one.
-- Accessibility: each thumb slider reports the bounds of the whole control (only one thumb is drawn, so there is no per-thumb box yet).
-  - The thumb objects are recreated, with new ids, whenever the group's children are rebuilt.
+- The thumbs aren't separate focusable areas: the active thumb is tracked on the one focusable input, and Tab/Shift+Tab are intercepted to switch thumbs.
+- A press on a thumb of a multiple range picks a thumb by moving to the pressed point (as a press on the track does), so a press slightly off the thumb's center can move it by a step.
+- Accessibility: the thumb objects are recreated, with new ids, whenever the group's children are rebuilt.
   - When a pointer press switches the active thumb, the tree's focus moves with the value change that follows, not on the press.
   - The new "low"/"high" strings have no translations, so every locale reads the English words.
   - The thumbs are checked only by edge-cases.html through Chromium's accessibilityController (testdriver.js can't reach them, since they aren't elements); no platform (UIA/IA2/AX API/ATK) mapping was checked.
-- Not verified by building: the accessibility thumbs are new nodeless AXObjects (modelled on AXInlineTextBox and AXValidationMessage); Blink's accessibility consistency CHECKs (parents, included children, serialization) are reasoned about from reading, not run.
-- `::slider-thumb`, `::slider-thumb(low)`, `::slider-thumb(high)`, `::slider-fill` and the thumb states after them aren't implemented: Chromium has no CSS Form Control Styling pseudo-elements yet, so styling.html fails.
 - The `thumb` argument of stepUp()/stepDown() is a DOMString in the IDL, converted to the spec's RangeThumb enum in C++, so that the argument changes nothing while the feature is off; the TypeError's message is Blink's enum message, written by hand.
-- The "For later" and alternate designs (`mingap`, `maxgap`, more than two thumbs, words for each thumb's value) aren't implemented; mingap.html isn't copied into wpt_internal.
-- Not verified by building: the bindings for a settable `FrozenArray<double>` attribute (getter returns `const FrozenArray<IDLDouble>&`, setter takes `const Vector<double>&`) follow the existing generator code but no other settable FrozenArray of a primitive type exists in Blink.
+- `::slider-thumb(low)`, `::slider-thumb(high)` and `::slider-fill` match nothing on a range with one thumb, whose native fill can't be styled.
+- On a range with one thumb, a `::slider-thumb` background needs `appearance: none` on the input to show, as `::-webkit-slider-thumb` does.
+- `getComputedStyle()` doesn't take the new pseudo-elements.
+- With the feature on, `::-webkit-slider-thumb:focus` and `:focus-visible` match too, on every focused range.
+- In forced colors mode, a thumb keeps its native look unless the page sets `forced-color-adjust: none`.
+- The other "For later" designs (`maxgap`, more than two thumbs, words for each thumb's value) aren't implemented.
 
 ## Before you start
 
@@ -121,7 +133,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/range-multiple.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -135,6 +147,13 @@ The patch changes these files:
 - `chrome/browser/flag-metadata.json`
 - `chrome/browser/flag_descriptions.h`
 - `third_party/blink/public/strings/blink_strings.grd`
+- `third_party/blink/renderer/core/css/css_selector.cc`
+- `third_party/blink/renderer/core/css/css_selector.h`
+- `third_party/blink/renderer/core/css/invalidation/rule_invalidation_data_visitor.cc`
+- `third_party/blink/renderer/core/css/parser/css_selector_parser.cc`
+- `third_party/blink/renderer/core/css/rule_set.cc`
+- `third_party/blink/renderer/core/css/selector_checker.cc`
+- `third_party/blink/renderer/core/dom/element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.cc`
 - `third_party/blink/renderer/core/html/forms/html_input_element.h`
 - `third_party/blink/renderer/core/html/forms/html_input_element.idl`
@@ -143,6 +162,13 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/range_input_type.h`
 - `third_party/blink/renderer/core/html/forms/slider_thumb_element.cc`
 - `third_party/blink/renderer/core/html/forms/slider_thumb_element.h`
+- `third_party/blink/renderer/core/html/html_attribute_names.json5`
+- `third_party/blink/renderer/core/html/resources/html.css`
+- `third_party/blink/renderer/core/html/shadow/shadow_element_names.json5`
+- `third_party/blink/renderer/core/layout/block_layout_algorithm.cc`
+- `third_party/blink/renderer/core/layout/block_layout_algorithm.h`
+- `third_party/blink/renderer/core/layout/layout_theme.cc`
+- `third_party/blink/renderer/core/paint/theme_painter_default.cc`
 - `third_party/blink/renderer/modules/accessibility/BUILD.gn`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.h`
@@ -165,9 +191,13 @@ The patch changes these files:
 - `third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/manual/rendering-manual.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/mingap.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/native-track-ref.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/native-track.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/pointer.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/resources/blank.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/styling.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/thumbs-and-fill-ref.html`
+- `third_party/blink/web_tests/wpt_internal/range-multiple/thumbs-and-fill.html`
 - `third_party/blink/web_tests/wpt_internal/range-multiple/value.html`
 - `tools/metrics/histograms/enums.xml`
 
@@ -218,24 +248,21 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-**Test refresh (2026-12-24)**
-
-- `wpt_internal` resynced from the proposal: `value.html` now expects "50,50" from markup and "50,100" when script sets min and then max (f30e0be), and `mingap.html` is added. No code change.
-
-Brought up to the spec and tests at 9104e99.
+Both thumbs, their styling, and a minimum gap.
 
 **What changed**
 
-- Brought up to the spec and tests at 9104e99 (the patch was written against an older spec where `stepUp()`/`stepDown()` threw on a multiple range): `stepUp(n, thumb)` and `stepDown(n, thumb)` now step the named thumb.
-- Sanitization and stepping clamp as "clamp a range number" says, so a maximum below the minimum no longer pins both numbers to the minimum.
-- -0 is written "0".
-- Focusing through a label (a mouse focus with no drag) now focuses the low thumb.
-- The accessibility role is group for a multiple range, updated when multiple changes.
-- Then the two thumbs were exposed as slider children of the group, as the spec's #a11y requires: a new `AXSliderThumb` (`modules/accessibility/ax_slider_thumb.{h,cc}`), AXSlider adding the two thumbs for a multiple range, `AXObjectCacheImpl` creating them, focusing the active one and marking them dirty with the input, `HTMLInputElement` helpers to read the numbers and set or switch the active thumb, two new strings in `blink_strings.grd`, and an `edge-cases.html` subtest using `accessibilityController`.
+- The control now draws both thumbs and the filled part between them. Before, it drew only the active thumb.
+- `::slider-thumb`, `::slider-thumb(low)`, `::slider-thumb(high)` and `::slider-fill` work, with the four states after a thumb.
+- The focus ring is on the active thumb, and a touch picks the nearer thumb.
+- Each thumb reports its own box to assistive technology, not the box of the whole control.
+- `mingap` and `minGap` are implemented.
+- A multiple range keeps a maximum below the minimum as the `max` attribute has it, as the spec's clamping needs.
 
 **Tests**
 
-- The `wpt_internal` tests are resynced from the proposal (`mingap.html` left out), and `edge-cases.html` covers reversed ranges, large and negative step counts, the thumb argument on other inputs, `focus()` after Shift+Tab, and the role across type changes.
+- `mingap.html` runs with the patch's own tests.
+- Two new tests compare drawings: `thumbs-and-fill.html` (the thumbs, the filled part and their styles) and `native-track.html` (the browser's own track).
 
 ## Feedback
 

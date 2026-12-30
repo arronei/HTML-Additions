@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/fielderror-element`.
 
-Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:23 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 35 tests: 33 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/fielderror-element/manual/bubble-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/fielderror-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/fielderror-element/manual/bubble-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>33 passed</summary>
 
@@ -37,21 +37,21 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `fielderror-element/tests/reftests/browser-message.html` (1/1 subtests)
 - `wpt_internal/fielderror-element/reftests/browser-message.html`
 - `wpt_internal/fielderror-element/reftests/browser-message-direction.html`
-- `wpt_internal/fielderror-element/live-updates.html`
-- `wpt_internal/fielderror-element/what.html`
-- `wpt_internal/fielderror-element/parsing.html`
-- `wpt_internal/fielderror-element/which.html`
-- `wpt_internal/fielderror-element/edge-cases.html`
-- `wpt_internal/fielderror-element/when.html`
-- `wpt_internal/fielderror-element/focus.html`
-- `wpt_internal/fielderror-element/trees.html`
-- `wpt_internal/fielderror-element/accessibility.html`
 - `wpt_internal/fielderror-element/pointer.html`
 - `wpt_internal/fielderror-element/rendering.html`
-- `wpt_internal/fielderror-element/report-validity.html`
-- `wpt_internal/fielderror-element/idl.html`
+- `wpt_internal/fielderror-element/when.html`
+- `wpt_internal/fielderror-element/live-updates.html`
+- `wpt_internal/fielderror-element/edge-cases.html`
+- `wpt_internal/fielderror-element/focus.html`
 - `wpt_internal/fielderror-element/submission.html`
+- `wpt_internal/fielderror-element/parsing.html`
+- `wpt_internal/fielderror-element/report-validity.html`
+- `wpt_internal/fielderror-element/accessibility.html`
 - `wpt_internal/fielderror-element/reset.html`
+- `wpt_internal/fielderror-element/which.html`
+- `wpt_internal/fielderror-element/idl.html`
+- `wpt_internal/fielderror-element/trees.html`
+- `wpt_internal/fielderror-element/what.html`
 
 </details>
 
@@ -59,7 +59,7 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: All 250 tests ran as expected.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

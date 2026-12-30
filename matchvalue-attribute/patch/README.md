@@ -24,7 +24,7 @@ them cover yet.
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 122/122 proposal tests; web_tests: All 8 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Passed: 270 tests ran as expected, 3 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 262 tests ran as expected, 3 didn't: 2 of them also fail without the feature. New failures: external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 262 tests ran as expected, 3 didn't: 2 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.dom -0.7% overall (slowest story clone_node_containing_form_elements_inserted_into_collection_html_1 1.6%); blink_perf.parser -0.2% overall (slowest story query_selector_all_id_deep_html_1 8.8%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

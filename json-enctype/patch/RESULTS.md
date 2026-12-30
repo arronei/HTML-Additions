@@ -650,17 +650,17 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Regressions
 
-**Not passed**: 420 tests ran as expected, 7 didn't: 6 of them also fail without the feature. New failures: external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html
+**Passed**: 420 tests ran as expected, 7 didn't: 6 of them also fail without the feature. 1 is flaky in Chromium with or without the patch.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
 Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-439 tests: 413 passed, 12 skipped, 7 expected failures, 6 known failures, 1 failed.
+439 tests: 413 passed, 12 skipped, 7 expected failures, 6 known failures, 1 flaky in Chromium.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
+- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **flaky in Chromium** (FAIL FAIL FAIL FAIL). Fails now and then with or without this patch: 222 of 300 runs with the feature on, 218 of 300 with it off, 204 of 300 in plain Chromium. Checked December 30, 2026.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:

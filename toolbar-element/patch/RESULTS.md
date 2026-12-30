@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-29 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-30 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
 203/203 proposal tests; web_tests: 11 tests ran as expected, 1 didn't: New failures: wpt_internal/toolbar-element/more-menu.html
 
-Ran 2026-12-29 23:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:30 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 25 tests: 23 passed, 1 skipped, 1 failed.
 
@@ -42,17 +42,17 @@ Ran 2026-12-29 23:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `toolbar-element/tests/more-menu.html` (35/36 subtests)
 - `toolbar-element/tests/orientation.html` (22/22 subtests)
 - `toolbar-element/tests/target.html` (26/26 subtests)
+- `wpt_internal/toolbar-element/current-item.html`
 - `wpt_internal/toolbar-element/accessibility.html`
 - `wpt_internal/toolbar-element/disabled.html`
 - `wpt_internal/toolbar-element/keyboard.html`
-- `wpt_internal/toolbar-element/target.html`
-- `wpt_internal/toolbar-element/more-menu-several.html`
-- `wpt_internal/toolbar-element/orientation.html`
-- `wpt_internal/toolbar-element/fields.html`
-- `wpt_internal/toolbar-element/items.html`
 - `wpt_internal/toolbar-element/more-fields.html`
-- `wpt_internal/toolbar-element/current-item.html`
+- `wpt_internal/toolbar-element/items.html`
+- `wpt_internal/toolbar-element/fields.html`
+- `wpt_internal/toolbar-element/more-menu-several.html`
 - `wpt_internal/toolbar-element/element.html`
+- `wpt_internal/toolbar-element/target.html`
+- `wpt_internal/toolbar-element/orientation.html`
 
 </details>
 
@@ -7799,7 +7799,7 @@ Ran 2026-12-29 23:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - What fits is decided after layout and changes only slot assignment and attributes in the user agent shadow tree; no script runs there. Focus moves and closing the menu run in tasks, which check again that everything is connected.
 - Changes that put more in the menu always go through, and others stop after six frames in a row, so sizes that depend on each other can't loop.
 
-Ran 2026-12-29 23:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:30 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch
@@ -7850,7 +7850,7 @@ Ran 2026-12-27 00:50 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

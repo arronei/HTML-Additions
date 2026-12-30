@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/format-attribute`.
 
-Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 35 tests: 33 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/format-attribute/manual/reader-settings-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/format-attribute/manual/user-features-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/format-attribute/manual/reader-settings-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>33 passed</summary>
 
@@ -36,22 +36,22 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `format-attribute/tests/rendering.html` (31/31 subtests)
 - `format-attribute/tests/reftests/formatted-text.html` (1/1 subtests)
 - `wpt_internal/format-attribute/reftests/formatted-text.html`
-- `wpt_internal/format-attribute/events.html`
-- `wpt_internal/format-attribute/copy.https.html`
-- `wpt_internal/format-attribute/idl.html`
-- `wpt_internal/format-attribute/locale-pragma.html`
+- `wpt_internal/format-attribute/relative-update.html`
+- `wpt_internal/format-attribute/relative.html`
+- `wpt_internal/format-attribute/find-in-page.tentative.html`
+- `wpt_internal/format-attribute/numbers.html`
 - `wpt_internal/format-attribute/parsing.html`
+- `wpt_internal/format-attribute/edge-cases.html`
+- `wpt_internal/format-attribute/copy.https.html`
+- `wpt_internal/format-attribute/accessibility.html`
+- `wpt_internal/format-attribute/locale-pragma.html`
+- `wpt_internal/format-attribute/durations.html`
+- `wpt_internal/format-attribute/locale.html`
+- `wpt_internal/format-attribute/events.html`
+- `wpt_internal/format-attribute/convert.html`
+- `wpt_internal/format-attribute/idl.html`
 - `wpt_internal/format-attribute/rendering.html`
 - `wpt_internal/format-attribute/dates.html`
-- `wpt_internal/format-attribute/durations.html`
-- `wpt_internal/format-attribute/accessibility.html`
-- `wpt_internal/format-attribute/relative.html`
-- `wpt_internal/format-attribute/numbers.html`
-- `wpt_internal/format-attribute/edge-cases.html`
-- `wpt_internal/format-attribute/find-in-page.tentative.html`
-- `wpt_internal/format-attribute/locale.html`
-- `wpt_internal/format-attribute/relative-update.html`
-- `wpt_internal/format-attribute/convert.html`
 
 </details>
 
@@ -59,7 +59,7 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 231 tests ran as expected, 1 didn't: 1 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

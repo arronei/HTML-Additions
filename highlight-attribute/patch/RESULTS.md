@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/highlight-attribute`.
 
-Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:23 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 139 tests: 137 passed, 2 skipped.
 
@@ -87,75 +87,75 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `highlight-attribute/tests/reftests/ts-types.html` (1/1 subtests)
 - `highlight-attribute/tests/reftests/typescript.html` (1/1 subtests)
 - `highlight-attribute/tests/reftests/unknown-language.html` (1/1 subtests)
-- `wpt_internal/highlight-attribute/drag.html`
-- `wpt_internal/highlight-attribute/edge-cases.html`
-- `wpt_internal/highlight-attribute/idl.html`
 - `wpt_internal/highlight-attribute/dom.html`
-- `wpt_internal/highlight-attribute/token-pseudo-element.html`
-- `wpt_internal/highlight-attribute/copy.https.html`
-- `wpt_internal/highlight-attribute/find-in-page.tentative.html`
-- `wpt_internal/highlight-attribute/reftests/js-names.html`
-- `wpt_internal/highlight-attribute/reftests/js-word-position.html`
-- `wpt_internal/highlight-attribute/reftests/css-selectors-commas.html`
 - `wpt_internal/highlight-attribute/reftests/css-descriptors.tentative.html`
-- `wpt_internal/highlight-attribute/reftests/ts-javascript.html`
-- `wpt_internal/highlight-attribute/reftests/color-scheme.html`
-- `wpt_internal/highlight-attribute/reftests/typescript.html`
-- `wpt_internal/highlight-attribute/reftests/css-declarations.html`
-- `wpt_internal/highlight-attribute/reftests/js-comments.html`
-- `wpt_internal/highlight-attribute/reftests/token-cascade.html`
-- `wpt_internal/highlight-attribute/reftests/html.html`
-- `wpt_internal/highlight-attribute/reftests/css-functions-punctuation.html`
-- `wpt_internal/highlight-attribute/reftests/css.html`
-- `wpt_internal/highlight-attribute/reftests/html-attributes.html`
-- `wpt_internal/highlight-attribute/reftests/shadow-tree.html`
-- `wpt_internal/highlight-attribute/reftests/js-strings.html`
-- `wpt_internal/highlight-attribute/reftests/html-script-json.html`
-- `wpt_internal/highlight-attribute/reftests/painting-custom-highlight-priority.html`
-- `wpt_internal/highlight-attribute/reftests/css-at-rules.html`
-- `wpt_internal/highlight-attribute/reftests/scripting-disabled.html`
-- `wpt_internal/highlight-attribute/reftests/originating-element.html`
-- `wpt_internal/highlight-attribute/reftests/token-language.html`
-- `wpt_internal/highlight-attribute/reftests/code-text.html`
-- `wpt_internal/highlight-attribute/reftests/language-names-unsupported.html`
-- `wpt_internal/highlight-attribute/reftests/painting-target-text.html`
-- `wpt_internal/highlight-attribute/reftests/javascript.html`
-- `wpt_internal/highlight-attribute/reftests/properties-applied.html`
-- `wpt_internal/highlight-attribute/reftests/dynamic.html`
-- `wpt_internal/highlight-attribute/reftests/ts-keywords-as-identifiers.html`
-- `wpt_internal/highlight-attribute/reftests/js-operators.html`
-- `wpt_internal/highlight-attribute/reftests/css-comments-strings.html`
-- `wpt_internal/highlight-attribute/reftests/css-numbers.html`
-- `wpt_internal/highlight-attribute/reftests/dynamic-tree.html`
-- `wpt_internal/highlight-attribute/reftests/html-script-javascript.html`
-- `wpt_internal/highlight-attribute/reftests/token-names.html`
-- `wpt_internal/highlight-attribute/reftests/css-selectors.html`
-- `wpt_internal/highlight-attribute/reftests/html-comments-doctype.html`
-- `wpt_internal/highlight-attribute/reftests/html-script-type-case.tentative.html`
-- `wpt_internal/highlight-attribute/reftests/unknown-language.html`
-- `wpt_internal/highlight-attribute/reftests/child-element.html`
-- `wpt_internal/highlight-attribute/reftests/js-keywords.html`
-- `wpt_internal/highlight-attribute/reftests/other-elements.html`
-- `wpt_internal/highlight-attribute/reftests/html-tags.html`
-- `wpt_internal/highlight-attribute/reftests/html-script-other.html`
-- `wpt_internal/highlight-attribute/reftests/dynamic-attribute.html`
+- `wpt_internal/highlight-attribute/reftests/js-word-position.html`
 - `wpt_internal/highlight-attribute/reftests/html-script-legacy-types.html`
-- `wpt_internal/highlight-attribute/reftests/js-numbers.html`
-- `wpt_internal/highlight-attribute/reftests/token-names-escapes.html`
-- `wpt_internal/highlight-attribute/reftests/properties-not-applied.html`
-- `wpt_internal/highlight-attribute/reftests/ts-import-as.html`
-- `wpt_internal/highlight-attribute/reftests/dynamic-text.html`
+- `wpt_internal/highlight-attribute/reftests/color-scheme.html`
+- `wpt_internal/highlight-attribute/reftests/unknown-language.html`
+- `wpt_internal/highlight-attribute/reftests/dynamic.html`
 - `wpt_internal/highlight-attribute/reftests/broken-code.html`
-- `wpt_internal/highlight-attribute/reftests/html-style.html`
+- `wpt_internal/highlight-attribute/reftests/dynamic-attribute.html`
+- `wpt_internal/highlight-attribute/reftests/ts-javascript.html`
+- `wpt_internal/highlight-attribute/reftests/html-tags.html`
+- `wpt_internal/highlight-attribute/reftests/html-script-json.html`
+- `wpt_internal/highlight-attribute/reftests/css-numbers.html`
+- `wpt_internal/highlight-attribute/reftests/js-names.html`
+- `wpt_internal/highlight-attribute/reftests/json-values.html`
+- `wpt_internal/highlight-attribute/reftests/typescript.html`
+- `wpt_internal/highlight-attribute/reftests/css-comments-strings.html`
+- `wpt_internal/highlight-attribute/reftests/properties-applied.html`
+- `wpt_internal/highlight-attribute/reftests/css.html`
+- `wpt_internal/highlight-attribute/reftests/shadow-tree.html`
+- `wpt_internal/highlight-attribute/reftests/painting-selection.html`
 - `wpt_internal/highlight-attribute/reftests/painting-custom-highlight.html`
-- `wpt_internal/highlight-attribute/reftests/json.html`
+- `wpt_internal/highlight-attribute/reftests/token-cascade.html`
+- `wpt_internal/highlight-attribute/reftests/painting-target-text.html`
 - `wpt_internal/highlight-attribute/reftests/language-names.html`
 - `wpt_internal/highlight-attribute/reftests/editing.html`
+- `wpt_internal/highlight-attribute/reftests/html.html`
 - `wpt_internal/highlight-attribute/reftests/ts-types.html`
-- `wpt_internal/highlight-attribute/reftests/painting-selection.html`
+- `wpt_internal/highlight-attribute/reftests/javascript.html`
+- `wpt_internal/highlight-attribute/reftests/js-comments.html`
+- `wpt_internal/highlight-attribute/reftests/painting-custom-highlight-priority.html`
 - `wpt_internal/highlight-attribute/reftests/background-color.html`
+- `wpt_internal/highlight-attribute/reftests/html-script-javascript.html`
+- `wpt_internal/highlight-attribute/reftests/css-functions-punctuation.html`
+- `wpt_internal/highlight-attribute/reftests/child-element.html`
+- `wpt_internal/highlight-attribute/reftests/ts-keywords-as-identifiers.html`
+- `wpt_internal/highlight-attribute/reftests/css-at-rules.html`
+- `wpt_internal/highlight-attribute/reftests/js-numbers.html`
+- `wpt_internal/highlight-attribute/reftests/ts-import-as.html`
+- `wpt_internal/highlight-attribute/reftests/scripting-disabled.html`
+- `wpt_internal/highlight-attribute/reftests/js-operators.html`
+- `wpt_internal/highlight-attribute/reftests/css-selectors-commas.html`
+- `wpt_internal/highlight-attribute/reftests/css-selectors.html`
+- `wpt_internal/highlight-attribute/reftests/token-language.html`
+- `wpt_internal/highlight-attribute/reftests/js-keywords.html`
+- `wpt_internal/highlight-attribute/reftests/language-names-unsupported.html`
+- `wpt_internal/highlight-attribute/reftests/dynamic-tree.html`
+- `wpt_internal/highlight-attribute/reftests/json.html`
+- `wpt_internal/highlight-attribute/reftests/html-comments-doctype.html`
+- `wpt_internal/highlight-attribute/reftests/properties-not-applied.html`
+- `wpt_internal/highlight-attribute/reftests/html-script-type-case.tentative.html`
+- `wpt_internal/highlight-attribute/reftests/js-strings.html`
+- `wpt_internal/highlight-attribute/reftests/code-text.html`
 - `wpt_internal/highlight-attribute/reftests/ts-keywords.html`
-- `wpt_internal/highlight-attribute/reftests/json-values.html`
+- `wpt_internal/highlight-attribute/reftests/dynamic-text.html`
+- `wpt_internal/highlight-attribute/reftests/css-declarations.html`
+- `wpt_internal/highlight-attribute/reftests/html-style.html`
+- `wpt_internal/highlight-attribute/reftests/html-attributes.html`
+- `wpt_internal/highlight-attribute/reftests/originating-element.html`
+- `wpt_internal/highlight-attribute/reftests/token-names-escapes.html`
+- `wpt_internal/highlight-attribute/reftests/other-elements.html`
+- `wpt_internal/highlight-attribute/reftests/token-names.html`
+- `wpt_internal/highlight-attribute/reftests/html-script-other.html`
+- `wpt_internal/highlight-attribute/idl.html`
+- `wpt_internal/highlight-attribute/find-in-page.tentative.html`
+- `wpt_internal/highlight-attribute/drag.html`
+- `wpt_internal/highlight-attribute/copy.https.html`
+- `wpt_internal/highlight-attribute/edge-cases.html`
+- `wpt_internal/highlight-attribute/token-pseudo-element.html`
 
 </details>
 
@@ -163,7 +163,7 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Not passed**: 1200 tests ran as expected, 52 didn't: 51 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

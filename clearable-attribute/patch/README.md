@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`clearable-attribute.patch`](clearable-attribute.patch) · <a href="clearable-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=clearable-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`dc3b9634bb4664b52211370ae928274251ffc280`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280) |
-| Status | Verified 2026-12-29: it applied, built, and passed 259 of 259 tests |
+| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Status | Verified 2026-12-30: it applied, built, and passed 259 of 259 tests |
 | Runtime flag | `ClearableAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 259/259 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 23 tests ran as expected. 1 couldn't be fully checked, because of a precondition: keyboard.html. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No crashes, no memory errors, and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 259 of 261 proposal subtests and 23 of the patch's own web tests passed; leaks were looked for in the patch's own tests. The 2 others, and 1 of the patch's own tests, have a precondition that also fails without AddressSanitizer. Chromium's related tests haven't run under AddressSanitizer with this version yet. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 259/259 proposal tests; web_tests: All 23 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: 534 tests ran as expected, 29 didn't: 29 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 511 tests ran as expected, 29 didn't: 28 of them also fail without the feature. New failures: external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -101,8 +101,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin dc3b9634bb4664b52211370ae928274251ffc280
-git checkout -b incubator/clearable-attribute dc3b9634bb4664b52211370ae928274251ffc280
+git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git checkout -b incubator/clearable-attribute 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
 gclient sync
 python3 path/to/apply-patches.py path/to/clearable-attribute.patch
 ```

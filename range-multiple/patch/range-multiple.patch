@@ -1,4 +1,4 @@
-From f3744103c3241e0fd1ddf667248399d24894ef0a Mon Sep 17 00:00:00 2001
+From b410b0123fd99d0a0172a663fe6bdb13027127c1 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 17 Dec 2026 09:26:54 -0800
 Subject: [PATCH] [WPI] Range inputs with two thumbs, <input
@@ -24,12 +24,12 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../blink/renderer/core/css/rule_set.cc       |  12 +
  .../renderer/core/css/selector_checker.cc     |  41 ++
  .../blink/renderer/core/dom/element.cc        |   6 +
- .../core/html/forms/html_input_element.cc     | 156 +++++-
+ .../core/html/forms/html_input_element.cc     | 176 ++++++-
  .../core/html/forms/html_input_element.h      |  39 +-
  .../core/html/forms/html_input_element.idl    |  15 +-
  .../renderer/core/html/forms/input_type.cc    |  14 +
- .../core/html/forms/range_input_type.cc       | 456 +++++++++++++++++-
- .../core/html/forms/range_input_type.h        |  52 ++
+ .../core/html/forms/range_input_type.cc       | 457 +++++++++++++++++-
+ .../core/html/forms/range_input_type.h        |  57 +++
  .../core/html/forms/slider_thumb_element.cc   | 183 ++++++-
  .../core/html/forms/slider_thumb_element.h    |  44 +-
  .../core/html/html_attribute_names.json5      |   1 +
@@ -50,7 +50,7 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../modules/accessibility/ax_slider_thumb.h   |  82 ++++
  .../platform/runtime_enabled_features.json5   |  14 +
  .../wpt_internal/range-multiple/README.md     |  65 +++
- .../range-multiple/REQUIREMENTS.md            | 231 +++++++++
+ .../range-multiple/REQUIREMENTS.md            | 260 ++++++++++
  .../range-multiple/accessibility.html         |  41 ++
  .../range-multiple/baseline-passes.json       |   5 +
  .../range-multiple/edge-cases.html            | 237 +++++++++
@@ -58,9 +58,9 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../range-multiple/form-submission.html       | 114 +++++
  .../wpt_internal/range-multiple/idl.html      | 286 +++++++++++
  .../wpt_internal/range-multiple/keyboard.html | 287 +++++++++++
- .../manual/assistive-technology-manual.html   | 103 ++++
+ .../manual/assistive-technology-manual.html   | 110 +++++
  .../manual/rendering-manual.html              | 124 +++++
- .../wpt_internal/range-multiple/mingap.html   | 131 +++++
+ .../wpt_internal/range-multiple/mingap.html   | 174 +++++++
  .../range-multiple/native-track-ref.html      |  40 ++
  .../range-multiple/native-track.html          |  23 +
  .../wpt_internal/range-multiple/pointer.html  | 121 +++++
@@ -70,7 +70,7 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../range-multiple/thumbs-and-fill.html       |  51 ++
  .../wpt_internal/range-multiple/value.html    | 222 +++++++++
  tools/metrics/histograms/enums.xml            |   2 +
- 57 files changed, 4189 insertions(+), 39 deletions(-)
+ 57 files changed, 4292 insertions(+), 41 deletions(-)
  create mode 100644 third_party/blink/renderer/modules/accessibility/ax_slider_thumb.cc
  create mode 100644 third_party/blink/renderer/modules/accessibility/ax_slider_thumb.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple/README.md
@@ -480,7 +480,7 @@ index 31202e2644b58..775a6f033c412 100644
             id == shadow_element_names::kPickerSelect)
          << "type: " << type << ", id: " << id;
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.cc b/third_party/blink/renderer/core/html/forms/html_input_element.cc
-index 33f5d0b637b86..cdd81624523fd 100644
+index 33f5d0b637b86..b494635c7762c 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.cc
 @@ -39,6 +39,7 @@
@@ -551,13 +551,29 @@ index 33f5d0b637b86..cdd81624523fd 100644
  void HTMLInputElement::blur() {
    input_type_view_->Blur();
  }
-@@ -1039,6 +1079,13 @@ void HTMLInputElement::ParseAttribute(
+@@ -601,7 +641,14 @@ void HTMLInputElement::UpdateType(const AtomicString& type_attribute_value) {
+     }
+ 
+     if (new_value_mode == ValueMode::kValue) {
+-      String new_value = SanitizeValue(non_attribute_value_);
++      // WPI: the value that a multiple range replaces here is another type's.
++      String new_value =
++          IsMultipleRange()
++              ? To<RangeInputType>(*input_type_)
++                    .SanitizeMultipleValue(
++                        non_attribute_value_,
++                        RangeInputType::ReplacedValue::kIgnored)
++              : SanitizeValue(non_attribute_value_);
+       if (!HasDirtyValue()) {
+         new_value = ConvertSanitizedValueToStateValue(*input_type_, new_value);
+       }
+@@ -1039,6 +1086,13 @@ void HTMLInputElement::ParseAttribute(
      input_type_->InRangeChanged();
      SetNeedsValidityCheck();
      UseCounter::Count(GetDocument(), WebFeature::kMaxAttribute);
 +  } else if (name == html_names::kMingapAttr) {
 +    // WPI: the minimum gap applies only to a multiple range.
-+    // https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap
++    // https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap
 +    if (IsMultipleRange()) {
 +      input_type_->SanitizeValueInResponseToMinOrMaxAttributeChange();
 +      SetNeedsValidityCheck();
@@ -565,7 +581,25 @@ index 33f5d0b637b86..cdd81624523fd 100644
    } else if (name == html_names::kMultipleAttr) {
      input_type_view_->MultipleAttributeChanged();
      SetNeedsValidityCheck();
-@@ -1559,14 +1606,119 @@ void HTMLInputElement::setValueAsNumber(double new_value,
+@@ -1160,7 +1214,16 @@ String HTMLInputElement::ResultForDialogSubmit() {
+ 
+ void HTMLInputElement::ResetImpl() {
+   if (input_type_->GetValueMode() == ValueMode::kValue) {
+-    SetNonDirtyValue(DefaultValue());
++    String default_value = DefaultValue();
++    if (IsMultipleRange()) {
++      // WPI: a reset gives the value that the markup gave, whatever the value
++      // was. https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value
++      default_value = To<RangeInputType>(*input_type_)
++                          .SanitizeMultipleValue(
++                              default_value,
++                              RangeInputType::ReplacedValue::kIgnored);
++    }
++    SetNonDirtyValue(default_value);
+     SetNeedsValidityCheck();
+   } else if (input_type_->GetValueMode() == ValueMode::kFilename) {
+     SetNonDirtyValue(String());
+@@ -1559,14 +1622,119 @@ void HTMLInputElement::setValueAsNumber(double new_value,
    input_type_->SetValueAsDouble(new_value, event_behavior, exception_state);
  }
  
@@ -776,7 +810,7 @@ index 7e133858c627a..21cb3444e964c 100644
    FRIEND_TEST_ALL_PREFIXES(HTMLInputElementTest, RadioKeyDownDCHECKFailure);
  };
 diff --git a/third_party/blink/renderer/core/html/forms/html_input_element.idl b/third_party/blink/renderer/core/html/forms/html_input_element.idl
-index aed36b56fff9a..8842dcfe10128 100644
+index aed36b56fff9a..b365d2c74c9a2 100644
 --- a/third_party/blink/renderer/core/html/forms/html_input_element.idl
 +++ b/third_party/blink/renderer/core/html/forms/html_input_element.idl
 @@ -55,6 +55,9 @@ enum SelectionMode { "select", "start", "end", "preserve" };
@@ -784,7 +818,7 @@ index aed36b56fff9a..8842dcfe10128 100644
      [CEReactions, RaisesException=Setter] attribute long maxLength;
      [CEReactions, Reflect] attribute DOMString min;
 +    // WPI: the minimum gap between the thumbs of a range with two thumbs.
-+    // https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap
++    // https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap
 +    [CEReactions, Reflect=mingap, RuntimeEnabled=RangeMultiple] attribute DOMString minGap;
      [CEReactions, RaisesException=Setter] attribute long minLength;
      [CEReactions, Reflect] attribute boolean multiple;
@@ -845,7 +879,7 @@ index 3c90e884da172..6ce7b7547627d 100644
    if (!n)
      return;
 diff --git a/third_party/blink/renderer/core/html/forms/range_input_type.cc b/third_party/blink/renderer/core/html/forms/range_input_type.cc
-index 148a1841f0071..e58049de87021 100644
+index 148a1841f0071..0594e22571d62 100644
 --- a/third_party/blink/renderer/core/html/forms/range_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/range_input_type.cc
 @@ -33,10 +33,13 @@
@@ -1032,7 +1066,7 @@ index 148a1841f0071..e58049de87021 100644
  
  String RangeInputType::SanitizeValue(const String& proposed_value) const {
 +  if (IsMultiple()) {
-+    return SanitizeMultipleValue(proposed_value);
++    return SanitizeMultipleValue(proposed_value, ReplacedValue::kThisRange);
 +  }
    StepRange step_range(CreateStepRange(kRejectAny));
    const Decimal proposed_numeric_value =
@@ -1047,7 +1081,7 @@ index 148a1841f0071..e58049de87021 100644
    }
  }
  
-@@ -500,7 +573,374 @@ void RangeInputType::ValueAttributeChanged() {
+@@ -500,7 +573,375 @@ void RangeInputType::ValueAttributeChanged() {
  }
  
  bool RangeInputType::IsDraggedSlider() const {
@@ -1090,8 +1124,8 @@ index 148a1841f0071..e58049de87021 100644
 +}
 +
 +// https://arronei.github.io/HTML-Additions/range-multiple/spec/#sanitize-a-multiple-range-value
-+String RangeInputType::SanitizeMultipleValue(
-+    const String& proposed_value) const {
++String RangeInputType::SanitizeMultipleValue(const String& proposed_value,
++                                             ReplacedValue replaced) const {
 +  const StepRange step_range(CreateStepRange(kRejectAny));
 +  const Vector<String> tokens = proposed_value.Split(',');
 +  // A missing or invalid number means that end of the range.
@@ -1119,12 +1153,13 @@ index 148a1841f0071..e58049de87021 100644
 +  }
 +  // Keep the numbers the minimum gap apart. The one that was changed gives way:
 +  // the low number if only that one was, and the high number otherwise.
-+  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap
++  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap
 +  const Decimal gap = MinimumGap(step_range);
 +  if (high - low < gap) {
 +    Decimal old_low;
 +    Decimal old_high;
-+    if (ParseMultipleRangeValue(GetElement().Value(), old_low, old_high) &&
++    if (replaced == ReplacedValue::kThisRange &&
++        ParseMultipleRangeValue(GetElement().Value(), old_low, old_high) &&
 +        high == old_high && low != old_low) {
 +      low = HighestLowValue(step_range, high);
 +      if (high - low < gap) {
@@ -1140,7 +1175,7 @@ index 148a1841f0071..e58049de87021 100644
 +  return SerializeMultipleRangeValue(low, high);
 +}
 +
-+// https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap
++// https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap
 +Decimal RangeInputType::MinimumGap(const StepRange& step_range) const {
 +  const Decimal gap = ParseToNumber(
 +      GetElement().FastGetAttribute(html_names::kMingapAttr), Decimal::Nan());
@@ -1424,10 +1459,10 @@ index 148a1841f0071..e58049de87021 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/range_input_type.h b/third_party/blink/renderer/core/html/forms/range_input_type.h
-index ffd8883001572..20b14aae90d90 100644
+index ffd8883001572..c495a3d5b71f1 100644
 --- a/third_party/blink/renderer/core/html/forms/range_input_type.h
 +++ b/third_party/blink/renderer/core/html/forms/range_input_type.h
-@@ -48,6 +48,45 @@ class RangeInputType final : public InputType, public InputTypeView {
+@@ -48,6 +48,51 @@ class RangeInputType final : public InputType, public InputTypeView {
    using InputType::GetElement;
    bool TypeMismatchFor(const String&) const;
  
@@ -1451,12 +1486,18 @@ index ffd8883001572..20b14aae90d90 100644
 +  // greatest number that the low thumb can have while the high one is at
 +  // `high`, and the least that the high thumb can have while the low one is at
 +  // `low`. Without a mingap attribute that is the other thumb's number.
-+  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap
++  // https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap
 +  Decimal HighestLowValue(const StepRange&, const Decimal& high) const;
 +  Decimal LowestHighValue(const StepRange&, const Decimal& low) const;
 +  // stepUp(n, thumb) and stepDown(n, thumb) on a multiple range; `n` is
 +  // negative for stepDown().
 +  void StepThumb(double n, bool high_thumb, ExceptionState&);
++  // Whether sanitizing compares the new numbers with the ones they replace, to
++  // tell which one was changed. A form reset and a change of the type
++  // attribute don't, so there both count as changed.
++  enum class ReplacedValue { kThisRange, kIgnored };
++  String SanitizeMultipleValue(const String& proposed_value,
++                               ReplacedValue) const;
 +  // Clamps a number to the minimum, the maximum (unless it is less than the
 +  // minimum), and a step from the minimum.
 +  static Decimal ClampRangeNumber(const StepRange&, Decimal n);
@@ -1473,7 +1514,7 @@ index ffd8883001572..20b14aae90d90 100644
   private:
    InputTypeView* CreateView() override;
    ValueMode GetValueMode() const override;
-@@ -90,9 +129,22 @@ class RangeInputType final : public InputType, public InputTypeView {
+@@ -90,9 +135,21 @@ class RangeInputType final : public InputType, public InputTypeView {
    void UpdateView() override;
    void ValueAttributeChanged() override;
    bool IsDraggedSlider() const override;
@@ -1483,7 +1524,6 @@ index ffd8883001572..20b14aae90d90 100644
 +
 +  // WPI: multiple ranges.
 +  bool IsMultiple() const;
-+  String SanitizeMultipleValue(const String& proposed_value) const;
 +  Decimal MinimumGap(const StepRange&) const;
 +  bool IsDraggingThumb() const;
 +  // Adds or removes the high thumb and the part of the track between the
@@ -3005,7 +3045,7 @@ index 90770fa9e1fa2..0118b12eb4027 100644
        status: "stable",
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/README.md b/third_party/blink/web_tests/wpt_internal/range-multiple/README.md
 new file mode 100644
-index 0000000000000..6b7d1a4166641
+index 0000000000000..54526b7225b32
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/README.md
 @@ -0,0 +1,65 @@
@@ -3038,15 +3078,15 @@ index 0000000000000..6b7d1a4166641
 +
 +| Test | What it checks |
 +| --- | --- |
-+| [value.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/value.html) | The value sanitization algorithm: sorting, clamping (also with a maximum below the minimum), steps whose base is the minimum, ties rounding up, missing, empty, extra, and invalid numbers, only ASCII whitespace stripped, the best representation, and two equal numbers, with a `mingap` attribute changing nothing. A `multiple` attribute of any value, in any case of `type`. Changes to `min`, `max`, `step`, the `value` attribute, `multiple` (also through `setAttribute()`, `toggleAttribute()`, and `removeAttribute()`), and `type`, both ways. |
++| [value.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/value.html) | The value sanitization algorithm: sorting, clamping (also with a maximum below the minimum), steps whose base is the minimum, ties rounding up, missing, empty, extra, and invalid numbers, only ASCII whitespace stripped, the best representation, and two equal numbers, and with a `mingap` attribute two that move apart. A `multiple` attribute of any value, in any case of `type`. Changes to `min`, `max`, `step`, the `value` attribute, `multiple` (also through `setAttribute()`, `toggleAttribute()`, and `removeAttribute()`), and `type`, both ways. |
 +| [idl.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/idl.html) | `values` is a Web IDL attribute (the spec's feature detection, brand checks), reads and sets the numbers, is frozen and cached (also on a single range, and when the same numbers are set), has one number on a single range, is empty on other inputs (also with `multiple`), converts its argument as a sequence of doubles before it checks the state, writes the best representation, and sets the dirty value flag. `valueAsNumber` doesn't apply. `stepUp()` and `stepDown()` move the thumb named in their second argument, throw without one (also for `undefined`), take only `"low"` and `"high"` on every input, take a negative or fractional count, stop at the last step and at the other thumb without an error, set the dirty value flag, fire no events, and ignore the thumb elsewhere. Setting `values` or `value` from script fires no events. |
 +| [form-submission.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/form-submission.html) | A multiple range submits its value as one entry, in tree order, as `price=20%2C120` in a real submission; only with a name, and not when disabled; form reset restores the sanitized `value` attribute. |
 +| [keyboard.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/keyboard.html) | Uses `testdriver.js`. The thumbs are two tab stops, low then high, and the input is the focused element (and matches `:focus` and `:focus-visible`) while either has focus; `focus()` and its label focus the low thumb, also after the high thumb had focus. The arrow keys, `Page Up`, `Page Down`, `Home`, and `End` move only the focused thumb, as on a single range (also right to left); `Home` and `End` stop at the other thumb, and any other key that would carry a thumb past the other leaves it where it is; `input` and `change` fire at the input, and nowhere else, trusted and bubbling, and not when nothing changes. |
 +| [pointer.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/pointer.html) | Uses `testdriver.js`. Pressing moves and focuses the nearer thumb (also between the thumbs; the input is then the focused element), a drag of either thumb stops at the other thumb, when the thumbs meet the side of the press or the drag direction picks a thumb, the low thumb is on the right in a right-to-left context, and dragging fires `input` then `change`. |
 +| [accessibility.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/accessibility.html) | Uses `testdriver.js`. A multiple range is a `group` named by its label, and a slider again without `multiple`. The thumbs aren't elements, so their names and values are in the manual test. |
 +| [styling.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/styling.html) | `::slider-thumb(low)` and `::slider-thumb(high)` parse, in any ASCII case, and nothing else does, `:focus`, `:focus-visible`, `:hover`, and `:active` can follow the thumb pseudo-elements, and the spec's styling examples are kept. What the rules style is in the manual test. |
-+| [examples.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/examples.html) | The spec's examples: the price filter, `values`, stepping, the page that tells the server it sent two numbers, ages with a list, the output (with the keyboard), two fields from a `formdata` listener, and the "For later" values that change nothing. |
-+| [mingap.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/mingap.html) | For later, not part of the spec yet: the `mingap` design kept under Alternate proposals. Sanitization with a gap, `minGap`, the number that changed giving way, and the keys and `stepUp()` stopping a gap apart. It sets `window.rangeGapPolyfill` so the polyfill runs it. Uses `testdriver.js`. |
++| [examples.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/examples.html) | The spec's examples: the price filter, `values`, stepping, the page that tells the server it sent two numbers, ages with a list, the output (with the keyboard), two fields from a `formdata` listener, and the "For later" values that change nothing, with a `mingap` that does. |
++| [mingap.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/mingap.html) | The minimum gap: sanitization with a gap, `minGap`, the number that changed giving way, form reset, changes to `min`, `mingap`, and `multiple`, and the keys, `stepUp()`, and a drag stopping a gap apart. Uses `testdriver.js`. |
 +
 +## Manual tests
 +
@@ -3057,18 +3097,18 @@ index 0000000000000..6b7d1a4166641
 +
 +| Test | What it checks |
 +| --- | --- |
-+| [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/manual/assistive-technology-manual.html) | With a screen reader or the accessibility inspector: a group named by the label with two sliders, low then high, named after the label plus "low" and "high", their values, minimums, and maximums as the thumbs move, and their orientation. |
++| [manual/assistive-technology-manual.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/manual/assistive-technology-manual.html) | With a screen reader or the accessibility inspector: a group named by the label with two sliders, low then high, named after the label plus "low" and "high", their values, minimums, and maximums as the thumbs move, their orientation, and the limits with a minimum gap. |
 +| [manual/rendering-manual.html](https://github.com/arronei/HTML-Additions/blob/main/range-multiple/tests/manual/rendering-manual.html) | Two thumbs with the part between them selected, right to left, a vertical writing mode, `::slider-thumb`, `::slider-thumb(high)`, and `::slider-fill`, the focus indicator on the active thumb, and `:hover` and `:active` on a thumb. |
 +
 +## With the polyfill
 +
-+`node tools/run-tests.mjs --polyfill range-multiple` runs these tests against the polyfill. The 17 subtests in
++`node tools/run-tests.mjs --polyfill range-multiple` runs these tests against the polyfill. The 18 subtests in
 +[expected-failures.json](../polyfill/expected-failures.json) fail for three reasons, each explained in the polyfill's
 +[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests):
 +
 +- **Limit of script** (6): the events for the high thumb aren't trusted, and the thumb pseudo-elements can't be added
 +  to the selector parser (all 5 styling.html subtests).
-+- **Polyfill gaps** (9): the input isn't exposed as a group; the high thumb is a separate element, so it is the
++- **Polyfill gaps** (10): the input isn't exposed as a group; the high thumb is a separate element, so it is the
 +  focused element and its events are seen at it by a capturing listener on `window`; no Web IDL brand check on
 +  `values`, and the thumb argument isn't checked on other inputs; and type changes are seen only after the browser
 +  has sanitized the value.
@@ -3076,32 +3116,46 @@ index 0000000000000..6b7d1a4166641
 +  would carry a thumb past the other stops it at the other thumb, where the spec leaves it where it is.
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..7f34611f75578
+index 0000000000000..f96618ebc644f
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/REQUIREMENTS.md
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,260 @@
 +# Range inputs with two thumbs: requirements and tests
 +
-+Every testable requirement in the [Range Inputs with Two Thumbs spec](https://arronei.github.io/HTML-Additions/range-multiple/spec/),
-+section by section, with the subtests that check it. It covers explicit "must" statements and the requirements the spec
-+states as plain declaratives: definitions, algorithm steps, the IDL, the user interaction, the pseudo-elements, the
-+accessibility mapping, and the notes and examples that follow from them. The form submission section is marked
-+non-normative; its statements follow from HTML and are rows here. The alternate proposals, "For later" sections, and
-+open issues describe other designs and aren't rows, except where an example says what this document does with markup
-+meant for later; [mingap.html](mingap.html) tests the `mingap` design kept under Alternate proposals and is not counted.
++Every testable requirement in the [Range Inputs with Two Thumbs
++spec](https://arronei.github.io/HTML-Additions/range-multiple/spec/), section by section, with the subtests that check
++it.
 +
-+How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, or
-+accessibility, run by `tools/run-tests.mjs`), **proxy** (an automated test of something else that only works if the
-+requirement holds), **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/)).
++It covers explicit "must" statements and the requirements the spec states as plain declaratives: definitions,
++algorithm steps, the IDL, the user interaction, the pseudo-elements, the accessibility mapping, and the notes and
++examples that follow from them.
 +
-+Summary: 96 requirements. **76 covered**, **1 covered by a proxy** (right to left, through where a press lands and what
-+the keys do; the vertical writing mode is manual), **11 partly** (manual only: how the thumbs are drawn, which thumb a
-+pseudo-element or state styles, and the thumbs in the accessibility tree have no web-exposed or WebDriver API, because
-+the thumbs aren't elements), **0 gaps**, **7 untestable** (an authoring requirement, requirements on servers, optional
-+tick marks, authoring advice, a design claim, editorial integration), **1 n/a** (`::slider-track` is unchanged).
++The form submission section is marked non-normative; its statements follow from HTML and are rows here.
++
++The alternate proposals, "For later" sections, and open issues describe other designs and aren't rows, except where an
++example says what this document does with markup meant for later.
++
++How it's checked:
++
++- **automated** (testharness.js, no input)
++- **testdriver** (testdriver.js keyboard, pointer, or accessibility, run by `tools/run-tests.mjs`)
++- **proxy** (an automated test of something else that only works if the requirement holds)
++- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
++
++Summary: 106 requirements.
++
++- **85 covered**
++- **1 covered by a proxy** (right to left, through where a press lands and what the keys do; the vertical writing mode
++  is manual)
++- **12 partly** (manual only: how the thumbs are drawn, which thumb a pseudo-element or state styles, and the thumbs
++  in the accessibility tree have no web-exposed or WebDriver API, because the thumbs aren't elements)
++- **0 gaps**
++- **7 untestable** (an authoring requirement, requirements on servers, optional tick marks, authoring advice, a design
++  claim, editorial integration)
++- **1 n/a** (`::slider-track` is unchanged)
 +
 +Before this work the tests had 79 subtests in 6 files (66 outside mingap.html), and 4 of them passed in stock Chromium.
-+Now there are 150 subtests in 9 files (137 outside mingap.html) and two manual tests with 11 steps, and only the one
++Now there are 154 subtests in 9 files (141 outside mingap.html) and two manual tests with 12 steps, and only the one
 +no-regression guard in [baseline-passes.json](baseline-passes.json) passes without the feature.
 +
 +Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the subtest in baseline-passes.json.
@@ -3119,16 +3173,16 @@ index 0000000000000..7f34611f75578
 +| RM-9 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 5–6: the high value is the maximum unless there is a second token that is a valid floating-point number. | value.html: `{}`, `{"value":"30"}`, `{"min":"10","max":"50"}`, and (more cases) `{"value":"20,,80"}`, `{"value":"20,80\u3000"}`, `{"step":"any","value":".5,5."}` | automated | covered |
 +| RM-10 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 7–8: each number is clamped as a range number (rows below). | see RM-13 to RM-18 | automated | covered |
 +| RM-11 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 9: if low is greater than high, swap them. | value.html: "a parsed multiple range sorts its value", `{"value":"80,20"}`, "setting value sanitizes it"; idl.html: `setting values to [90,10] gives the value "10,90"` | automated | covered |
-+| RM-12 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 10: the value is the best representation of each number as a floating-point number (ToString), joined with a comma: no trailing zeros, no exponent below 1e21, `-0` is `0`. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"value":"1e1,5e1"}`, (more cases) `{"min":"-10","value":"-0,5"}`; idl.html: "the values setter writes the best representation of each number" | automated | covered |
++| RM-12 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 11: the value is the best representation of each number as a floating-point number (ToString), joined with a comma: no trailing zeros, no exponent below 1e21, `-0` is `0`. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"value":"1e1,5e1"}`, (more cases) `{"min":"-10","value":"-0,5"}`; idl.html: "the values setter writes the best representation of each number" | automated | covered |
 +| RM-13 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: a number below the minimum is the minimum. | value.html: `{"value":"-5,107"}`, "a maximum less than the minimum, in markup and from script", (more cases) `{"min":"50","max":"10","value":"20,30"}` | automated | covered |
 +| RM-14 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: a number above the maximum is the maximum, but only if the maximum is not less than the minimum. | value.html: `{"value":"-5,107"}`, (more cases) `{"min":"50","max":"10","value":"60,70"}`, `{"min":"50","max":"10","value":"20,30"}` | automated | covered |
 +| RM-15 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: with an allowed value step, a number off a step becomes the nearest number that is the minimum plus a multiple of the step, not below the minimum and not above the maximum (if the maximum isn't less than the minimum). | value.html: `{"step":"10","value":"14,15"}`, `{"min":"0","max":"7","step":"5"}`, `{"min":"3","step":"5","value":"9,100"}`, `{"step":"0.1","value":"0.3,0.7"}`, `{"step":"0","value":"2.5,3.5"}` (an invalid step is the default, 1), `{"step":"5","value":"-5,7"}` | automated | covered |
 +| RM-16 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: two numbers equally near: the greater one (also below zero). | value.html: `{"value":"20.4,80.5"}`, `{"step":"0","value":"2.5,3.5"}`, (more cases) `{"step":"10","value":"5,15"}`, `{"min":"-10","step":"10","value":"-5,5"}` | automated | covered |
 +| RM-17 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: with no allowed value step (`step="any"`), numbers aren't rounded. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"step":"any","value":"0.25,0.5"}`, "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
 +| RM-18 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | "the step base of a multiple range is always its minimum, since its value attribute isn't a number" (a single range uses the `value` attribute when there is no `min`). | value.html (more cases): `{"step":"5","value":"3,13"}`, `{"min":"1","step":"5","value":"3,13"}` | automated | covered |
-+| RM-19 | [#example-sanitization](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-sanitization) | Every row of the sanitization example table. | value.html: one subtest per row (`{}`, `{"value":"20,80"}`, `{"value":"80,20"}`, `{"value":"30"}`, `{"value":",30"}`, `{"value":" 20 , 80 "}`, `{"value":"20,80,90"}`, `{"value":"-5,107"}`, `{"value":"a,b"}`, `{"step":"10","value":"14,15"}`, `{"value":"50,50"}`); native demo "Every row of the spec's sanitization table" | automated | covered |
-+| RM-20 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Note: the two numbers may be equal; `50,50` is a valid value. | value.html: `{"value":"50,50"}`, `{"value":"50,50","mingap":"10"}` | automated | covered |
-+| RM-21 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `min`, `max`, or `step` runs the value sanitization algorithm (on the current value). | value.html: "changing min and max clamps the value", "a maximum less than the minimum, in markup and from script", "changing step rounds the value to a step", "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
++| RM-19 | [#example-sanitization](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-sanitization) | Every row of the sanitization example table. | value.html: one subtest per row (`{}`, `{"value":"20,80"}`, `{"value":"80,20"}`, `{"value":"30"}`, `{"value":",30"}`, `{"value":" 20 , 80 "}`, `{"value":"20,80,90"}`, `{"value":"-5,107"}`, `{"value":"a,b"}`, `{"step":"10","value":"14,15"}`, `{"value":"50,50"}`, `{"value":"50,50","mingap":"10"}`); native demo "Every row of the spec's sanitization table" | automated | covered |
++| RM-20 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Note: without a minimum gap the two numbers may be equal; `50,50` is a valid value. | value.html: `{"value":"50,50"}` | automated | covered |
++| RM-21 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `min`, `max`, `step`, or `mingap` (RM-101) runs the value sanitization algorithm (on the current value). | value.html: "changing min and max clamps the value", "a maximum less than the minimum, in markup and from script", "changing step rounds the value to a step", "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
 +| RM-22 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Gaining `multiple` first sets the value from the `value` attribute if the dirty value flag is false, then runs the multiple range sanitization: a range whose value was `30` has the value `30,100` (through the IDL attribute and `setAttribute()`). | value.html: "a range that gains multiple keeps its number as the low value", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered (a changed value here; an unchanged range re-reads the `value` attribute first, owner decision 2026-12-18, covered by the existing value.html cases that build the range attribute by attribute) |
 +| RM-23 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Losing `multiple` sets the value to the low value, then runs the Range state's sanitization (through the IDL attribute, `removeAttribute()`, and `toggleAttribute()`, also while the `value` attribute isn't a number). | value.html: "a range that loses multiple keeps its low value", "a range that loses multiple through removeAttribute() keeps its low value, though its value attribute isn't a number", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered |
 +| RM-24 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Note: changing `type` runs the new state's sanitization, so a text field with `multiple` and the value `80,20` becomes a multiple range with the value `20,80` (a changed value, and one from the attribute). | value.html: "a text field with multiple whose type changes to range becomes a multiple range with a sorted value" | automated | covered |
@@ -3184,7 +3238,7 @@ index 0000000000000..7f34611f75578
 +| RM-74 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | Two thumbs on one track, the part between them drawn as the selected range. | manual/rendering-manual.html step 1; native demo "Two thumbs on one track, …" | manual | partly: how a control is drawn has no web-exposed API |
 +| RM-75 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | It follows the writing mode and direction: the low thumb is on the right in a right-to-left context, and a vertical range is drawn vertically. | pointer.html: "in a right-to-left context the low thumb is on the right" (a press at the right end moves the low thumb); keyboard.html: "in a right-to-left context the arrow keys …"; manual/rendering-manual.html steps 2–3; native demo | proxy + manual | proxy: right to left is checked through where a press lands and what the keys do; vertical is manual only |
 +| RM-76 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb` matches both thumbs of a multiple range. | manual/rendering-manual.html step 4; native demo; styling.html: "the styling examples' rules are all kept" (parsing only) | manual | partly: which part a pseudo-element styles has no web-exposed API (`getComputedStyle()` doesn't take these pseudo-elements) |
-+| RM-77 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb()` takes one keyword; its grammar is `::slider-thumb( [ low | high ] )`. | styling.html: "::slider-thumb(low) and ::slider-thumb(high) parse", "::slider-thumb() takes only the keyword low or high", "the keyword of ::slider-thumb() is ASCII case-insensitive" (as every CSS keyword is) | automated | covered |
++| RM-77 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb()` takes one keyword; its grammar is <code>::slider-thumb( [ low &#124; high ] )</code>. | styling.html: "::slider-thumb(low) and ::slider-thumb(high) parse", "::slider-thumb() takes only the keyword low or high", "the keyword of ::slider-thumb() is ASCII case-insensitive" (as every CSS keyword is) | automated | covered |
 +| RM-78 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-thumb(low)` matches the low thumb and `::slider-thumb(high)` the high thumb; on a single range neither matches. | manual/rendering-manual.html step 4; native demo | manual | partly: as above |
 +| RM-79 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-fill` spans from the low thumb to the high thumb. | manual/rendering-manual.html step 4; native demo | manual | partly: as above |
 +| RM-80 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple/spec/#rendering) | `::slider-track` is unchanged. | — | — | n/a: no requirement beyond CSS Form Control Styling |
@@ -3203,7 +3257,17 @@ index 0000000000000..7f34611f75578
 +| RM-93 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple/spec/#security-privacy) | Servers must not rely on the value being sorted or clamped. | — | — | untestable: a requirement on servers |
 +| RM-94 | [#changes-to-html](https://arronei.github.io/HTML-Additions/range-multiple/spec/#changes-to-html) | The integration steps into HTML, CSS Form Control Styling, and HTML-AAM. | — | — | untestable: editorial; the behavior they carry is in the rows above |
 +| RM-95 | [#more-examples](https://arronei.github.io/HTML-Additions/range-multiple/spec/#more-examples) | The ages, output, and two-fields examples. | examples.html: "the ages example: …", "the output example shows the range as the user moves either thumb", "the two-fields example" | automated + testdriver | covered |
-+| RM-96 | [#later](https://arronei.github.io/HTML-Additions/range-multiple/spec/#later) | The "For later" examples: a third number is ignored, and `mingap` and `maxgap` do nothing in this document. | examples.html: "the For later examples: a third number, mingap, and maxgap change nothing"; value.html: `{"value":"50,50","mingap":"10"}` | automated | covered |
++| RM-96 | [#later](https://arronei.github.io/HTML-Additions/range-multiple/spec/#later) | The "For later" examples: a third number is ignored, and `maxgap` does nothing in this document. | examples.html: "the For later examples: a third number and maxgap change nothing, and mingap keeps the thumbs apart" | automated | covered |
++| RM-97 | [#the-minimum-gap](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap) | The minimum gap: 0 without a `mingap` attribute, or when it is negative or not a number; at most the maximum minus the minimum; it does nothing on a range with one thumb. | mingap.html: `{"mingap":"500","value":"40,60"}`, `{"mingap":"-5","value":"50,50"}`, `{"mingap":"wide","value":"50,50"}`, "changing min, mingap, and multiple keeps the thumbs a gap apart" | automated | covered |
++| RM-98 | [#the-minimum-gap](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap) | The highest low value and the lowest high value are on a step, so with a step of 5 and a gap of 12 the thumbs are never closer than 15. | mingap.html: `{"mingap":"12","step":"5","value":"20,25"}`, "with mingap the thumbs stop that far apart" | automated + testdriver | covered |
++| RM-99 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Sanitization step 10: numbers closer than the gap are moved apart. If only the low number changed, it gives way first; otherwise the high number does. | mingap.html: `{"mingap":"10","value":"50,50"}`, `{"mingap":"10","value":"95,100"}`, `{"mingap":"10","value":"100,100"}`, "with mingap, the number that was changed is the one that gives way", "a changed value attribute follows the same rule"; value.html: `{"value":"50,50","mingap":"10"}` | automated | covered |
++| RM-100 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | In a form reset, or when the element wasn't a multiple range before the change, both numbers count as changed, so a reset gives the value that the markup gave. | mingap.html: "a form reset moves the high number, as the parser does", "a text field that becomes a range input moves the high number" | automated | covered |
++| RM-101 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `mingap` runs the value sanitization algorithm. | mingap.html: "minGap reflects mingap, and changing it sanitizes the value", "changing min, mingap, and multiple keeps the thumbs a gap apart" | automated | covered |
++| RM-102 | [#other-idl](https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl) | `minGap` reflects the `mingap` content attribute as a string. | mingap.html: "minGap reflects mingap, and changing it sanitizes the value" | automated | covered |
++| RM-103 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | `stepUp()` and `stepDown()` stop a thumb at the highest low value or the lowest high value. | mingap.html: "stepUp and stepDown on a thumb stop at the gap" | automated | covered |
++| RM-104 | [#keyboard](https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard) | The keys stop a thumb at the same limits: `Home` and `End` go to them, and a key that would go past one changes nothing. | mingap.html: "with mingap the thumbs stop that far apart" | testdriver | covered |
++| RM-105 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer) | A dragged thumb stops at the same limits. | mingap.html: "a dragged thumb stops a gap away from the other thumb" | testdriver | covered |
++| RM-106 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | With a minimum gap, the low slider's `aria-valuemax` is the highest low value, and the high slider's `aria-valuemin` is the lowest high value. | manual/assistive-technology-manual.html step 6 | manual | partly: the thumbs aren't elements, so testdriver.js can't read them |
 +
 +## Subtests that pass in a browser without the feature
 +
@@ -3218,7 +3282,7 @@ index 0000000000000..7f34611f75578
 +| form-submission.html: "a disabled multiple range submits nothing" | Vacuous: a disabled single range submits nothing too. | Fails without the feature: the form also has an enabled multiple range, which must submit `20,80`. |
 +| pointer.html: "dragging fires input as the thumb moves and change on release" | Vacuous: a single range fires the same events on a drag. | Fails without the feature: it first checks that only the high thumb moved, and the low value stayed 20. |
 +
-+Now 1 of 150 passes in stock Chromium, the guard, and `--baseline` exits 0.
++Now 1 of 154 passes in stock Chromium, the guard, and `--baseline` exits 0.
 +
 +## Changes to existing subtests (needs owner approval)
 +
@@ -3231,27 +3295,32 @@ index 0000000000000..7f34611f75578
 +| form-submission.html: "a disabled multiple range submits nothing" | Two disabled multiple ranges; the entry list was empty. | Adds an enabled multiple range with `value="80,20"`; the entry list must be exactly `c=20,80`. | Vacuous on stock: a disabled single range submits nothing either (#form-submission). The disabled ones are still checked: any entry from them fails it. |
 +| pointer.html: "dragging fires input as the thumb moves and change on release" | Checked the order of the events only. | First asserts the low value is still 20 and the high thumb followed the pointer (near 80). | Vacuous on stock: a single range fires input and change on a drag too (#pointer, #events). |
 +| Every other existing subtest in value.html, idl.html, form-submission.html, keyboard.html, and pointer.html | Short messages ("sorted", "getter", "ArrowRight") or none. | Messages only: each says what the spec expects and which section says so. The comparisons are the same. | Brief, item 2. |
-+| mingap.html | — | Unchanged. | It tests a design the spec keeps under Alternate proposals. |
++| value.html: `{"value":"50,50","mingap":"10"}` | Expected `50,50`: `mingap` did nothing. | Expects `50,60`. | `mingap` is part of the spec now (approved by the project owner, 2026-12-30). |
++| examples.html: the For later examples | Expected `5,5` with `mingap="1"`. Its name said that `mingap` changes nothing. | Expects `5,6`, and the name says what `mingap` does. | The same. |
++| mingap.html | Set `window.rangeGapPolyfill`, the polyfill's switch for the design, and said that it isn't part of the spec. | No switch, and four new subtests. No assertion changed. | The same. |
 +
 +## Polyfill results
 +
-+Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 133 of 150
++Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 136 of 154
 +pass, and [expected-failures.json](../polyfill/expected-failures.json), written with `--update-expectations` after every
-+failure was triaged, lists 17. Each is in the polyfill README's
++failure was triaged, lists 18. Each is in the polyfill README's
 +[expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind; differences 10–13
 +are new there:
 +
 +- Limit of script (6): keyboard.html "input and change for the high thumb are trusted and bubble, as for a single range"
 +  (the polyfill's events for the high thumb are made by script; difference 2), and all 5 styling.html subtests (script
 +  can't add pseudo-elements to the selector parser; difference 4).
-+- Polyfill gaps (9): accessibility.html, both subtests (the input stays a slider; difference 3); keyboard.html "while the
-+  high thumb has focus, the input is the focused element …" and pointer.html "after a press moves the high thumb, the
-+  input is the focused element" (the high thumb is a separate element; difference 1); keyboard.html "events from either
-+  thumb are dispatched at the input element and nowhere else" (a capturing listener on `window` sees the high thumb's
-+  own events; difference 1); idl.html "values is a Web IDL attribute of HTMLInputElement: …" and "the thumb argument is
-+  converted to a RangeThumb on every input" (no brand check, and the thumb is checked only on a multiple range;
-+  difference 10); value.html "a text field with multiple whose type changes to range …" and "a multiple range whose
-+  type changes to text keeps both numbers" (type changes are seen after the browser sanitizes; difference 11).
++- Polyfill gaps (9):
++
++  - accessibility.html, both subtests (the input stays a slider; difference 3)
++  - keyboard.html "while the high thumb has focus, the input is the focused element …" and pointer.html "after a press
++    moves the high thumb, the input is the focused element" (the high thumb is a separate element; difference 1)
++  - keyboard.html "events from either thumb are dispatched at the input element and nowhere else" (a capturing
++    listener on `window` sees the high thumb's own events; difference 1)
++  - idl.html "values is a Web IDL attribute of HTMLInputElement: …" and "the thumb argument is converted to a
++    RangeThumb on every input" (no brand check, and the thumb is checked only on a multiple range; difference 10)
++  - value.html "a text field with multiple whose type changes to range …" and "a multiple range whose type changes to
++    text keeps both numbers" (type changes are seen after the browser sanitizes; difference 11).
 +- Polyfill bugs (2): value.html `{"min":"50","max":"10","value":"60,70"} gives the value "60,70" (more cases)`: with a
 +  maximum below the minimum the polyfill misreads the dirty value flag and ignores the `value` attribute
 +  (difference 12); keyboard.html "a key whose step would carry a thumb past the other leaves it where it is": the
@@ -3293,11 +3362,11 @@ index 0000000000000..7f34611f75578
 +
 +The spec was changed only for gaining `multiple` (owner decision 2026-12-18: an unchanged range re-reads the `value` attribute first); these are for the owner.
 +
-+1. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in
-+   #interaction as non-normative guidance for the control's user interface", while #interaction itself isn't marked
++1. **Normative or not?** #changes-to-html asks HTML to add "the focus, keyboard, pointer, and event behavior in #interaction as non-normative guidance for the control's user interface", while #interaction itself isn't marked
 +   non-normative and is written as plain declaratives (the focus order, `document.activeElement`, which thumb a key
-+   moves, where events fire). The tests treat #interaction as requirements. Likewise #a11y is titled "Accessibility
-+   considerations" but is what #changes-to-html asks HTML-AAM to map.
++   moves, where events fire).
++
++   The tests treat #interaction as requirements. Likewise #a11y is titled "Accessibility considerations" but is what #changes-to-html asks HTML-AAM to map.
 +2. **Focus events between thumbs.** Moving focus from the low thumb to the high thumb keeps the same focused element.
 +   Whether `blur`/`focus`/`focusout`/`focusin` fire at the input then isn't said (HTML's focus update steps run for the
 +   two focusable areas, with the same DOM anchor). Not tested.
@@ -3614,7 +3683,7 @@ index 0000000000000..aabfbdecbae91
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/examples.html b/third_party/blink/web_tests/wpt_internal/range-multiple/examples.html
 new file mode 100644
-index 0000000000000..06663556a1468
+index 0000000000000..18afe899e5744
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/examples.html
 @@ -0,0 +1,149 @@
@@ -3763,9 +3832,9 @@ index 0000000000000..06663556a1468
 +      <input type="range" id="nights" name="nights" min="1" max="60" value="5,50" mingap="10" maxgap="30" multiple>
 +      <input type="range" id="close" min="1" max="60" value="5,5" mingap="1" multiple>`);
 +    assert_equals($('split').value, '10,40', 'numbers after the second are ignored (#example-later-thumbs)');
-+    assert_equals($('nights').value, '5,50', 'mingap and maxgap do nothing in this document: 45 apart is kept (#example-later-gap)');
-+    assert_equals($('close').value, '5,5', 'mingap does nothing: the thumbs can meet (#example-later-gap)');
-+  }, 'the For later examples: a third number, mingap, and maxgap change nothing');
++    assert_equals($('nights').value, '5,50', 'maxgap does nothing in this document: 45 apart is kept (#example-later-gap)');
++    assert_equals($('close').value, '5,6', 'mingap keeps the thumbs one night apart (#the-minimum-gap)');
++  }, 'the For later examples: a third number and maxgap change nothing, and mingap keeps the thumbs apart');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html b/third_party/blink/web_tests/wpt_internal/range-multiple/form-submission.html
 new file mode 100644
@@ -4474,10 +4543,10 @@ index 0000000000000..0fe70cf32226d
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html b/third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html
 new file mode 100644
-index 0000000000000..94d469cc85889
+index 0000000000000..2dd18ef87be63
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/manual/assistive-technology-manual.html
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,110 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with two thumbs: the group and its two sliders in the accessibility tree (manual)</title>
@@ -4542,6 +4611,13 @@ index 0000000000000..94d469cc85889
 +  </p>
 +  <p>Inspect the single range: note its orientation (vertical in a browser that lays a vertical range out vertically).
 +    Both sliders of "Level" should have the same orientation as it.</p>
++</div>
++
++<div class="step" data-step="gap" data-range="rent" data-values="40,60">
++  <h2>6. With a minimum gap, each slider's limit is a gap away from the other thumb</h2>
++  <p><label>Rent <input type="range" id="rent" min="0" max="200" value="40,60" mingap="10" multiple></label></p>
++  <p>The low slider should have <code>aria-valuemax</code> 50 (the high value less the gap), and the high slider should
++    have <code>aria-valuemin</code> 50 (the low value plus the gap).</p>
 +</div>
 +<script>
 +  'use strict';
@@ -4713,19 +4789,16 @@ index 0000000000000..f9f8f5c9f50b9
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/mingap.html b/third_party/blink/web_tests/wpt_internal/range-multiple/mingap.html
 new file mode 100644
-index 0000000000000..5e0ba92020d74
+index 0000000000000..e64a4922549b4
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/mingap.html
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,174 @@
 +<!doctype html>
 +<meta charset="utf-8">
-+<title>Range inputs with two thumbs, for later: a minimum gap</title>
-+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#alt-gap">
-+<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#later-gap">
++<title>Range inputs with two thumbs: the minimum gap</title>
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap">
++<link rel="help" href="https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value">
 +<meta name="timeout" content="long">
-+<!-- This is not part of the two-thumb range yet. The spec keeps the design under Alternate proposals, and these
-+     tests are kept with it. The polyfill has it behind this switch. -->
-+<script>window.rangeGapPolyfill = true;</script>
 +<script src="/resources/testharness.js"></script>
 +<script src="/resources/testharnessreport.js"></script>
 +<script src="/resources/testdriver.js"></script>
@@ -4847,6 +4920,52 @@ index 0000000000000..5e0ba92020d74
 +    await press(RIGHT);
 +    assert_equals($('price').value, '65,85', 'moving apart still works');
 +  }, 'with mingap the thumbs stop that far apart');
++
++  test((t) => {
++    const $ = fixture(t, `
++      <form id="form"><input type="range" id="stay" min="0" max="100" value="75,80" mingap="10" multiple></form>`);
++    assert_equals($('stay').value, '75,85', 'precondition: from markup, the high number moves up (#the-minimum-gap)');
++    $('stay').value = '20,80';
++    $('form').reset();
++    assert_equals($('stay').value, '75,85', 'a reset gives the same value as the markup did, whatever the value was: here only the low number differs from the value attribute (#the-value)');
++  }, 'a form reset moves the high number, as the parser does');
++
++  test((t) => {
++    const $ = fixture(t, '<input id="typed" max="100" step="5" mingap="10" multiple>');
++    $('typed').value = '13,20';
++    $('typed').type = 'range';
++    assert_equals($('typed').value, '15,25', 'a text field had no low and high number to compare with, so the high number moves up, though only the low one was rounded (#the-value)');
++  }, 'a text field that becomes a range input moves the high number');
++
++  test((t) => {
++    const input = range(t, { value: '50,60', mingap: '10' });
++    input.min = '55';
++    assert_equals(input.value, '55,65', 'min moved the low number, and there is no room below, so the high one moves up (#attribute-changes, #the-value)');
++    input.mingap = '30';
++    assert_equals(input.value, '55,65', 'the IDL attribute is minGap, not mingap (#other-idl)');
++    input.minGap = '30';
++    assert_equals(input.value, '55,85', 'a larger gap moves the high number up (#attribute-changes)');
++    input.minGap = '5';
++    assert_equals(input.value, '55,85', 'a smaller gap leaves both numbers where they are (#attribute-changes)');
++    input.multiple = false;
++    input.minGap = '40';
++    assert_equals(input.value, '55', 'mingap does nothing on a range with one thumb (#the-minimum-gap)');
++    input.value = '90';
++    input.multiple = true;
++    assert_equals(input.value, '60,100', 'gaining multiple keeps the gap: there is no room above 90 (#attribute-changes, #the-value)');
++  }, 'changing min, mingap, and multiple keeps the thumbs a gap apart');
++
++  // The control is 200px wide. Thumb sizes vary, so the drags go well past the other thumb.
++  promise_test(async (t) => {
++    const $ = fixture(t, '<input type="range" id="drag" min="0" max="100" step="5" value="20,60" mingap="12" multiple style="width: 200px">');
++    const input = $('drag');
++    const at = (x) => new test_driver.Actions().pointerMove(x, 0, { origin: input });
++    await at(-55).pointerDown().pointerMove(80, 0, { origin: input }).pointerUp().send();
++    assert_equals(input.value, '45,60', 'the low thumb stops at the last step that is a gap below the high one (#pointer)');
++    input.value = '20,60';
++    await at(20).pointerDown().pointerMove(-80, 0, { origin: input }).pointerUp().send();
++    assert_equals(input.value, '20,35', 'the high thumb stops at the first step that is a gap above the low one (#pointer)');
++  }, 'a dragged thumb stops a gap away from the other thumb');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/native-track-ref.html b/third_party/blink/web_tests/wpt_internal/range-multiple/native-track-ref.html
 new file mode 100644
@@ -5260,7 +5379,7 @@ index 0000000000000..c2ebf8339fc6a
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple/value.html b/third_party/blink/web_tests/wpt_internal/range-multiple/value.html
 new file mode 100644
-index 0000000000000..a569acce7e40d
+index 0000000000000..c3724839c2971
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple/value.html
 @@ -0,0 +1,222 @@
@@ -5317,7 +5436,7 @@ index 0000000000000..a569acce7e40d
 +    [{ step: '0.1', value: '0.3,0.7' }, '0.3,0.7'],
 +    [{ step: '0', value: '2.5,3.5' }, '3,4'],
 +    [{ value: '50,50' }, '50,50'],
-+    [{ value: '50,50', mingap: '10' }, '50,50'],
++    [{ value: '50,50', mingap: '10' }, '50,60'],
 +  ];
 +  for (const [attributes, expected] of cases) {
 +    test((t) => {

@@ -37,7 +37,7 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
 - A multiple range's value is `"low,high"`.
 - Sanitization strictly splits on the comma, strips ASCII whitespace, and fills a missing or invalid number with the minimum or maximum. It clamps each number, sorts them, and writes each as ToString(n), so -0 is `"0"`.
 - Clamping follows the spec's "clamp a range number": up to the minimum, down to the maximum only when the maximum isn't below the minimum, and to the nearest step from the minimum, ties to the greater.
-- Changing `min`, `max` or `step` re-sanitizes. Gaining `multiple` re-sanitizes too, and an unchanged value comes from the `value` attribute again. Losing it keeps the low value.
+- Changing `min`, `max`, `step` or `mingap` re-sanitizes. Gaining `multiple` re-sanitizes too, and an unchanged value comes from the `value` attribute again. Losing it keeps the low value.
 
 **`values` and `valueAsNumber`**
 
@@ -74,7 +74,7 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
 
 **Minimum gap**
 
-- `mingap`, with the `minGap` IDL attribute, keeps the thumbs apart: when the value is sanitized, for the keyboard, the pointer, `stepUp()` and `stepDown()`, and in the limits that each thumb reports to assistive technology. This is the design in the spec's section 11.10.
+- `mingap`, with the `minGap` IDL attribute, keeps the thumbs apart: when the value is sanitized, for the keyboard, the pointer, `stepUp()` and `stepDown()`, and in the limits that each thumb reports to assistive technology. When two numbers are too close, the one that was changed gives way.
 
 **Accessibility**
 
@@ -88,7 +88,7 @@ Adds the `multiple` attribute on `<input type=range>`, for a slider with a low a
 
 **What doesn't change**
 
-- Form submission and reset need no change.
+- Form submission needs no change. A reset gives the value that the markup gave, also when the thumbs' minimum gap moves a number.
 
 ### Not implemented yet
 
@@ -261,7 +261,8 @@ Both thumbs, their styling, and a minimum gap.
 
 **Tests**
 
-- `mingap.html` runs with the patch's own tests.
+- `mingap.html` runs with the patch's own tests, with four new checks, such as for a form reset.
+- Three checks that expected `mingap` to do nothing now expect the gap, since it's part of the spec.
 - Two new tests compare drawings: `thumbs-and-fill.html` (the thumbs, the filled part and their styles) and `native-track.html` (the browser's own track).
 
 ## Feedback

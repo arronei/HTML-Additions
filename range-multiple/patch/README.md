@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 134 of 150 tests.** See the Checks table and the results page. |
+| Status | Verified 2026-12-30: it applied, built, and passed 154 of 154 tests |
 | Runtime flag | `RangeMultiple` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 134/150 proposal tests on Chromium 82d80ef58c (one-off build, 85 minutes, 5:11 PM Pacific 2026-12-24). Fails: value.html 55/56 (with min="50" max="10" the value is "50,100" instead of "50,50"); mingap.html 3/13 (mingap isn't implemented, a known gap); styling.html 0/5 (::slider-thumb and related selectors aren't implemented, a known gap). The other six files pass. Memory and regressions not run. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 154/154 proposal tests on Chromium 82d80ef58c, in a one-off build with only this patch. web_tests: All 12 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

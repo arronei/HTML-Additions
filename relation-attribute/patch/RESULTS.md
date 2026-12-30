@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/relation-attribute`.
 
-Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 28 tests: 27 passed, 1 skipped.
 
@@ -31,20 +31,20 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `relation-attribute/tests/user-input.html` (5/5 subtests)
 - `relation-attribute/tests/reftests/nested-and-mirrored.html` (1/1 subtests)
 - `relation-attribute/tests/reftests/parent-states.html` (1/1 subtests)
-- `wpt_internal/relation-attribute/nesting.html`
-- `wpt_internal/relation-attribute/user-input.html`
 - `wpt_internal/relation-attribute/updates.html`
-- `wpt_internal/relation-attribute/forms.html`
-- `wpt_internal/relation-attribute/in-step.html`
-- `wpt_internal/relation-attribute/mirror.html`
-- `wpt_internal/relation-attribute/parent.html`
-- `wpt_internal/relation-attribute/activation.html`
-- `wpt_internal/relation-attribute/groups.html`
-- `wpt_internal/relation-attribute/propagation.html`
-- `wpt_internal/relation-attribute/edge-cases.html`
-- `wpt_internal/relation-attribute/idl.html`
-- `wpt_internal/relation-attribute/reftests/nested-and-mirrored.html`
 - `wpt_internal/relation-attribute/reftests/parent-states.html`
+- `wpt_internal/relation-attribute/reftests/nested-and-mirrored.html`
+- `wpt_internal/relation-attribute/user-input.html`
+- `wpt_internal/relation-attribute/activation.html`
+- `wpt_internal/relation-attribute/forms.html`
+- `wpt_internal/relation-attribute/idl.html`
+- `wpt_internal/relation-attribute/in-step.html`
+- `wpt_internal/relation-attribute/nesting.html`
+- `wpt_internal/relation-attribute/groups.html`
+- `wpt_internal/relation-attribute/mirror.html`
+- `wpt_internal/relation-attribute/propagation.html`
+- `wpt_internal/relation-attribute/parent.html`
+- `wpt_internal/relation-attribute/edge-cases.html`
 
 </details>
 
@@ -52,7 +52,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 268 tests ran as expected, 3 didn't: 3 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

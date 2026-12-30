@@ -59,12 +59,9 @@
     return n;
   }
 
-  // For later (the spec's "The mingap design"): a minimum gap between the thumbs, and the limits it sets on each.
-  // It is not part of the spec yet, so it is off unless the page sets window.rangeGapPolyfill = true first. Without
-  // it the gap is 0, and the two limits are the other thumb's value.
-  const GAP = window.rangeGapPolyfill === true;
+  // §2.3 The minimum gap between the thumbs, and the limits it sets on each. Without a mingap attribute the gap is
+  // 0, and the two limits are the other thumb's value.
   function minimumGap(el) {
-    if (!GAP) return 0;
     const gap = parse(el.getAttribute('mingap'));
     if (gap === null || gap < 0) return 0;
     return Math.min(gap, Math.max(maximum(el) - minimum(el), 0));
@@ -110,13 +107,13 @@
   const numbers = (value) => value.split(',').map(Number);
 
   // The value and dirty value flag of each multiple range. Reading it re-sanitizes, which covers changes to min,
-  // max, and step (§2.3) without waiting for the mutation observer.
+  // step, max, and mingap (§2.4) without waiting for the mutation observer.
   const states = new WeakMap();
   function state(el) {
     const attribute = el.getAttribute('value') ?? '';
     let s = states.get(el);
     if (!s) {
-      // §2.3 A range that gains `multiple` keeps its value if it was changed. Script can't read the dirty value
+      // §2.4 A range that gains `multiple` keeps its value if it was changed. Script can't read the dirty value
       // flag, but a copy keeps it, and follows a new value attribute only if the flag is clear.
       const copy = el.cloneNode();
       const before = getValue(copy);
@@ -133,7 +130,7 @@
     return s;
   }
 
-  // §2.3 Losing `multiple` leaves the low value. The input's own value already holds it.
+  // §2.4 Losing `multiple` leaves the low value. The input's own value already holds it.
   function forget(el) {
     if (!states.has(el)) return;
     setValue(el, String(numbers(states.get(el).value)[0]));
@@ -181,7 +178,7 @@
         nativeValueAsNumber.set.call(this, value);
       },
     },
-    // §2.3 Losing `multiple` keeps the low value, so read it while the input is still a multiple range.
+    // §2.4 Losing `multiple` keeps the low value, so read it while the input is still a multiple range.
     multiple: {
       ...multipleDescriptor,
       set(value) {
@@ -224,8 +221,8 @@
     },
   });
 
-  // For later: minGap reflects the mingap content attribute.
-  if (GAP) Object.defineProperty(proto, 'minGap', {
+  // §3.2 minGap reflects the mingap content attribute.
+  Object.defineProperty(proto, 'minGap', {
     configurable: true,
     enumerable: true,
     get() { return this.getAttribute('mingap') ?? ''; },

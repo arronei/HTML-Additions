@@ -50,9 +50,10 @@ subtests in [expected-failures.json](expected-failures.json) fail, for the reaso
 | --- | --- |
 | 2.1 Multiple ranges | `isMultipleRange` |
 | 2.2 The value | `sanitize`, `clampARangeNumber`, `state` |
-| 2.3 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
+| 2.3 The minimum gap | `minimumGap`, `highestLowValue`, `lowestHighValue` |
+| 2.4 Changes to attributes | `state` (re-sanitizes on every read), `forget`, the patched `multiple` setter, the `MutationObserver` |
 | 3.1 The `values` attribute | `values` getter and setter |
-| 3.2 Other IDL members | the patched `value` and `valueAsNumber` |
+| 3.2 Other IDL members | the patched `value` and `valueAsNumber`, `minGap` |
 | 3.3 Stepping a thumb | `stepper`, behind the patched `stepUp()` and `stepDown()` |
 | 4.1 Focus | the high thumb, inserted right after the input by `update` |
 | 4.2 Keyboard, 4.4 Events | `onUserChange` |
@@ -60,14 +61,6 @@ subtests in [expected-failures.json](expected-failures.json) fail, for the reaso
 | 5 Form submission | the `formdata` and `reset` listeners |
 | 6 Rendering and styling | the injected style sheet, `update`, `position` |
 | 8 Accessibility | `nameOf` |
-
-## For later: a minimum gap
-
-The spec's "For later" section describes a `mingap` attribute, and keeps its design under Alternate proposals. The
-polyfill still has that design (`minimumGap`, `highestLowValue`, `lowestHighValue`, the `minGap` accessor, and the
-"number that changed gives way" rule in `sanitize`), switched off. A page turns it on by setting
-`window.rangeGapPolyfill = true` before the script loads, as [demo.html](demo.html) and
-[../tests/mingap.html](../tests/mingap.html) do.
 
 ## Where the polyfill differs from the spec
 
@@ -115,7 +108,7 @@ polyfill still has that design (`minimumGap`, `highestLowValue`, `lowestHighValu
 ### Expected failures in the conformance tests
 
 `node tools/run-tests.mjs --polyfill range-multiple` runs [the conformance tests](../tests/) against the polyfill. The
-17 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
+18 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
 
 - **Limit of script** (script can't do it at all):
   - keyboard.html "input and change for the high thumb are trusted and bubble, as for a single range": the events the
@@ -138,7 +131,8 @@ polyfill still has that design (`minimumGap`, `highestLowValue`, `lowestHighValu
   - idl.html "values is a Web IDL attribute of HTMLInputElement: enumerable, configurable, and only for input
     elements" and "the thumb argument is converted to a RangeThumb on every input" (difference 10).
   - value.html "a text field with multiple whose type changes to range becomes a multiple range with a sorted value"
-    and "a multiple range whose type changes to text keeps both numbers": the polyfill could patch the `type` setter
+    and "a multiple range whose type changes to text keeps both numbers", and mingap.html "a text field that becomes a
+    range input moves the high number": the polyfill could patch the `type` setter
     and `setAttribute()` to read the value before the browser sanitizes it (difference 11).
 - **Polyfill bugs** (wrong):
   - value.html `{"min":"50","max":"10","value":"60,70"} gives the value "60,70" (more cases)`: the dirty value flag

@@ -17,9 +17,10 @@ as a price filter:
 - `stepUp(1, "high")` and `stepDown(1, "low")` move one thumb by steps from script.
 - For later: words for each thumb's value, such as "Tuesday", from the labels of a `<datalist>`, as the rating
   input names its ratings.
-- The thumbs never cross, but can meet, so `50,50` is a valid value. A minimum and a maximum gap (`mingap`,
-  `maxgap`) are a for-later idea: the spec keeps the `mingap` design under Alternate proposals. A value such as `80,20` is sorted, a missing number means the end of the
-  range, and each number is clamped to `min`, `max`, and `step`.
+- The thumbs never cross, but can meet, so `50,50` is a valid value. `mingap="10"` keeps them at least 10 apart, for
+  the user and for script. A maximum gap is left for later.
+- A value such as `80,20` is sorted, a missing number means the end of the range, and each number is clamped to `min`,
+  `max`, and `step`.
 - Each thumb is its own tab stop and slider, named "low" and "high" after the label, and moves with the keys
   a single range uses.
 - `::slider-thumb(low)` and `::slider-thumb(high)` style one thumb, and `::slider-fill` is the track between them.
@@ -38,7 +39,7 @@ as a price filter:
 
 | Demo | Use it to |
 | --- | --- |
-| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 21 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 14 checks by eye are disabled. |
+| [Native demo (no polyfill)](demo/) | Check whether a browser build implements the spec. It loads no polyfill. In stock Chromium a red banner says the feature isn't supported; 22 automated checks read NOT SUPPORTED, the 1 check of behavior the feature mustn't change reads UNCHANGED, and the 14 checks by eye are disabled. |
 | [Polyfill demo](polyfill/demo.html) | See the examples working in any browser, on the polyfill. |
 
 To rebuild the spec after editing `index.bs`, run this from this folder:

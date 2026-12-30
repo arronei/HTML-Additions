@@ -11,8 +11,7 @@ examples that follow from them.
 The form submission section is marked non-normative; its statements follow from HTML and are rows here.
 
 The alternate proposals, "For later" sections, and open issues describe other designs and aren't rows, except where an
-example says what this document does with markup meant for later; [mingap.html](mingap.html) tests the `mingap` design
-kept under Alternate proposals and is not counted.
+example says what this document does with markup meant for later.
 
 How it's checked:
 
@@ -21,12 +20,12 @@ How it's checked:
 - **proxy** (an automated test of something else that only works if the requirement holds)
 - **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
 
-Summary: 96 requirements.
+Summary: 106 requirements.
 
-- **76 covered**
+- **85 covered**
 - **1 covered by a proxy** (right to left, through where a press lands and what the keys do; the vertical writing mode
   is manual)
-- **11 partly** (manual only: how the thumbs are drawn, which thumb a pseudo-element or state styles, and the thumbs
+- **12 partly** (manual only: how the thumbs are drawn, which thumb a pseudo-element or state styles, and the thumbs
   in the accessibility tree have no web-exposed or WebDriver API, because the thumbs aren't elements)
 - **0 gaps**
 - **7 untestable** (an authoring requirement, requirements on servers, optional tick marks, authoring advice, a design
@@ -34,7 +33,7 @@ Summary: 96 requirements.
 - **1 n/a** (`::slider-track` is unchanged)
 
 Before this work the tests had 79 subtests in 6 files (66 outside mingap.html), and 4 of them passed in stock Chromium.
-Now there are 150 subtests in 9 files (137 outside mingap.html) and two manual tests with 11 steps, and only the one
+Now there are 154 subtests in 9 files (141 outside mingap.html) and two manual tests with 12 steps, and only the one
 no-regression guard in [baseline-passes.json](baseline-passes.json) passes without the feature.
 
 Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the subtest in baseline-passes.json.
@@ -52,16 +51,16 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-9 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 5–6: the high value is the maximum unless there is a second token that is a valid floating-point number. | value.html: `{}`, `{"value":"30"}`, `{"min":"10","max":"50"}`, and (more cases) `{"value":"20,,80"}`, `{"value":"20,80\u3000"}`, `{"step":"any","value":".5,5."}` | automated | covered |
 | RM-10 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Steps 7–8: each number is clamped as a range number (rows below). | see RM-13 to RM-18 | automated | covered |
 | RM-11 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 9: if low is greater than high, swap them. | value.html: "a parsed multiple range sorts its value", `{"value":"80,20"}`, "setting value sanitizes it"; idl.html: `setting values to [90,10] gives the value "10,90"` | automated | covered |
-| RM-12 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 10: the value is the best representation of each number as a floating-point number (ToString), joined with a comma: no trailing zeros, no exponent below 1e21, `-0` is `0`. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"value":"1e1,5e1"}`, (more cases) `{"min":"-10","value":"-0,5"}`; idl.html: "the values setter writes the best representation of each number" | automated | covered |
+| RM-12 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Step 11: the value is the best representation of each number as a floating-point number (ToString), joined with a comma: no trailing zeros, no exponent below 1e21, `-0` is `0`. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"value":"1e1,5e1"}`, (more cases) `{"min":"-10","value":"-0,5"}`; idl.html: "the values setter writes the best representation of each number" | automated | covered |
 | RM-13 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: a number below the minimum is the minimum. | value.html: `{"value":"-5,107"}`, "a maximum less than the minimum, in markup and from script", (more cases) `{"min":"50","max":"10","value":"20,30"}` | automated | covered |
 | RM-14 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: a number above the maximum is the maximum, but only if the maximum is not less than the minimum. | value.html: `{"value":"-5,107"}`, (more cases) `{"min":"50","max":"10","value":"60,70"}`, `{"min":"50","max":"10","value":"20,30"}` | automated | covered |
 | RM-15 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: with an allowed value step, a number off a step becomes the nearest number that is the minimum plus a multiple of the step, not below the minimum and not above the maximum (if the maximum isn't less than the minimum). | value.html: `{"step":"10","value":"14,15"}`, `{"min":"0","max":"7","step":"5"}`, `{"min":"3","step":"5","value":"9,100"}`, `{"step":"0.1","value":"0.3,0.7"}`, `{"step":"0","value":"2.5,3.5"}` (an invalid step is the default, 1), `{"step":"5","value":"-5,7"}` | automated | covered |
 | RM-16 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: two numbers equally near: the greater one (also below zero). | value.html: `{"value":"20.4,80.5"}`, `{"step":"0","value":"2.5,3.5"}`, (more cases) `{"step":"10","value":"5,15"}`, `{"min":"-10","step":"10","value":"-5,5"}` | automated | covered |
 | RM-17 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Clamp: with no allowed value step (`step="any"`), numbers aren't rounded. | value.html: `{"step":"any","value":"20.0,80.50"}`, `{"step":"any","value":"0.25,0.5"}`, "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
 | RM-18 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | "the step base of a multiple range is always its minimum, since its value attribute isn't a number" (a single range uses the `value` attribute when there is no `min`). | value.html (more cases): `{"step":"5","value":"3,13"}`, `{"min":"1","step":"5","value":"3,13"}` | automated | covered |
-| RM-19 | [#example-sanitization](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-sanitization) | Every row of the sanitization example table. | value.html: one subtest per row (`{}`, `{"value":"20,80"}`, `{"value":"80,20"}`, `{"value":"30"}`, `{"value":",30"}`, `{"value":" 20 , 80 "}`, `{"value":"20,80,90"}`, `{"value":"-5,107"}`, `{"value":"a,b"}`, `{"step":"10","value":"14,15"}`, `{"value":"50,50"}`); native demo "Every row of the spec's sanitization table" | automated | covered |
-| RM-20 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Note: the two numbers may be equal; `50,50` is a valid value. | value.html: `{"value":"50,50"}`, `{"value":"50,50","mingap":"10"}` | automated | covered |
-| RM-21 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `min`, `max`, or `step` runs the value sanitization algorithm (on the current value). | value.html: "changing min and max clamps the value", "a maximum less than the minimum, in markup and from script", "changing step rounds the value to a step", "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
+| RM-19 | [#example-sanitization](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-sanitization) | Every row of the sanitization example table. | value.html: one subtest per row (`{}`, `{"value":"20,80"}`, `{"value":"80,20"}`, `{"value":"30"}`, `{"value":",30"}`, `{"value":" 20 , 80 "}`, `{"value":"20,80,90"}`, `{"value":"-5,107"}`, `{"value":"a,b"}`, `{"step":"10","value":"14,15"}`, `{"value":"50,50"}`, `{"value":"50,50","mingap":"10"}`); native demo "Every row of the spec's sanitization table" | automated | covered |
+| RM-20 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Note: without a minimum gap the two numbers may be equal; `50,50` is a valid value. | value.html: `{"value":"50,50"}` | automated | covered |
+| RM-21 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `min`, `max`, `step`, or `mingap` (RM-101) runs the value sanitization algorithm (on the current value). | value.html: "changing min and max clamps the value", "a maximum less than the minimum, in markup and from script", "changing step rounds the value to a step", "removing step, and min or max past both numbers, re-sanitize the value" | automated | covered |
 | RM-22 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Gaining `multiple` first sets the value from the `value` attribute if the dirty value flag is false, then runs the multiple range sanitization: a range whose value was `30` has the value `30,100` (through the IDL attribute and `setAttribute()`). | value.html: "a range that gains multiple keeps its number as the low value", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered (a changed value here; an unchanged range re-reads the `value` attribute first, owner decision 2026-12-18, covered by the existing value.html cases that build the range attribute by attribute) |
 | RM-23 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Losing `multiple` sets the value to the low value, then runs the Range state's sanitization (through the IDL attribute, `removeAttribute()`, and `toggleAttribute()`, also while the `value` attribute isn't a number). | value.html: "a range that loses multiple keeps its low value", "a range that loses multiple through removeAttribute() keeps its low value, though its value attribute isn't a number", "gaining and losing the multiple attribute through setAttribute() and toggleAttribute()" | automated | covered |
 | RM-24 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Note: changing `type` runs the new state's sanitization, so a text field with `multiple` and the value `80,20` becomes a multiple range with the value `20,80` (a changed value, and one from the attribute). | value.html: "a text field with multiple whose type changes to range becomes a multiple range with a sorted value" | automated | covered |
@@ -136,7 +135,17 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-93 | [#security-privacy](https://arronei.github.io/HTML-Additions/range-multiple/spec/#security-privacy) | Servers must not rely on the value being sorted or clamped. | — | — | untestable: a requirement on servers |
 | RM-94 | [#changes-to-html](https://arronei.github.io/HTML-Additions/range-multiple/spec/#changes-to-html) | The integration steps into HTML, CSS Form Control Styling, and HTML-AAM. | — | — | untestable: editorial; the behavior they carry is in the rows above |
 | RM-95 | [#more-examples](https://arronei.github.io/HTML-Additions/range-multiple/spec/#more-examples) | The ages, output, and two-fields examples. | examples.html: "the ages example: …", "the output example shows the range as the user moves either thumb", "the two-fields example" | automated + testdriver | covered |
-| RM-96 | [#later](https://arronei.github.io/HTML-Additions/range-multiple/spec/#later) | The "For later" examples: a third number is ignored, and `mingap` and `maxgap` do nothing in this document. | examples.html: "the For later examples: a third number, mingap, and maxgap change nothing"; value.html: `{"value":"50,50","mingap":"10"}` | automated | covered |
+| RM-96 | [#later](https://arronei.github.io/HTML-Additions/range-multiple/spec/#later) | The "For later" examples: a third number is ignored, and `maxgap` does nothing in this document. | examples.html: "the For later examples: a third number and maxgap change nothing, and mingap keeps the thumbs apart" | automated | covered |
+| RM-97 | [#the-minimum-gap](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap) | The minimum gap: 0 without a `mingap` attribute, or when it is negative or not a number; at most the maximum minus the minimum; it does nothing on a range with one thumb. | mingap.html: `{"mingap":"500","value":"40,60"}`, `{"mingap":"-5","value":"50,50"}`, `{"mingap":"wide","value":"50,50"}`, "changing min, mingap, and multiple keeps the thumbs a gap apart" | automated | covered |
+| RM-98 | [#the-minimum-gap](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-minimum-gap) | The highest low value and the lowest high value are on a step, so with a step of 5 and a gap of 12 the thumbs are never closer than 15. | mingap.html: `{"mingap":"12","step":"5","value":"20,25"}`, "with mingap the thumbs stop that far apart" | automated + testdriver | covered |
+| RM-99 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | Sanitization step 10: numbers closer than the gap are moved apart. If only the low number changed, it gives way first; otherwise the high number does. | mingap.html: `{"mingap":"10","value":"50,50"}`, `{"mingap":"10","value":"95,100"}`, `{"mingap":"10","value":"100,100"}`, "with mingap, the number that was changed is the one that gives way", "a changed value attribute follows the same rule"; value.html: `{"value":"50,50","mingap":"10"}` | automated | covered |
+| RM-100 | [#the-value](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-value) | In a form reset, or when the element wasn't a multiple range before the change, both numbers count as changed, so a reset gives the value that the markup gave. | mingap.html: "a form reset moves the high number, as the parser does", "a text field that becomes a range input moves the high number" | automated | covered |
+| RM-101 | [#attribute-changes](https://arronei.github.io/HTML-Additions/range-multiple/spec/#attribute-changes) | Setting, changing, or removing `mingap` runs the value sanitization algorithm. | mingap.html: "minGap reflects mingap, and changing it sanitizes the value", "changing min, mingap, and multiple keeps the thumbs a gap apart" | automated | covered |
+| RM-102 | [#other-idl](https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl) | `minGap` reflects the `mingap` content attribute as a string. | mingap.html: "minGap reflects mingap, and changing it sanitizes the value" | automated | covered |
+| RM-103 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | `stepUp()` and `stepDown()` stop a thumb at the highest low value or the lowest high value. | mingap.html: "stepUp and stepDown on a thumb stop at the gap" | automated | covered |
+| RM-104 | [#keyboard](https://arronei.github.io/HTML-Additions/range-multiple/spec/#keyboard) | The keys stop a thumb at the same limits: `Home` and `End` go to them, and a key that would go past one changes nothing. | mingap.html: "with mingap the thumbs stop that far apart" | testdriver | covered |
+| RM-105 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple/spec/#pointer) | A dragged thumb stops at the same limits. | mingap.html: "a dragged thumb stops a gap away from the other thumb" | testdriver | covered |
+| RM-106 | [#a11y](https://arronei.github.io/HTML-Additions/range-multiple/spec/#a11y) | With a minimum gap, the low slider's `aria-valuemax` is the highest low value, and the high slider's `aria-valuemin` is the lowest high value. | manual/assistive-technology-manual.html step 6 | manual | partly: the thumbs aren't elements, so testdriver.js can't read them |
 
 ## Subtests that pass in a browser without the feature
 
@@ -151,7 +160,7 @@ stock Chromium, and the proposal had no baseline-passes.json:
 | form-submission.html: "a disabled multiple range submits nothing" | Vacuous: a disabled single range submits nothing too. | Fails without the feature: the form also has an enabled multiple range, which must submit `20,80`. |
 | pointer.html: "dragging fires input as the thumb moves and change on release" | Vacuous: a single range fires the same events on a drag. | Fails without the feature: it first checks that only the high thumb moved, and the low value stayed 20. |
 
-Now 1 of 150 passes in stock Chromium, the guard, and `--baseline` exits 0.
+Now 1 of 154 passes in stock Chromium, the guard, and `--baseline` exits 0.
 
 ## Changes to existing subtests (needs owner approval)
 
@@ -164,13 +173,15 @@ into new subtests or new files.
 | form-submission.html: "a disabled multiple range submits nothing" | Two disabled multiple ranges; the entry list was empty. | Adds an enabled multiple range with `value="80,20"`; the entry list must be exactly `c=20,80`. | Vacuous on stock: a disabled single range submits nothing either (#form-submission). The disabled ones are still checked: any entry from them fails it. |
 | pointer.html: "dragging fires input as the thumb moves and change on release" | Checked the order of the events only. | First asserts the low value is still 20 and the high thumb followed the pointer (near 80). | Vacuous on stock: a single range fires input and change on a drag too (#pointer, #events). |
 | Every other existing subtest in value.html, idl.html, form-submission.html, keyboard.html, and pointer.html | Short messages ("sorted", "getter", "ArrowRight") or none. | Messages only: each says what the spec expects and which section says so. The comparisons are the same. | Brief, item 2. |
-| mingap.html | — | Unchanged. | It tests a design the spec keeps under Alternate proposals. |
+| value.html: `{"value":"50,50","mingap":"10"}` | Expected `50,50`: `mingap` did nothing. | Expects `50,60`. | `mingap` is part of the spec now (approved by the project owner, 2026-12-30). |
+| examples.html: the For later examples | Expected `5,5` with `mingap="1"`. Its name said that `mingap` changes nothing. | Expects `5,6`, and the name says what `mingap` does. | The same. |
+| mingap.html | Set `window.rangeGapPolyfill`, the polyfill's switch for the design, and said that it isn't part of the spec. | No switch, and four new subtests. No assertion changed. | The same. |
 
 ## Polyfill results
 
-Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 133 of 150
+Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 136 of 154
 pass, and [expected-failures.json](../polyfill/expected-failures.json), written with `--update-expectations` after every
-failure was triaged, lists 17. Each is in the polyfill README's
+failure was triaged, lists 18. Each is in the polyfill README's
 [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind; differences 10–13
 are new there:
 

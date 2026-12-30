@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=line-numbers), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-29 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. |
+| Status | **Latest run 2026-12-30 on Chromium 82d80ef58c:** didn't pass works, regressions; see the results page. |
 | Runtime flag | `LineNumbers` |
 
 ## Checks
@@ -22,11 +22,11 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 141/148 proposal tests; web_tests: 37 tests ran as expected, 10 didn't: New failures: wpt_internal/line-numbers/reftests/target-inline.html, wpt_internal/line-numbers/reftests/numbers.html, wpt_internal/line-numbers/reftests/numbers-style.html, wpt_internal/line-numbers/reftests/numbers-vertical.html, wpt_internal/line-numbers/reftests/marks-cascade.html, wpt_internal/line-numbers/reftests/marks-text-style.html, wpt_internal/line-numbers/reftests/marks-image.html, wpt_internal/line-numbers/reftests/numbers-scroll.html, wpt_internal/line-numbers/reftests/marks-inline.html, wpt_internal/line-numbers/edge-cases.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 557 tests ran as expected, 13 didn't: 2 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html. New failures: wpt_internal/line-numbers/edge-cases.html, wpt_internal/line-numbers/reftests/numbers.html, wpt_internal/line-numbers/reftests/target-inline.html, wpt_internal/line-numbers/reftests/numbers-vertical.html, wpt_internal/line-numbers/reftests/numbers-style.html, wpt_internal/line-numbers/reftests/marks-text-style.html, wpt_internal/line-numbers/reftests/marks-cascade.html, wpt_internal/line-numbers/reftests/marks-image.html, wpt_internal/line-numbers/reftests/marks-inline.html, wpt_internal/line-numbers/reftests/numbers-scroll.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 521 tests ran as expected, 2 didn't: 2 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 147/148 proposal tests; web_tests: 45 tests ran as expected, 3 didn't: New failures: wpt_internal/line-numbers/reftests/numbers-style.html, wpt_internal/line-numbers/reftests/marks-text-style.html, wpt_internal/line-numbers/reftests/numbers.html | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 2310 tests ran as expected (2150 passed, 160 didn't), 82 didn't: 66 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
-| Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
+| Security review | Pending: not run yet | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements
 

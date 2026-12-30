@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/json-templates`.
 
-Ran 2026-12-29 20:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:16 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 40 tests: 39 passed, 1 skipped.
 
@@ -37,26 +37,26 @@ Ran 2026-12-29 20:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `json-templates/tests/shadow-and-documents.html` (12/12 subtests)
 - `json-templates/tests/template-for.html` (3/3 subtests)
 - `json-templates/tests/when-to-render.html` (16/16 subtests)
-- `wpt_internal/json-templates/rendering.html`
 - `wpt_internal/json-templates/csp-policies.html`
-- `wpt_internal/json-templates/idl.html`
-- `wpt_internal/json-templates/edge-cases.html`
 - `wpt_internal/json-templates/when-to-render.html`
-- `wpt_internal/json-templates/shadow-and-documents.html`
 - `wpt_internal/json-templates/loading-details.html`
-- `wpt_internal/json-templates/data-and-reload.html`
-- `wpt_internal/json-templates/csp-headers.html`
-- `wpt_internal/json-templates/request.https.html`
-- `wpt_internal/json-templates/security.html`
-- `wpt_internal/json-templates/csp.html`
-- `wpt_internal/json-templates/binding-values.html`
-- `wpt_internal/json-templates/idl-details.html`
-- `wpt_internal/json-templates/binding.html`
-- `wpt_internal/json-templates/interactions.html`
-- `wpt_internal/json-templates/accessibility.html`
 - `wpt_internal/json-templates/loading.html`
-- `wpt_internal/json-templates/template-for.html`
+- `wpt_internal/json-templates/csp-headers.html`
+- `wpt_internal/json-templates/binding-values.html`
+- `wpt_internal/json-templates/shadow-and-documents.html`
+- `wpt_internal/json-templates/idl.html`
+- `wpt_internal/json-templates/binding.html`
+- `wpt_internal/json-templates/csp.html`
 - `wpt_internal/json-templates/in-flight.https.html`
+- `wpt_internal/json-templates/rendering.html`
+- `wpt_internal/json-templates/accessibility.html`
+- `wpt_internal/json-templates/interactions.html`
+- `wpt_internal/json-templates/data-and-reload.html`
+- `wpt_internal/json-templates/idl-details.html`
+- `wpt_internal/json-templates/request.https.html`
+- `wpt_internal/json-templates/edge-cases.html`
+- `wpt_internal/json-templates/security.html`
+- `wpt_internal/json-templates/template-for.html`
 
 </details>
 
@@ -64,7 +64,7 @@ Ran 2026-12-29 20:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: All 330 tests ran as expected.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 20:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

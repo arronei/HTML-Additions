@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/matchvalue-attribute`.
 
-Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 17 tests: 15 passed, 2 skipped.
 
@@ -26,14 +26,14 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `matchvalue-attribute/tests/trees.html` (10/10 subtests)
 - `matchvalue-attribute/tests/validation-message.optional.html` (3/3 subtests)
 - `matchvalue-attribute/tests/validity.html` (52/52 subtests)
-- `wpt_internal/matchvalue-attribute/idl.html`
 - `wpt_internal/matchvalue-attribute/no-filling.html`
 - `wpt_internal/matchvalue-attribute/edge-cases.html`
-- `wpt_internal/matchvalue-attribute/form-submission.html`
-- `wpt_internal/matchvalue-attribute/validation-message.optional.html`
-- `wpt_internal/matchvalue-attribute/validity.html`
-- `wpt_internal/matchvalue-attribute/trees.html`
 - `wpt_internal/matchvalue-attribute/live-updates.html`
+- `wpt_internal/matchvalue-attribute/form-submission.html`
+- `wpt_internal/matchvalue-attribute/trees.html`
+- `wpt_internal/matchvalue-attribute/validity.html`
+- `wpt_internal/matchvalue-attribute/validation-message.optional.html`
+- `wpt_internal/matchvalue-attribute/idl.html`
 
 </details>
 
@@ -41,7 +41,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: 270 tests ran as expected, 3 didn't: 3 of them also fail without the feature.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 

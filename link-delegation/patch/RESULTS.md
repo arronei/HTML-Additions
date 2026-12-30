@@ -47,11 +47,11 @@ The patch's web_tests and the regression folders below, in an AddressSanitizer b
 
 Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-1436 tests: 1397 passed, 9 skipped, 23 expected failures, 6 known failures, 1 unsteady.
+1436 tests: 1397 passed, 9 skipped, 23 expected failures, 6 known failures, 1 less steady.
 
 ### Didn't pass or didn't run
 
-- `fast/events/platform-wheelevent-paging-y-in-scrolling-div.html`: **unsteady** (FAIL). Chromium lists this test as sometimes failing, but it failed all 5 times with this patch and passed 1 of 4 times with the feature off.
+- `fast/events/platform-wheelevent-paging-y-in-scrolling-div.html`: **less steady** (FAIL). Fails more often with this patch, or in a different way: 256 of 300 runs with the feature on, 240 of 300 with it off. Checked December 30, 2026.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:

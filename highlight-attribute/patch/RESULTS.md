@@ -171,7 +171,7 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ### Didn't pass or didn't run
 
-- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **unsteady** (FAIL PASS). Failed, then passed when run again (FAIL PASS). Not yet compared with the feature off.
+- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **unsteady** (FAIL PASS). Failed, then passed when run again. It didn't fail again: 0 of 300 runs with the feature on, 0 of 300 with it off, 0 of 300 in plain Chromium. It counts until the next full run passes. Checked December 30, 2026.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:

@@ -80,11 +80,11 @@ The patch's web_tests and the regression folders below, in an AddressSanitizer b
 
 Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-396 tests: 377 passed, 7 skipped, 8 expected failures, 3 known failures, 1 unsteady.
+396 tests: 377 passed, 7 skipped, 8 expected failures, 3 known failures, 1 less steady.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/embedded-content/the-img-element/invisible-image.html`: **unsteady** (FAIL PASS). Failed, then passed when run again (FAIL PASS). Not yet compared with the feature off.
+- `external/wpt/html/semantics/embedded-content/the-img-element/invisible-image.html`: **less steady** (FAIL PASS). Fails more often with this patch, or in a different way: 91 of 100 runs with the feature on, 83 of 100 with it off, 0 of 100 in plain Chromium. Checked December 30, 2026.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:

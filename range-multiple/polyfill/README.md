@@ -88,9 +88,7 @@ subtests in [expected-failures.json](expected-failures.json) fail, for the reaso
    order. Another control with the same name and value just before it would be replaced instead.
 9. **Shadow roots.** The polyfill doesn't watch inside shadow roots.
 10. **IDL checks.** The `values` getter and setter work on any object, where Web IDL throws a `TypeError` for one that
-    isn't an `HTMLInputElement`. The thumb argument of `stepUp()` and `stepDown()` is checked only on a multiple
-    range: on a single range or another input, an unknown value such as `"middle"` is ignored, where Web IDL throws a
-    `TypeError` for a value that isn't a `RangeThumb`.
+    isn't an `HTMLInputElement`.
 11. **Type changes.** The polyfill sees a change to `type` only after the browser has run the new state's
     sanitization. A text field with `multiple` whose value was changed to `80,20` becomes a range with the browser's
     one-number value, `50`, so the polyfill gives `50,100` instead of `20,80`. A multiple range whose type changes to
@@ -108,7 +106,7 @@ subtests in [expected-failures.json](expected-failures.json) fail, for the reaso
 ### Expected failures in the conformance tests
 
 `node tools/run-tests.mjs --polyfill range-multiple` runs [the conformance tests](../tests/) against the polyfill. The
-18 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
+17 subtests in [expected-failures.json](expected-failures.json) fail for these reasons:
 
 - **Limit of script** (script can't do it at all):
   - keyboard.html "input and change for the high thumb are trusted and bubble, as for a single range": the events the
@@ -129,7 +127,7 @@ subtests in [expected-failures.json](expected-failures.json) fail, for the reaso
     dispatches the high thumb's own events at the high thumb, and the polyfill stops them at `document`, after a
     capturing listener on `window` has seen them (difference 1). It could stop them on `window` instead.
   - idl.html "values is a Web IDL attribute of HTMLInputElement: enumerable, configurable, and only for input
-    elements" and "the thumb argument is converted to a RangeThumb on every input" (difference 10).
+    elements" (difference 10).
   - value.html "a text field with multiple whose type changes to range becomes a multiple range with a sorted value"
     and "a multiple range whose type changes to text keeps both numbers", and mingap.html "a text field that becomes a
     range input moves the high number": the polyfill could patch the `type` setter

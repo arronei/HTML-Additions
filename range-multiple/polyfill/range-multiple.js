@@ -149,7 +149,7 @@
     [method.name](n = 1, thumb) {
       if (!isMultipleRange(this)) return method.call(this, ...(arguments.length ? [n] : []));
       if (thumb === undefined) throw invalidState();
-      if (thumb !== 'low' && thumb !== 'high') throw new TypeError(`'${thumb}' is not a valid RangeThumb.`);
+      if (thumb !== 'low' && thumb !== 'high') throw new TypeError(`'${thumb}' is neither 'low' nor 'high'.`);
       const step = allowedValueStep(this);
       if (step === null) throw invalidState();
       const delta = sign * Math.trunc(Number(n) || 0) * step;

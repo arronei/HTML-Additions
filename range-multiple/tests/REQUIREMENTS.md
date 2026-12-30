@@ -79,15 +79,15 @@ Subtest names are quoted exactly; "…" shortens a long one. "(guard)" marks the
 | RM-37 | [#the-values-attribute](https://arronei.github.io/HTML-Additions/range-multiple/spec/#the-values-attribute) | Setter step 5: set the value as the `value` setter would (which fires no events): set the dirty value flag and run the value sanitization algorithm. | idl.html: "setting values marks the value as changed", "setting values on a single range marks the value as changed", `setting values to [90,10] gives the value "10,90"`, "setting values or value from script fires no events" | automated | covered |
 | RM-38 | [#example-values](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-values) | The `values` example. | examples.html: "the values example" | automated | covered |
 | RM-39 | [#other-idl](https://arronei.github.io/HTML-Additions/range-multiple/spec/#other-idl) | `valueAsNumber` doesn't apply: the getter returns NaN, the setter throws an `InvalidStateError`. | idl.html: "valueAsNumber doesn't apply to a multiple range, and stepUp() and stepDown() need a thumb" | automated | covered |
-| RM-40 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | IDL: the thumb is an optional `RangeThumb` (`"low"`, `"high"`, case-sensitive); any other string throws a `TypeError`, on every input (the argument is converted before the steps run). | idl.html: "stepUp() and stepDown() move the named thumb by steps" (`middle`), "only "low" and "high" are thumbs", "the thumb argument is converted to a RangeThumb on every input" | automated | covered |
+| RM-40 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 2, and the IDL: the thumb is an optional string, `"low"` or `"high"` (case-sensitive); on a multiple range any other string throws a `TypeError`. On any other input the argument is ignored, whatever it is. | idl.html: "stepUp() and stepDown() move the named thumb by steps" (`middle`), "only "low" and "high" are thumbs", "on any other input the thumb argument is ignored, whatever it is" | automated | covered |
 | RM-41 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | IDL: `n` is an optional `long` (default 1): fractional numbers truncate, strings convert, negative counts step the other way. | idl.html: "the count is a long, and may be negative" | automated | covered |
 | RM-42 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 1: no thumb given (also `undefined`): throw an `InvalidStateError`. | idl.html: "valueAsNumber doesn't apply …, and stepUp() and stepDown() need a thumb", "a thumb argument of undefined counts as not given"; examples.html: "the stepping example" | automated | covered |
-| RM-43 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 2: no allowed value step: throw an `InvalidStateError`. | idl.html: "stepUp() and stepDown() move the named thumb by steps" | automated | covered |
-| RM-44 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 3: delta is n times the allowed value step, negated for `stepDown()`. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "the count is a long, and may be negative" | automated | covered |
-| RM-45 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 5: the low value plus delta is clamped, then set to the high value if greater. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …"; examples.html: "the stepping example" | automated | covered |
-| RM-46 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 6: the high value plus delta is clamped (to the last step not above the maximum), then set to the low value if less. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …" | automated | covered |
-| RM-47 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 7: the value is set and the dirty value flag set to true. | idl.html: "stepping a thumb marks the value as changed" | automated | covered |
-| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` a valid thumb argument is ignored. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range" | automated | covered (an invalid thumb throws, per the IDL: [Ambiguity 5](#ambiguities)) |
+| RM-43 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 3: no allowed value step: throw an `InvalidStateError`. | idl.html: "stepUp() and stepDown() move the named thumb by steps" | automated | covered |
+| RM-44 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 4: delta is n times the allowed value step, negated for `stepDown()`. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "the count is a long, and may be negative" | automated | covered |
+| RM-45 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 6: the low value plus delta is clamped, then set to the high value if greater. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …"; examples.html: "the stepping example" | automated | covered |
+| RM-46 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 7: the high value plus delta is clamped (to the last step not above the maximum), then set to the low value if less. | idl.html: "stepUp() and stepDown() move the named thumb by steps", "a thumb that steps past an end stops at the last step, …" | automated | covered |
+| RM-47 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | Step 8: the value is set and the dirty value flag set to true. | idl.html: "stepping a thumb marks the value as changed" | automated | covered |
+| RM-48 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | On any other `input` the thumb argument is ignored, whatever it is. | idl.html: "a single range is unchanged" (guard), "the thumb argument is ignored on a single range and on other inputs, and picks the thumb on a multiple range", "on any other input the thumb argument is ignored, whatever it is" | automated | covered |
 | RM-49 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | The methods fire no events. | idl.html: "stepping a thumb fires no events" | automated | covered |
 | RM-50 | [#stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#stepping) | A thumb already at its limit (an end, or the other thumb) stays there without an error. | idl.html: "a thumb that steps past an end stops at the last step, and a thumb at its limit stays there" | automated | covered |
 | RM-51 | [#example-stepping](https://arronei.github.io/HTML-Additions/range-multiple/spec/#example-stepping) | The stepping example. | examples.html: "the stepping example" | automated | covered |
@@ -176,12 +176,13 @@ into new subtests or new files.
 | value.html: `{"value":"50,50","mingap":"10"}` | Expected `50,50`: `mingap` did nothing. | Expects `50,60`. | `mingap` is part of the spec now (approved by the project owner, 2026-12-30). |
 | examples.html: the For later examples | Expected `5,5` with `mingap="1"`. Its name said that `mingap` changes nothing. | Expects `5,6`, and the name says what `mingap` does. | The same. |
 | mingap.html | Set `window.rangeGapPolyfill`, the polyfill's switch for the design, and said that it isn't part of the spec. | No switch, and four new subtests. No assertion changed. | The same. |
+| idl.html: "the thumb argument is converted to a RangeThumb on every input" | On a range with one thumb and on a number input, an unknown thumb threw a `TypeError`. | Named "on any other input the thumb argument is ignored, whatever it is": the methods step and ignore the argument. | Pages can call `stepUp(1, 2)` today, and Chromium has a test for it (approved by the project owner, 2026-12-30). |
 
 ## Polyfill results
 
-Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 136 of 154
+Before this work all 79 subtests passed with the polyfill, and there was no expected-failures.json. Now 137 of 154
 pass, and [expected-failures.json](../polyfill/expected-failures.json), written with `--update-expectations` after every
-failure was triaged, lists 18. Each is in the polyfill README's
+failure was triaged, lists 17. Each is in the polyfill README's
 [expected failures](../polyfill/README.md#expected-failures-in-the-conformance-tests), with its kind; differences 10–13
 are new there:
 
@@ -195,8 +196,7 @@ are new there:
     moves the high thumb, the input is the focused element" (the high thumb is a separate element; difference 1)
   - keyboard.html "events from either thumb are dispatched at the input element and nowhere else" (a capturing
     listener on `window` sees the high thumb's own events; difference 1)
-  - idl.html "values is a Web IDL attribute of HTMLInputElement: …" and "the thumb argument is converted to a
-    RangeThumb on every input" (no brand check, and the thumb is checked only on a multiple range; difference 10)
+  - idl.html "values is a Web IDL attribute of HTMLInputElement: …" (no brand check; difference 10)
   - value.html "a text field with multiple whose type changes to range …" and "a multiple range whose type changes to
     text keeps both numbers" (type changes are seen after the browser sanitizes; difference 11).
 - Polyfill bugs (2): value.html `{"min":"50","max":"10","value":"60,70"} gives the value "60,70" (more cases)`: with a
@@ -254,7 +254,5 @@ The spec was changed only for gaining `multiple` (owner decision 2026-12-18: an 
 4. **Vertical ranges and the pointer.** #pointer picks "the thumb whose position is nearest", and #rendering says the
    control follows the writing mode, but the pointer tests cover horizontal ranges only (left to right, right to left);
    a vertical range is in the manual test.
-5. **Settled: a valid thumb argument is ignored on other inputs.** #stepping says "On any other `input` element a
-   valid thumb argument is ignored". An invalid one, such as `single.stepUp(1, "middle")`, throws a `TypeError` on
-   every input, because Web IDL converts the `RangeThumb` argument before the method's steps run (idl.html
-   "the thumb argument is converted to a RangeThumb on every input").
+5. **Settled: the thumb argument is ignored on other inputs, whatever it is.** #stepping says so, and idl.html
+   "on any other input the thumb argument is ignored, whatever it is" tests it.

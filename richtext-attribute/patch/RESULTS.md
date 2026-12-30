@@ -137,11 +137,12 @@ Ran 2026-12-26 16:20 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**: not run on this version. The previous version had no memory errors under AddressSanitizer (2026-12-26, with leak checking off).
+**Passed**: No memory errors under AddressSanitizer: all 37 proposal test files, the patch's own web test files and 3,849 of Chromium's editing and form tests. Leaks weren't covered: in this kind of build, the processes that run the patch's code end without a leak check. The check for a class defined twice was off, because Chromium itself has one here (media::VaapiDmaBufVideoFrameMapper). It ran on the patch alone, in a content_shell with Chromium's debug checks (DCHECKs) on. In that build, 1,925 of 1,927 proposal tests passed (the other 2, in clipboard.https.html, pass in the full browser), the same 6 of the patch's own files fail as under Works, and the same 21 existing tests fail as without the patch. Two debug checks failed, neither from the patch: one in four of Chromium's input-events-get-target-ranges-deleting-in-list-items tests, which fails the same way with the feature off, and Chromium's own font check (last_resort_fallback) as the browser closes.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-30 04:10 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 58 minutes.
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Regressions
 

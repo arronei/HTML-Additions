@@ -46,44 +46,16 @@ Ran 2026-12-29 11:55 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Not passed**: 301 tests ran as expected, 5 didn't: 3 of them also fail without the feature. New failures: wpt_internal/autosave-attribute/stale.html, wpt_internal/autosave-attribute/restore.html
+**Passed**: 302 tests ran as expected, 4 didn't: 3 of them also fail without the feature. The wpt_internal/autosave-attribute folder was rerun on its own with HTML main's test files (resources/frame.js fixed); the C++ is the same as the build's.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
 
-Ran 2026-12-29 20:21 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 00:10 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
-313 tests: 300 passed, 7 skipped, 1 expected failure, 3 known failures, 2 failed.
+313 tests: 302 passed, 7 skipped, 1 expected failure, 3 known failures.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/autosave-attribute/stale.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] a draft is restored when the page&#39;s values have not changed
-    assert_array_equals: when the page gives every control the value it had when the draft was saved, the whole draft is restored (#stale-values) expected property 1 to be &quot;Old body!&quot; but got &quot;Old body&quot; (expected array [&quot;Old title!&quot;, &quot;Old body!&quot;, &quot;guide&quot;, &quot;mine&quot;] got [&quot;Old title!&quot;, &quot;Old body&quot;, &quot;guide&quot;, &quot;mine&quot;])
-  [FAIL] an input whose value attribute the server changed keeps the new value
-    assert_array_equals: a control whose page value differs from the one in the draft should keep the value the page gave it; the others are restored (#stale-values) expected property 1 to be &quot;Old body!&quot; but got &quot;Old body&quot; (expected array [&quot;New title&quot;, &quot;Old body!&quot;, &quot;guide&quot;, &quot;mine&quot;] got [&quot;New title&quot;, &quot;Old body&quot;, &quot;guide&quot;, &quot;mine&quot;])
-  [FAIL] a select whose selected option the server changed keeps the new option
-    assert_array_equals: a select&#39;s page value is the values of its options with a selected attribute (#saveable-controls) expected property 1 to be &quot;Old body!&quot; but got &quot;Old body&quot; (expected array [&quot;Old title!&quot;, &quot;Old body!&quot;, &quot;review&quot;, &quot;mine&quot;] got [&quot;Old title!&quot;, &quot;Old body&quot;, &quot;review&quot;, &quot;mine&quot;])
-  [FAIL] a control the server now fills in keeps the server&#39;s value
-    assert_array_equals: a control that had no value attribute has the empty string as its page value, so a value attribute added later is a change (#saveable-controls) expected property 1 to be &quot;Old body!&quot; but got &quot;Old body&quot; (expected array [&quot;Old title!&quot;, &quot;Old body!&quot;, &quot;guide&quot;, &quot;from the server&quot;] got [&quot;Old title!&quot;, &quot;Old body&quot;, &quot;guide&quot;, &quot;from the server&quot;])
-  [FAIL] an entry that was dropped because the page&#39;s value changed is not saved again
-    assert_array_equals: precondition: the title&#39;s entry was dropped, and the others were restored (#stale-values) expected property 1 to be &quot;Old body!&quot; but got &quot;Old body&quot; (expected array [&quot;New title&quot;, &quot;Old body!&quot;, &quot;guide&quot;, &quot;mine&quot;] got [&quot;New title&quot;, &quot;Old body&quot;, &quot;guide&quot;, &quot;mine&quot;])
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `wpt_internal/autosave-attribute/restore.html`: **failed** (FAIL FAIL FAIL FAIL). Failed.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] after a canceled restore, values from the markup, or set again by script, don&#39;t replace the draft
-    assert_array_equals: nothing was edited after the restore was canceled, so the draft should be kept: a change made by the parser doesn&#39;t set the pending flag, and setting the value a control already has is no change (#saving) expected property 1 to be &quot;B!&quot; but got &quot;B&quot; (expected array [&quot;A&quot;, &quot;B!&quot;, &quot;y&quot;, true] got [&quot;A&quot;, &quot;B&quot;, &quot;y&quot;, true])
-  Harness: the test ran to completion.</pre>
-
-  </details>
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
 - `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
@@ -141,7 +113,7 @@ Ran 2026-12-29 20:21 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/the-textarea-element/textarea-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/autosave-attribute/manual/persistence-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>300 passed</summary>
+<details markdown="1"><summary>302 passed</summary>
 
 - `external/wpt/html/semantics/forms/the-input-element/input-importNode-to-detached-document-crash.html`
 - `external/wpt/html/semantics/forms/the-input-element/range-list-change-repaint.html`
@@ -431,18 +403,20 @@ Ran 2026-12-29 20:21 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
 - `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `wpt_internal/autosave-attribute/saving.html`
+- `wpt_internal/autosave-attribute/restore-timing.html`
+- `wpt_internal/autosave-attribute/shadow-trees.html`
+- `wpt_internal/autosave-attribute/exclusions.html`
+- `wpt_internal/autosave-attribute/recommendations.optional.html`
+- `wpt_internal/autosave-attribute/restore.html`
 - `wpt_internal/autosave-attribute/session-history.html`
 - `wpt_internal/autosave-attribute/clearing.html`
-- `wpt_internal/autosave-attribute/idl.html`
-- `wpt_internal/autosave-attribute/recommendations.optional.html`
-- `wpt_internal/autosave-attribute/restore-timing.html`
-- `wpt_internal/autosave-attribute/exclusions.html`
-- `wpt_internal/autosave-attribute/shadow-trees.html`
 - `wpt_internal/autosave-attribute/late-controls.html`
-- `wpt_internal/autosave-attribute/keys.html`
+- `wpt_internal/autosave-attribute/saving.html`
+- `wpt_internal/autosave-attribute/idl.html`
 - `wpt_internal/autosave-attribute/restore-values.html`
 - `wpt_internal/autosave-attribute/edge-cases.html`
+- `wpt_internal/autosave-attribute/stale.html`
+- `wpt_internal/autosave-attribute/keys.html`
 
 </details>
 

@@ -24,7 +24,7 @@ them cover yet.
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 149/149 proposal tests; web_tests: All 16 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Passed: All 472 tests ran as expected. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 455 tests ran as expected, 1 didn't: Unsteady: external/wpt/css/cssom-view/cssom-geometryutils-cross-origin-path.https.html. | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: All 456 tests ran as expected (454 passed, 2 didn't). | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

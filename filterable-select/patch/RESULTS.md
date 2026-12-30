@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-29 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-30 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
 112/117 proposal tests; web_tests: All 9 tests ran as expected.
 
-Ran 2026-12-29 19:37 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:16 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 19 tests: 16 passed, 1 skipped, 2 failed.
 
@@ -47,15 +47,15 @@ Ran 2026-12-29 19:37 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `filterable-select/tests/filtering.html` (27/27 subtests)
 - `filterable-select/tests/keyboard.html` (41/41 subtests)
 - `filterable-select/tests/rendering.html` (4/4 subtests)
-- `wpt_internal/filterable-select/events.html`
 - `wpt_internal/filterable-select/message-and-clear.html`
-- `wpt_internal/filterable-select/element.html`
-- `wpt_internal/filterable-select/rendering.html`
-- `wpt_internal/filterable-select/classic.html`
-- `wpt_internal/filterable-select/filtering.html`
 - `wpt_internal/filterable-select/multiple.html`
 - `wpt_internal/filterable-select/accessibility.html`
+- `wpt_internal/filterable-select/element.html`
+- `wpt_internal/filterable-select/filtering.html`
 - `wpt_internal/filterable-select/keyboard.html`
+- `wpt_internal/filterable-select/classic.html`
+- `wpt_internal/filterable-select/rendering.html`
+- `wpt_internal/filterable-select/events.html`
 
 </details>
 
@@ -4345,7 +4345,7 @@ Ran 2026-12-29 19:37 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - Element references are garbage-collected and traced, and the list of filters is copied before any script can run.
 - No security problem was found.
 
-Ran 2026-12-29 19:37 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:16 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch
@@ -4387,7 +4387,7 @@ Ran 2026-12-26 20:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

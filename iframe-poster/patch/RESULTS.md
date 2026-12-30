@@ -4,13 +4,13 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Latest attempt, not published
 
-The daily run on 2026-12-29 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
+The daily run on 2026-12-30 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
 
 ### Works: Not passed
 
 174/213 proposal tests; web_tests: 20 tests ran as expected, 6 didn't: New failures: wpt_internal/iframe-poster/target-activation.html, wpt_internal/iframe-poster/embed-object.html, wpt_internal/iframe-poster/activation-features.html, wpt_internal/iframe-poster/edge-cases.html, wpt_internal/iframe-poster/embed-object-activation.html, wpt_internal/iframe-poster/activation.html
 
-Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 54 tests: 40 passed, 3 skipped, 11 failed.
 
@@ -42,9 +42,9 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   <details><summary>Log excerpt</summary>
 
   <pre>FAIL  a waiting embed is one tab stop
-  assert_equals: and a second Tab should leave it: the facade is one tab stop (#a11y) expected Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt; but got Element node &lt;embed id=&quot;e&quot; src=&quot;http://127.0.0.1:53659/iframe-poster/t...
+  assert_equals: and a second Tab should leave it: the facade is one tab stop (#a11y) expected Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt; but got Element node &lt;embed id=&quot;e&quot; src=&quot;http://127.0.0.1:58355/iframe-poster/t...
   FAIL  a waiting object is one tab stop
-  assert_equals: and a second Tab should leave it: the facade is one tab stop (#a11y) expected Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt; but got Element node &lt;object id=&quot;e&quot; data=&quot;http://127.0.0.1:53659/iframe-poster...</pre>
+  assert_equals: and a second Tab should leave it: the facade is one tab stop (#a11y) expected Element node &lt;button id=&quot;after&quot;&gt;After&lt;/button&gt; but got Element node &lt;object id=&quot;e&quot; data=&quot;http://127.0.0.1:58355/iframe-poster...</pre>
 
   </details>
 - `iframe-poster/tests/embed-object.html`: **failed** (11/40 subtests). Subtests failed in Chrome with only this feature on.
@@ -163,8 +163,8 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/iframe-poster/manual/network-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/iframe-poster/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/iframe-poster/manual/network-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/iframe-poster/manual/facade-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>40 passed</summary>
@@ -189,26 +189,26 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `iframe-poster/tests/reftests/poster-broken.html` (1/1 subtests)
 - `iframe-poster/tests/reftests/poster-contain.html` (1/1 subtests)
 - `iframe-poster/tests/reftests/poster-cover.html` (1/1 subtests)
+- `wpt_internal/iframe-poster/reftests/caption-font.html`
 - `wpt_internal/iframe-poster/reftests/embed-object.html`
-- `wpt_internal/iframe-poster/reftests/poster-contain.html`
-- `wpt_internal/iframe-poster/reftests/button.html`
-- `wpt_internal/iframe-poster/reftests/poster-cover.html`
-- `wpt_internal/iframe-poster/reftests/no-poster.html`
-- `wpt_internal/iframe-poster/reftests/caption.html`
 - `wpt_internal/iframe-poster/reftests/poster-broken.html`
+- `wpt_internal/iframe-poster/reftests/button.html`
 - `wpt_internal/iframe-poster/reftests/caption-color.html`
 - `wpt_internal/iframe-poster/reftests/button-style.html`
-- `wpt_internal/iframe-poster/reftests/caption-font.html`
-- `wpt_internal/iframe-poster/idl.html`
-- `wpt_internal/iframe-poster/accessibility.html`
-- `wpt_internal/iframe-poster/focus.html`
-- `wpt_internal/iframe-poster/requests.https.html`
-- `wpt_internal/iframe-poster/origin.html`
-- `wpt_internal/iframe-poster/waiting.html`
-- `wpt_internal/iframe-poster/activation-expiry.https.html`
-- `wpt_internal/iframe-poster/rendering.html`
-- `wpt_internal/iframe-poster/target.html`
+- `wpt_internal/iframe-poster/reftests/caption.html`
+- `wpt_internal/iframe-poster/reftests/poster-contain.html`
+- `wpt_internal/iframe-poster/reftests/poster-cover.html`
+- `wpt_internal/iframe-poster/reftests/no-poster.html`
 - `wpt_internal/iframe-poster/script.html`
+- `wpt_internal/iframe-poster/focus.html`
+- `wpt_internal/iframe-poster/origin.html`
+- `wpt_internal/iframe-poster/target.html`
+- `wpt_internal/iframe-poster/requests.https.html`
+- `wpt_internal/iframe-poster/idl.html`
+- `wpt_internal/iframe-poster/rendering.html`
+- `wpt_internal/iframe-poster/activation-expiry.https.html`
+- `wpt_internal/iframe-poster/waiting.html`
+- `wpt_internal/iframe-poster/accessibility.html`
 
 </details>
 
@@ -1658,7 +1658,7 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - No script runs during style or layout: loads start from the click default handler, attribute changes or LocalFrame::Navigate, and the layout object is swapped by a forced reattach.
 - While waiting nothing is fetched for the frame/plugin URL and the iframe stays about:blank.
 
-Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-30 07:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Published patch
@@ -1842,7 +1842,7 @@ Ran 2026-12-26 05:48 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

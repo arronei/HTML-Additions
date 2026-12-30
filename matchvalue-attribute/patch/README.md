@@ -167,6 +167,53 @@ To run them with Chromium's own runner, copy them into `third_party/blink/web_te
 vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver-flag=--enable-blink-features=MatchValueAttribute wpt_internal/matchvalue-attribute
 ```
 
+## Firefox
+
+There is also a patch for Firefox. It's updated by hand, not every day.
+
+| | |
+| --- | --- |
+| Patch | [`matchvalue-attribute-firefox.patch`](matchvalue-attribute-firefox.patch) · <a href="matchvalue-attribute-firefox.patch" download>Download</a> |
+| View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=matchvalue-attribute&version=firefox) |
+| Firefox revision | [`9975a48108caefa3dcf47a16051709f4f54144ce`](https://github.com/mozilla-firefox/firefox/commit/9975a48108caefa3dcf47a16051709f4f54144ce) |
+| Status | Built and tested 2026-12-30: 141 of 141 tests pass |
+| Preference | `dom.input.matchvalue.enabled`, off by default |
+
+| Check | Result |
+| --- | --- |
+| Works: the tests in the patch pass | Passed: 141/141: the proposal's tests, and more for trees outside a document. |
+| Memory safety: no errors under AddressSanitizer | Not run yet |
+| No regressions in existing Firefox tests | Passed: Firefox's own form tests, with the preference off: 4 tests fail, and the same 4 fail without the patch. The constraint validation tests, with it on: nothing unexpected. |
+| Performance | Not run yet |
+
+Follow Mozilla's guide to [building Firefox](https://firefox-source-docs.mozilla.org/setup/index.html), then apply the patch in
+your checkout and build:
+
+```sh
+git fetch origin 9975a48108caefa3dcf47a16051709f4f54144ce
+git checkout -b incubator/matchvalue-attribute 9975a48108caefa3dcf47a16051709f4f54144ce
+git am path/to/matchvalue-attribute-firefox.patch
+./mach build
+```
+
+To turn the feature on, open `about:config` in your build and set `dom.input.matchvalue.enabled` to true, or start it with:
+
+```sh
+./mach run --setpref dom.input.matchvalue.enabled=true
+```
+
+To run the tests, which turn it on themselves:
+
+```sh
+./mach wpt testing/web-platform/mozilla/tests/html/semantics/forms/matchvalue-attribute
+```
+
+### Not implemented yet in Firefox
+
+- In a tree outside a document, `:valid` and `:invalid` can be out of date until script asks for validity or the form is checked.
+- Changes to a shadow root's reference target aren't followed. That feature is off by default in Firefox.
+- As in the Chromium patch, password managers don't fill the matching control, and `ElementInternals.validity.valueMismatch` is always false.
+
 ## Changes since the last patch
 
 Resynced the proposal's tests, with no code change.

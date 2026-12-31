@@ -25,7 +25,7 @@ them cover yet.
 | Works: the proposal's tests and the patch's own tests pass | Passed: 246/246 proposal tests; web_tests: All 34 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Passed: All 324 tests ran as expected. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 290 tests ran as expected. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css 0.2% overall (slowest story ImplicitAtScopeMatching_html_1 21.3%); blink_perf.dom 0% overall (slowest story remove_text_nodes_under_subtree_observer_html_1 1.5%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements

@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 223 of 224 tests on 2026-12-25.** See the Checks table and the results page. |
+| Status | Verified 2026-12-31: it applied, built, and passed 224 of 224 tests |
 | Runtime flag | `TabsElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 223/224 proposal tests on Chromium 82d80ef58c (one-off build, 85 minutes, 2026-12-24, tests from HTML-Additions dcd359a). The one failure is an expected gap: ::tab-list isn't laid out ahead of ::before (pseudo-elements.html). selection.html passes 16/16, also run on its own, with no crash or DCHECK; accessibility.html 8/8, label.html 14/14, keyboard.html 36/36. Memory and regressions not run on this build. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 224/224 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: All 15 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 389 of 392 existing Chromium tests ran as expected. The other three fail the same way with every proposal feature off, and pass in headless_shell with the feature on and off. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -76,21 +76,20 @@ Adds the `tabs` and `tab` elements behind the `TabsElement` runtime feature (imp
 
 ### Not implemented yet
 
-- Not built (this update included, the sixth and seventh patches too): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
 - When the tabs element is detached or reattached, the ::tab-list box is destroyed before the labels are detached, so the labels' boxes go through LayoutObjectChildList::DestroyLeftoverChildren rather than their own DetachLayoutTree.
-- ::tab-list is a UA shadow child, so it comes after ::before, not before it (pseudo-elements.html: "::tab-list comes before ::before" fails).
 - A display: contents tab label has no box of its own, so its children's boxes are placed at the end of ::tab-list rather than in tree order when they are reattached alone.
 - Labels are blockified as flex items of ::tab-list when their style is computed, but a change to the ::tab-list's display type doesn't recompute their style.
-- The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable). Focusing a display: contents tab needs DisplayContentsFocusable, which is experimental (on in web tests).
+- The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable).
 - Whether a panel holds anything in the Tab order is a flat-tree walk of the panel slot on each focus check.
 - Only Tab and Shift+Tab (FocusController::AdvanceFocusInDocumentOrder) know the strip stop, leaving the strip and the panel stop; other sequential searches (IME next/previous, FindAdjacentFocusableElementFrom) see the selected tab's label in its place even when it is disabled.
 - Toggle events queued while parsing don't set the document's toggle-during-parsing flag as details does.
-- Uses a new HTMLCollection type (kTabsTabs). The collection type bitfield in LiveNodeListBase is 5 bits wide and this makes the enum exactly 32 values, so a stacked patch that adds another collection type would overflow it.
 - With the arrow keys, a canceled switch leaves focus on the label the user moved to (as the spec says).
 - Accessibility: the tab labels stay children of their tabs in the accessibility tree rather than of the `tablist`. Position and set size aren't refreshed on sibling tabs when another tab's visibility or inert state changes. The role change of the open tab is reported as a role attribute change.
 - A Space keydown canceled and stopped by a capture listener above the tab can't clear a press left by an earlier canceled keyup.
 - `tabIndex` on a label reads style and layout without updating them, so it can be stale right after a change.
 - "Tab" in the provided label isn't localized.
+- A `::before` of the tabs element with `display: contents` has no box of its own, so its text still comes before `::tab-list`.
+- In the accessibility tree, the text of `::before` still comes before the tab list.
 
 ## Before you start
 
@@ -255,6 +254,20 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+A tab with only text in its panel takes focus also when Chromium's own feature `DisplayContentsFocusable` is off.
+
+- Before, Tab into such a panel crashed Chromium in builds with debug checks, and `focus()` on the tab did nothing, when only `TabsElement` was on.
+- The patch's own tests check that a hidden or inert tab still can't have focus.
+- In Chromium's own test runner, the tests now let Tab stop at links and hold down Shift and Ctrl, as Chrome does.
+
+**Before that**
+
+The box of `::tab-list` comes before the one of `::before`, as the spec says.
+
+- This also holds when `::before` is added, removed or taken out of the flow later. The patch's own tests check it.
+
+**Before that**
 
 Synced to the proposal's current spec and tests over several patches.
 

@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=tabs-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 223 of 224 tests on 2026-12-25.** See the Checks table and the results page. |
+| Status | Verified 2026-12-31: it applied, built, and passed 224 of 224 tests |
 | Runtime flag | `TabsElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 223/224 proposal tests on Chromium 82d80ef58c (one-off build, 85 minutes, 2026-12-24, tests from HTML-Additions dcd359a). The one failure is an expected gap: ::tab-list isn't laid out ahead of ::before (pseudo-elements.html). selection.html passes 16/16, also run on its own, with no crash or DCHECK; accessibility.html 8/8, label.html 14/14, keyboard.html 36/36. Memory and regressions not run on this build. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 224/224 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. web_tests: All 15 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 389 of 392 existing Chromium tests ran as expected. The other three fail the same way with every proposal feature off, and pass in headless_shell with the feature on and off. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -76,11 +76,10 @@ Adds the `tabs` and `tab` elements behind the `TabsElement` runtime feature (imp
 
 ### Not implemented yet
 
-- Not built (this update included, the sixth and seventh patches too): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
 - When the tabs element is detached or reattached, the ::tab-list box is destroyed before the labels are detached, so the labels' boxes go through LayoutObjectChildList::DestroyLeftoverChildren rather than their own DetachLayoutTree.
 - A display: contents tab label has no box of its own, so its children's boxes are placed at the end of ::tab-list rather than in tree order when they are reattached alone.
 - Labels are blockified as flex items of ::tab-list when their style is computed, but a change to the ::tab-list's display type doesn't recompute their style.
-- The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable). Focusing a display: contents tab needs DisplayContentsFocusable, which is experimental (on in web tests).
+- The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable).
 - Whether a panel holds anything in the Tab order is a flat-tree walk of the panel slot on each focus check.
 - Only Tab and Shift+Tab (FocusController::AdvanceFocusInDocumentOrder) know the strip stop, leaving the strip and the panel stop; other sequential searches (IME next/previous, FindAdjacentFocusableElementFrom) see the selected tab's label in its place even when it is disabled.
 - Toggle events queued while parsing don't set the document's toggle-during-parsing flag as details does.

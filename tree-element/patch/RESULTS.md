@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tree-element`.
 
-Ran 2026-12-30 07:23 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 38 tests: 35 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
 - `wpt_internal/tree-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/tree-element/manual/rendering-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/tree-element/manual/find-in-page-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/tree-element/manual/rendering-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>35 passed</summary>
 
@@ -37,24 +37,24 @@ Ran 2026-12-30 07:23 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `tree-element/tests/reftests/stray-items.html` (1/1 subtests)
 - `tree-element/tests/reftests/styling-example.html` (1/1 subtests)
 - `tree-element/tests/reftests/tree-group.html` (1/1 subtests)
+- `wpt_internal/tree-element/reftests/styling-example.html`
 - `wpt_internal/tree-element/reftests/default-tree.html`
 - `wpt_internal/tree-element/reftests/stray-items.html`
-- `wpt_internal/tree-element/reftests/styling-example.html`
 - `wpt_internal/tree-element/reftests/tree-group.html`
-- `wpt_internal/tree-element/pseudo-elements.html`
-- `wpt_internal/tree-element/revealing.html`
 - `wpt_internal/tree-element/examples.html`
-- `wpt_internal/tree-element/type-ahead.html`
-- `wpt_internal/tree-element/accessibility.html`
-- `wpt_internal/tree-element/pointer.html`
-- `wpt_internal/tree-element/rendering.html`
-- `wpt_internal/tree-element/stray.html`
-- `wpt_internal/tree-element/events.html`
-- `wpt_internal/tree-element/keyboard.html`
-- `wpt_internal/tree-element/focus.html`
 - `wpt_internal/tree-element/idl.html`
 - `wpt_internal/tree-element/edge-cases.html`
+- `wpt_internal/tree-element/keyboard.html`
+- `wpt_internal/tree-element/rendering.html`
 - `wpt_internal/tree-element/rows.html`
+- `wpt_internal/tree-element/pointer.html`
+- `wpt_internal/tree-element/accessibility.html`
+- `wpt_internal/tree-element/pseudo-elements.html`
+- `wpt_internal/tree-element/revealing.html`
+- `wpt_internal/tree-element/stray.html`
+- `wpt_internal/tree-element/focus.html`
+- `wpt_internal/tree-element/type-ahead.html`
+- `wpt_internal/tree-element/events.html`
 
 </details>
 

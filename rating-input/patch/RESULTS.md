@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/rating-input`.
 
-Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 03:01 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 69 tests: 67 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/rating-input/manual/drawing-and-dragging-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/rating-input/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/rating-input/manual/drawing-and-dragging-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>67 passed</summary>
 
@@ -52,40 +52,40 @@ Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `rating-input/tests/reftests/symbol-content-fallback.html` (1/1 subtests)
 - `rating-input/tests/reftests/symbol-image.html` (1/1 subtests)
 - `rating-input/tests/reftests/symbol-properties.html` (1/1 subtests)
-- `wpt_internal/rating-input/reftests/fill-fraction.html`
-- `wpt_internal/rating-input/reftests/preview-lighter.html`
-- `wpt_internal/rating-input/reftests/preview-after-click.html`
-- `wpt_internal/rating-input/reftests/fill-vertical.html`
-- `wpt_internal/rating-input/reftests/placeholder.html`
-- `wpt_internal/rating-input/reftests/rating-fill.html`
-- `wpt_internal/rating-input/reftests/symbol-properties.html`
-- `wpt_internal/rating-input/reftests/clear-icon-default.html`
-- `wpt_internal/rating-input/reftests/symbol-image.html`
 - `wpt_internal/rating-input/reftests/fill-default-symbol.html`
-- `wpt_internal/rating-input/reftests/accent-color.html`
-- `wpt_internal/rating-input/reftests/clear-icon.html`
-- `wpt_internal/rating-input/reftests/preview-fill-half-rtl.html`
-- `wpt_internal/rating-input/reftests/preview-none.html`
-- `wpt_internal/rating-input/reftests/rating-fill-content.html`
+- `wpt_internal/rating-input/reftests/clear-icon-default.html`
+- `wpt_internal/rating-input/reftests/rating-fill.html`
 - `wpt_internal/rating-input/reftests/symbol-content-fallback.html`
+- `wpt_internal/rating-input/reftests/preview-lighter.html`
+- `wpt_internal/rating-input/reftests/fill-fraction.html`
 - `wpt_internal/rating-input/reftests/clear-slot.html`
-- `wpt_internal/rating-input/reftests/empty-color.html`
+- `wpt_internal/rating-input/reftests/fill-vertical.html`
+- `wpt_internal/rating-input/reftests/symbol-properties.html`
+- `wpt_internal/rating-input/reftests/accent-color.html`
+- `wpt_internal/rating-input/reftests/preview-after-click.html`
+- `wpt_internal/rating-input/reftests/clear-icon.html`
 - `wpt_internal/rating-input/reftests/preview-fill.html`
+- `wpt_internal/rating-input/reftests/empty-color.html`
+- `wpt_internal/rating-input/reftests/preview-fill-half-rtl.html`
+- `wpt_internal/rating-input/reftests/placeholder.html`
+- `wpt_internal/rating-input/reftests/symbol-image.html`
+- `wpt_internal/rating-input/reftests/preview-none.html`
 - `wpt_internal/rating-input/reftests/fill-rtl.html`
-- `wpt_internal/rating-input/dragging.html`
-- `wpt_internal/rating-input/examples.html`
-- `wpt_internal/rating-input/keyboard.html`
-- `wpt_internal/rating-input/pointer.html`
-- `wpt_internal/rating-input/submission.html`
-- `wpt_internal/rating-input/preview.html`
-- `wpt_internal/rating-input/rating-fill.html`
-- `wpt_internal/rating-input/edge-cases.html`
-- `wpt_internal/rating-input/clearable.html`
-- `wpt_internal/rating-input/accessibility.html`
-- `wpt_internal/rating-input/value.html`
-- `wpt_internal/rating-input/styling.html`
-- `wpt_internal/rating-input/idl.html`
+- `wpt_internal/rating-input/reftests/rating-fill-content.html`
 - `wpt_internal/rating-input/autofill.html`
+- `wpt_internal/rating-input/rating-fill.html`
+- `wpt_internal/rating-input/examples.html`
+- `wpt_internal/rating-input/preview.html`
+- `wpt_internal/rating-input/dragging.html`
+- `wpt_internal/rating-input/keyboard.html`
+- `wpt_internal/rating-input/idl.html`
+- `wpt_internal/rating-input/value.html`
+- `wpt_internal/rating-input/submission.html`
+- `wpt_internal/rating-input/accessibility.html`
+- `wpt_internal/rating-input/clearable.html`
+- `wpt_internal/rating-input/edge-cases.html`
+- `wpt_internal/rating-input/styling.html`
+- `wpt_internal/rating-input/pointer.html`
 
 </details>
 

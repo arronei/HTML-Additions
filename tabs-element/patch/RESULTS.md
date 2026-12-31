@@ -48,11 +48,23 @@ Ran 2026-12-31 19:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: 405 tests ran as expected, 3 didn't: 3 of them also fail without the feature. No memory error and no leak.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-31 18:42 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+7 tests: 3 skipped, 1 expected failure, 3 known failures.
+
+### Didn't pass or didn't run
+
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-closedby-corner-cases.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, with the same output, so no proposal caused it.
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-light-dismiss-drag.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, with the same output, so no proposal caused it.
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/dialog-toggle-source.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, with the same output, so no proposal caused it.
+- `external/wpt/html/semantics/interactive-elements/the-dialog-element/showmodal-iframe-removed-in-beforetoggle.tentative.html`: **expected failure** (CRASH). Chromium's own test expectations list this crash (crbug.com/600173253). It is a failed debug check in a file that the patch doesn't change.
+- `wpt_internal/tabs-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/tabs-element/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/tabs-element/manual/find-in-page-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 ## Regressions
 

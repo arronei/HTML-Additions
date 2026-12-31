@@ -96,11 +96,22 @@ Ran 2026-12-31 13:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**
+**Passed**: All 927 tests ran as expected. No memory error and no leak. As the browser closed, two of Chromium's own tests logged a failed debug check in Chromium's font code (`last_resort_fallback`), which runs of other patches show too.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-31 18:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesource.com/chromium/src/+/dc3b9634bb4664b52211370ae928274251ffc280).
+
+6 tests: 6 skipped.
+
+### Didn't pass or didn't run
+
+- `fast/events/installresult-global-event-handler-disabled.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `fast/events/page-visibility-iframe-unload.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `wpt_internal/richtext-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/richtext-attribute/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/richtext-attribute/manual/links-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/richtext-attribute/manual/paste-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 ## Regressions
 

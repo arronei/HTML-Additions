@@ -71,6 +71,7 @@ Adds the `switch` element and its `on`, `off` and `thumb` parts, behind `SwitchE
 - There is no FormControlType for a switch: it reports kOutput to autofill and the form serializer.
 - No CSSSampleId entry in tools/metrics enums.xml MappedCSSProperties for kSwitchPosition = 1150 (the shared list's end would conflict with other patches), and webexposed/ interface listings aren't updated.
 - In html_tag_names.json5, switch sits before sup and the v8 files sit before submit_button_behavior in generated_in_core.gni, out of order, so that they stack with the tabs patches.
+- `touch-action: pan-block-axis` isn't in this patch. The switch's own default is right in every writing mode, but on a vertical switch a page's own `touch-action: pan-y pinch-zoom` is also turned into `pan-x pinch-zoom`.
 
 ## Before you start
 

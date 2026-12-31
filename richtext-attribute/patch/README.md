@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=richtext-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-26: it applied, built, and passed 1927 of 1927 tests |
+| Status | Verified 2026-12-31: it applied, built, and passed 1927 of 1927 tests |
 | Runtime flag | `RichTextAttribute` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 1,927/1,927 proposal tests on Chromium 82d80ef58c, in a one-off build together with the range-multiple-v2 patch, not alone. drag.html needs more than the runner's 60 seconds, so it ran with a longer limit. web_tests: 34 of the patch's 40 own test files passed; New failures: wpt_internal/richtext-attribute/drag.html, wpt_internal/richtext-attribute/editing.html, wpt_internal/richtext-attribute/keyboard.html, wpt_internal/richtext-attribute/links.html, wpt_internal/richtext-attribute/typing-markdown.html, wpt_internal/richtext-attribute/typing-beside-blocks.html. These six pass in the full browser. Performance hasn't been run. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No memory errors under AddressSanitizer: all 37 proposal test files, the patch's own web test files and 3,849 of Chromium's editing and form tests. Leaks weren't covered: in this kind of build, the processes that run the patch's code end without a leak check. The check for a class defined twice was off, because Chromium itself has one here (media::VaapiDmaBufVideoFrameMapper). It ran on the patch alone, in a content_shell with Chromium's debug checks (DCHECKs) on. In that build, 1,925 of 1,927 proposal tests passed (the other 2, in clipboard.https.html, pass in the full browser), the same 6 of the patch's own files fail as under Works, and the same 21 existing tests fail as without the patch. Two debug checks failed, neither from the patch: one in four of Chromium's input-events-get-target-ranges-deleting-in-list-items tests, which fails the same way with the feature off, and Chromium's own font check (last_resort_fallback) as the browser closes. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: Of 3,849 existing Chromium editing and form tests, 21 fail, with the same failing subtests as without the patch. The 2,642 C++ editing tests pass. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 1,927/1,927 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. drag.html ran with a longer time limit. web_tests: All 40 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 886 of 887 existing Chromium tests ran as expected. The other one is unsteady in Chromium itself: with none of the proposals' features on it also failed 185 of 300 times in an earlier memory-check build. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

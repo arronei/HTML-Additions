@@ -256,6 +256,14 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
+A tab with only text in its panel takes focus also when Chromium's own feature `DisplayContentsFocusable` is off.
+
+- Before, Tab into such a panel crashed Chromium in builds with debug checks, and `focus()` on the tab did nothing, when only `TabsElement` was on.
+- The patch's own tests check that a hidden or inert tab still can't have focus.
+- In Chromium's own test runner, the tests now let Tab stop at links and hold down Ctrl, as Chrome does.
+
+**Before that**
+
 The box of `::tab-list` comes before the one of `::before`, as the spec says.
 
 - This also holds when `::before` is added, removed or taken out of the flow later. The patch's own tests check it.

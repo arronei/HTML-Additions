@@ -4,13 +4,22 @@ Every testable requirement in the [Tabs Element spec](https://arronei.github.io/
 subtests that check it: the "must" statements, and what the spec states as plain facts in its definitions, algorithms, tables, style sheet, IDL,
 and accessibility mapping. The alternate proposals describe other designs and aren't rows.
 
-How it's checked: **automated** (testharness.js, no input), **testdriver** (testdriver.js keyboard, pointer, or accessibility),
-**reftest** (a page in [reftests/](reftests/) compared with a reference), **manual** (a person, with a page in
-[manual/](manual/) or the [native demo](../demo/)).
+How it's checked:
 
-Summary: 104 requirements. **89 covered**, **0 covered by a proxy**, **11 partly** (the reason is in the row; 3 are manual only, 6 have a part that is
-manual, and 2 have a part that the spec leaves open), **0 gaps**, and **4 untestable** (requirements on authors, edits to other documents, and a statement
-about the spec's own style sheet).
+- **automated** (testharness.js, no input)
+- **testdriver** (testdriver.js keyboard, pointer, or accessibility)
+- **reftest** (a page in [reftests/](reftests/) compared with a reference)
+- **manual** (a person, with a page in [manual/](manual/) or the [native demo](../demo/))
+
+Summary: 104 requirements.
+
+- **89 covered**
+- **0 covered by a proxy**
+- **11 partly** (the reason is in the row; 3 are manual only, 6 have a part that is manual, and 2 have a part that the
+  spec leaves open)
+- **0 gaps**
+- **4 untestable** (requirements on authors, edits to other documents, and a statement about the spec's own style
+  sheet)
 
 The tests had 62 subtests in 7 files. Now there are 224 subtests in 14 files (222 in 12 testharness.js files and 2 reftests) and three manual tests with 14
 steps. **None passes without the feature**, before or now, so [baseline-passes.json](baseline-passes.json) is empty.
@@ -101,7 +110,7 @@ Subtest names are quoted exactly; "…" shortens a long one.
 | TE-72 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | A tab generates no box; its panel content is in its `::tab-panel`, after the strip. | pseudo-elements.html: "::tab-panel is one box around the open tab's content", "each tab's ::tab-panel can be styled apart", "display: none on a part hides what is in it"; rendering.html: "the content of a panel lays out as in one block" | automated | covered |
 | TE-73 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The labels stay in the DOM, in their tabs, and inherit from them. | pseudo-elements.html: "what the parts and the labels inherit"; rendering.html: "rendering changes nothing in the DOM" | automated | covered |
 | TE-74 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The suggested styles, or ones that look and behave alike: the row and the column, one block per panel, closed panels hidden and taking no space. | rendering.html: "a closed panel takes no space", "the blocks in a panel stack, in horizontal tabs", "the blocks in a panel stack, in vertical tabs", "the layout follows the orientation attribute as it changes", "the tab strip in right-to-left tabs"; pseudo-elements.html: "::tab-list in vertical tabs" | automated | covered |
-| TE-75 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | Closed panels keep `content-visibility: hidden`, so a page that sets `display` on `::tab-panel` doesn't show them. | pseudo-elements.html: "a page that sets display on ::tab-panel does not show the closed panels"; focus.html: "nothing in a closed panel can be focused" | testdriver | covered |
+| TE-75 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | Closed panels have `visibility: hidden-until-found`, so a page that sets `display` on `::tab-panel` doesn't show them. | pseudo-elements.html: "a page that sets display on ::tab-panel does not show the closed panels"; focus.html: "nothing in a closed panel can be focused" | testdriver | covered |
 | TE-76 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The suggested look of labels: arrow cursor, unselectable text, a mark on the open one that shows in forced colors and is on the panel's side, gray when disabled, and the strip's line. | rendering.html: "the styles of tab labels, which the page can override", the 4 subtests "the mark on the open tab's label shows in forced colors and is on the panel's side, in … tabs"; manual/drawing-manual.html steps 1, 2, and 4 | automated, manual | partly: that a mark, the line, and the gray are there is manual, since a browser may use its platform's style |
 | TE-95 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | The `hidden` attribute hides a `tabs` element, a tab, and a tab label. | rendering.html: "the hidden attribute hides the tabs element, a tab, and a tab label, in horizontal tabs" and "… in vertical tabs" | automated | covered |
 | TE-77 | [#layout](https://arronei.github.io/HTML-Additions/tabs-element/spec/#layout) | Authors can change every part. | reftests/styled-strip.html; reftests/styled-vertical.html; rendering.html: "the styles of tab labels, which the page can override" | reftest | covered |
@@ -131,7 +140,7 @@ No subtest was renamed or removed. Two changes reach existing subtests:
 | Subtest | Old behavior | New behavior | Why |
 | --- | --- | --- | --- |
 | **Loosened:** accessibility.html "a tab without a label gets one from the browser" | The name of the second tab had to be exactly "Tab 2". | The name has to contain the tab's position, 2, in any script's digits. | It fails a correct browser in another language. [#the-tab-element](https://arronei.github.io/HTML-Additions/tabs-element/spec/#the-tab-element): "the user agent provides one: a localized string such as "Tab" followed by the tab's position, for example "Tab 2"". |
-| events.html: every existing subtest that waits for `toggle`, through `nextTask()` in resources/tabs.js | Waited for one 0 ms timer. | Waits for the `toggle` of a `details` element opened at that moment, then for the timer. The assertions are the same. | It could fail a correct browser (Chromium isn't one: a model that queues its events on the right source passes with either version there). [#events](https://arronei.github.io/HTML-Additions/tabs-element/spec/#events): "Queue an element task given the DOM manipulation task source". A timer is on another task source, and a browser may run it before a task that was queued earlier. Tasks on one source run in order, so the `details` event comes after every `toggle` queued before it. The new wait is longer, so these subtests alone no longer catch a `toggle` that is queued a microtask or a task late; "removing the open tab fires toggle at it and at the tab that opens instead" used to, and the polyfill now passes it. New subtests catch that instead: "toggle fires in a task on the same task source as the toggle events of details", and the 4 "… queues the toggle events at once". |
+| events.html: every existing subtest that waits for `toggle`, through `nextTask()` in resources/tabs.js | Waited for one 0 ms timer. | Waits for the `toggle` of a `details` element opened at that moment, then for the timer. The assertions are the same. | It could fail a correct browser (Chromium isn't one: a model that queues its events on the right source passes with either version there).<br><br>[#events](https://arronei.github.io/HTML-Additions/tabs-element/spec/#events): "Queue an element task given the DOM manipulation task source". A timer is on another task source, and a browser may run it before a task that was queued earlier.<br><br>Tasks on one source run in order, so the `details` event comes after every `toggle` queued before it.<br><br>The new wait is longer, so these subtests alone no longer catch a `toggle` that is queued a microtask or a task late; "removing the open tab fires toggle at it and at the tab that opens instead" used to, and the polyfill now passes it.<br><br>New subtests catch that instead: "toggle fires in a task on the same task source as the toggle events of details", and the 4 "… queues the toggle events at once". |
 
 ## Changes to existing subtests (approved by the owner 2026-12-23)
 
@@ -184,11 +193,17 @@ One subtest, one assertion message, and one manual step changed with the spec:
 
 ## Mutation check
 
-The polyfill fails too many subtests to catch mutants, so two reference models were written in a scratch folder from the spec's algorithms. Model B has the
-behavior, with synchronous exclusivity and the real `label.control`, `focus()`, and Tab order. It passed 168 of the 197 subtests there were then. Model R is model B with
-real boxes for `::tab-list` and `::tab-panel`. It passes the pseudo-element subtests and the reftests, 147 in all, since moving the labels breaks what depends on
-the DOM. Together they pass 193, at 1024x768 and at Chromium's 800x600, with the same results in every run at 800x600. (At 1024x768 "::tab-list is a box around the labels, above the
-panel" failed once in model R, which applies the page's styles only when the page has loaded.) The other four can't pass in a model:
+The polyfill fails too many subtests to catch mutants, so two reference models were written in a scratch folder from
+the spec's algorithms. Model B has the behavior, with synchronous exclusivity and the real `label.control`, `focus()`,
+and Tab order.
+
+It passed 168 of the 197 subtests there were then. Model R is model B with real boxes for `::tab-list` and
+`::tab-panel`. It passes the pseudo-element subtests and the reftests, 147 in all, since moving the labels breaks what
+depends on the DOM.
+
+Together they pass 193, at 1024x768 and at Chromium's 800x600, with the same results in every run at 800x600. (At
+1024x768 "::tab-list is a box around the labels, above the panel" failed once in model R, which applies the page's
+styles only when the page has loaded.) The other four can't pass in a model:
 
 - events.html "the events are trusted", and idl.html "the elements can be customized built-in elements, whose reactions run before a setter returns". What they
   check does pass in stock Chromium for `details` (its `toggle` is trusted) and for a customized `ol` (its reactions run before the setter returns).
@@ -276,11 +291,17 @@ apart there. With a 4 ms timer, a rendering update, or a microtask it is caught.
 Two more change only what the browser may draw in its own style, so no automated test should fail them: a disabled label that isn't gray, and an open label with no underline.
 [manual/drawing-manual.html](manual/drawing-manual.html) asks a person about both.
 
-The subtests about the provided label, hidden tabs, and scrolling (2026-12-24) were checked apart. The first three about the provided label that the
-polyfill fails pass in a model that draws the label as a pseudo-element, with the `tab` as the element that has focus. A polyfill that never
-scrolls, one that centers, one whose keys stop on hidden or inert tabs, and one that fills in empty labels each fail at least one. Subtests for when Enter and Space act
-(2026-12-24): polyfills that act when Space is pressed, that ignore a focus move or a canceled `keyup`, or that open the tab without a `click` event each fail one or two. The one about
-these keys on the provided label passes in a copy of the polyfill that fires `click` at the tab.
+The subtests about the provided label, hidden tabs, and scrolling (2026-12-24) were checked apart. The first three
+about the provided label that the polyfill fails pass in a model that draws the label as a pseudo-element, with the
+`tab` as the element that has focus.
+
+A polyfill that never scrolls, one that centers, one whose keys stop on hidden or inert tabs, and one that fills in
+empty labels each fail at least one.
+
+Subtests for when Enter and Space act (2026-12-24): polyfills that act when Space is pressed, that ignore a focus move
+or a canceled `keyup`, or that open the tab without a `click` event each fail one or two.
+
+The one about these keys on the provided label passes in a copy of the polyfill that fires `click` at the tab.
 
 The other subtests that came later were checked with the polyfill, which passes all of them but the two about end tags. Each of these changes to a copy of it fails at least one:
 
@@ -308,8 +329,7 @@ Where the spec leaves a question open, the tests take the reading noted, or stay
    of it. The tests count it (focus.html "a panel that holds a link that is a child of the tab is not a Tab stop").
 3. **A focused panel stop whose tab closes** "stops being a panel stop", so it "keeps focus until focus moves", but nothing of it is rendered any more, and HTML's focus fixup would move
    focus. Not tested.
-4. **The author's `display` on `::tab-panel`.** In the suggested style sheet, `display: none` for closed panels loses to an author's `tab::tab-panel { display: grid }`. The content stays hidden by
-   `content-visibility`, but the closed panels' empty boxes, with their padding, show. Should the rule be `!important`? The test only checks that the content stays hidden.
+4. **Settled: the author's `display` on `::tab-panel`.** Closed panels have `visibility: hidden-until-found`, so neither an author's `tab::tab-panel { display: grid }` nor a padding gives them room.
 5. **Settled: interactive content.** `tabs` is in the element's Categories list and in "Changes to the HTML Standard".
 6. **Settled: ancestor revealing** is written for HTML's algorithm, which collects the ancestors to reveal first and then reveals them. HTML's removing steps also have other parameters than the spec's; the
    tests check only the result.

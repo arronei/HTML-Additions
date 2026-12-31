@@ -1,4 +1,4 @@
-From 55591917b55358140e908aea1fde565371fed2e8 Mon Sep 17 00:00:00 2001
+From 4203011fbb57c43610284e8c7dcf0957993aae48 Mon Sep 17 00:00:00 2001
 From: Arron Eicholz <arronei@me.com>
 Date: Thu, 24 Dec 2026 03:58:59 -0800
 Subject: [PATCH] [WPI] popover=toast
@@ -35,7 +35,7 @@ Experimental Web Platform features flag turns on.
  .../blink/renderer/core/dom/popover_data.h    |    8 +
  .../blink/renderer/core/dom/pseudo_element.cc |   20 +-
  .../renderer/core/dom/pseudo_element_data.h   |    2 +
- .../renderer/core/dom/toast_controller.cc     | 1229 +++++++++++++++++
+ .../renderer/core/dom/toast_controller.cc     | 1230 +++++++++++++++++
  .../renderer/core/dom/toast_controller.h      |  183 +++
  .../renderer/core/html/html_dialog_element.cc |    9 +
  .../blink/renderer/core/html/html_element.cc  |  110 ++
@@ -73,7 +73,7 @@ Experimental Web Platform features flag turns on.
  .../web_tests/wpt_internal/toasts/stack.html  |  551 ++++++++
  .../web_tests/wpt_internal/toasts/time.html   |   58 +
  .../wpt_internal/toasts/toasts-box.html       |  233 ++++
- 59 files changed, 5330 insertions(+), 8 deletions(-)
+ 59 files changed, 5331 insertions(+), 8 deletions(-)
  create mode 100644 third_party/blink/renderer/core/dom/toast_controller.cc
  create mode 100644 third_party/blink/renderer/core/dom/toast_controller.h
  create mode 100644 third_party/blink/web_tests/wpt_internal/toasts/README.md
@@ -204,7 +204,7 @@ index e363eba9e8107..909441b7df96b 100644
        return true;
      case CSSSelector::kPseudoUnknown:
 diff --git a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
-index 1ec7400d46712..a79188990d056 100644
+index 1ec7400d46712..986547cabeac9 100644
 --- a/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 +++ b/third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 @@ -44,6 +44,7 @@
@@ -236,9 +236,9 @@ index 1ec7400d46712..a79188990d056 100644
  
 +  // WPI: a displayed toast is in flow in the ::toasts box, and that box is in
 +  // the top layer.
-+  const bool is_in_toasts_box =
-+      is_in_top_layer && RuntimeEnabledFeatures::ToastsEnabled() &&
-+      ToastController::IsInBox(*element);
++  const bool is_in_toasts_box = is_in_top_layer && element &&
++                                RuntimeEnabledFeatures::ToastsEnabled() &&
++                                ToastController::IsInBox(*element);
 +  if (is_in_toasts_box) {
 +    is_in_top_layer = false;
 +    if (builder.Display() != EDisplay::kNone) {
@@ -623,10 +623,10 @@ index 31202e2644b58..773200a2a4a66 100644
    if (GetPseudoElement(kPseudoIdSkeleton)) {
      ClearPseudoElement(kPseudoIdSkeleton);
 diff --git a/third_party/blink/renderer/core/dom/element.h b/third_party/blink/renderer/core/dom/element.h
-index fc26da6347bb4..71c02e4c76188 100644
+index a8b019f4933c4..fb37750b93b9b 100644
 --- a/third_party/blink/renderer/core/dom/element.h
 +++ b/third_party/blink/renderer/core/dom/element.h
-@@ -2285,6 +2285,9 @@ class CORE_EXPORT Element : public ContainerNode {
+@@ -2280,6 +2280,9 @@ class CORE_EXPORT Element : public ContainerNode {
  
    void ClearSkeletonPseudo();
    PseudoElement& EnsureSkeletonPseudo();
@@ -636,7 +636,7 @@ index fc26da6347bb4..71c02e4c76188 100644
  
   protected:
    // Updates the TrackedElementSubRect on feature `kPasswordTracking` for this
-@@ -2557,6 +2560,7 @@ class CORE_EXPORT Element : public ContainerNode {
+@@ -2552,6 +2555,7 @@ class CORE_EXPORT Element : public ContainerNode {
  
    void UpdateColumnPseudoElements(const StyleRecalcChange,
                                    const StyleRecalcContext&);
@@ -823,10 +823,10 @@ index dbcf734932bbf..98397fd0c2cb9 100644
  
 diff --git a/third_party/blink/renderer/core/dom/toast_controller.cc b/third_party/blink/renderer/core/dom/toast_controller.cc
 new file mode 100644
-index 0000000000000..dc27ae83ba0c1
+index 0000000000000..5b6f6de4c43a4
 --- /dev/null
 +++ b/third_party/blink/renderer/core/dom/toast_controller.cc
-@@ -0,0 +1,1229 @@
+@@ -0,0 +1,1230 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1521,12 +1521,13 @@ index 0000000000000..dc27ae83ba0c1
 +  HeapVector<Member<Element>> wanted;
 +  wanted.push_back(toasts);
 +  // What is rendered in the top layer, in order: not ::backdrop, which follows
-+  // its element, not what is leaving it, and not the toasts, which are in the
-+  // box.
++  // its element, not another pseudo-element, which has its own place (a
++  // displayed ::tooltip stays above everything), not what is leaving it, and
++  // not the toasts, which are in the box.
 +  HeapVector<Member<Element>> rendered;
 +  for (const auto& member : document.TopLayerElements()) {
 +    Element* element = member.Get();
-+    if (element->IsBackdropPseudoElement() ||
++    if ((element->IsPseudoElement() && element != toasts) ||
 +        document.IsScheduledForTopLayerRemoval(element)) {
 +      continue;
 +    }
@@ -2649,7 +2650,7 @@ index fd4854a180fa4..1b4b4dbdfe08f 100644
      if (element.IsInTopLayer() && Overlay() == EOverlay::kAuto) {
        return true;
 diff --git a/third_party/blink/renderer/core/style/computed_style_constants.h b/third_party/blink/renderer/core/style/computed_style_constants.h
-index daee1fa0baa4a..09886b8db01f2 100644
+index e77f6ecf61a4e..5b272c1d78510 100644
 --- a/third_party/blink/renderer/core/style/computed_style_constants.h
 +++ b/third_party/blink/renderer/core/style/computed_style_constants.h
 @@ -96,6 +96,8 @@ enum PseudoId : uint8_t {

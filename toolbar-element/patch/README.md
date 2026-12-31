@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=toolbar-element), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | **Latest run 2026-12-30 on Chromium 37b5b9c89f:** didn't pass works, memory; see the results page. Last verified 2026-12-27. |
+| Status | Verified 2026-12-31: it applied, built, and passed 203 of 203 tests |
 | Runtime flag | `ToolbarElement` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 203/203 proposal tests; web_tests: 11 tests ran as expected, 1 didn't: New failures: wpt_internal/toolbar-element/more-menu.html | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 3010 tests ran as expected, 35 didn't: 33 of them also fail without the feature. New failures: wpt_internal/toolbar-element/more-menu.html | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 2999 tests ran as expected, 34 didn't: 33 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 203/203 proposal tests; web_tests: All 12 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: 3007 tests ran as expected, 38 didn't: 33 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 2995 tests ran as expected, 38 didn't: 33 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -67,6 +67,7 @@ Adds the `toolbar` element (`HTMLToolbarElement`): one Tab stop, arrow keys, Hom
 - More menu: while the menu is open, its controls aren't measured again; that waits until it closes.
 - More menu: exit transitions of the menu don't run.
 - More menu: `counter()` in the alternative text of the button isn't in its name and tooltip.
+- More menu: with CSS Fit Priority, the computed value of `overflow-items` on such a toolbar is always `show`, also when the page takes the More button away (`display: none`).
 - A skipped focusable reading-flow item hides the items inside it from Tab (shadow hosts are entered).
 - A shadow host with a negative `tabindex` also hides its slotted light children; a removed last used item that was a shadow root's child, or whose place isn't on the flat tree walk, is placed only roughly.
 - Nested reading-flow containers keep tree order.
@@ -223,13 +224,9 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 
 ## Changes since the last patch
 
-**Code**
-- Adds the More menu: `toolbar_more_menu.cc`, the two pseudo-elements, and their hooks in flex layout, popovers, focus and the selector code.
+**What changed**
 
-**Tests**
-- Adds `more-menu-several.html`: several toolbars on a page, `content: normal`, `flex-shrink` and `content-visibility`.
-- The proposal's tests, copied into `wpt_internal/toolbar-element/`.
-- Setup changes, so that the tests also work in Chromium's own test runner: links are Tab stops, Meta+Home and Meta+End go through its own input, and the scrolling areas have narrower contents. No assertion changes.
+- The `overflow-items` property of CSS Fit Priority has no effect on a toolbar with a More menu, as the spec says. Before, with both patches in one build, `overflow-items: hide` hid the controls that don't fit before the toolbar could put them in its menu, so there was no More button.
 
 ## Feedback
 

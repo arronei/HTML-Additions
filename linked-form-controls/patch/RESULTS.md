@@ -8,16 +8,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/linked-form-controls`.
 
-Ran 2026-12-30 07:16 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 03:01 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 21 tests: 17 passed, 4 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/linked-form-controls/manual/user-setting-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/linked-form-controls/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/linked-form-controls/manual/input-methods-and-drop-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/linked-form-controls/manual/user-setting-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/linked-form-controls/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/linked-form-controls/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>17 passed</summary>
 
@@ -29,14 +29,14 @@ Ran 2026-12-30 07:16 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `linked-form-controls/tests/paste.https.html` (30/30 subtests)
 - `linked-form-controls/tests/select.html` (8/8 subtests)
 - `linked-form-controls/tests/typing.html` (30/30 subtests)
-- `wpt_internal/linked-form-controls/link-groups.html`
-- `wpt_internal/linked-form-controls/paste.https.html`
 - `wpt_internal/linked-form-controls/idl.html`
 - `wpt_internal/linked-form-controls/form-submission.html`
-- `wpt_internal/linked-form-controls/examples.https.html`
 - `wpt_internal/linked-form-controls/edge-cases.html`
 - `wpt_internal/linked-form-controls/typing.html`
+- `wpt_internal/linked-form-controls/link-groups.html`
+- `wpt_internal/linked-form-controls/examples.https.html`
 - `wpt_internal/linked-form-controls/keyboard-navigation.html`
+- `wpt_internal/linked-form-controls/paste.https.html`
 - `wpt_internal/linked-form-controls/select.html`
 
 </details>

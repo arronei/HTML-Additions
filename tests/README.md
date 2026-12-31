@@ -31,7 +31,7 @@ Set `CHROME` to the path of a browser build that implements the proposals. The r
 and [resources/](../resources/) holds a pinned copy of `testharness.js` and `testdriver.js`, so it needs no network
 connection.
 
-To test a Chromium built with one of the [daily patches](../daily-patch/#build-and-test-it), turn on the patch's flag too.
+To test a Chromium built with one of the [daily patches](../daily-patch/#build-and-test-it-in-chromium), turn on the patch's flag too.
 
 ## What the results mean
 

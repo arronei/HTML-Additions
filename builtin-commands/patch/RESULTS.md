@@ -785,37 +785,37 @@ Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Performance
 
-**Passed**: blink_perf.dom -2.1% overall (slowest story replace_text_with_dir_auto_html_1 2.5%). Medians of 3 rounds on a shared PC; fails above 10%.
+**Passed**: blink_perf.dom -0% overall (slowest story long_sibling_list_html_1 0.9%). Medians of 3 rounds on a shared PC; fails above 10%.
 
 Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
 
-Ran 2026-12-30 19:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 46.7 minutes.
+Ran 2026-12-31 06:10 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 44.1 minutes.
 
 21 stories: 21 passed.
 
 <details markdown="1"><summary>21 passed</summary>
 
-- `blink_perf.dom/select_multiple_add_html_1 (select-multiple-add)` (1.4%)
-- `blink_perf.dom/replace_text_with_dir_auto_html_1 (replace-text-with-dir-auto)` (2.5%)
-- `blink_perf.dom/select_single_add_html_1 (select-single-add)` (-0.7%)
-- `blink_perf.dom/insert_text_with_dir_auto_html_1 (insert-text-with-dir-auto)` (-5.8%)
-- `blink_perf.dom/long_sibling_list_html_1 (long-sibling-list)` (-2.4%)
-- `blink_perf.dom/range_get_client_rects_deep_tree_html_1 (range-get-client-rects-deep-tree)` (-6.7%)
-- `blink_perf.dom/customizable_select_single_add_html_1 (customizable-select-single-add)` (-6%)
-- `blink_perf.dom/modify_element_classname_html_1 (modify-element-classname)` (1.6%)
-- `blink_perf.dom/child_list_mutation_with_unrelated_observer_connected_html_1 (child-list-mutation-with-unrelated-observer-connected)` (-8.2%)
-- `blink_perf.dom/remove_text_nodes_under_subtree_observer_html_1 (remove-text-nodes-under-subtree-observer)` (-0.4%)
-- `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (-1.1%)
-- `blink_perf.dom/range_select_node_html_1 (range-select-node)` (1.1%)
-- `blink_perf.dom/custom_element_default_style_with_shadow_html_1 (custom-element-default-style-with-shadow)` (-3.8%)
-- `blink_perf.dom/clone_node_containing_form_elements_inserted_into_collection_html_1 (clone-node-containing-form-elements-inserted-into-collection)` (-0.8%)
-- `blink_perf.dom/deep_tree_clonenode_html_1 (deep-tree-clonenode)` (2%)
-- `blink_perf.dom/modify_element_id_html_1 (modify-element-id)` (1.3%)
-- `blink_perf.dom/customizable_select_single_remove_html_1 (customizable-select-single-remove)` (-6.8%)
-- `blink_perf.dom/custom_element_default_style_html_1 (custom-element-default-style)` (-6.8%)
-- `blink_perf.dom/child_list_mutation_with_unrelated_observer_html_1 (child-list-mutation-with-unrelated-observer)` (-3.2%)
-- `blink_perf.dom/select_open_picker_html_1 (select-open-picker)` (-0.5%)
-- `blink_perf.dom/modify_element_title_html_1 (modify-element-title)` (0.5%)
+- `blink_perf.dom/child_list_mutation_with_unrelated_observer_connected_html_1 (child-list-mutation-with-unrelated-observer-connected)` (-0.3%)
+- `blink_perf.dom/modify_element_classname_html_1 (modify-element-classname)` (-0.3%)
+- `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (0.6%)
+- `blink_perf.dom/customizable_select_single_add_html_1 (customizable-select-single-add)` (-0.4%)
+- `blink_perf.dom/clone_node_containing_form_elements_inserted_into_collection_html_1 (clone-node-containing-form-elements-inserted-into-collection)` (-0.1%)
+- `blink_perf.dom/custom_element_default_style_with_shadow_html_1 (custom-element-default-style-with-shadow)` (-0.9%)
+- `blink_perf.dom/insert_text_with_dir_auto_html_1 (insert-text-with-dir-auto)` (0.1%)
+- `blink_perf.dom/modify_element_id_html_1 (modify-element-id)` (0.2%)
+- `blink_perf.dom/select_multiple_add_html_1 (select-multiple-add)` (0.4%)
+- `blink_perf.dom/deep_tree_clonenode_html_1 (deep-tree-clonenode)` (-1%)
+- `blink_perf.dom/child_list_mutation_with_unrelated_observer_html_1 (child-list-mutation-with-unrelated-observer)` (-0%)
+- `blink_perf.dom/range_select_node_html_1 (range-select-node)` (-0.3%)
+- `blink_perf.dom/customizable_select_single_remove_html_1 (customizable-select-single-remove)` (-0.1%)
+- `blink_perf.dom/replace_text_with_dir_auto_html_1 (replace-text-with-dir-auto)` (0.3%)
+- `blink_perf.dom/long_sibling_list_html_1 (long-sibling-list)` (0.9%)
+- `blink_perf.dom/custom_element_default_style_html_1 (custom-element-default-style)` (0.2%)
+- `blink_perf.dom/remove_text_nodes_under_subtree_observer_html_1 (remove-text-nodes-under-subtree-observer)` (0.7%)
+- `blink_perf.dom/select_single_add_html_1 (select-single-add)` (0.1%)
+- `blink_perf.dom/modify_element_title_html_1 (modify-element-title)` (0.1%)
+- `blink_perf.dom/select_open_picker_html_1 (select-open-picker)` (-1%)
+- `blink_perf.dom/range_get_client_rects_deep_tree_html_1 (range-get-client-rects-deep-tree)` (0.3%)
 
 </details>
 

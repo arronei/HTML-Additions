@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/autosave-attribute`.
 
-Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 03:01 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 28 tests: 27 passed, 1 skipped.
 
@@ -31,20 +31,20 @@ Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `autosave-attribute/tests/session-history.html` (6/6 subtests)
 - `autosave-attribute/tests/shadow-trees.html` (8/8 subtests)
 - `autosave-attribute/tests/stale.html` (10/10 subtests)
-- `wpt_internal/autosave-attribute/edge-cases.html`
-- `wpt_internal/autosave-attribute/keys.html`
-- `wpt_internal/autosave-attribute/stale.html`
 - `wpt_internal/autosave-attribute/idl.html`
 - `wpt_internal/autosave-attribute/recommendations.optional.html`
-- `wpt_internal/autosave-attribute/clearing.html`
-- `wpt_internal/autosave-attribute/restore-timing.html`
+- `wpt_internal/autosave-attribute/stale.html`
+- `wpt_internal/autosave-attribute/restore.html`
 - `wpt_internal/autosave-attribute/exclusions.html`
-- `wpt_internal/autosave-attribute/late-controls.html`
 - `wpt_internal/autosave-attribute/shadow-trees.html`
+- `wpt_internal/autosave-attribute/edge-cases.html`
+- `wpt_internal/autosave-attribute/late-controls.html`
+- `wpt_internal/autosave-attribute/session-history.html`
+- `wpt_internal/autosave-attribute/keys.html`
+- `wpt_internal/autosave-attribute/restore-timing.html`
+- `wpt_internal/autosave-attribute/clearing.html`
 - `wpt_internal/autosave-attribute/saving.html`
 - `wpt_internal/autosave-attribute/restore-values.html`
-- `wpt_internal/autosave-attribute/restore.html`
-- `wpt_internal/autosave-attribute/session-history.html`
 
 </details>
 

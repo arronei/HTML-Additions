@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/json-enctype`.
 
-Ran 2026-12-30 07:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 28 tests: 26 passed, 2 skipped.
 
@@ -43,20 +43,20 @@ Ran 2026-12-30 07:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `json-enctype/tests/rendering.html` (1/1 subtests)
 - `json-enctype/tests/submission.https.html` (9/9 subtests)
 - `json-enctype/tests/user-input.https.html` (3/3 subtests)
-- `wpt_internal/json-enctype/other-origins.https.html`
-- `wpt_internal/json-enctype/body-size.https.html`
-- `wpt_internal/json-enctype/paths.https.html`
-- `wpt_internal/json-enctype/redirects.https.html`
-- `wpt_internal/json-enctype/method-and-submitter.https.html`
-- `wpt_internal/json-enctype/files-and-serialization.https.html`
 - `wpt_internal/json-enctype/encoding.https.html`
+- `wpt_internal/json-enctype/method-and-submitter.https.html`
+- `wpt_internal/json-enctype/json-values.https.html`
+- `wpt_internal/json-enctype/user-input.https.html`
+- `wpt_internal/json-enctype/other-proposals.optional.https.html`
+- `wpt_internal/json-enctype/redirects.https.html`
 - `wpt_internal/json-enctype/rendering.html`
 - `wpt_internal/json-enctype/edge-cases.https.html`
-- `wpt_internal/json-enctype/submission.https.html`
-- `wpt_internal/json-enctype/other-proposals.optional.https.html`
+- `wpt_internal/json-enctype/paths.https.html`
+- `wpt_internal/json-enctype/other-origins.https.html`
+- `wpt_internal/json-enctype/files-and-serialization.https.html`
+- `wpt_internal/json-enctype/body-size.https.html`
 - `wpt_internal/json-enctype/idl.html`
-- `wpt_internal/json-enctype/user-input.https.html`
-- `wpt_internal/json-enctype/json-values.https.html`
+- `wpt_internal/json-enctype/submission.https.html`
 
 </details>
 

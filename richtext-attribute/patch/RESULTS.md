@@ -104,7 +104,7 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Passed**: 886 of 887 existing Chromium tests ran as expected. The other one is unsteady in Chromium itself: with none of the proposals' features on it also failed 185 of 300 times in an earlier memory-check build.
+**Passed**: 886 of 887 existing Chromium tests ran as expected. The other one timed out once in the full test run and once in 5 runs beside a compile, both with the feature on. Run alone, it passes 100 of 100 with the feature on and 100 of 100 with every proposal feature off.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
@@ -114,7 +114,7 @@ Ran 2026-12-31 13:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ### Didn't pass or didn't run
 
-- `fast/events/middleClickAutoscroll-click.html`: **known failure** (TIMEOUT). Unsteady in Chromium itself: 185 of 300 runs failed with every proposal feature off, in an earlier memory-check build. In this build it failed 1 of 5 times with the feature on and 0 of 5 with it off.
+- `fast/events/middleClickAutoscroll-click.html`: **known failure** (TIMEOUT). Seems sensitive to load: it timed out once in the full test run and once in 5 runs beside a compile, both with the feature on. Alone it passes 100 of 100 with the feature on and with every proposal feature off. Not compared 100 times under load yet. Unsteady in Chromium itself in a memory-check build: 185 of 300 runs failed there with every proposal feature off.
 
 ## Performance
 

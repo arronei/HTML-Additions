@@ -260,7 +260,7 @@ A tab with only text in its panel takes focus also when Chromium's own feature `
 
 - Before, Tab into such a panel crashed Chromium in builds with debug checks, and `focus()` on the tab did nothing, when only `TabsElement` was on.
 - The patch's own tests check that a hidden or inert tab still can't have focus.
-- In Chromium's own test runner, the tests now let Tab stop at links and hold down Ctrl, as Chrome does.
+- In Chromium's own test runner, the tests now let Tab stop at links and hold down Shift and Ctrl, as Chrome does.
 
 **Before that**
 

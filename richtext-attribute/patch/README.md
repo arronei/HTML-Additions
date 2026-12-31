@@ -24,7 +24,7 @@ them cover yet.
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 1,927/1,927 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. drag.html ran with a longer time limit. web_tests: All 40 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 886 of 887 existing Chromium tests ran as expected. The other one is unsteady in Chromium itself: with none of the proposals' features on it also failed 185 of 300 times in an earlier memory-check build. | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 886 of 887 existing Chromium tests ran as expected. The other one timed out once in the full test run and once in 5 runs beside a compile, both with the feature on. Run alone, it passes 100 of 100 with the feature on and 100 of 100 with every proposal feature off. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

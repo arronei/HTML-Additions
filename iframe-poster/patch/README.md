@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=iframe-poster), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2026-12-30: it applied, built, and passed 213 of 213 tests |
+| Status | Verified 2026-12-31: it applied, built, and passed 213 of 213 tests |
 | Runtime flag | `IframePoster` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 213/213 proposal tests on Chromium dc3b9634bb, in a one-off build with other patches and all their features on. web_tests: 26 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: No crashes, no memory errors, and no leaks under AddressSanitizer, in a one-off build with other patches and all their features on. 209 of 213 proposal subtests and 26 of the patch's own web tests passed; leaks were looked for in the patch's own tests. The 4 others check that a popup is blocked, and Chromium's small test browser let popups open in that run, also without AddressSanitizer. The patch's own copies of those tests turn popup blocking on there, and passed. Chromium's related tests haven't run under AddressSanitizer with this version yet. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Pending: not run yet | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 213/213 proposal tests; web_tests: All 26 tests ran as expected. | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 520 tests ran as expected, 46 didn't: 45 of them also fail without the feature. Unsteady: wpt_internal/iframe-poster/edge-cases.html. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Not passed: 494 tests ran as expected, 46 didn't: 45 of them also fail without the feature. New failures: external/wpt/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-reload-navigation-reload.html | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

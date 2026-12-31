@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>Diagnosis: what a capture shows of frames in other processes</title>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="../support/media-queries.js"></script>
+<script src="../support/capture.js"></script>
+<style>body { margin: 0; padding-top: 24px; } iframe { border: 0; width: 60px; height: 60px; }</style>
+<div id="samples"></div>
+<script>
+  'use strict';
+  const PLAIN = 'i { display: block; width: 40px; height: 40px; background: rgb(0, 160, 0); } body { margin: 0; }';
+  const MEDIA = 'i { display: block; width: 40px; height: 40px; background: rgb(255, 0, 0); } body { margin: 0; } @media (screen-capture: active) { i { background: rgb(0, 160, 0); } }';
+  // A new color every 100 ms, so that new frames are drawn all the time.
+  const MOVING = PLAIN + '</style><script>let n = 0; setInterval(() => { document.querySelector("i").style.background = n++ % 2 ? "rgb(0, 160, 0)" : "rgb(0, 0, 255)"; }, 100);<\/script><style>';
+  const add = async (css, sandbox) => {
+    const frame = document.createElement('iframe');
+    if (sandbox) frame.sandbox = 'allow-scripts';
+    const loaded = new Promise((resolve) => { frame.onload = resolve; });
+    frame.srcdoc = `<!doctype html><style>${css}</style><i></i>`;
+    document.getElementById('samples').append(frame);
+    await loaded;
+    return frame;
+  };
+  promise_test(async () => {
+    const before = [['before: same process, media rule', await add(MEDIA)], ['before: isolated, plain', await add(PLAIN, true)], ['before: isolated, media rule', await add(MEDIA, true)], ['before: isolated, moving', await add(MOVING, true)]];
+    await after(500);
+    const capture = await Capture.start();
+    const log = [];
+    const look = async (when, frames) => {
+      const shot = await capture.frame();
+      for (const [name, frame] of frames) { const { x, y } = frame.getBoundingClientRect(); log.push(`${when} | ${name}: ${shot.pixel(x + 20, y + 20)}`); }
+    };
+    await look('at the start', before);
+    await after(1000);
+    await look('after 1 s', before);
+    const during = [['during: same process, media rule', await add(MEDIA)], ['during: isolated, plain', await add(PLAIN, true)], ['during: isolated, media rule', await add(MEDIA, true)], ['during: isolated, moving', await add(MOVING, true)]];
+    const all = [...before, ...during];
+    await look('new frames, at once', all);
+    await after(1000);
+    await look('new frames, after 1 s', all);
+    await after(4000);
+    await look('new frames, after 5 s', all);
+    capture.stop();
+    assert_unreached('\n' + log.join('\n') + '\n');
+  }, 'the report');
+</script>

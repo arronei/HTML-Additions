@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/switch-element`.
 
-Ran 2026-12-30 07:30 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 03:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 40 tests: 37 passed, 3 skipped.
 
@@ -38,25 +38,25 @@ Ran 2026-12-30 07:30 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `switch-element/tests/reftests/on-off.html` (1/1 subtests)
 - `switch-element/tests/reftests/parts-as-boxes.html` (1/1 subtests)
 - `switch-element/tests/reftests/unrendered-content.html` (1/1 subtests)
-- `wpt_internal/switch-element/reftests/on-off.html`
-- `wpt_internal/switch-element/reftests/accent-color.html`
-- `wpt_internal/switch-element/reftests/on-off-by-thumb.html`
-- `wpt_internal/switch-element/reftests/empty-thumb.html`
 - `wpt_internal/switch-element/reftests/on-off-without-color.html`
+- `wpt_internal/switch-element/reftests/accent-color.html`
 - `wpt_internal/switch-element/reftests/ellipsis.html`
 - `wpt_internal/switch-element/reftests/unrendered-content.html`
-- `wpt_internal/switch-element/reftests/on-off-print.html`
+- `wpt_internal/switch-element/reftests/on-off.html`
 - `wpt_internal/switch-element/reftests/parts-as-boxes.html`
-- `wpt_internal/switch-element/drag-position.html`
+- `wpt_internal/switch-element/reftests/on-off-print.html`
+- `wpt_internal/switch-element/reftests/on-off-by-thumb.html`
+- `wpt_internal/switch-element/reftests/empty-thumb.html`
+- `wpt_internal/switch-element/activation.html`
+- `wpt_internal/switch-element/forms.html`
+- `wpt_internal/switch-element/state.html`
 - `wpt_internal/switch-element/idl.html`
-- `wpt_internal/switch-element/rendering.html`
+- `wpt_internal/switch-element/drag-position.html`
 - `wpt_internal/switch-element/dragging.html`
 - `wpt_internal/switch-element/switch-position.html`
-- `wpt_internal/switch-element/forms.html`
 - `wpt_internal/switch-element/accessibility.html`
-- `wpt_internal/switch-element/activation.html`
-- `wpt_internal/switch-element/state.html`
 - `wpt_internal/switch-element/edge-cases.html`
+- `wpt_internal/switch-element/rendering.html`
 
 </details>
 

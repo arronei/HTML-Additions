@@ -52,17 +52,19 @@ const THREE_TABS = `
     <tab id="t3"><label>Three</label><p><span id="c3">Third panel</span></p></tab>
   </tabs>`;
 
-// Only for Chromium's own test runner, content_shell, where Tab skips links and test_driver can't hold Ctrl
-// (crbug.com/893480). In any other browser this does nothing.
+// Only for Chromium's own test runner, content_shell, where Tab skips links and test_driver can't hold Shift
+// or Ctrl (crbug.com/893480). In any other browser this does nothing.
 if (window.internals?.settings?.setTabsToLinks) internals.settings.setTabsToLinks(true);
 if (window.eventSender && window.test_driver) {
-  const NAMES = { '\uE012': 'ArrowLeft', '\uE014': 'ArrowRight', '\uE011': 'Home', '\uE010': 'End' };
+  const NAMES = { '\uE004': 'Tab', '\uE012': 'ArrowLeft', '\uE014': 'ArrowRight', '\uE011': 'Home', '\uE010': 'End' };
+  const MODIFIERS = { '\uE008': 'shiftKey', '\uE009': 'ctrlKey' };
   const sendKeys = test_driver.send_keys;
   test_driver.send_keys = async (element, keys) => {
-    const name = keys.startsWith('\uE009') && NAMES[keys.slice(1)];
-    if (!name) return sendKeys.call(test_driver, element, keys);
+    const modifier = MODIFIERS[keys[0]];
+    const name = NAMES[keys.slice(1)];
+    if (!modifier || !name) return sendKeys.call(test_driver, element, keys);
     if (document.activeElement !== element) element.focus();
-    eventSender.keyDown(name, ['ctrlKey']);
+    eventSender.keyDown(name, [modifier]);
     await new Promise((resolve) => setTimeout(resolve));
   };
 }

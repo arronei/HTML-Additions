@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/matchvalue-attribute`.
 
-Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 17 tests: 15 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/matchvalue-attribute/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/matchvalue-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/matchvalue-attribute/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>15 passed</summary>
 
@@ -27,13 +27,13 @@ Ran 2026-12-30 06:50 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `matchvalue-attribute/tests/validation-message.optional.html` (3/3 subtests)
 - `matchvalue-attribute/tests/validity.html` (52/52 subtests)
 - `wpt_internal/matchvalue-attribute/no-filling.html`
-- `wpt_internal/matchvalue-attribute/edge-cases.html`
-- `wpt_internal/matchvalue-attribute/live-updates.html`
-- `wpt_internal/matchvalue-attribute/form-submission.html`
-- `wpt_internal/matchvalue-attribute/trees.html`
-- `wpt_internal/matchvalue-attribute/validity.html`
-- `wpt_internal/matchvalue-attribute/validation-message.optional.html`
 - `wpt_internal/matchvalue-attribute/idl.html`
+- `wpt_internal/matchvalue-attribute/live-updates.html`
+- `wpt_internal/matchvalue-attribute/trees.html`
+- `wpt_internal/matchvalue-attribute/edge-cases.html`
+- `wpt_internal/matchvalue-attribute/validity.html`
+- `wpt_internal/matchvalue-attribute/form-submission.html`
+- `wpt_internal/matchvalue-attribute/validation-message.optional.html`
 
 </details>
 

@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [The `tabs` element](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -15,9 +15,9 @@ Project Incubator updates the patch every day so that it still applies to the la
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
@@ -78,19 +78,19 @@ Adds the `tabs` and `tab` elements behind the `TabsElement` runtime feature (imp
 
 - Not built (this update included, the sixth and seventh patches too): everything was checked against the worktree's headers by reading only. The riskiest parts are the layout reparenting of tab labels into ::tab-list (layout_tree_builder_traversal.cc, Element::AttachLayoutTree, the ::tab-list reattach in Node::SetNeedsReattachLayoutTree), which no Blink code does for slotted elements yet, and the new PseudoType and PseudoId values in the exhaustive switches (css_selector.cc, rule_set.cc, selector_checker.cc, rule_invalidation_data_visitor.cc, inspector_dom_agent.cc with new DOM.pdl values tab-list and tab-panel, css_test_helpers.cc).
 - When the tabs element is detached or reattached, the ::tab-list box is destroyed before the labels are detached, so the labels' boxes go through LayoutObjectChildList::DestroyLeftoverChildren rather than their own DetachLayoutTree.
-- ::tab-list is a UA shadow child, so it comes after ::before, not before it (pseudo-elements.html: "::tab-list comes before ::before" fails).
 - A display: contents tab label has no box of its own, so its children's boxes are placed at the end of ::tab-list rather than in tree order when they are reattached alone.
 - Labels are blockified as flex items of ::tab-list when their style is computed, but a change to the ::tab-list's display type doesn't recompute their style.
 - The panel stop borrows FocusableState::kKeyboardFocusableScroller (the one state that is focusable but not mouse focusable). Focusing a display: contents tab needs DisplayContentsFocusable, which is experimental (on in web tests).
 - Whether a panel holds anything in the Tab order is a flat-tree walk of the panel slot on each focus check.
 - Only Tab and Shift+Tab (FocusController::AdvanceFocusInDocumentOrder) know the strip stop, leaving the strip and the panel stop; other sequential searches (IME next/previous, FindAdjacentFocusableElementFrom) see the selected tab's label in its place even when it is disabled.
 - Toggle events queued while parsing don't set the document's toggle-during-parsing flag as details does.
-- Uses a new HTMLCollection type (kTabsTabs). The collection type bitfield in LiveNodeListBase is 5 bits wide and this makes the enum exactly 32 values, so a stacked patch that adds another collection type would overflow it.
 - With the arrow keys, a canceled switch leaves focus on the label the user moved to (as the spec says).
 - Accessibility: the tab labels stay children of their tabs in the accessibility tree rather than of the `tablist`. Position and set size aren't refreshed on sibling tabs when another tab's visibility or inert state changes. The role change of the open tab is reported as a role attribute change.
 - A Space keydown canceled and stopped by a capture listener above the tab can't clear a press left by an earlier canceled keyup.
 - `tabIndex` on a label reads style and layout without updating them, so it can be stale right after a change.
 - "Tab" in the provided label isn't localized.
+- A `::before` of the tabs element with `display: contents` has no box of its own, so its text still comes before `::tab-list`.
+- In the accessibility tree, the text of `::before` still comes before the tab list.
 
 ## Before you start
 
@@ -119,7 +119,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/tabs-element.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -255,6 +255,12 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+The box of `::tab-list` comes before the one of `::before`, as the spec says.
+
+- This also holds when `::before` is added, removed or taken out of the flow later. The patch's own tests check it.
+
+**Before that**
 
 Synced to the proposal's current spec and tests over several patches.
 

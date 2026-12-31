@@ -137,11 +137,12 @@ Ran 2026-12-26 16:20 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 
 ## Memory safety
 
-**Pending**: not run on this version. The previous version had no memory errors under AddressSanitizer (2026-12-26, with leak checking off).
+**Passed**: No memory errors under AddressSanitizer: all 37 proposal test files, the patch's own web test files and 3,849 of Chromium's editing and form tests. Leaks weren't covered: in this kind of build, the processes that run the patch's code end without a leak check. The check for a class defined twice was off, because Chromium itself has one here (media::VaapiDmaBufVideoFrameMapper). It ran on the patch alone, in a content_shell with Chromium's debug checks (DCHECKs) on. In that build, 1,925 of 1,927 proposal tests passed (the other 2, in clipboard.https.html, pass in the full browser), the same 6 of the patch's own files fail as under Works, and the same 21 existing tests fail as without the patch. Two debug checks failed, neither from the patch: one in four of Chromium's input-events-get-target-ranges-deleting-in-list-items tests, which fails the same way with the feature off, and Chromium's own font check (last_resort_fallback) as the browser closes.
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-30 04:10 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), in 58 minutes.
+No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Regressions
 
@@ -178,4 +179,4 @@ After a test failed, these tests were changed instead of the code. Each says why
   - Why: In Markdown, a line that begins with `<p>` starts an HTML block, where ** stays plain text, so the old test expected a bold b that Markdown never gives. The new text is an ordinary paragraph. The value still differs before and after the reset, so the test still shows that the reset parses the text again. The expected values are unchanged.
   - Spec: #value: "the content is replaced by the child text, parsed in the field's format and sanitized. A form reset sets the dirty value flag to false and does the same." #serialization: the dialect is GFM, and its section 4.6 defines HTML blocks.
 
-Config: [confirmed flaky tests](https://github.com/arronei/project-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

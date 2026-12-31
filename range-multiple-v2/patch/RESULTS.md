@@ -115,7 +115,7 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
 
 Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 3.5 minutes.
 
-126 tests: 92 passed, 27 skipped, 2 known failures, 1 flaky, 4 failed.
+126 tests: 92 passed, 27 skipped, 2 known failures, 1 unsteady, 4 failed.
 
 #### Didn't pass or didn't run
 
@@ -169,7 +169,7 @@ Ran 2026-12-24 08:57 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesourc
   Harness: the test ran to completion.</pre>
 
   </details>
-- `wpt_internal/range-multiple-v2/collision.html`: **flaky** (FAIL PASS). Passed on a retry: FAIL PASS.
+- `wpt_internal/range-multiple-v2/collision.html`: **unsteady** (FAIL PASS). Failed, then passed when run again. Not yet compared with the feature off.
   <details><summary>Log excerpt</summary>
 
   <pre>Test output:
@@ -528,28 +528,28 @@ No per-test record: this check ran before the results page existed, or has no te
 
 ## Works
 
-**Passed**: 156/157 proposal tests on Chromium 82d80ef58c (one-off build, 2026-12-25). The one failure is the known gap: an input's box isn't updated after an input is added or shown. The patch's own web tests: 10 of 11 files pass (2 skipped); the failing file has the same gap. Memory (ASan) and performance not run on this build.
+**Passed**: 160/161 proposal tests on Chromium 82d80ef58c (one-off build, 2026-12-25, built together with the richtext-attribute patch). The one failure is the known gap: an input's box isn't updated after an input is added or shown. The patch's own web tests pass except styling.html, for the same gap. Memory (ASan) and performance not run on this build.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/range-multiple-v2`.
 
-Ran 2026-12-25 14:00 UTC on Chromium an unrecorded revision.
+Ran 2026-12-25 17:00 UTC on Chromium an unrecorded revision.
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Memory safety
 
 **Pending**
 
-The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test.
+The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
 This check is still running, or hasn't run yet for this version of the patch.
 
 ## Regressions
 
-**Not passed**: Existing Chromium tests: 87 passed, 25 skipped, 2 failed because of the patch: rangegroup-disabled-state and rangegroup-lifecycle. Both look like wrong tests and are waiting for review. Two webexposed listing tests also fail with the flags off. One-off build, 2026-12-25.
+**Not passed**: Existing Chromium tests: 87 ran as expected, 4 didn't. Two are webexposed listing tests that also fail with the features off. Two are rangegroup tests that drag across an input's box: "Disabling a dragged range updates aggregate disabledness before dispatching change" (rangegroup-disabled-state.tentative.html) and "Same-owner atomic moves cancel range dragging without firing a change event" (rangegroup-lifecycle.tentative.html). They take the input's box for the whole track; the spec now makes it the thumb only, so they fail with this patch. The tests are left unchanged. One-off build, 2026-12-25.
 
-Chromium's existing web_tests in the folders patch.json lists, with the feature on. Only a test that fails with the patch and not without it counts.
+Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-25 14:00 UTC on Chromium an unrecorded revision.
+Ran 2026-12-25 17:00 UTC on Chromium an unrecorded revision.
 No per-test record: this check ran before the results page existed, or has no tests.
 
 ## Performance
@@ -566,6 +566,17 @@ This check is still running, or hasn't run yet for this version of the patch.
 
 The patch writer's review against Chromium's security guidelines.
 
-Independent review, security included: ready. Open low-risk notes: a drag can outlast its end if the page takes mouse capture and cancels pointermove; a pen lifted outside the group can leave its drag on; the lostpointercapture test in review-fixes.html can't fail, so it proves nothing.
+Independent review of this change: ready.
 
-Config: [known failures on this PC](https://github.com/arronei/project-incubator/blob/main/config/known-failures.txt) · [how the checks work](https://github.com/arronei/project-incubator#quality-gates)
+## Changes to tests
+
+After a test failed, these tests were changed instead of the code. Each says why, and quotes the spec where the old test disagreed with it.
+
+- `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html`: The drag goes to 100px from the start of the input's box, not to 10px before its end.
+  - Why: The input's box is now the thumb that is drawn (#rendering), so 10px from its right edge is where the drag starts, and nothing moved. The new place is inside the track with and without this patch. The checks are unchanged.
+  - Spec: #rendering: the box of an input is that of its thumb
+- `external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html`: The drag goes to 100px from the start of the input's box, and after the move the pointer goes back to 10px from that start.
+  - Why: The input's box is now the thumb that is drawn (#rendering), so 10px from its right edge is where the drag starts, and nothing moved. A drag that wrongly went on after the move would now set the value to 0, so the check still fails for it. The checks are unchanged.
+  - Spec: #rendering: the box of an input is that of its thumb
+
+Config: [confirmed flaky tests](https://github.com/arronei/web-platform-incubator/blob/main/config/flaky-confirmed.json) · [how the checks work](https://github.com/arronei/web-platform-incubator#quality-gates)

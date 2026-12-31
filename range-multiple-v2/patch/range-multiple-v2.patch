@@ -1,5 +1,5 @@
-From 19441f5fd9823f4df33273be5d1ebadf0eff593d Mon Sep 17 00:00:00 2001
-From: Arron Eicholz <arronei@me.com>
+From e1ef243f6499609ac1c78c009f2f7d36e5135a0f Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <4141737+arronei@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 06:24:07 -0800
 Subject: [PATCH] [WPI] rangegroup: one track, neighbor limits,
  and collision
@@ -22,16 +22,18 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../core/css/parser/css_selector_parser.cc    |   88 +
  .../blink/renderer/core/css/rule_set.cc       |   10 +
  .../renderer/core/css/selector_checker.cc     |   30 +-
- .../blink/renderer/core/dom/document.cc       |    2 +
+ .../blink/renderer/core/dom/document.cc       |   32 +
+ .../blink/renderer/core/dom/document.h        |   12 +
  .../blink/renderer/core/dom/element.cc        |   28 +
- .../renderer/core/html/collection_type.h      |    6 +
+ .../renderer/core/html/collection_type.h      |    3 +
  .../html/forms/form_control_disabled_state.cc |   19 +
- .../html/forms/html_range_group_element.cc    | 1535 +++++++++++++++++
- .../html/forms/html_range_group_element.h     |  198 +++
+ .../html/forms/html_range_group_element.cc    | 1598 +++++++++++++++++
+ .../html/forms/html_range_group_element.h     |  202 +++
  .../html/forms/html_range_group_element.idl   |    5 +
  .../core/html/forms/range_input_type.cc       |   83 +-
  .../core/html/forms/range_input_type.h        |    2 +
  .../core/html/forms/text_control_element.cc   |    6 +
+ .../core/html/forms/text_control_element.h    |    5 +
  .../core/html/html_attribute_names.json5      |    2 +
  .../renderer/core/html/html_collection.cc     |   19 +
  .../blink/renderer/core/html/html_element.cc  |   36 +-
@@ -43,10 +45,12 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../modules/accessibility/ax_node_object.cc   |   83 +
  .../modules/accessibility/ax_object.cc        |   12 +-
  .../platform/runtime_enabled_features.json5   |   16 +
+ .../rangegroup-disabled-state.tentative.html  |    4 +-
+ .../rangegroup-lifecycle.tentative.html       |    8 +-
  ...ent-instance-property-listing-expected.txt |    3 +
  .../global-interface-listing-expected.txt     |    5 +
  .../wpt_internal/range-multiple-v2/README.md  |   41 +
- .../range-multiple-v2/REQUIREMENTS.md         |  119 ++
+ .../range-multiple-v2/REQUIREMENTS.md         |  131 ++
  .../range-multiple-v2/accessibility.html      |   42 +
  .../range-multiple-v2/baseline-passes.json    |    1 +
  .../range-multiple-v2/collision.html          |  240 +++
@@ -57,14 +61,14 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  .../range-multiple-v2/keyboard.html           |  239 +++
  .../manual/assistive-technology-manual.html   |  103 ++
  .../manual/rendering-manual.html              |  154 ++
- .../range-multiple-v2/pointer.html            |  312 ++++
+ .../range-multiple-v2/pointer.html            |  359 ++++
  .../range-multiple-v2/resources/manual.js     |   47 +
  .../range-multiple-v2/resources/rangegroup.js |   40 +
- .../range-multiple-v2/review-fixes.html       |  382 ++++
- .../range-multiple-v2/styling.html            |  224 +++
+ .../range-multiple-v2/review-fixes.html       |  468 +++++
+ .../range-multiple-v2/styling.html            |  233 +++
  .../range-multiple-v2/values.html             |  177 ++
  tools/metrics/histograms/enums.xml            |    2 +
- 51 files changed, 5074 insertions(+), 13 deletions(-)
+ 55 files changed, 5347 insertions(+), 17 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
@@ -85,7 +89,7 @@ Not upstreamed: an experiment published by Web Platform Incubator (WPI).
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/values.html
 
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index a306559577..0ba67e04fd 100644
+index a306559577d2c..0ba67e04fdbd6 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
 @@ -5378,6 +5378,9 @@ const FeatureEntry kFeatureEntries[] = {
@@ -99,10 +103,10 @@ index a306559577..0ba67e04fd 100644
       flag_descriptions::kTopChromeTouchUiDescription, kOsDesktop,
       MULTI_VALUE_TYPE(kTopChromeTouchUiChoices)},
 diff --git a/chrome/browser/flag-metadata.json b/chrome/browser/flag-metadata.json
-index cedf4a6153..4d2181049d 100644
+index 0fdfe4ba40fcf..1a2e12d59367a 100644
 --- a/chrome/browser/flag-metadata.json
 +++ b/chrome/browser/flag-metadata.json
-@@ -4158,6 +4158,13 @@
+@@ -4163,6 +4163,13 @@
      "owners": [ "liberato@chromium.org", "media-dev@chromium.org" ],
      "expiry_milestone": 170
    },
@@ -117,7 +121,7 @@ index cedf4a6153..4d2181049d 100644
      "name": "enable-http-headers-injection",
      "owners": [ "antoli@google.com", "cbe-cep-eng@google.com" ],
 diff --git a/chrome/browser/flag_descriptions.h b/chrome/browser/flag_descriptions.h
-index 47919e80f5..7d8b98e640 100644
+index 47919e80f5d33..7d8b98e64047e 100644
 --- a/chrome/browser/flag_descriptions.h
 +++ b/chrome/browser/flag_descriptions.h
 @@ -2684,6 +2684,12 @@ inline constexpr char kExperimentalWebPlatformFeaturesName[] =
@@ -134,7 +138,7 @@ index 47919e80f5..7d8b98e640 100644
      kSafeBrowsingHashPrefixRealTimeLookupsOnIncognitoAndGuestName[] =
          "Safe Browsing Hash Prefix Real Time Lookups on Incognito and Guest";
 diff --git a/third_party/blink/renderer/core/css/css_computed_style_declaration.cc b/third_party/blink/renderer/core/css/css_computed_style_declaration.cc
-index 16c5f39aa7..765e2e460d 100644
+index 16c5f39aa75fb..765e2e460db2f 100644
 --- a/third_party/blink/renderer/core/css/css_computed_style_declaration.cc
 +++ b/third_party/blink/renderer/core/css/css_computed_style_declaration.cc
 @@ -45,6 +45,7 @@
@@ -215,7 +219,7 @@ index 16c5f39aa7..765e2e460d 100644
  }
  
 diff --git a/third_party/blink/renderer/core/css/css_computed_style_declaration.h b/third_party/blink/renderer/core/css/css_computed_style_declaration.h
-index 8dd1fd4f38..5f467a7caf 100644
+index 8dd1fd4f38ea8..5f467a7caff19 100644
 --- a/third_party/blink/renderer/core/css/css_computed_style_declaration.h
 +++ b/third_party/blink/renderer/core/css/css_computed_style_declaration.h
 @@ -37,6 +37,7 @@ class ComputedStyle;
@@ -255,7 +259,7 @@ index 8dd1fd4f38..5f467a7caf 100644
    bool guaranteed_style_clean_;
  };
 diff --git a/third_party/blink/renderer/core/css/css_selector.cc b/third_party/blink/renderer/core/css/css_selector.cc
-index 79f07052f9..8e805a827f 100644
+index 79f07052f9900..8e805a827f082 100644
 --- a/third_party/blink/renderer/core/css/css_selector.cc
 +++ b/third_party/blink/renderer/core/css/css_selector.cc
 @@ -1512,6 +1512,17 @@ void CSSSelector::SerializeSimpleSelector(StringBuilder& builder,
@@ -277,7 +281,7 @@ index 79f07052f9..8e805a827f 100644
        case kPseudoViewTransitionGroupChildren:
        case kPseudoViewTransitionImagePair:
 diff --git a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
-index 360de6c415..f6502152b6 100644
+index 360de6c415ae8..f6502152b6c8a 100644
 --- a/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 +++ b/third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 @@ -942,6 +942,48 @@ bool CSSSelectorParser::ConsumePartialComplexSelector(
@@ -411,7 +415,7 @@ index 360de6c415..f6502152b6 100644
      if (feature == WebFeature::kCSSSelectorWebkitUnknownPseudo) {
        return true;
 diff --git a/third_party/blink/renderer/core/css/rule_set.cc b/third_party/blink/renderer/core/css/rule_set.cc
-index e38820b414..cf0a9000f6 100644
+index e38820b414b23..cf0a9000f6c28 100644
 --- a/third_party/blink/renderer/core/css/rule_set.cc
 +++ b/third_party/blink/renderer/core/css/rule_set.cc
 @@ -627,6 +627,16 @@ void RuleSet::FindBestBucketAndAdd(CSSSelector& component,
@@ -432,7 +436,7 @@ index e38820b414..cf0a9000f6 100644
  
    if (values.pseudo_type == CSSSelector::kPseudoFocus) {
 diff --git a/third_party/blink/renderer/core/css/selector_checker.cc b/third_party/blink/renderer/core/css/selector_checker.cc
-index 7fc990ba92..752f1a06e6 100644
+index 7fc990ba92956..752f1a06e6063 100644
 --- a/third_party/blink/renderer/core/css/selector_checker.cc
 +++ b/third_party/blink/renderer/core/css/selector_checker.cc
 @@ -73,6 +73,7 @@
@@ -501,7 +505,7 @@ index 7fc990ba92..752f1a06e6 100644
    probe::ForcePseudoState(const_cast<Element*>(&element),
                            CSSSelector::kPseudoFocusVisible,
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index 975bdf096b..3c1072c435 100644
+index 975bdf096b6c0..a120645ad767f 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -260,6 +260,7 @@
@@ -512,7 +516,50 @@ index 975bdf096b..3c1072c435 100644
  #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
  #include "third_party/blink/renderer/core/html/html_all_collection.h"
  #include "third_party/blink/renderer/core/html/html_anchor_element.h"
-@@ -6033,6 +6034,7 @@ void Document::RemoveFocusedElementOfSubtree(Node& node,
+@@ -3364,6 +3365,15 @@ void Document::UpdateStyleAndLayout(DocumentUpdateReason reason) {
+   if (frame_view)
+     frame_view->UpdateStyleAndLayout();
+ 
++  // WPI: script is reading, so no node is being inserted or removed, and the
++  // shared tracks of range groups that wait for a task can be redrawn now. This
++  // comes after the first layout, because whether an input is rendered decides
++  // whether its thumb is drawn. Drawing doesn't make another round needed.
++  if (frame_view && reason == DocumentUpdateReason::kJavaScript &&
++      UpdateRangeGroupsIfNeeded()) {
++    frame_view->UpdateStyleAndLayout();
++  }
++
+   if (Lifecycle().GetState() < DocumentLifecycle::kLayoutClean)
+     Lifecycle().AdvanceTo(DocumentLifecycle::kLayoutClean);
+ 
+@@ -3477,6 +3487,26 @@ void Document::UnscheduleUseShadowTreeUpdate(SVGUseElement& element) {
+   use_elements_needing_update_.erase(&element);
+ }
+ 
++void Document::ScheduleRangeGroupUpdate(HTMLRangeGroupElement& group) {
++  range_groups_needing_update_.insert(&group);
++}
++
++void Document::UnscheduleRangeGroupUpdate(HTMLRangeGroupElement& group) {
++  range_groups_needing_update_.erase(&group);
++}
++
++bool Document::UpdateRangeGroupsIfNeeded() {
++  if (range_groups_needing_update_.empty()) {
++    return false;
++  }
++  HeapHashSet<WeakMember<HTMLRangeGroupElement>> groups;
++  range_groups_needing_update_.swap(groups);
++  for (HTMLRangeGroupElement* group : groups) {
++    group->UpdateThumbsIfPending();
++  }
++  return true;
++}
++
+ void Document::UpdateUseShadowTreesIfNeeded() {
+   ScriptForbiddenScope forbid_script;
+   std::optional<EventDispatchForbiddenScope> forbid_event_dispatch;
+@@ -6033,6 +6063,7 @@ void Document::RemoveFocusedElementOfSubtree(Node& node,
        BlurEventBehavior blur_event_behavior =
            should_omit_blur ? BlurEventBehavior::kDropWhenRemoving
                             : BlurEventBehavior::kFire;
@@ -520,8 +567,53 @@ index 975bdf096b..3c1072c435 100644
        ClearFocusedElement(blur_event_behavior);
        // SetFocusedElement() clears the flag, so set it afterwards. If a
        // (legacy) blur handler moved focus elsewhere, the focused area is no
+@@ -10029,6 +10060,7 @@ void Document::Trace(Visitor* visitor) const {
+   visitor->Trace(element_data_cache_clear_timer_);
+   visitor->Trace(element_data_cache_);
+   visitor->Trace(use_elements_needing_update_);
++  visitor->Trace(range_groups_needing_update_);
+   visitor->Trace(template_document_);
+   visitor->Trace(template_document_host_);
+   visitor->Trace(user_action_elements_);
+diff --git a/third_party/blink/renderer/core/dom/document.h b/third_party/blink/renderer/core/dom/document.h
+index 63eb1f85223c7..634abac04c02d 100644
+--- a/third_party/blink/renderer/core/dom/document.h
++++ b/third_party/blink/renderer/core/dom/document.h
+@@ -220,6 +220,7 @@ class HTMLHeadElement;
+ class HTMLImageElement;
+ class HTMLLinkElement;
+ class HTMLMetaElement;
++class HTMLRangeGroupElement;
+ class HitTestRequest;
+ class HttpRefreshScheduler;
+ class IntersectionObserverController;
+@@ -846,6 +847,14 @@ class CORE_EXPORT Document : public ContainerNode,
+   void UnscheduleUseShadowTreeUpdate(SVGUseElement&);
+   void UpdateUseShadowTreesIfNeeded();
+ 
++  // WPI: `group` has a shared track that waits to be redrawn. A forced layout
++  // for script redraws it first, so that the boxes script reads are up to date.
++  // https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering
++  void ScheduleRangeGroupUpdate(HTMLRangeGroupElement& group);
++  void UnscheduleRangeGroupUpdate(HTMLRangeGroupElement& group);
++  // Returns whether any group was waiting.
++  bool UpdateRangeGroupsIfNeeded();
++
+   void EvaluateMediaQueryList();
+ 
+   FormController& EnsureFormController();
+@@ -3299,6 +3308,9 @@ class CORE_EXPORT Document : public ContainerNode,
+   Member<Document> template_document_host_;
+ 
+   HeapHashSet<Member<SVGUseElement>> use_elements_needing_update_;
++  // WPI: see ScheduleRangeGroupUpdate().
++  HeapHashSet<WeakMember<HTMLRangeGroupElement>>
++      range_groups_needing_update_;
+   ParserSynchronizationPolicy parser_sync_policy_ = kAllowDeferredParsing;
+ 
+   Member<CanvasFontCache> canvas_font_cache_;
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
-index 31202e2644..2a90a5dc68 100644
+index 31202e2644b58..2a90a5dc687a7 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
 +++ b/third_party/blink/renderer/core/dom/element.cc
 @@ -218,6 +218,7 @@
@@ -588,31 +680,21 @@ index 31202e2644..2a90a5dc68 100644
    if (const PseudoElement* pseudo_element = DynamicTo<PseudoElement>(this)) {
      switch (pseudo_element->GetPseudoId()) {
 diff --git a/third_party/blink/renderer/core/html/collection_type.h b/third_party/blink/renderer/core/html/collection_type.h
-index 4950b3f087..2c93522a54 100644
+index 4950b3f087d7a..d3345ae0d71ba 100644
 --- a/third_party/blink/renderer/core/html/collection_type.h
 +++ b/third_party/blink/renderer/core/html/collection_type.h
-@@ -50,6 +50,8 @@ enum CollectionType {
+@@ -46,6 +46,9 @@ enum CollectionType {
+   kSelectOptions,
+   kSelectedOptions,
+   kDataListOptions,
++  // WPI: HTMLRangeGroupElement.inputs. LiveNodeListBase checks that the types
++  // fit in its bit field; this takes the last value of 5 bits.
++  kRangeGroupInputs,
+   kMapAreas,
    kFormControls,
    kPopoverInvokers,
-   kCommandInvokers,
-+  // WPI: HTMLRangeGroupElement.inputs.
-+  kRangeGroupInputs,
- 
-   // Named HTMLCollection types cached in the document.
-   kWindowNamedItems,
-@@ -69,6 +71,10 @@ enum CollectionType {
-   kLabelsNodeListType,
- };
- 
-+// WPI: kRangeGroupInputs takes the last value that fits.
-+static_assert(kLabelsNodeListType < (1 << 5),
-+              "LiveNodeListBase keeps the type in 5 bits");
-+
- static const CollectionType kFirstNamedCollectionType = kWindowNamedItems;
- static const CollectionType kFirstLiveNodeListType = kNameNodeListType;
- 
 diff --git a/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc b/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
-index b7eb46a11f..90662ef08e 100644
+index b7eb46a11f7b3..90662ef08e17b 100644
 --- a/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
 +++ b/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
 @@ -67,6 +67,8 @@ void FormControlDisabledState::InputRangeGroupMembershipChanged(
@@ -649,10 +731,10 @@ index b7eb46a11f..90662ef08e 100644
    if (IsA<HTMLLegendElement>(moved_subtree)) {
      if (old_group && old_group == &old_parent &&
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
-index cb4755d4a2..2c86e32566 100644
+index cb4755d4a2ab0..933c923298a12 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
-@@ -4,18 +4,55 @@
+@@ -4,18 +4,56 @@
  
  #include "third_party/blink/renderer/core/html/forms/html_range_group_element.h"
  
@@ -684,6 +766,7 @@ index cb4755d4a2..2c86e32566 100644
 +#include "third_party/blink/renderer/core/frame/local_frame.h"
 +#include "third_party/blink/renderer/core/frame/local_frame_view.h"
  #include "third_party/blink/renderer/core/html/forms/form_control_disabled_state.h"
++#include "third_party/blink/renderer/core/html/forms/html_field_set_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
  #include "third_party/blink/renderer/core/html/forms/html_legend_element.h"
  #include "third_party/blink/renderer/core/html/forms/listed_element.h"
@@ -708,7 +791,7 @@ index cb4755d4a2..2c86e32566 100644
  
  namespace blink {
  
-@@ -40,11 +77,211 @@ void VisitParticipantRangeInputs(const HTMLRangeGroupElement& group,
+@@ -40,11 +78,211 @@ void VisitParticipantRangeInputs(const HTMLRangeGroupElement& group,
    }
  }
  
@@ -920,7 +1003,7 @@ index cb4755d4a2..2c86e32566 100644
  }
  
  HTMLLegendElement* HTMLRangeGroupElement::Legend() const {
-@@ -119,10 +356,1308 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
+@@ -119,10 +357,1370 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
  void HTMLRangeGroupElement::ParticipantDisabledStateChanged(
      DisabledChangedReason reason) {
    participant_disabled_state_cache_valid_ = false;
@@ -1393,12 +1476,14 @@ index cb4755d4a2..2c86e32566 100644
 +
 +void HTMLRangeGroupElement::ScheduleThumbUpdate() {
 +  current_limits_valid_ = false;
-+  // The thumbs are drawn a task later: this can be called while a node is
-+  // inserted or removed, when the shadow tree must not change.
++  // The thumbs are drawn a task later, or before script reads a box: this can
++  // be called while a node is inserted or removed, when the shadow tree must not
++  // change.
 +  if (thumb_update_pending_ || !rail_) {
 +    return;
 +  }
 +  thumb_update_pending_ = true;
++  GetDocument().ScheduleRangeGroupUpdate(*this);
 +  GetDocument()
 +      .GetTaskRunner(TaskType::kDOMManipulation)
 +      ->PostTask(FROM_HERE,
@@ -1481,6 +1566,7 @@ index cb4755d4a2..2c86e32566 100644
 +// https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering
 +void HTMLRangeGroupElement::UpdateThumbs() {
 +  thumb_update_pending_ = false;
++  GetDocument().UnscheduleRangeGroupUpdate(*this);
 +  if (!rail_ || !fill_ || !segments_ || !isConnected() ||
 +      !GetDocument().IsActive()) {
 +    return;
@@ -2036,7 +2122,8 @@ index cb4755d4a2..2c86e32566 100644
 +HeapVector<Member<HTMLInputElement>>
 +HTMLRangeGroupElement::TakeInputsToFireChangeAt(
 +    HTMLInputElement* dragged,
-+    const HeapVector<Member<HTMLInputElement>>& candidates) {
++    const HeapVector<Member<HTMLInputElement>>& candidates,
++    HTMLInputElement* uncommitted) {
 +  // The inputs' own record of their value before the user's edit can't be used:
 +  // a focused input that is removed or moved by insertBefore() loses the focus,
 +  // and with it that record, before the drag ends.
@@ -2053,6 +2140,9 @@ index cb4755d4a2..2c86e32566 100644
 +      changed.push_back(input);
 +    }
 +  };
++  if (uncommitted) {
++    drag_start_values_.erase(uncommitted);
++  }
 +  if (dragged) {
 +    add_if_changed(dragged);
 +  }
@@ -2064,9 +2154,14 @@ index cb4755d4a2..2c86e32566 100644
 +    add_if_changed(input);
 +  }
 +  // The end of this drag fires their change, and a later blur must not fire it
-+  // again.
++  // again. The focused input, if this drag left it as it was, keeps an edit
++  // from before it that a move left uncommitted.
 +  for (const auto& input : drag_start_inputs_) {
-+    input->ClearValueBeforeFirstUserEdit();
++    if (input != uncommitted &&
++        (changed.Contains(input) || input != GetDocument().FocusedElement() ||
++         !input->HasUncommittedUserEdit())) {
++      input->ClearValueBeforeFirstUserEdit();
++    }
 +  }
 +  drag_start_inputs_.clear();
 +  drag_start_values_.clear();
@@ -2086,18 +2181,27 @@ index cb4755d4a2..2c86e32566 100644
 +}
 +
 +// https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer
-+void HTMLRangeGroupElement::EndDragForMove() {
++void HTMLRangeGroupElement::EndDragForMove(bool disables_thumbs) {
 +  if (!dragging_) {
 +    return;
 +  }
 +  dragging_ = false;
++  // If a move that keeps the focus disables the picked thumb, the user's change
++  // isn't committed yet: the input's own record of its value before the edit
++  // stays, and change fires when the input loses the focus.
++  HTMLInputElement* const uncommitted =
++      drag_input_ && drag_input_->IsInAtomicMoveSubtree() &&
++              GetDocument().FocusedElement() == drag_input_ &&
++              (disables_thumbs || drag_input_->IsDisabledFormControl())
++          ? drag_input_.Get()
++          : nullptr;
 +  // This runs inside a removal or move, or while an ancestor disables its
 +  // controls, where events can't fire: note the inputs that get change, and
 +  // fire it in a task.
 +  const bool post_task = change_after_move_.empty();
 +  const HeapVector<Member<HTMLInputElement>> drag_inputs = drag_start_inputs_;
 +  for (const auto& input :
-+       TakeInputsToFireChangeAt(drag_input_.Get(), drag_inputs)) {
++       TakeInputsToFireChangeAt(drag_input_.Get(), drag_inputs, uncommitted)) {
 +    change_after_move_.push_back(input);
 +  }
 +  SetDragInput(nullptr);
@@ -2175,7 +2279,13 @@ index cb4755d4a2..2c86e32566 100644
 +    ContainerNode& insertion_point) {
 +  // A redraw that comes while the group isn't connected draws nothing.
 +  ScheduleThumbUpdate();
-+  return HTMLFormControlElement::InsertedInto(insertion_point);
++  const InsertionNotificationRequest request =
++      HTMLFormControlElement::InsertedInto(insertion_point);
++  if (dragging_) {
++    // The second half of a move that RemovedFrom() left to this.
++    EndDragForMove(HasDisabledAncestor());
++  }
++  return request;
 +}
 +
 +void HTMLRangeGroupElement::RemovedFrom(ContainerNode& insertion_point) {
@@ -2183,7 +2293,41 @@ index cb4755d4a2..2c86e32566 100644
 +  // Removing or moving the group, alone or with an ancestor, ends the drag as
 +  // if the user had let go.
 +  // https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer
++  if (IsInAtomicMoveSubtree()) {
++    // It depends on where the group goes. InsertedInto() follows at once.
++    return;
++  }
 +  EndDragForMove();
++}
++
++// As ListedElement::UpdateAncestorDisabledState() works it out for a control,
++// which during a move isn't up to date yet.
++bool HTMLRangeGroupElement::HasDisabledAncestor() const {
++  const HTMLElement* last_legend = nullptr;
++  for (const HTMLElement* ancestor =
++           Traversal<HTMLElement>::FirstAncestor(*this);
++       ancestor; ancestor = Traversal<HTMLElement>::FirstAncestor(*ancestor)) {
++    if (IsA<HTMLLegendElement>(*ancestor)) {
++      last_legend = ancestor;
++      continue;
++    }
++    if (!ancestor->FastHasAttribute(html_names::kDisabledAttr)) {
++      continue;
++    }
++    const HTMLElement* legend = nullptr;
++    if (const auto* fieldset = DynamicTo<HTMLFieldSetElement>(*ancestor)) {
++      legend = fieldset->Legend();
++    } else if (const auto* group =
++                   DynamicTo<HTMLRangeGroupElement>(*ancestor)) {
++      legend = group->Legend();
++    } else {
++      continue;
++    }
++    if (!last_legend || last_legend != legend) {
++      return true;
++    }
++  }
++  return false;
 +}
 +
 +void HTMLRangeGroupElement::DidMoveToNewDocument(Document& old_document) {
@@ -2191,6 +2335,7 @@ index cb4755d4a2..2c86e32566 100644
 +  // A redraw posted to the old document's task runner may never run (its
 +  // frame can be gone), which would leave thumb_update_pending_ set forever.
 +  thumb_update_pending_ = false;
++  old_document.UnscheduleRangeGroupUpdate(*this);
 +  ScheduleThumbUpdate();
 +  // The same goes for change after a drag ended by a move: repost it here, or
 +  // change_after_move_ would stay non-empty and later drags ended by a move
@@ -2230,7 +2375,7 @@ index cb4755d4a2..2c86e32566 100644
 +
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.h b/third_party/blink/renderer/core/html/forms/html_range_group_element.h
-index 4224c08729..005db76baa 100644
+index 4224c08729b62..a2e728b74b214 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.h
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.h
 @@ -5,13 +5,28 @@
@@ -2262,7 +2407,7 @@ index 4224c08729..005db76baa 100644
  
  class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    DEFINE_WRAPPERTYPEINFO();
-@@ -26,9 +41,149 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
+@@ -26,9 +41,153 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    bool IsDisabledFormControl() const override;
    HTMLLegendElement* Legend() const;
  
@@ -2390,14 +2535,18 @@ index 4224c08729..005db76baa 100644
 +  void StopDragging();
 +  // Ends the drag while the DOM is being changed: no events fire now, and
 +  // change fires in a task.
-+  void EndDragForMove();
++  // `disables_thumbs` says that the group is moving to where it is disabled.
++  void EndDragForMove(bool disables_thumbs = false);
++  bool HasDisabledAncestor() const;
 +  void DispatchChangeAfterMove();
 +  // Those of `dragged`, `candidates` and the other thumbs the drag began with
 +  // whose value has changed in the drag, in that order.
-+  // Forgets the values the drag began with.
++  // Forgets the values the drag began with. change isn't due yet at
++  // `uncommitted`, if there is one: it fires when that input loses the focus.
 +  HeapVector<Member<HTMLInputElement>> TakeInputsToFireChangeAt(
 +      HTMLInputElement* dragged,
-+      const HeapVector<Member<HTMLInputElement>>& candidates);
++      const HeapVector<Member<HTMLInputElement>>& candidates,
++      HTMLInputElement* uncommitted = nullptr);
 +  void PickThumb(HTMLInputElement&);
 +  void SetDragInput(HTMLInputElement*);
 +
@@ -2412,7 +2561,7 @@ index 4224c08729..005db76baa 100644
    bool IsEnumeratable() const override { return true; }
    bool IsSubmittableElement() override { return false; }
    bool RecalcWillValidate() const override { return false; }
-@@ -45,6 +200,49 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
+@@ -45,6 +204,49 @@ class CORE_EXPORT HTMLRangeGroupElement final : public HTMLFormControlElement {
    // Only range participants contribute to this aggregate.
    mutable bool all_participants_disabled_ = false;
    mutable bool participant_disabled_state_cache_valid_ = false;
@@ -2463,7 +2612,7 @@ index 4224c08729..005db76baa 100644
  
  }  // namespace blink
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.idl b/third_party/blink/renderer/core/html/forms/html_range_group_element.idl
-index 9be3321c4e..d7a28b15e3 100644
+index 9be3321c4e529..d7a28b15e3e0d 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.idl
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.idl
 @@ -17,4 +17,9 @@
@@ -2477,7 +2626,7 @@ index 9be3321c4e..d7a28b15e3 100644
 +    [RuntimeEnabled=RangeGroupV2] attribute FrozenArray<double> values;
  };
 diff --git a/third_party/blink/renderer/core/html/forms/range_input_type.cc b/third_party/blink/renderer/core/html/forms/range_input_type.cc
-index 148a1841f0..a2bade905c 100644
+index 148a1841f0071..a2bade905c764 100644
 --- a/third_party/blink/renderer/core/html/forms/range_input_type.cc
 +++ b/third_party/blink/renderer/core/html/forms/range_input_type.cc
 @@ -37,6 +37,7 @@
@@ -2612,7 +2761,7 @@ index 148a1841f0..a2bade905c 100644
  
  bool RangeInputType::ShouldRespectListAttribute() {
 diff --git a/third_party/blink/renderer/core/html/forms/range_input_type.h b/third_party/blink/renderer/core/html/forms/range_input_type.h
-index ffd8883001..e239e40cc8 100644
+index ffd8883001572..e239e40cc8323 100644
 --- a/third_party/blink/renderer/core/html/forms/range_input_type.h
 +++ b/third_party/blink/renderer/core/html/forms/range_input_type.h
 @@ -78,6 +78,8 @@ class RangeInputType final : public InputType, public InputTypeView {
@@ -2625,7 +2774,7 @@ index ffd8883001..e239e40cc8 100644
    Decimal FindClosestTickMarkValue(const Decimal&) override;
  
 diff --git a/third_party/blink/renderer/core/html/forms/text_control_element.cc b/third_party/blink/renderer/core/html/forms/text_control_element.cc
-index 4bd4bfa80b..cb239c0e02 100644
+index 4bd4bfa80b195..cb239c0e02d87 100644
 --- a/third_party/blink/renderer/core/html/forms/text_control_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/text_control_element.cc
 @@ -54,6 +54,7 @@
@@ -2648,8 +2797,24 @@ index 4bd4bfa80b..cb239c0e02 100644
      DispatchChangeEvent();
    } else {
      ClearValueBeforeFirstUserEdit();
+diff --git a/third_party/blink/renderer/core/html/forms/text_control_element.h b/third_party/blink/renderer/core/html/forms/text_control_element.h
+index e052047242e52..f2ba00c84be1b 100644
+--- a/third_party/blink/renderer/core/html/forms/text_control_element.h
++++ b/third_party/blink/renderer/core/html/forms/text_control_element.h
+@@ -132,6 +132,11 @@ class CORE_EXPORT TextControlElement : public HTMLFormControlElementWithState {
+   // value. The argument is the updated value.
+   void CheckIfValueWasReverted(const String&);
+   void ClearValueBeforeFirstUserEdit();
++  // WPI: whether losing the focus would fire change.
++  bool HasUncommittedUserEdit() const {
++    return !value_before_first_user_edit_.IsNull() &&
++           !EqualIgnoringNullity(value_before_first_user_edit_, Value());
++  }
+ 
+   virtual String Value() const = 0;
+   virtual void SetValue(
 diff --git a/third_party/blink/renderer/core/html/html_attribute_names.json5 b/third_party/blink/renderer/core/html/html_attribute_names.json5
-index 8d85203082..227312757d 100644
+index 8d8520308276f..227312757dbfb 100644
 --- a/third_party/blink/renderer/core/html/html_attribute_names.json5
 +++ b/third_party/blink/renderer/core/html/html_attribute_names.json5
 @@ -55,6 +55,8 @@
@@ -2662,7 +2827,7 @@ index 8d85203082..227312757d 100644
      "colorspace",
      "cols",
 diff --git a/third_party/blink/renderer/core/html/html_collection.cc b/third_party/blink/renderer/core/html/html_collection.cc
-index e8f8d1b50a..229d62caf6 100644
+index e8f8d1b50a586..229d62caf6859 100644
 --- a/third_party/blink/renderer/core/html/html_collection.cc
 +++ b/third_party/blink/renderer/core/html/html_collection.cc
 @@ -34,8 +34,10 @@
@@ -2722,7 +2887,7 @@ index e8f8d1b50a..229d62caf6 100644
      case kTagCollectionType:
      case kTagCollectionNSType:
 diff --git a/third_party/blink/renderer/core/html/html_element.cc b/third_party/blink/renderer/core/html/html_element.cc
-index 1cdd4e64ad..fda3b98b74 100644
+index 1cdd4e64ad532..fda3b98b74b4e 100644
 --- a/third_party/blink/renderer/core/html/html_element.cc
 +++ b/third_party/blink/renderer/core/html/html_element.cc
 @@ -112,6 +112,7 @@
@@ -2797,7 +2962,7 @@ index 1cdd4e64ad..fda3b98b74 100644
    return result;
  }
 diff --git a/third_party/blink/renderer/core/html/resources/html.css b/third_party/blink/renderer/core/html/resources/html.css
-index 222825f0de..53388b479e 100644
+index 222825f0de5c4..53388b479eaeb 100644
 --- a/third_party/blink/renderer/core/html/resources/html.css
 +++ b/third_party/blink/renderer/core/html/resources/html.css
 @@ -1071,6 +1071,54 @@ input[type="range" i]:disabled {
@@ -2856,7 +3021,7 @@ index 222825f0de..53388b479e 100644
  input[type="submit" i]:disabled,
  input[type="reset" i]:disabled,
 diff --git a/third_party/blink/renderer/core/layout/fragment_builder.cc b/third_party/blink/renderer/core/layout/fragment_builder.cc
-index bcd0f52b69..9bc84ef824 100644
+index bcd0f52b69a82..9bc84ef824136 100644
 --- a/third_party/blink/renderer/core/layout/fragment_builder.cc
 +++ b/third_party/blink/renderer/core/layout/fragment_builder.cc
 @@ -15,6 +15,8 @@
@@ -2905,7 +3070,7 @@ index bcd0f52b69..9bc84ef824 100644
    }
  
 diff --git a/third_party/blink/renderer/core/layout/layout_box.cc b/third_party/blink/renderer/core/layout/layout_box.cc
-index 90f24e9ea4..dfce9deb59 100644
+index 90f24e9ea4e81..dfce9deb59d62 100644
 --- a/third_party/blink/renderer/core/layout/layout_box.cc
 +++ b/third_party/blink/renderer/core/layout/layout_box.cc
 @@ -59,6 +59,7 @@
@@ -2929,7 +3094,7 @@ index 90f24e9ea4..dfce9deb59 100644
    bool is_acceptable_anchor = false;
    auto validate_anchor = [&](const AnchorMap& anchor_map) {
 diff --git a/third_party/blink/renderer/core/layout/layout_object.cc b/third_party/blink/renderer/core/layout/layout_object.cc
-index 584d2bc5ce..fec1e1b514 100644
+index 584d2bc5ce178..fec1e1b514a5d 100644
 --- a/third_party/blink/renderer/core/layout/layout_object.cc
 +++ b/third_party/blink/renderer/core/layout/layout_object.cc
 @@ -79,6 +79,7 @@
@@ -2967,7 +3132,7 @@ index 584d2bc5ce..fec1e1b514 100644
    if (new_style.DraggableRegionMode() != EDraggableRegionMode::kNone) {
      MarkMayContainDraggableRegion();
 diff --git a/third_party/blink/renderer/core/scroll/scroll_into_view_util.cc b/third_party/blink/renderer/core/scroll/scroll_into_view_util.cc
-index 3c8d2ac5b7..0f84a24073 100644
+index 3c8d2ac5b74e7..0f84a24073b98 100644
 --- a/third_party/blink/renderer/core/scroll/scroll_into_view_util.cc
 +++ b/third_party/blink/renderer/core/scroll/scroll_into_view_util.cc
 @@ -20,6 +20,7 @@
@@ -2993,7 +3158,7 @@ index 3c8d2ac5b7..0f84a24073 100644
    // an ancestor scrolling container.
    if (layout_object != enclosing_box) {
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
-index 22c269d932..08b7ba8a2c 100644
+index 22c269d932271..08b7ba8a2c7b3 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_node_object.cc
 @@ -97,10 +97,12 @@
@@ -3126,7 +3291,7 @@ index 22c269d932..08b7ba8a2c 100644
    if (auto* html_field_set_element = DynamicTo<HTMLFieldSetElement>(node)) {
      name_from = ax::mojom::blink::NameFrom::kRelatedElement;
 diff --git a/third_party/blink/renderer/modules/accessibility/ax_object.cc b/third_party/blink/renderer/modules/accessibility/ax_object.cc
-index 11bd78581f..3ed5da67d4 100644
+index 11bd78581fae5..3ed5da67d47a8 100644
 --- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
 +++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
 @@ -8210,6 +8210,12 @@ void AXObject::GetRelativeBounds(AXObject** out_container,
@@ -3163,7 +3328,7 @@ index 11bd78581f..3ed5da67d4 100644
    // Frames need to take their border and padding into account so the
    // child element's computed position will be correct.
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
-index 90770fa9e1..0a33174be0 100644
+index 90770fa9e1fa2..0a33174be0b35 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
 +++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
 @@ -4111,6 +4111,13 @@
@@ -3196,8 +3361,59 @@ index 90770fa9e1..0a33174be0 100644
      },
      {
        // Kill switch for https://crbug.com/593030563. When max < min on an
+diff --git a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html
+index fd05c0ac82569..dc2c61bb8866c 100644
+--- a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html
+@@ -317,11 +317,13 @@ promise_test(async t => {
+   t.add_cleanup(() => group.remove());
+   const input = group.querySelector('input');
+   const rect = input.getBoundingClientRect();
++  // The input's box can be the thumb alone or the whole track, so the drag goes
++  // a fixed distance from its left edge.
+   await new test_driver.Actions()
+       .addPointer('aggregate-drag', 'mouse')
+       .pointerMove(rect.left + 10, rect.top + rect.height / 2)
+       .pointerDown()
+-      .pointerMove(rect.right - 10, rect.top + rect.height / 2,
++      .pointerMove(rect.left + 100, rect.top + rect.height / 2,
+                    {duration: 100})
+       .send();
+   assert_greater_than(input.valueAsNumber, 0);
+diff --git a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html
+index 76bfd2f280824..5e7a0c7a3f1fc 100644
+--- a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html
+@@ -126,11 +126,13 @@ promise_test(async t => {
+   const pointer = 'grouped-drag';
+   const rect = input.getBoundingClientRect();
+   try {
++    // The input's box can be the thumb alone or the whole track, so the drag goes
++    // a fixed distance from its left edge.
+     await new test_driver.Actions()
+         .addPointer(pointer, 'mouse')
+         .pointerMove(rect.left + 10, rect.top + rect.height / 2)
+         .pointerDown()
+-        .pointerMove(rect.right - 10, rect.top + rect.height / 2, {duration: 100})
++        .pointerMove(rect.left + 100, rect.top + rect.height / 2, {duration: 100})
+         .send();
+     assert_greater_than(input.valueAsNumber, 0);
+     assert_array_equals(events, []);
+@@ -141,10 +143,10 @@ promise_test(async t => {
+     assert_true(input.matches(':enabled'));
+     assert_equals(document.activeElement, input);
+     const valueAfterMove = input.valueAsNumber;
+-    const movedRect = input.getBoundingClientRect();
++    // Back to where the drag began, where a drag that goes on gives 0.
+     await new test_driver.Actions()
+         .addPointer(pointer, 'mouse')
+-        .pointerMove(movedRect.left + 10, movedRect.top + movedRect.height / 2,
++        .pointerMove(rect.left + 10, rect.top + rect.height / 2,
+             {duration: 100})
+         .send();
+     assert_equals(input.valueAsNumber, valueAfterMove);
 diff --git a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
-index 2608357129..33823b0371 100644
+index 2608357129e1d..33823b037114f 100644
 --- a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
 +++ b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
 @@ -1090,13 +1090,16 @@ html element progress
@@ -3218,7 +3434,7 @@ index 2608357129..33823b0371 100644
  html element rb
  html element rp
 diff --git a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
-index b8cf61f2f5..d6a6aff07b 100644
+index b8cf61f2f52cc..d6a6aff07be46 100644
 --- a/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
 +++ b/third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt
 @@ -5214,20 +5214,25 @@ interface HTMLQuoteElement : HTMLElement
@@ -3249,7 +3465,7 @@ index b8cf61f2f5..d6a6aff07b 100644
      attribute @@toStringTag
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
 new file mode 100644
-index 0000000000..4ac94db36e
+index 0000000000000..4ac94db36ef62
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
 @@ -0,0 +1,41 @@
@@ -3296,10 +3512,10 @@ index 0000000000..4ac94db36e
 +says why.
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
 new file mode 100644
-index 0000000000..c63df0afc5
+index 0000000000000..99f4588b3632a
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,131 @@
 +# Range inputs with several thumbs, version 2: requirements and tests
 +
 +Every testable requirement in the [`<rangegroup>` spec](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/), with the subtests that check it. The notes, alternate
@@ -3309,9 +3525,15 @@ index 0000000000..c63df0afc5
 +**manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 +requirement holds.
 +
-+Summary: 90 requirements. **77 covered**, **2 by a proxy**, **8 partly**, **1 gap**, **2 untestable**.
++Summary: 92 requirements.
 +
-+There are 157 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
++- **79 covered**
++- **2 by a proxy**
++- **8 partly**
++- **1 gap**
++- **2 untestable**
++
++There are 161 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 +[baseline-passes.json](baseline-passes.json) is empty.
 +
 +| ID | Section | Requirement | Test and subtest | How | Status |
@@ -3406,14 +3628,20 @@ index 0000000000..c63df0afc5
 +| RG-88 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The box is up to date after a change of value, and after an input is added or shown. | styling.html: "the box of an input follows its value"; styling.html: "the box of an input is up to date after an input is added or shown" | automated | covered |
 +| RG-89 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The center of an input's box is on its thumb, so a press there picks that thumb. | styling.html: "a press on the center of an input's box is on its thumb" | testdriver | covered |
 +| RG-90 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | The slider scrolls and is clipped with the group. | styling.html: "the thumbs scroll with the group" | automated | partly: clipping is not checked |
++| RG-91 | [#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer) | If the move disables the picked thumb and it keeps the focus, `change` waits until it loses the focus. Pushed thumbs get theirs at the end of the drag. | pointer.html: "a move that disables the picked thumb for a moment leaves change until the focus is lost"; pointer.html: "a move that leaves the picked thumb disabled fires change once"; pointer.html: "a move that disables the picked thumb doesn't delay change at a pushed thumb" | testdriver | covered |
++| RG-92 | [#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering) | By default a group has `position: relative`, so an absolutely positioned box in it is placed against it. | styling.html: "an absolutely positioned box in a group is placed against the group" | automated | covered |
 +
 +## Changes to existing subtests
 +
-+One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new HTMLRangeGroupElement()` to make a
-+group. The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)), which
-+[throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is called
-+directly, as `new HTMLDivElement()` does. Two subtests replace it: "the interface can't be constructed directly" and "a customized
-+built-in element can extend the interface". Everything else added since the first version is in new subtests.
++One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new
++HTMLRangeGroupElement()` to make a group.
++
++The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)),
++which [throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is
++called directly, as `new HTMLDivElement()` does.
++
++Two subtests replace it: "the interface can't be constructed directly" and "a customized built-in element can extend
++the interface". Everything else added since the first version is in new subtests.
 +
 +## Expected failures with the polyfill
 +
@@ -3421,7 +3649,7 @@ index 0000000000..c63df0afc5
 +[README](../polyfill/README.md#run-the-tests) says why each fails.
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
 new file mode 100644
-index 0000000000..0dd0f7e83a
+index 0000000000000..0dd0f7e83ae8d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
 @@ -0,0 +1,42 @@
@@ -3469,14 +3697,14 @@ index 0000000000..0dd0f7e83a
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/baseline-passes.json b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/baseline-passes.json
 new file mode 100644
-index 0000000000..0967ef424b
+index 0000000000000..0967ef424bce6
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/baseline-passes.json
 @@ -0,0 +1 @@
 +{}
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/collision.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/collision.html
 new file mode 100644
-index 0000000000..756743c6a0
+index 0000000000000..756743c6a0bd2
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/collision.html
 @@ -0,0 +1,240 @@
@@ -3722,7 +3950,7 @@ index 0000000000..756743c6a0
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html
 new file mode 100644
-index 0000000000..c7f73fe6b0
+index 0000000000000..c7f73fe6b0b7d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/edge-cases.html
 @@ -0,0 +1,239 @@
@@ -3967,7 +4195,7 @@ index 0000000000..c7f73fe6b0
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/examples.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/examples.html
 new file mode 100644
-index 0000000000..1e30f804df
+index 0000000000000..1e30f804dfcfa
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/examples.html
 @@ -0,0 +1,65 @@
@@ -4038,7 +4266,7 @@ index 0000000000..1e30f804df
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/forms.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/forms.html
 new file mode 100644
-index 0000000000..cf2f1b7e5e
+index 0000000000000..cf2f1b7e5e1ca
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/forms.html
 @@ -0,0 +1,137 @@
@@ -4181,7 +4409,7 @@ index 0000000000..cf2f1b7e5e
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/idl.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/idl.html
 new file mode 100644
-index 0000000000..237621d113
+index 0000000000000..237621d113b28
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/idl.html
 @@ -0,0 +1,160 @@
@@ -4347,7 +4575,7 @@ index 0000000000..237621d113
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/keyboard.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/keyboard.html
 new file mode 100644
-index 0000000000..73b496cc40
+index 0000000000000..73b496cc40c8a
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/keyboard.html
 @@ -0,0 +1,239 @@
@@ -4592,7 +4820,7 @@ index 0000000000..73b496cc40
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/assistive-technology-manual.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/assistive-technology-manual.html
 new file mode 100644
-index 0000000000..186a9cd2af
+index 0000000000000..186a9cd2af740
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/assistive-technology-manual.html
 @@ -0,0 +1,103 @@
@@ -4701,7 +4929,7 @@ index 0000000000..186a9cd2af
 +<script src="../resources/manual.js"></script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/rendering-manual.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/rendering-manual.html
 new file mode 100644
-index 0000000000..71ad0c9930
+index 0000000000000..71ad0c9930dec
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/manual/rendering-manual.html
 @@ -0,0 +1,154 @@
@@ -4861,10 +5089,10 @@ index 0000000000..71ad0c9930
 +<script src="../resources/manual.js"></script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html
 new file mode 100644
-index 0000000000..39754afaed
+index 0000000000000..f63eca095225d
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/pointer.html
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,359 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with several thumbs, version 2: pointer</title>
@@ -5176,10 +5404,57 @@ index 0000000000..39754afaed
 +    await press(KEY.END);
 +    assert_array_equals($('group').values, [90, 90], 'and keys move it (#rendering)');
 +  }, 'an input in a positioned box works like any other');
++
++  // Moves the first thumb into a disabled fieldset in the group, which ends a drag of it.
++  const MOVE = (attributes = '') => BARE(`${thumb('a', 20)}${thumb('b', 90)}<fieldset id="off" disabled></fieldset>`, attributes);
++  const changes = (seen) => seen.filter((entry) => entry.startsWith('change'));
++
++  promise_test(async (t) => {
++    const $ = fixture(t, MOVE());
++    const a = $('a');
++    let value;
++    const seen = await eventsAfter($, () => {
++      value = a.value;
++      $('off').moveBefore(a, null);
++      assert_true(a.matches(':disabled'), 'precondition: the move disables the input');
++      $('group').moveBefore(a, $('b'));
++      assert_false(a.matches(':disabled'), 'precondition: moving it back enables it');
++    }, 0.5, 0.6);
++    assert_equals(a.value, value, 'the drag has ended (#pointer)');
++    assert_equals(document.activeElement, a, 'precondition: the input kept the focus');
++    assert_array_equals(changes(seen), [], 'change doesn\'t fire while the input has the focus (#pointer)');
++    a.blur();
++    await settled();
++    assert_array_equals(changes(seen), ['change a'], 'it fires when the input loses the focus (#pointer)');
++  }, 'a move that disables the picked thumb for a moment leaves change until the focus is lost');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, MOVE());
++    const a = $('a');
++    let value;
++    const seen = await eventsAfter($, () => { value = a.value; $('off').moveBefore(a, null); }, 0.5, 0.6);
++    assert_equals(a.value, value, 'the drag has ended (#pointer)');
++    if (document.activeElement === a) {
++      a.blur();
++      await settled();
++    }
++    assert_array_equals(changes(seen), ['change a'], 'change fires once, when the disabled input loses the focus (#pointer)');
++  }, 'a move that leaves the picked thumb disabled fires change once');
++
++  promise_test(async (t) => {
++    const $ = fixture(t, MOVE('collision="push" stepbetween="60"'));
++    const a = $('a');
++    const seen = await eventsAfter($, () => { $('off').moveBefore(a, null); $('group').moveBefore(a, $('b')); }, 0.5);
++    assert_greater_than(Number($('b').value), 90, 'precondition: the drag pushed the other thumb');
++    assert_array_equals(changes(seen), ['change b'], 'change fires at the pushed thumb at the end of the drag, and not yet at the picked one (#pointer)');
++    a.blur();
++    await settled();
++    assert_array_equals(changes(seen), ['change b', 'change a'], 'and then at the picked one when it loses the focus (#pointer)');
++  }, 'a move that disables the picked thumb doesn\'t delay change at a pushed thumb');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/manual.js b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/manual.js
 new file mode 100644
-index 0000000000..8c3361c313
+index 0000000000000..8c3361c3138ad
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/manual.js
 @@ -0,0 +1,47 @@
@@ -5232,7 +5507,7 @@ index 0000000000..8c3361c313
 +}
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/rangegroup.js b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/rangegroup.js
 new file mode 100644
-index 0000000000..9d40e1d0a8
+index 0000000000000..9d40e1d0a8221
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/resources/rangegroup.js
 @@ -0,0 +1,40 @@
@@ -5278,10 +5553,10 @@ index 0000000000..9d40e1d0a8
 +  <button id="after">After</button>`;
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/review-fixes.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/review-fixes.html
 new file mode 100644
-index 0000000000..f44fc9e679
+index 0000000000000..93f151e534901
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/review-fixes.html
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,468 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with several thumbs, version 2: cases found in review</title>
@@ -5650,26 +5925,112 @@ index 0000000000..f44fc9e679
 +    const $ = fixture(t, `<rangegroup id="group" style="width: 400px"><input type="range" id="a" value="20"><button id="inner">x</button></rangegroup>`);
 +    await settled();
 +    assert_equals(getComputedStyle($('group'), '::slider-thumb(+1)').width, getComputedStyle($('group'), '::slider-thumb(1)').width, 'a plus sign is allowed, as in CSS');
-+    const { left, top, width, height } = box($('group'));
-+    const track = box($('a'));
-+    const y = Math.round((track.top + track.bottom) / 2);
++  }, 'a part with a plus sign');
++
++  // Where a move puts the group: disabled there, disabled only for a moment, or
++  // not disabled, since a disabled fieldset's first legend isn't.
++  // A thumb that stays disabled loses the focus, and fires change, at the next
++  // frame.
++  for (const [name, to, back, before_blur] of [
++    ['into a disabled fieldset', 'fieldset', false, null],
++    ['into a disabled fieldset and back', 'fieldset', true, []],
++    ['into the legend of a disabled fieldset', 'legend', false, ['a']],
++    ['to an enabled place', 'elsewhere', false, ['a']],
++  ]) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `<div id="home">${two('', 20, 80)}</div><fieldset disabled id="fieldset"><legend id="legend"></legend></fieldset><div id="elsewhere"></div>`);
++      const home = $('home');
++      const group = $('group');
++      await settled();
++      const { left, top, width, height } = box(group);
++      const y = Math.round(top + height / 2);
++      const at = (percent) => Math.round(left + 8 + (width - 16) * percent / 100);
++      const changes = [];
++      let focused, changed;
++      group.addEventListener('change', (event) => changes.push(event.target.id));
++      group.addEventListener('input', () => {
++        $(to).moveBefore(group, null);
++        if (back) {
++          home.moveBefore(group, null);
++        }
++        focused = document.activeElement;
++        changed = changes.length;
++      }, { once: true });
++      await new test_driver.Actions().pointerMove(at(20), y).pointerDown().pointerMove(at(40), y).pause(100).pointerUp().send();
++      await settled();
++      assert_equals(focused, $('a'), 'precondition: the thumb keeps the focus in the move');
++      assert_equals(changed, 0, 'no event fires in the move');
++      assert_array_equals(group.values, [40, 80], 'the values stay (#pointer)');
++      if (before_blur) {
++        assert_array_equals(changes, before_blur, 'change waits for the focus to be lost only if the move disabled the thumb (#pointer)');
++      }
++      $('a').blur();
++      await settled();
++      assert_array_equals(changes, ['a'], 'and it fires once');
++    }, `moving the group ${name} during a drag`);
++  }
++
++  // [the second drag's values, change at its end, change once the focus is lost]
++  for (const [name, stops, at_end, value] of [
++    ['a press that moves nothing', [40], [], 40],
++    ['a drag that ends where it began', [40, 60, 40], [], 40],
++    ['a drag to another value', [40, 60], ['a'], 60],
++  ]) {
++    promise_test(async (t) => {
++      const $ = fixture(t, `<div id="home">${two('', 20, 80)}</div><fieldset disabled id="fieldset"></fieldset>`);
++      const group = $('group');
++      await settled();
++      const { left, top, width, height } = box(group);
++      const y = Math.round(top + height / 2);
++      const at = (percent) => Math.round(left + 8 + (width - 16) * percent / 100);
++      const changes = [];
++      group.addEventListener('change', (event) => changes.push(event.target.id));
++      group.addEventListener('input', () => {
++        $('fieldset').moveBefore(group, null);
++        $('home').moveBefore(group, null);
++      }, { once: true });
++      await new test_driver.Actions().pointerMove(at(20), y).pointerDown().pointerMove(at(40), y).pause(100).pointerUp().send();
++      await settled();
++      assert_array_equals(changes, [], 'precondition: change waits for the focus to be lost');
++      const actions = new test_driver.Actions().pointerMove(at(stops[0]), y).pointerDown();
++      for (const stop of stops.slice(1)) {
++        actions.pointerMove(at(stop), y).pause(100);
++      }
++      await actions.pointerUp().send();
++      await settled();
++      assert_array_equals(group.values, [value, 80], 'precondition: the second drag works');
++      assert_array_equals(changes, at_end, 'at the end of the second drag (#pointer)');
++      $('a').blur();
++      await settled();
++      assert_array_equals(changes, ['a'], 'change fires once in all (#pointer)');
++    }, `${name}, after a move that disabled the thumb for a moment`);
++  }
++
++  promise_test(async (t) => {
++    const $ = fixture(t, `<fieldset disabled id="fieldset"><legend id="first">${two('', 20, 80)}</legend><legend id="second">x</legend></fieldset>`);
++    const group = $('group');
++    await settled();
++    const { left, top, width, height } = box(group);
++    const y = Math.round(top + height / 2);
 +    const at = (percent) => Math.round(left + 8 + (width - 16) * percent / 100);
-+    let sent = 0;
-+    $('group').addEventListener('input', () => {
-+      sent++;
-+      $('inner').dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 7 }));
++    const changes = [];
++    group.addEventListener('change', (event) => changes.push(event.target.id));
++    group.addEventListener('input', () => {
++      $('fieldset').moveBefore($('second'), $('first'));
++      $('fieldset').moveBefore($('second'), null);
 +    }, { once: true });
-+    await new test_driver.Actions().pointerMove(at(20), y).pointerDown().pointerMove(at(40), y).pause(100).pointerMove(at(60), y).pointerUp().send();
-+    assert_equals(sent, 1, 'precondition: the event was sent during the drag');
-+    assert_array_equals($('group').values, [60], 'the end of another pointer\'s capture in the group doesn\'t end the drag (#pointer)');
-+  }, 'a part with a plus sign, and a lostpointercapture event of another pointer');
++    await new test_driver.Actions().pointerMove(at(20), y).pointerDown().pointerMove(at(40), y).pause(100).pointerUp().send();
++    await settled();
++    assert_equals(document.activeElement, $('a'), 'precondition: the thumb keeps the focus');
++    assert_array_equals(changes, ['a'], 'a move of something else that disables the thumb ends the drag as a release does (#pointer)');
++  }, 'a move of another legend that disables the thumb for a moment');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/styling.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/styling.html
 new file mode 100644
-index 0000000000..210e2a32fa
+index 0000000000000..821f3c6bd0862
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/styling.html
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,233 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Range inputs with several thumbs, version 2: rendering and styling</title>
@@ -5893,10 +6254,19 @@ index 0000000000..210e2a32fa
 +    assert_approx_equals(rect(added).width, width, 1, 'and as soon as an input is added (#rendering)');
 +    assert_approx_equals(center(added) + center($('a')), middle, 2, 'in the right place (#rendering)');
 +  }, 'the box of an input is up to date after an input is added or shown');
++
++  test((t) => {
++    const $ = fixture(t, `<div style="position: relative; padding: 40px">${ranges('',
++      '<span id="badge" style="position: absolute; top: 0; left: 0">New</span>', range('a', 20))}</div>`);
++    assert_equals(getComputedStyle($('group')).position, 'relative', 'a group is positioned (#rendering)');
++    assert_equals($('badge').offsetParent, $('group'), 'the group is what the box is placed against (#rendering)');
++    assert_approx_equals(rect($('badge')).top, rect($('group')).top, 1, 'at its top (#rendering)');
++    assert_approx_equals(rect($('badge')).left, rect($('group')).left, 1, 'and at its left (#rendering)');
++  }, 'an absolutely positioned box in a group is placed against the group');
 +</script>
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/values.html b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/values.html
 new file mode 100644
-index 0000000000..a51bcc769d
+index 0000000000000..a51bcc769d1ff
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/values.html
 @@ -0,0 +1,177 @@
@@ -6078,10 +6448,10 @@ index 0000000000..a51bcc769d
 +  }, 'an input\'s own min is its step base');
 +</script>
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 275d25563a..05a61187de 100644
+index 07b8fa5c7d750..731a8059369c4 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -10984,6 +10984,7 @@ from previous Chrome versions.
+@@ -10985,6 +10985,7 @@ from previous Chrome versions.
    <int value="-1221040370" label="OsSettingsAppBadgingToggle:enabled"/>
    <int value="-1220815756" label="WebAppShortEdgesCutoutMode:disabled"/>
    <int value="-1220675698" label="OmniboxDeferredKeyboardPopup:enabled"/>
@@ -6089,7 +6459,7 @@ index 275d25563a..05a61187de 100644
    <int value="-1219547098" label="SearchWebInSidePanel:disabled"/>
    <int value="-1218608640" label="disable-offline-load-stale-cache"/>
    <int value="-1218110631"
-@@ -22397,6 +22398,7 @@ from previous Chrome versions.
+@@ -22398,6 +22399,7 @@ from previous Chrome versions.
    <int value="2108402242"
        label="FillingAcrossAffiliatedWebsitesAndroid:disabled"/>
    <int value="2108461166" label="LanguagePacksInSettings:disabled"/>

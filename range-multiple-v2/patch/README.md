@@ -2,7 +2,7 @@
 
 This folder holds a Chromium patch that implements [Range inputs with several thumbs, version 2](../) natively, behind a runtime flag. Build Chromium
 with it to try the proposal without its polyfill and to run its conformance tests against a real implementation.
-Project Incubator updates the patch every day so that it still applies to the latest Chromium.
+Web Platform Incubator (WPI) updates the patch every day so that it still applies to the latest Chromium.
 
 | | |
 | --- | --- |
@@ -10,21 +10,21 @@ Project Incubator updates the patch every day so that it still applies to the la
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=range-multiple-v2), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | Verified 2026-12-25: it applied, built, and passed 156 of 157 tests |
+| Status | Verified 2026-12-25: it applied, built, and passed 160 of 161 tests |
 | Runtime flag | `RangeGroupV2` |
 
 ## Checks
 
-Project Incubator publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
+WPI publishes a patch as soon as it's written, marked as not built or tested yet, and fills in these
 results as they come in, on the revision above. Its
-[quality gates](https://github.com/arronei/project-incubator#quality-gates) say what each check covers and what none of
+[quality gates](https://github.com/arronei/web-platform-incubator#quality-gates) say what each check covers and what none of
 them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 156/157 proposal tests on Chromium 82d80ef58c (one-off build, 2026-12-25). The one failure is the known gap: an input's box isn't updated after an input is added or shown. The patch's own web tests: 10 of 11 files pass (2 skipped); the failing file has the same gap. Memory (ASan) and performance not run on this build. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 160/161 proposal tests on Chromium 82d80ef58c (one-off build, 2026-12-25, built together with the richtext-attribute patch). The one failure is the known gap: an input's box isn't updated after an input is added or shown. The patch's own web tests pass except styling.html, for the same gap. Memory (ASan) and performance not run on this build. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Pending: not run yet | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: Existing Chromium tests: 87 passed, 25 skipped, 2 failed because of the patch: rangegroup-disabled-state and rangegroup-lifecycle. Both look like wrong tests and are waiting for review. Two webexposed listing tests also fail with the flags off. One-off build, 2026-12-25. | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Not passed: Existing Chromium tests: 87 ran as expected, 4 didn't. Two are webexposed listing tests that also fail with the features off. Two are rangegroup tests that drag across an input's box: "Disabling a dragged range updates aggregate disabledness before dispatching change" (rangegroup-disabled-state.tentative.html) and "Same-owner atomic moves cancel range dragging without firing a change event" (rangegroup-lifecycle.tentative.html). They take the input's box for the whole track; the spec now makes it the thumb only, so they fail with this patch. The tests are left unchanged. One-off build, 2026-12-25. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -76,11 +76,9 @@ Builds on Chromium's existing, experimental `<rangegroup>` and gives it the beha
 - **Pseudo-elements** ([#pseudo-elements](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pseudo-elements)): `::slider-track`, `::slider-thumb()`, `::slider-segment()` and `::slider-fill` match elements of the group's user agent shadow tree, the way `::-webkit-slider-thumb` does, so they are internally a UA shadow pseudo-element with an argument rather than a new pseudo-element type.
   - `getComputedStyle()` with `::slider-thumb` or `::slider-thumb(*)` (and `::slider-segment(*)`) gives the first one's style.
   - Author rules for the parts win over the shadow tree's inline positions, so a rule that sets an inset on a thumb moves where it is drawn but not where a press finds it.
-- **An input's box in the same task** ([#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering)): the box is up to date right after a value change or a restyled thumb, but only a task later when an input is added, moved, removed or shown again. The subtest "the box of an input is up to date after an input is added or shown" is expected to fail; the test is right.
+- **The thumbs after an input is added, moved or shown** ([#rendering](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering)): they are drawn a task later, or as soon as script reads a box or a part's style. `elementFromPoint()` before that can still find the old thumbs.
 - **An input inside a positioned box in the group**: `getBoundingClientRect()` gives the drawn thumb, but `clientWidth`, `clientHeight`, `getBoxQuads()`, `ResizeObserver` and `IntersectionObserver` see an empty box, and its accessibility bounds can be out of date after the group is resized. An `anchor-scope` that changes on an element between the group and the input isn't noticed until the next layout.
-- **Upstream tests that drag across an input's box**: "Disabling a dragged range updates aggregate disabledness before dispatching change" (`rangegroup-disabled-state.tentative.html`) and "Same-owner atomic moves cancel range dragging without firing a change event" (`rangegroup-lifecycle.tentative.html`) fail with this patch. They take the input's box for the whole track; the spec says it is the drawn thumb.
-- **Change on an atomic move** ([#pointer](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#pointer)): undecided. The spec says `change` fires when a drag ends this way, including for `moveBefore()`, and the patch follows it; the second upstream test above expects none.
-- **`position: relative` on the group** comes from the user agent style sheet. Undecided, kept for now.
+- **`lostpointercapture`**: the check that ignores the end of another pointer's capture has no automated test. A made-up event never reaches the group's own handling, and a real one needs a second pointer.
 - **`min` and `max` of an input** are parsed as for any range input, which is stricter than the spec's text for the group's own.
 
 ## Before you start
@@ -110,7 +108,7 @@ gclient sync
 python3 path/to/apply-patches.py path/to/range-multiple-v2.patch
 ```
 
-[`apply-patches.py`](https://github.com/arronei/project-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
+[`apply-patches.py`](https://github.com/arronei/web-platform-incubator/blob/main/tools/apply-patches.py) runs `git am` for you. The patch stands alone, and you can stack it
 with other HTML Additions patches made on the same day: list them all in one command, or run it again for each. Every patch
 carries the same **Enable HTML Additions** switch for `chrome://flags`, and where two patches add entries to the same spot in
 one of Chromium's lists, the script keeps both. It stops only on a conflict that needs a person.
@@ -130,6 +128,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/css/rule_set.cc`
 - `third_party/blink/renderer/core/css/selector_checker.cc`
 - `third_party/blink/renderer/core/dom/document.cc`
+- `third_party/blink/renderer/core/dom/document.h`
 - `third_party/blink/renderer/core/dom/element.cc`
 - `third_party/blink/renderer/core/html/collection_type.h`
 - `third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc`
@@ -139,6 +138,7 @@ The patch changes these files:
 - `third_party/blink/renderer/core/html/forms/range_input_type.cc`
 - `third_party/blink/renderer/core/html/forms/range_input_type.h`
 - `third_party/blink/renderer/core/html/forms/text_control_element.cc`
+- `third_party/blink/renderer/core/html/forms/text_control_element.h`
 - `third_party/blink/renderer/core/html/html_attribute_names.json5`
 - `third_party/blink/renderer/core/html/html_collection.cc`
 - `third_party/blink/renderer/core/html/html_element.cc`
@@ -150,6 +150,8 @@ The patch changes these files:
 - `third_party/blink/renderer/modules/accessibility/ax_node_object.cc`
 - `third_party/blink/renderer/modules/accessibility/ax_object.cc`
 - `third_party/blink/renderer/platform/runtime_enabled_features.json5`
+- `third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html`
+- `third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html`
 - `third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt`
 - `third_party/blink/web_tests/webexposed/global-interface-listing-expected.txt`
 - `third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md`
@@ -218,6 +220,19 @@ vpython3 third_party/blink/tools/run_web_tests.py -t Default --additional-driver
 ```
 
 ## Changes since the last patch
+
+The box of an input is right as soon as the input is added or shown.
+
+- When script reads a box, a group that waits to be redrawn is redrawn first. Before, the thumb was drawn a task later, and script got an empty box.
+- Two of Chromium's own `<rangegroup>` tests drag by a fixed distance now, because an input's box is its thumb and no longer the whole track.
+- It can be in one build with tabs-element: both add a type of `HTMLCollection`.
+
+**Before that**
+
+**Spec bc90c48 (one-off build, base 82d80ef58c)**
+
+- After a move, change now waits for blur instead of firing when the drag ends; a move that disables the dragged thumb leaves change for later, and the group is positioned.
+- 160/161 proposal tests; the one failure is the known gap that an input's box isn't updated after an input is added or shown.
 
 **Spec 2765aa3 (one-off build, base 82d80ef58c)**
 

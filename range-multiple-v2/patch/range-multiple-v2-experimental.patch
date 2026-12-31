@@ -1,5 +1,5 @@
-From a0d179d895ece5039d7f4f76afa2acb2e7b65645 Mon Sep 17 00:00:00 2001
-From: Arron Eicholz <arronei@me.com>
+From 7051e2d4e01ab68f9e87bd2f0571f5beef1a6a14 Mon Sep 17 00:00:00 2001
+From: Arron Eicholz <4141737+arronei@users.noreply.github.com>
 Date: Fri, 25 Dec 2026 06:24:07 -0800
 Subject: [PATCH] [WPI] rangegroup: one track, neighbor limits, and collision
 
@@ -20,11 +20,12 @@ Experimental Web Platform features flag turns on.
  .../core/css/parser/css_selector_parser.cc    |   88 +
  .../blink/renderer/core/css/rule_set.cc       |   10 +
  .../renderer/core/css/selector_checker.cc     |   30 +-
- .../blink/renderer/core/dom/document.cc       |    2 +
+ .../blink/renderer/core/dom/document.cc       |   32 +
+ .../blink/renderer/core/dom/document.h        |   12 +
  .../blink/renderer/core/dom/element.cc        |   28 +
- .../renderer/core/html/collection_type.h      |    6 +
+ .../renderer/core/html/collection_type.h      |    3 +
  .../html/forms/form_control_disabled_state.cc |   19 +
- .../html/forms/html_range_group_element.cc    | 1594 +++++++++++++++++
+ .../html/forms/html_range_group_element.cc    | 1598 +++++++++++++++++
  .../html/forms/html_range_group_element.h     |  202 +++
  .../html/forms/html_range_group_element.idl   |    5 +
  .../core/html/forms/range_input_type.cc       |   83 +-
@@ -42,10 +43,12 @@ Experimental Web Platform features flag turns on.
  .../modules/accessibility/ax_node_object.cc   |   83 +
  .../modules/accessibility/ax_object.cc        |   12 +-
  .../platform/runtime_enabled_features.json5   |    8 +
+ .../rangegroup-disabled-state.tentative.html  |    4 +-
+ .../rangegroup-lifecycle.tentative.html       |    8 +-
  ...ent-instance-property-listing-expected.txt |    3 +
  .../global-interface-listing-expected.txt     |    5 +
  .../wpt_internal/range-multiple-v2/README.md  |   41 +
- .../range-multiple-v2/REQUIREMENTS.md         |  121 ++
+ .../range-multiple-v2/REQUIREMENTS.md         |  131 ++
  .../range-multiple-v2/accessibility.html      |   42 +
  .../range-multiple-v2/baseline-passes.json    |    1 +
  .../range-multiple-v2/collision.html          |  240 +++
@@ -62,7 +65,7 @@ Experimental Web Platform features flag turns on.
  .../range-multiple-v2/review-fixes.html       |  468 +++++
  .../range-multiple-v2/styling.html            |  233 +++
  .../range-multiple-v2/values.html             |  177 ++
- 48 files changed, 5260 insertions(+), 13 deletions(-)
+ 51 files changed, 5321 insertions(+), 17 deletions(-)
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/README.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
  create mode 100644 third_party/blink/web_tests/wpt_internal/range-multiple-v2/accessibility.html
@@ -450,7 +453,7 @@ index 7fc990ba92956..752f1a06e6063 100644
    probe::ForcePseudoState(const_cast<Element*>(&element),
                            CSSSelector::kPseudoFocusVisible,
 diff --git a/third_party/blink/renderer/core/dom/document.cc b/third_party/blink/renderer/core/dom/document.cc
-index 975bdf096b6c0..3c1072c4359b2 100644
+index 975bdf096b6c0..a120645ad767f 100644
 --- a/third_party/blink/renderer/core/dom/document.cc
 +++ b/third_party/blink/renderer/core/dom/document.cc
 @@ -260,6 +260,7 @@
@@ -461,7 +464,50 @@ index 975bdf096b6c0..3c1072c4359b2 100644
  #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
  #include "third_party/blink/renderer/core/html/html_all_collection.h"
  #include "third_party/blink/renderer/core/html/html_anchor_element.h"
-@@ -6033,6 +6034,7 @@ void Document::RemoveFocusedElementOfSubtree(Node& node,
+@@ -3364,6 +3365,15 @@ void Document::UpdateStyleAndLayout(DocumentUpdateReason reason) {
+   if (frame_view)
+     frame_view->UpdateStyleAndLayout();
+ 
++  // WPI: script is reading, so no node is being inserted or removed, and the
++  // shared tracks of range groups that wait for a task can be redrawn now. This
++  // comes after the first layout, because whether an input is rendered decides
++  // whether its thumb is drawn. Drawing doesn't make another round needed.
++  if (frame_view && reason == DocumentUpdateReason::kJavaScript &&
++      UpdateRangeGroupsIfNeeded()) {
++    frame_view->UpdateStyleAndLayout();
++  }
++
+   if (Lifecycle().GetState() < DocumentLifecycle::kLayoutClean)
+     Lifecycle().AdvanceTo(DocumentLifecycle::kLayoutClean);
+ 
+@@ -3477,6 +3487,26 @@ void Document::UnscheduleUseShadowTreeUpdate(SVGUseElement& element) {
+   use_elements_needing_update_.erase(&element);
+ }
+ 
++void Document::ScheduleRangeGroupUpdate(HTMLRangeGroupElement& group) {
++  range_groups_needing_update_.insert(&group);
++}
++
++void Document::UnscheduleRangeGroupUpdate(HTMLRangeGroupElement& group) {
++  range_groups_needing_update_.erase(&group);
++}
++
++bool Document::UpdateRangeGroupsIfNeeded() {
++  if (range_groups_needing_update_.empty()) {
++    return false;
++  }
++  HeapHashSet<WeakMember<HTMLRangeGroupElement>> groups;
++  range_groups_needing_update_.swap(groups);
++  for (HTMLRangeGroupElement* group : groups) {
++    group->UpdateThumbsIfPending();
++  }
++  return true;
++}
++
+ void Document::UpdateUseShadowTreesIfNeeded() {
+   ScriptForbiddenScope forbid_script;
+   std::optional<EventDispatchForbiddenScope> forbid_event_dispatch;
+@@ -6033,6 +6063,7 @@ void Document::RemoveFocusedElementOfSubtree(Node& node,
        BlurEventBehavior blur_event_behavior =
            should_omit_blur ? BlurEventBehavior::kDropWhenRemoving
                             : BlurEventBehavior::kFire;
@@ -469,6 +515,51 @@ index 975bdf096b6c0..3c1072c4359b2 100644
        ClearFocusedElement(blur_event_behavior);
        // SetFocusedElement() clears the flag, so set it afterwards. If a
        // (legacy) blur handler moved focus elsewhere, the focused area is no
+@@ -10029,6 +10060,7 @@ void Document::Trace(Visitor* visitor) const {
+   visitor->Trace(element_data_cache_clear_timer_);
+   visitor->Trace(element_data_cache_);
+   visitor->Trace(use_elements_needing_update_);
++  visitor->Trace(range_groups_needing_update_);
+   visitor->Trace(template_document_);
+   visitor->Trace(template_document_host_);
+   visitor->Trace(user_action_elements_);
+diff --git a/third_party/blink/renderer/core/dom/document.h b/third_party/blink/renderer/core/dom/document.h
+index 63eb1f85223c7..634abac04c02d 100644
+--- a/third_party/blink/renderer/core/dom/document.h
++++ b/third_party/blink/renderer/core/dom/document.h
+@@ -220,6 +220,7 @@ class HTMLHeadElement;
+ class HTMLImageElement;
+ class HTMLLinkElement;
+ class HTMLMetaElement;
++class HTMLRangeGroupElement;
+ class HitTestRequest;
+ class HttpRefreshScheduler;
+ class IntersectionObserverController;
+@@ -846,6 +847,14 @@ class CORE_EXPORT Document : public ContainerNode,
+   void UnscheduleUseShadowTreeUpdate(SVGUseElement&);
+   void UpdateUseShadowTreesIfNeeded();
+ 
++  // WPI: `group` has a shared track that waits to be redrawn. A forced layout
++  // for script redraws it first, so that the boxes script reads are up to date.
++  // https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering
++  void ScheduleRangeGroupUpdate(HTMLRangeGroupElement& group);
++  void UnscheduleRangeGroupUpdate(HTMLRangeGroupElement& group);
++  // Returns whether any group was waiting.
++  bool UpdateRangeGroupsIfNeeded();
++
+   void EvaluateMediaQueryList();
+ 
+   FormController& EnsureFormController();
+@@ -3299,6 +3308,9 @@ class CORE_EXPORT Document : public ContainerNode,
+   Member<Document> template_document_host_;
+ 
+   HeapHashSet<Member<SVGUseElement>> use_elements_needing_update_;
++  // WPI: see ScheduleRangeGroupUpdate().
++  HeapHashSet<WeakMember<HTMLRangeGroupElement>>
++      range_groups_needing_update_;
+   ParserSynchronizationPolicy parser_sync_policy_ = kAllowDeferredParsing;
+ 
+   Member<CanvasFontCache> canvas_font_cache_;
 diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
 index 31202e2644b58..2a90a5dc687a7 100644
 --- a/third_party/blink/renderer/core/dom/element.cc
@@ -537,29 +628,19 @@ index 31202e2644b58..2a90a5dc687a7 100644
    if (const PseudoElement* pseudo_element = DynamicTo<PseudoElement>(this)) {
      switch (pseudo_element->GetPseudoId()) {
 diff --git a/third_party/blink/renderer/core/html/collection_type.h b/third_party/blink/renderer/core/html/collection_type.h
-index 4950b3f087d7a..2c93522a54d4f 100644
+index 4950b3f087d7a..d3345ae0d71ba 100644
 --- a/third_party/blink/renderer/core/html/collection_type.h
 +++ b/third_party/blink/renderer/core/html/collection_type.h
-@@ -50,6 +50,8 @@ enum CollectionType {
+@@ -46,6 +46,9 @@ enum CollectionType {
+   kSelectOptions,
+   kSelectedOptions,
+   kDataListOptions,
++  // WPI: HTMLRangeGroupElement.inputs. LiveNodeListBase checks that the types
++  // fit in its bit field; this takes the last value of 5 bits.
++  kRangeGroupInputs,
+   kMapAreas,
    kFormControls,
    kPopoverInvokers,
-   kCommandInvokers,
-+  // WPI: HTMLRangeGroupElement.inputs.
-+  kRangeGroupInputs,
- 
-   // Named HTMLCollection types cached in the document.
-   kWindowNamedItems,
-@@ -69,6 +71,10 @@ enum CollectionType {
-   kLabelsNodeListType,
- };
- 
-+// WPI: kRangeGroupInputs takes the last value that fits.
-+static_assert(kLabelsNodeListType < (1 << 5),
-+              "LiveNodeListBase keeps the type in 5 bits");
-+
- static const CollectionType kFirstNamedCollectionType = kWindowNamedItems;
- static const CollectionType kFirstLiveNodeListType = kNameNodeListType;
- 
 diff --git a/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc b/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
 index b7eb46a11f7b3..90662ef08e17b 100644
 --- a/third_party/blink/renderer/core/html/forms/form_control_disabled_state.cc
@@ -598,7 +679,7 @@ index b7eb46a11f7b3..90662ef08e17b 100644
    if (IsA<HTMLLegendElement>(moved_subtree)) {
      if (old_group && old_group == &old_parent &&
 diff --git a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
-index cb4755d4a2ab0..a5ccde43090ee 100644
+index cb4755d4a2ab0..933c923298a12 100644
 --- a/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 +++ b/third_party/blink/renderer/core/html/forms/html_range_group_element.cc
 @@ -4,18 +4,56 @@
@@ -870,7 +951,7 @@ index cb4755d4a2ab0..a5ccde43090ee 100644
  }
  
  HTMLLegendElement* HTMLRangeGroupElement::Legend() const {
-@@ -119,10 +357,1366 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
+@@ -119,10 +357,1370 @@ void HTMLRangeGroupElement::ChildrenChanged(const ChildrenChange& change) {
  void HTMLRangeGroupElement::ParticipantDisabledStateChanged(
      DisabledChangedReason reason) {
    participant_disabled_state_cache_valid_ = false;
@@ -1343,12 +1424,14 @@ index cb4755d4a2ab0..a5ccde43090ee 100644
 +
 +void HTMLRangeGroupElement::ScheduleThumbUpdate() {
 +  current_limits_valid_ = false;
-+  // The thumbs are drawn a task later: this can be called while a node is
-+  // inserted or removed, when the shadow tree must not change.
++  // The thumbs are drawn a task later, or before script reads a box: this can
++  // be called while a node is inserted or removed, when the shadow tree must not
++  // change.
 +  if (thumb_update_pending_ || !rail_) {
 +    return;
 +  }
 +  thumb_update_pending_ = true;
++  GetDocument().ScheduleRangeGroupUpdate(*this);
 +  GetDocument()
 +      .GetTaskRunner(TaskType::kDOMManipulation)
 +      ->PostTask(FROM_HERE,
@@ -1431,6 +1514,7 @@ index cb4755d4a2ab0..a5ccde43090ee 100644
 +// https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#rendering
 +void HTMLRangeGroupElement::UpdateThumbs() {
 +  thumb_update_pending_ = false;
++  GetDocument().UnscheduleRangeGroupUpdate(*this);
 +  if (!rail_ || !fill_ || !segments_ || !isConnected() ||
 +      !GetDocument().IsActive()) {
 +    return;
@@ -2199,6 +2283,7 @@ index cb4755d4a2ab0..a5ccde43090ee 100644
 +  // A redraw posted to the old document's task runner may never run (its
 +  // frame can be gone), which would leave thumb_update_pending_ set forever.
 +  thumb_update_pending_ = false;
++  old_document.UnscheduleRangeGroupUpdate(*this);
 +  ScheduleThumbUpdate();
 +  // The same goes for change after a drag ended by a move: repost it here, or
 +  // change_after_move_ would stay non-empty and later drags ended by a move
@@ -3209,6 +3294,57 @@ index 90770fa9e1fa2..076f4b822edb4 100644
      },
      {
        // Kill switch for https://crbug.com/593030563. When max < min on an
+diff --git a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html
+index fd05c0ac82569..dc2c61bb8866c 100644
+--- a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html
+@@ -317,11 +317,13 @@ promise_test(async t => {
+   t.add_cleanup(() => group.remove());
+   const input = group.querySelector('input');
+   const rect = input.getBoundingClientRect();
++  // The input's box can be the thumb alone or the whole track, so the drag goes
++  // a fixed distance from its left edge.
+   await new test_driver.Actions()
+       .addPointer('aggregate-drag', 'mouse')
+       .pointerMove(rect.left + 10, rect.top + rect.height / 2)
+       .pointerDown()
+-      .pointerMove(rect.right - 10, rect.top + rect.height / 2,
++      .pointerMove(rect.left + 100, rect.top + rect.height / 2,
+                    {duration: 100})
+       .send();
+   assert_greater_than(input.valueAsNumber, 0);
+diff --git a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html
+index 76bfd2f280824..5e7a0c7a3f1fc 100644
+--- a/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html
++++ b/third_party/blink/web_tests/external/wpt/html/semantics/forms/the-rangegroup-element/rangegroup-lifecycle.tentative.html
+@@ -126,11 +126,13 @@ promise_test(async t => {
+   const pointer = 'grouped-drag';
+   const rect = input.getBoundingClientRect();
+   try {
++    // The input's box can be the thumb alone or the whole track, so the drag goes
++    // a fixed distance from its left edge.
+     await new test_driver.Actions()
+         .addPointer(pointer, 'mouse')
+         .pointerMove(rect.left + 10, rect.top + rect.height / 2)
+         .pointerDown()
+-        .pointerMove(rect.right - 10, rect.top + rect.height / 2, {duration: 100})
++        .pointerMove(rect.left + 100, rect.top + rect.height / 2, {duration: 100})
+         .send();
+     assert_greater_than(input.valueAsNumber, 0);
+     assert_array_equals(events, []);
+@@ -141,10 +143,10 @@ promise_test(async t => {
+     assert_true(input.matches(':enabled'));
+     assert_equals(document.activeElement, input);
+     const valueAfterMove = input.valueAsNumber;
+-    const movedRect = input.getBoundingClientRect();
++    // Back to where the drag began, where a drag that goes on gives 0.
+     await new test_driver.Actions()
+         .addPointer(pointer, 'mouse')
+-        .pointerMove(movedRect.left + 10, movedRect.top + movedRect.height / 2,
++        .pointerMove(rect.left + 10, rect.top + rect.height / 2,
+             {duration: 100})
+         .send();
+     assert_equals(input.valueAsNumber, valueAfterMove);
 diff --git a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt b/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
 index 2608357129e1d..33823b037114f 100644
 --- a/third_party/blink/web_tests/webexposed/element-instance-property-listing-expected.txt
@@ -3309,10 +3445,10 @@ index 0000000000000..4ac94db36ef62
 +says why.
 diff --git a/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
 new file mode 100644
-index 0000000000000..a25d3a9c936d5
+index 0000000000000..99f4588b3632a
 --- /dev/null
 +++ b/third_party/blink/web_tests/wpt_internal/range-multiple-v2/REQUIREMENTS.md
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,131 @@
 +# Range inputs with several thumbs, version 2: requirements and tests
 +
 +Every testable requirement in the [`<rangegroup>` spec](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/), with the subtests that check it. The notes, alternate
@@ -3322,7 +3458,13 @@ index 0000000000000..a25d3a9c936d5
 +**manual** (a person, with a page in [manual/](manual/)). A **proxy** is a test of something else that works only if the
 +requirement holds.
 +
-+Summary: 92 requirements. **79 covered**, **2 by a proxy**, **8 partly**, **1 gap**, **2 untestable**.
++Summary: 92 requirements.
++
++- **79 covered**
++- **2 by a proxy**
++- **8 partly**
++- **1 gap**
++- **2 untestable**
 +
 +There are 161 subtests in 9 files, and two manual pages with 17 steps. None passes in a browser without the feature, so
 +[baseline-passes.json](baseline-passes.json) is empty.
@@ -3424,11 +3566,15 @@ index 0000000000000..a25d3a9c936d5
 +
 +## Changes to existing subtests
 +
-+One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new HTMLRangeGroupElement()` to make a
-+group. The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)), which
-+[throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is called
-+directly, as `new HTMLDivElement()` does. Two subtests replace it: "the interface can't be constructed directly" and "a customized
-+built-in element can extend the interface". Everything else added since the first version is in new subtests.
++One, approved by the owner on 2026-12-24. idl.html "the interface has a constructor" expected `new
++HTMLRangeGroupElement()` to make a group.
++
++The constructor is `[HTMLConstructor]` ([#idl](https://arronei.github.io/HTML-Additions/range-multiple-v2/spec/#idl)),
++which [throws a `TypeError`](https://html.spec.whatwg.org/multipage/dom.html#html-element-constructors) when it is
++called directly, as `new HTMLDivElement()` does.
++
++Two subtests replace it: "the interface can't be constructed directly" and "a customized built-in element can extend
++the interface". Everything else added since the first version is in new subtests.
 +
 +## Expected failures with the polyfill
 +

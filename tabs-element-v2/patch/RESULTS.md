@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/tabs-element-v2`.
 
-Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2026-12-31 03:13 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 32 tests: 29 passed, 3 skipped.
 
@@ -34,21 +34,21 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `tabs-element-v2/tests/reftests/styled-bottom.html` (1/1 subtests)
 - `tabs-element-v2/tests/reftests/styled-strip.html` (1/1 subtests)
 - `tabs-element-v2/tests/reftests/styled-vertical.html` (1/1 subtests)
-- `wpt_internal/tabs-element-v2/reftests/styled-vertical.html`
+- `wpt_internal/tabs-element-v2/pairing.html`
 - `wpt_internal/tabs-element-v2/reftests/styled-strip.html`
+- `wpt_internal/tabs-element-v2/reftests/styled-vertical.html`
 - `wpt_internal/tabs-element-v2/reftests/styled-bottom.html`
-- `wpt_internal/tabs-element-v2/parsing.html`
+- `wpt_internal/tabs-element-v2/examples.html`
 - `wpt_internal/tabs-element-v2/selection.html`
-- `wpt_internal/tabs-element-v2/idl.html`
-- `wpt_internal/tabs-element-v2/edge-cases.html`
+- `wpt_internal/tabs-element-v2/events.html`
+- `wpt_internal/tabs-element-v2/parsing.html`
+- `wpt_internal/tabs-element-v2/focus.html`
 - `wpt_internal/tabs-element-v2/keyboard.html`
+- `wpt_internal/tabs-element-v2/idl.html`
+- `wpt_internal/tabs-element-v2/revealing.html`
+- `wpt_internal/tabs-element-v2/edge-cases.html`
 - `wpt_internal/tabs-element-v2/rendering.html`
 - `wpt_internal/tabs-element-v2/accessibility.html`
-- `wpt_internal/tabs-element-v2/focus.html`
-- `wpt_internal/tabs-element-v2/pairing.html`
-- `wpt_internal/tabs-element-v2/examples.html`
-- `wpt_internal/tabs-element-v2/revealing.html`
-- `wpt_internal/tabs-element-v2/events.html`
 
 </details>
 

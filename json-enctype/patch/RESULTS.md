@@ -1223,11 +1223,42 @@ Ran 2026-12-29 18:02 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Performance
 
-**Pending**
+**Passed**: blink_perf.dom 1.1% overall (slowest story deep_tree_clonenode_html_1 24.9%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
-This check is still running, or hasn't run yet for this version of the patch.
+Ran 2026-12-31 17:28 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 44.2 minutes.
+
+21 stories: 20 passed, 1 slower.
+
+### Didn't pass or didn't run
+
+- `blink_perf.dom/deep_tree_clonenode_html_1 (deep-tree-clonenode)`: **slower** (24.9%). More than 10% slower with the feature on.
+
+<details markdown="1"><summary>20 passed</summary>
+
+- `blink_perf.dom/child_list_mutation_with_unrelated_observer_connected_html_1 (child-list-mutation-with-unrelated-observer-connected)` (0.2%)
+- `blink_perf.dom/child_list_mutation_with_unrelated_observer_html_1 (child-list-mutation-with-unrelated-observer)` (0.1%)
+- `blink_perf.dom/clone_node_containing_form_elements_inserted_into_collection_html_1 (clone-node-containing-form-elements-inserted-into-collection)` (-0.3%)
+- `blink_perf.dom/customizable_select_single_add_html_1 (customizable-select-single-add)` (-0.3%)
+- `blink_perf.dom/customizable_select_single_remove_html_1 (customizable-select-single-remove)` (-0.1%)
+- `blink_perf.dom/custom_element_default_style_html_1 (custom-element-default-style)` (-1.2%)
+- `blink_perf.dom/custom_element_default_style_with_shadow_html_1 (custom-element-default-style-with-shadow)` (-0.5%)
+- `blink_perf.dom/insert_text_with_dir_auto_html_1 (insert-text-with-dir-auto)` (0.3%)
+- `blink_perf.dom/long_sibling_list_html_1 (long-sibling-list)` (-0.1%)
+- `blink_perf.dom/modify_element_classname_html_1 (modify-element-classname)` (0.6%)
+- `blink_perf.dom/modify_element_id_html_1 (modify-element-id)` (-0.8%)
+- `blink_perf.dom/modify_element_title_html_1 (modify-element-title)` (1.8%)
+- `blink_perf.dom/range_get_client_rects_deep_tree_html_1 (range-get-client-rects-deep-tree)` (-0.7%)
+- `blink_perf.dom/range_select_node_html_1 (range-select-node)` (0.2%)
+- `blink_perf.dom/remove_text_nodes_under_subtree_observer_html_1 (remove-text-nodes-under-subtree-observer)` (-1.5%)
+- `blink_perf.dom/replace_text_with_dir_auto_html_1 (replace-text-with-dir-auto)` (1%)
+- `blink_perf.dom/select_multiple_add_html_1 (select-multiple-add)` (0.2%)
+- `blink_perf.dom/select_open_picker_html_1 (select-open-picker)` (0.8%)
+- `blink_perf.dom/select_single_add_html_1 (select-single-add)` (0.3%)
+- `blink_perf.dom/select_single_remove_html_1 (select-single-remove)` (0.4%)
+
+</details>
 
 ## Security review
 

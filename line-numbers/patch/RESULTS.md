@@ -123,7 +123,7 @@ Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-Ran 2026-12-31 23:05 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 6.5 minutes.
+Ran 2026-12-31 23:05 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), on Linux, in 6.5 minutes.
 
 2523 tests: 2196 passed, 83 skipped, 15 unexpected pass, 160 expected failures, 68 known failures, 1 less steady.
 
@@ -3933,7 +3933,7 @@ Ran 2026-12-31 23:05 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-31 23:05 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 2.4 minutes.
+Ran 2026-12-31 23:05 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), on Linux, in 2.4 minutes.
 
 2472 tests: 2148 passed, 80 skipped, 15 unexpected pass, 160 expected failures, 68 known failures, 1 flaky in Chromium.
 
@@ -7689,7 +7689,7 @@ Ran 2026-12-31 23:05 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Pending**
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy. A story that gives a number only with the feature off fails its suite.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

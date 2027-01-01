@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/format-attribute`.
 
-Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 35 tests: 33 passed, 2 skipped.
 
@@ -35,23 +35,23 @@ Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `format-attribute/tests/relative.html` (13/13 subtests)
 - `format-attribute/tests/rendering.html` (31/31 subtests)
 - `format-attribute/tests/reftests/formatted-text.html` (1/1 subtests)
-- `wpt_internal/format-attribute/locale-pragma.html`
-- `wpt_internal/format-attribute/reftests/formatted-text.html`
-- `wpt_internal/format-attribute/edge-cases.html`
-- `wpt_internal/format-attribute/durations.html`
-- `wpt_internal/format-attribute/events.html`
-- `wpt_internal/format-attribute/convert.html`
-- `wpt_internal/format-attribute/relative-update.html`
-- `wpt_internal/format-attribute/find-in-page.tentative.html`
-- `wpt_internal/format-attribute/copy.https.html`
-- `wpt_internal/format-attribute/parsing.html`
-- `wpt_internal/format-attribute/rendering.html`
-- `wpt_internal/format-attribute/locale.html`
-- `wpt_internal/format-attribute/relative.html`
-- `wpt_internal/format-attribute/dates.html`
 - `wpt_internal/format-attribute/numbers.html`
+- `wpt_internal/format-attribute/relative.html`
+- `wpt_internal/format-attribute/reftests/formatted-text.html`
+- `wpt_internal/format-attribute/rendering.html`
+- `wpt_internal/format-attribute/durations.html`
 - `wpt_internal/format-attribute/idl.html`
+- `wpt_internal/format-attribute/edge-cases.html`
+- `wpt_internal/format-attribute/parsing.html`
+- `wpt_internal/format-attribute/events.html`
+- `wpt_internal/format-attribute/copy.https.html`
+- `wpt_internal/format-attribute/locale.html`
+- `wpt_internal/format-attribute/dates.html`
+- `wpt_internal/format-attribute/find-in-page.tentative.html`
+- `wpt_internal/format-attribute/convert.html`
+- `wpt_internal/format-attribute/locale-pragma.html`
 - `wpt_internal/format-attribute/accessibility.html`
+- `wpt_internal/format-attribute/relative-update.html`
 
 </details>
 

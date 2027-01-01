@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/builtin-commands`.
 
-Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 23 tests: 21 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/builtin-commands/manual/share-print-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/builtin-commands/manual/accessibility-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/builtin-commands/manual/share-print-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>21 passed</summary>
 
@@ -29,17 +29,17 @@ Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `builtin-commands/tests/print.html` (10/10 subtests)
 - `builtin-commands/tests/share.optional.https.html` (14/14 subtests)
 - `builtin-commands/tests/steps.html` (32/32 subtests)
-- `wpt_internal/builtin-commands/edge-cases.https.html`
-- `wpt_internal/builtin-commands/details.html`
-- `wpt_internal/builtin-commands/media.html`
-- `wpt_internal/builtin-commands/share.optional.https.html`
-- `wpt_internal/builtin-commands/steps.html`
 - `wpt_internal/builtin-commands/pickers.html`
 - `wpt_internal/builtin-commands/events.html`
+- `wpt_internal/builtin-commands/share.optional.https.html`
 - `wpt_internal/builtin-commands/idl.html`
-- `wpt_internal/builtin-commands/fullscreen.html`
-- `wpt_internal/builtin-commands/print.html`
+- `wpt_internal/builtin-commands/edge-cases.https.html`
 - `wpt_internal/builtin-commands/copy.https.html`
+- `wpt_internal/builtin-commands/steps.html`
+- `wpt_internal/builtin-commands/media.html`
+- `wpt_internal/builtin-commands/print.html`
+- `wpt_internal/builtin-commands/details.html`
+- `wpt_internal/builtin-commands/fullscreen.html`
 
 </details>
 
@@ -787,7 +787,7 @@ Ran 2026-12-30 05:56 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.dom -0% overall (slowest story long_sibling_list_html_1 0.9%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 Ran 2026-12-31 06:10 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 44.1 minutes.
 

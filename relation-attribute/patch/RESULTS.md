@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/relation-attribute`.
 
-Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 28 tests: 27 passed, 1 skipped.
 
@@ -31,20 +31,20 @@ Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `relation-attribute/tests/user-input.html` (5/5 subtests)
 - `relation-attribute/tests/reftests/nested-and-mirrored.html` (1/1 subtests)
 - `relation-attribute/tests/reftests/parent-states.html` (1/1 subtests)
-- `wpt_internal/relation-attribute/groups.html`
-- `wpt_internal/relation-attribute/updates.html`
-- `wpt_internal/relation-attribute/edge-cases.html`
-- `wpt_internal/relation-attribute/reftests/nested-and-mirrored.html`
-- `wpt_internal/relation-attribute/reftests/parent-states.html`
-- `wpt_internal/relation-attribute/user-input.html`
-- `wpt_internal/relation-attribute/activation.html`
-- `wpt_internal/relation-attribute/idl.html`
-- `wpt_internal/relation-attribute/nesting.html`
 - `wpt_internal/relation-attribute/parent.html`
-- `wpt_internal/relation-attribute/in-step.html`
-- `wpt_internal/relation-attribute/forms.html`
-- `wpt_internal/relation-attribute/mirror.html`
 - `wpt_internal/relation-attribute/propagation.html`
+- `wpt_internal/relation-attribute/groups.html`
+- `wpt_internal/relation-attribute/reftests/parent-states.html`
+- `wpt_internal/relation-attribute/reftests/nested-and-mirrored.html`
+- `wpt_internal/relation-attribute/idl.html`
+- `wpt_internal/relation-attribute/in-step.html`
+- `wpt_internal/relation-attribute/updates.html`
+- `wpt_internal/relation-attribute/forms.html`
+- `wpt_internal/relation-attribute/nesting.html`
+- `wpt_internal/relation-attribute/user-input.html`
+- `wpt_internal/relation-attribute/edge-cases.html`
+- `wpt_internal/relation-attribute/mirror.html`
+- `wpt_internal/relation-attribute/activation.html`
 
 </details>
 
@@ -715,7 +715,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.dom 0.3% overall (slowest story deep_tree_clonenode_html_1 5.3%); blink_perf.parser -0.1% overall (slowest story in_button_scope_deeply_nested_html_1 6.8%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 81.4 minutes.
 

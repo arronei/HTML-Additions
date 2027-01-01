@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/iframe-poster`.
 
-Ran 2026-12-31 02:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 54 tests: 51 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
 - `wpt_internal/iframe-poster/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/iframe-poster/manual/network-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/iframe-poster/manual/facade-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/iframe-poster/manual/network-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>51 passed</summary>
 
@@ -45,32 +45,32 @@ Ran 2026-12-31 02:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `iframe-poster/tests/reftests/poster-broken.html` (1/1 subtests)
 - `iframe-poster/tests/reftests/poster-contain.html` (1/1 subtests)
 - `iframe-poster/tests/reftests/poster-cover.html` (1/1 subtests)
-- `wpt_internal/iframe-poster/target-activation.html`
-- `wpt_internal/iframe-poster/accessibility.html`
-- `wpt_internal/iframe-poster/script.html`
-- `wpt_internal/iframe-poster/reftests/caption-color.html`
 - `wpt_internal/iframe-poster/reftests/button.html`
-- `wpt_internal/iframe-poster/reftests/poster-contain.html`
-- `wpt_internal/iframe-poster/reftests/caption.html`
-- `wpt_internal/iframe-poster/reftests/button-style.html`
-- `wpt_internal/iframe-poster/reftests/embed-object.html`
 - `wpt_internal/iframe-poster/reftests/poster-cover.html`
+- `wpt_internal/iframe-poster/reftests/embed-object.html`
 - `wpt_internal/iframe-poster/reftests/poster-broken.html`
 - `wpt_internal/iframe-poster/reftests/caption-font.html`
+- `wpt_internal/iframe-poster/reftests/button-style.html`
 - `wpt_internal/iframe-poster/reftests/no-poster.html`
+- `wpt_internal/iframe-poster/reftests/poster-contain.html`
+- `wpt_internal/iframe-poster/reftests/caption-color.html`
+- `wpt_internal/iframe-poster/reftests/caption.html`
+- `wpt_internal/iframe-poster/target-activation.html`
 - `wpt_internal/iframe-poster/activation-expiry.https.html`
 - `wpt_internal/iframe-poster/activation.html`
-- `wpt_internal/iframe-poster/idl.html`
-- `wpt_internal/iframe-poster/requests.https.html`
-- `wpt_internal/iframe-poster/origin.html`
-- `wpt_internal/iframe-poster/focus.html`
-- `wpt_internal/iframe-poster/edge-cases.html`
-- `wpt_internal/iframe-poster/embed-object.html`
-- `wpt_internal/iframe-poster/target.html`
-- `wpt_internal/iframe-poster/embed-object-activation.html`
-- `wpt_internal/iframe-poster/activation-features.html`
 - `wpt_internal/iframe-poster/rendering.html`
+- `wpt_internal/iframe-poster/edge-cases.html`
+- `wpt_internal/iframe-poster/accessibility.html`
+- `wpt_internal/iframe-poster/script.html`
 - `wpt_internal/iframe-poster/waiting.html`
+- `wpt_internal/iframe-poster/origin.html`
+- `wpt_internal/iframe-poster/target.html`
+- `wpt_internal/iframe-poster/requests.https.html`
+- `wpt_internal/iframe-poster/idl.html`
+- `wpt_internal/iframe-poster/activation-features.html`
+- `wpt_internal/iframe-poster/embed-object.html`
+- `wpt_internal/iframe-poster/embed-object-activation.html`
+- `wpt_internal/iframe-poster/focus.html`
 
 </details>
 

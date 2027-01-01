@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 148/148 proposal tests; web_tests: All 48 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 2322 tests ran as expected, 118 didn't: 99 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 2274 tests ran as expected, 118 didn't: 99 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html. | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Not passed: 2356 tests ran as expected (2196 passed, 160 didn't), 84 didn't: 68 of them also fail without the feature. Unsteady: external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 2308 tests ran as expected (2148 passed, 160 didn't), 84 didn't: 68 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

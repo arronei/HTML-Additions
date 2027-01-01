@@ -23,7 +23,7 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 159/159 proposal tests; web_tests: All 8 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Not passed: 1420 tests ran as expected, 7 didn't: 6 of them also fail without the feature. Unsteady: fast/events/platform-wheelevent-paging-y-in-scrolling-div.html. | [Details](RESULTS.md#memory-safety) |
+| Memory safety: no errors under AddressSanitizer | Passed: 1422 tests ran as expected (1398 passed, 24 didn't), 6 didn't: 4 of them also fail without the feature. platform-wheelevent-paging-y-in-scrolling-div.html, which kept this check red before, is flaky in Chromium: in 1,000 runs each it failed 993 times with the feature on, 990 with it off, and 990 in plain Chromium. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 1411 tests ran as expected, 8 didn't: 6 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |

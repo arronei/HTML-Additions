@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/pending-forms`.
 
-Ran 2026-12-31 03:13 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 06:03 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 40 tests: 37 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
 - `wpt_internal/pending-forms/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/pending-forms/manual/message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/pending-forms/manual/over-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/pending-forms/manual/message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>37 passed</summary>
 
@@ -38,25 +38,25 @@ Ran 2026-12-31 03:13 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `pending-forms/tests/time-limit-start.html` (6/6 subtests)
 - `pending-forms/tests/time-limit.html` (40/40 subtests)
 - `pending-forms/tests/wait-until.html` (9/9 subtests)
-- `wpt_internal/pending-forms/real-navigations.https.html`
 - `wpt_internal/pending-forms/navigation-over.https.html`
-- `wpt_internal/pending-forms/edge-cases.html`
-- `wpt_internal/pending-forms/idl.html`
-- `wpt_internal/pending-forms/refused.https.html`
-- `wpt_internal/pending-forms/blocking.html`
-- `wpt_internal/pending-forms/selector.html`
-- `wpt_internal/pending-forms/replaced.https.html`
-- `wpt_internal/pending-forms/fully-active.html`
-- `wpt_internal/pending-forms/algorithm.html`
-- `wpt_internal/pending-forms/message.html`
-- `wpt_internal/pending-forms/singlesubmit.html`
 - `wpt_internal/pending-forms/wait-until.html`
-- `wpt_internal/pending-forms/intercept.html`
-- `wpt_internal/pending-forms/targets-tab.https.html`
-- `wpt_internal/pending-forms/submitting.html`
-- `wpt_internal/pending-forms/time-limit.html`
-- `wpt_internal/pending-forms/time-limit-start.html`
+- `wpt_internal/pending-forms/replaced.https.html`
 - `wpt_internal/pending-forms/targets.https.html`
+- `wpt_internal/pending-forms/singlesubmit.html`
+- `wpt_internal/pending-forms/blocking.html`
+- `wpt_internal/pending-forms/edge-cases.html`
+- `wpt_internal/pending-forms/refused.https.html`
+- `wpt_internal/pending-forms/fully-active.html`
+- `wpt_internal/pending-forms/selector.html`
+- `wpt_internal/pending-forms/time-limit.html`
+- `wpt_internal/pending-forms/real-navigations.https.html`
+- `wpt_internal/pending-forms/idl.html`
+- `wpt_internal/pending-forms/intercept.html`
+- `wpt_internal/pending-forms/submitting.html`
+- `wpt_internal/pending-forms/message.html`
+- `wpt_internal/pending-forms/algorithm.html`
+- `wpt_internal/pending-forms/targets-tab.https.html`
+- `wpt_internal/pending-forms/time-limit-start.html`
 
 </details>
 
@@ -1040,7 +1040,7 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Pending**
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

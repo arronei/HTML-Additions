@@ -65,7 +65,7 @@ network() {
 # Its output, for the log: without colors, and with no links or ids, which could open the connection. Its screen is drawn
 # again about once a second, so one sed cleans every line, and a line that was logged less than an hour ago is left out.
 clean() {
-  local line
+  local line at
   local -A logged=()
   LC_ALL=C sed -u -E \
     -e 's/\r/ /g' -e 's/\x1b\][^\x07\x1b]*(\x07|\x1b\\)?//g' -e 's/\x1b\[[0-9;?]*[@-~]//g' -e 's/[[:cntrl:]]//g' \
@@ -73,7 +73,8 @@ clean() {
   while IFS= read -r line || [ -n "$line" ]; do
     line=${line:0:300}
     [[ $line =~ [[:alnum:]] ]] || continue
-    [ -n "${logged[$line]:-}" ] && ((SECONDS - logged[$line] < 3600)) && continue
+    at=${logged[$line]:-}   # never the line itself inside (( )): an older bash could run what stands in it
+    [ -n "$at" ] && [ $((SECONDS - at)) -lt 3600 ] && continue
     [ "${#logged[@]}" -lt 200 ] || logged=()
     logged[$line]=$((SECONDS + 1)); say "  | $line"
   done

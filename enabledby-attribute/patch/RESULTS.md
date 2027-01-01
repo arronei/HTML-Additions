@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/enabledby-attribute`.
 
-Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 23 tests: 21 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/enabledby-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/enabledby-attribute/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/enabledby-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>21 passed</summary>
 
@@ -29,17 +29,17 @@ Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `enabledby-attribute/tests/rendering.html` (9/9 subtests)
 - `enabledby-attribute/tests/trees.html` (8/8 subtests)
 - `enabledby-attribute/tests/user-input.html` (6/6 subtests)
-- `wpt_internal/enabledby-attribute/edge-cases.html`
-- `wpt_internal/enabledby-attribute/forms.html`
-- `wpt_internal/enabledby-attribute/live-updates.html`
-- `wpt_internal/enabledby-attribute/idl.html`
-- `wpt_internal/enabledby-attribute/events.html`
-- `wpt_internal/enabledby-attribute/conditions.html`
-- `wpt_internal/enabledby-attribute/accessibility.html`
 - `wpt_internal/enabledby-attribute/user-input.html`
+- `wpt_internal/enabledby-attribute/events.html`
+- `wpt_internal/enabledby-attribute/live-updates.html`
+- `wpt_internal/enabledby-attribute/edge-cases.html`
+- `wpt_internal/enabledby-attribute/accessibility.html`
 - `wpt_internal/enabledby-attribute/trees.html`
-- `wpt_internal/enabledby-attribute/focus.html`
+- `wpt_internal/enabledby-attribute/idl.html`
 - `wpt_internal/enabledby-attribute/rendering.html`
+- `wpt_internal/enabledby-attribute/conditions.html`
+- `wpt_internal/enabledby-attribute/focus.html`
+- `wpt_internal/enabledby-attribute/forms.html`
 
 </details>
 

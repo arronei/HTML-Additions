@@ -4,22 +4,39 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Passed**: 1,927/1,927 proposal tests on Chromium 82d80ef58c, in a one-off build with other patches, with only this feature on. drag.html ran with a longer time limit. web_tests: All 40 tests ran as expected.
+**Not passed**: 1923/1927 proposal tests; web_tests: All 40 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/richtext-attribute`.
 
-Ran 2026-12-31 13:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2027-01-01 10:13 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), on Linux, in 8.1 minutes.
 
-77 tests: 77 passed.
+81 tests: 76 passed, 4 skipped, 1 failed.
 
-<details markdown="1"><summary>77 passed</summary>
+### Didn't pass or didn't run
+
+- `richtext-attribute/tests/drag.html`: **failed** (9/13 subtests). Subtests failed in Chrome with only this feature on.
+  <details><summary>Log excerpt</summary>
+
+  <pre>harness TIMEOUT: null
+  TIMEOUT  canceling insertFromDrop
+  Test timed out
+  NOTRUN  dropping in a readonly field
+  NOTRUN  html: dropping hostile markup
+  NOTRUN  markdown: dropping hostile markup</pre>
+
+  </details>
+- `wpt_internal/richtext-attribute/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/richtext-attribute/manual/paste-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/richtext-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/richtext-attribute/manual/links-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+
+<details markdown="1"><summary>76 passed</summary>
 
 - `richtext-attribute/tests/accessibility.html` (4/4 subtests)
 - `richtext-attribute/tests/allow.html` (27/27 subtests)
 - `richtext-attribute/tests/clipboard.https.html` (37/37 subtests)
 - `richtext-attribute/tests/csp.html` (5/5 subtests)
 - `richtext-attribute/tests/deletion.html` (88/88 subtests)
-- `richtext-attribute/tests/drag.html` (13/13 subtests)
 - `richtext-attribute/tests/editing.html` (19/19 subtests)
 - `richtext-attribute/tests/exec-command.html` (45/45 subtests)
 - `richtext-attribute/tests/form-attributes.html` (14/14 subtests)
@@ -51,46 +68,46 @@ Ran 2026-12-31 13:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `richtext-attribute/tests/typing-markdown.html` (88/88 subtests)
 - `richtext-attribute/tests/undo.html` (19/19 subtests)
 - `richtext-attribute/tests/value.html` (74/74 subtests)
-- `wpt_internal/richtext-attribute/accessibility.html`
-- `wpt_internal/richtext-attribute/allow.html`
-- `wpt_internal/richtext-attribute/browser-only.html`
-- `wpt_internal/richtext-attribute/clipboard.https.html`
-- `wpt_internal/richtext-attribute/csp.html`
-- `wpt_internal/richtext-attribute/deletion.html`
-- `wpt_internal/richtext-attribute/draft.html`
-- `wpt_internal/richtext-attribute/drag.html`
-- `wpt_internal/richtext-attribute/edge-cases.html`
-- `wpt_internal/richtext-attribute/editing.html`
-- `wpt_internal/richtext-attribute/exec-command.html`
-- `wpt_internal/richtext-attribute/form-attributes.html`
-- `wpt_internal/richtext-attribute/form-control.html`
-- `wpt_internal/richtext-attribute/format-changes.html`
 - `wpt_internal/richtext-attribute/format.html`
-- `wpt_internal/richtext-attribute/formats.html`
-- `wpt_internal/richtext-attribute/idl.html`
-- `wpt_internal/richtext-attribute/keyboard.html`
-- `wpt_internal/richtext-attribute/length.html`
-- `wpt_internal/richtext-attribute/links.html`
 - `wpt_internal/richtext-attribute/locked-blocks.html`
-- `wpt_internal/richtext-attribute/locked-editing.html`
-- `wpt_internal/richtext-attribute/locked.html`
-- `wpt_internal/richtext-attribute/loss.html`
-- `wpt_internal/richtext-attribute/markdown-reading.html`
-- `wpt_internal/richtext-attribute/markdown-writing.html`
+- `wpt_internal/richtext-attribute/links.html`
 - `wpt_internal/richtext-attribute/rendering.html`
-- `wpt_internal/richtext-attribute/sanitize-attacks.html`
-- `wpt_internal/richtext-attribute/sanitize-elements.html`
-- `wpt_internal/richtext-attribute/sanitize-urls.html`
-- `wpt_internal/richtext-attribute/sanitize.html`
-- `wpt_internal/richtext-attribute/selection.html`
-- `wpt_internal/richtext-attribute/state.html`
+- `wpt_internal/richtext-attribute/markdown-writing.html`
 - `wpt_internal/richtext-attribute/structure.html`
+- `wpt_internal/richtext-attribute/undo.html`
+- `wpt_internal/richtext-attribute/state.html`
+- `wpt_internal/richtext-attribute/sanitize-elements.html`
+- `wpt_internal/richtext-attribute/idl.html`
+- `wpt_internal/richtext-attribute/loss.html`
+- `wpt_internal/richtext-attribute/selection.html`
+- `wpt_internal/richtext-attribute/format-changes.html`
+- `wpt_internal/richtext-attribute/allow.html`
+- `wpt_internal/richtext-attribute/sanitize-urls.html`
+- `wpt_internal/richtext-attribute/typing-markdown.html`
+- `wpt_internal/richtext-attribute/locked-editing.html`
+- `wpt_internal/richtext-attribute/editing.html`
 - `wpt_internal/richtext-attribute/style-formats.html`
 - `wpt_internal/richtext-attribute/typing-after-deletion.html`
+- `wpt_internal/richtext-attribute/clipboard.https.html`
+- `wpt_internal/richtext-attribute/csp.html`
+- `wpt_internal/richtext-attribute/browser-only.html`
+- `wpt_internal/richtext-attribute/draft.html`
 - `wpt_internal/richtext-attribute/typing-beside-blocks.html`
-- `wpt_internal/richtext-attribute/typing-markdown.html`
-- `wpt_internal/richtext-attribute/undo.html`
+- `wpt_internal/richtext-attribute/formats.html`
+- `wpt_internal/richtext-attribute/sanitize.html`
+- `wpt_internal/richtext-attribute/sanitize-attacks.html`
+- `wpt_internal/richtext-attribute/markdown-reading.html`
+- `wpt_internal/richtext-attribute/form-attributes.html`
+- `wpt_internal/richtext-attribute/deletion.html`
+- `wpt_internal/richtext-attribute/keyboard.html`
 - `wpt_internal/richtext-attribute/value.html`
+- `wpt_internal/richtext-attribute/edge-cases.html`
+- `wpt_internal/richtext-attribute/form-control.html`
+- `wpt_internal/richtext-attribute/locked.html`
+- `wpt_internal/richtext-attribute/drag.html`
+- `wpt_internal/richtext-attribute/exec-command.html`
+- `wpt_internal/richtext-attribute/length.html`
+- `wpt_internal/richtext-attribute/accessibility.html`
 
 </details>
 
@@ -115,23 +132,83 @@ Ran 2026-12-31 18:35 UTC on Chromium [`dc3b9634bb`](https://chromium.googlesourc
 
 ## Regressions
 
-**Passed**: 886 of 887 existing Chromium tests ran as expected. The other one timed out once in the full test run and once in 5 runs beside a compile, both with the feature on. Run alone, it passes 100 of 100 with the feature on and 100 of 100 with every proposal feature off.
+**Passed**: All 54 tests ran as expected.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-31 13:00 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e).
+Ran 2027-01-01 10:13 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), on Linux, in 0.4 minutes.
 
-1 test: 1 known failure.
+56 tests: 54 passed, 2 skipped.
 
 ### Didn't pass or didn't run
 
-- `fast/events/middleClickAutoscroll-click.html`: **known failure** (TIMEOUT). Seems sensitive to load: it timed out once in the full test run and once in 5 runs beside a compile, both with the feature on. Alone it passes 100 of 100 with the feature on and with every proposal feature off. Not compared 100 times under load yet. Unsteady in Chromium itself in a memory-check build: 185 of 300 runs failed there with every proposal feature off.
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-placeholder-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+
+<details markdown="1"><summary>54 passed</summary>
+
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-setcustomvalidity.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/wrapping-transformation.window.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/wrap-reflect-1a.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-minlength.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/multiline-placeholder-cr.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-selection-range-intersects-character-crash.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/text-area-disconnected-firefox-bug-1933919-crash.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/placeholder-white-space.tentative.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-maxlength.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/multiline-placeholder.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-type.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/multiline-placeholder-crlf.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-update-default-value-in-shadow-crash.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/change-to-empty-value.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-splittext-with-range-crash.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/value-defaultValue-textContent-xhtml.xhtml`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-text-overflow-ellipsis-scroll.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-splittext-with-range-simple-crash.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-newline-bidi.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-textLength.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-validity-clone.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/textarea-validity-valueMissing-inside-datalist.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/cloning-steps.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/wrap-reflect-1b.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/selection-after-whitespace-change.html`
+- `external/wpt/html/semantics/forms/the-textarea-element/value-defaultValue-textContent.html`
+- `external/wpt/html/semantics/forms/textfieldselection/select-event.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-start-end-extra.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-readonly-keyboard.tentative.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-not-application-textarea.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-preserved-after-text-password-type-change.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-set-value-after-focus.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-start-end.html`
+- `external/wpt/html/semantics/forms/textfieldselection/defaultSelection.html`
+- `external/wpt/html/semantics/forms/textfieldselection/setRangeText-repaint-textarea.html`
+- `external/wpt/html/semantics/forms/textfieldselection/textfieldselection-setRangeText.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-value-interactions.html`
+- `external/wpt/html/semantics/forms/textfieldselection/setSelectionRange.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-after-content-change.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection.html`
+- `external/wpt/html/semantics/forms/textfieldselection/textarea-selection-while-parsing.xhtml`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-not-application.html?week,month`
+- `external/wpt/html/semantics/forms/textfieldselection/textarea-setRangeText-utf16-code-unit-crash.html`
+- `external/wpt/html/semantics/forms/textfieldselection/setRangeText-repaint-input.html`
+- `external/wpt/html/semantics/forms/textfieldselection/selection-not-application.html?default`
+- `external/wpt/html/semantics/forms/textfieldselection/textfieldselection-setSelectionRange.html`
+- `external/wpt/html/dom/reflection-forms.html`
+- `external/wpt/dom/lists/DOMTokenList-value.html`
+- `external/wpt/dom/lists/DOMTokenList-Iterable.html`
+- `external/wpt/dom/lists/DOMTokenList-iteration.html`
+- `external/wpt/dom/lists/DOMTokenList-coverage-for-attributes.html`
+- `external/wpt/dom/lists/DOMTokenList-stringifier.html`
+
+</details>
 
 ## Performance
 
 **Pending**
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy. A story that gives a number only with the feature off fails its suite.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

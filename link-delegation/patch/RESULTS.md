@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/link-delegation`.
 
-Ran 2026-12-31 03:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 06:09 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 19 tests: 16 passed, 3 skipped.
 
@@ -28,14 +28,14 @@ Ran 2026-12-31 03:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `link-delegation/tests/idl.html` (12/12 subtests)
 - `link-delegation/tests/nesting.html` (10/10 subtests)
 - `link-delegation/tests/rendering.html` (11/11 subtests)
+- `wpt_internal/link-delegation/buttons.html`
+- `wpt_internal/link-delegation/idl.html`
+- `wpt_internal/link-delegation/accessibility.html`
+- `wpt_internal/link-delegation/events.html`
+- `wpt_internal/link-delegation/delegation.html`
 - `wpt_internal/link-delegation/nesting.html`
 - `wpt_internal/link-delegation/rendering.html`
-- `wpt_internal/link-delegation/delegation.html`
-- `wpt_internal/link-delegation/buttons.html`
 - `wpt_internal/link-delegation/delegates.html`
-- `wpt_internal/link-delegation/idl.html`
-- `wpt_internal/link-delegation/events.html`
-- `wpt_internal/link-delegation/accessibility.html`
 
 </details>
 

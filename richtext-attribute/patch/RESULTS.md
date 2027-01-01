@@ -4,39 +4,32 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 1923/1927 proposal tests; web_tests: All 40 tests ran as expected.
+**Passed**: 1927/1927 proposal tests; web_tests: All 40 tests ran as expected.
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/richtext-attribute`.
 
-Ran 2027-01-01 10:13 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), on Linux, in 8.1 minutes.
+Ran 2027-01-01 11:04 UTC on Chromium [`82d80ef58c`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e), on Linux, in 7.8 minutes.
 
-81 tests: 76 passed, 4 skipped, 1 failed.
+84 tests: 80 passed, 4 skipped.
 
 ### Didn't pass or didn't run
 
-- `richtext-attribute/tests/drag.html`: **failed** (9/13 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>harness TIMEOUT: null
-  TIMEOUT  canceling insertFromDrop
-  Test timed out
-  NOTRUN  dropping in a readonly field
-  NOTRUN  html: dropping hostile markup
-  NOTRUN  markdown: dropping hostile markup</pre>
-
-  </details>
 - `wpt_internal/richtext-attribute/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/richtext-attribute/manual/paste-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/richtext-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/richtext-attribute/manual/links-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>76 passed</summary>
+<details markdown="1"><summary>80 passed</summary>
 
 - `richtext-attribute/tests/accessibility.html` (4/4 subtests)
 - `richtext-attribute/tests/allow.html` (27/27 subtests)
 - `richtext-attribute/tests/clipboard.https.html` (37/37 subtests)
 - `richtext-attribute/tests/csp.html` (5/5 subtests)
 - `richtext-attribute/tests/deletion.html` (88/88 subtests)
+- `richtext-attribute/tests/drag.html` (6/6 subtests)
+- `richtext-attribute/tests/drop-hostile-html.html` (1/1 subtests)
+- `richtext-attribute/tests/drop-hostile-markdown.html` (1/1 subtests)
+- `richtext-attribute/tests/drop.html` (5/5 subtests)
 - `richtext-attribute/tests/editing.html` (19/19 subtests)
 - `richtext-attribute/tests/exec-command.html` (45/45 subtests)
 - `richtext-attribute/tests/form-attributes.html` (14/14 subtests)
@@ -68,46 +61,46 @@ Ran 2027-01-01 10:13 UTC on Chromium [`82d80ef58c`](https://chromium.googlesourc
 - `richtext-attribute/tests/typing-markdown.html` (88/88 subtests)
 - `richtext-attribute/tests/undo.html` (19/19 subtests)
 - `richtext-attribute/tests/value.html` (74/74 subtests)
-- `wpt_internal/richtext-attribute/format.html`
-- `wpt_internal/richtext-attribute/locked-blocks.html`
-- `wpt_internal/richtext-attribute/links.html`
-- `wpt_internal/richtext-attribute/rendering.html`
-- `wpt_internal/richtext-attribute/markdown-writing.html`
-- `wpt_internal/richtext-attribute/structure.html`
-- `wpt_internal/richtext-attribute/undo.html`
-- `wpt_internal/richtext-attribute/state.html`
-- `wpt_internal/richtext-attribute/sanitize-elements.html`
-- `wpt_internal/richtext-attribute/idl.html`
-- `wpt_internal/richtext-attribute/loss.html`
-- `wpt_internal/richtext-attribute/selection.html`
-- `wpt_internal/richtext-attribute/format-changes.html`
-- `wpt_internal/richtext-attribute/allow.html`
-- `wpt_internal/richtext-attribute/sanitize-urls.html`
-- `wpt_internal/richtext-attribute/typing-markdown.html`
-- `wpt_internal/richtext-attribute/locked-editing.html`
-- `wpt_internal/richtext-attribute/editing.html`
-- `wpt_internal/richtext-attribute/style-formats.html`
-- `wpt_internal/richtext-attribute/typing-after-deletion.html`
-- `wpt_internal/richtext-attribute/clipboard.https.html`
-- `wpt_internal/richtext-attribute/csp.html`
-- `wpt_internal/richtext-attribute/browser-only.html`
-- `wpt_internal/richtext-attribute/draft.html`
-- `wpt_internal/richtext-attribute/typing-beside-blocks.html`
-- `wpt_internal/richtext-attribute/formats.html`
 - `wpt_internal/richtext-attribute/sanitize.html`
-- `wpt_internal/richtext-attribute/sanitize-attacks.html`
-- `wpt_internal/richtext-attribute/markdown-reading.html`
+- `wpt_internal/richtext-attribute/format-changes.html`
 - `wpt_internal/richtext-attribute/form-attributes.html`
-- `wpt_internal/richtext-attribute/deletion.html`
+- `wpt_internal/richtext-attribute/formats.html`
+- `wpt_internal/richtext-attribute/clipboard.https.html`
+- `wpt_internal/richtext-attribute/idl.html`
+- `wpt_internal/richtext-attribute/draft.html`
+- `wpt_internal/richtext-attribute/accessibility.html`
+- `wpt_internal/richtext-attribute/markdown-writing.html`
+- `wpt_internal/richtext-attribute/undo.html`
+- `wpt_internal/richtext-attribute/format.html`
+- `wpt_internal/richtext-attribute/sanitize-urls.html`
+- `wpt_internal/richtext-attribute/typing-after-deletion.html`
+- `wpt_internal/richtext-attribute/csp.html`
+- `wpt_internal/richtext-attribute/rendering.html`
+- `wpt_internal/richtext-attribute/locked-blocks.html`
+- `wpt_internal/richtext-attribute/allow.html`
 - `wpt_internal/richtext-attribute/keyboard.html`
 - `wpt_internal/richtext-attribute/value.html`
-- `wpt_internal/richtext-attribute/edge-cases.html`
-- `wpt_internal/richtext-attribute/form-control.html`
+- `wpt_internal/richtext-attribute/structure.html`
+- `wpt_internal/richtext-attribute/selection.html`
+- `wpt_internal/richtext-attribute/state.html`
+- `wpt_internal/richtext-attribute/style-formats.html`
+- `wpt_internal/richtext-attribute/links.html`
 - `wpt_internal/richtext-attribute/locked.html`
-- `wpt_internal/richtext-attribute/drag.html`
+- `wpt_internal/richtext-attribute/editing.html`
 - `wpt_internal/richtext-attribute/exec-command.html`
+- `wpt_internal/richtext-attribute/drag.html`
 - `wpt_internal/richtext-attribute/length.html`
-- `wpt_internal/richtext-attribute/accessibility.html`
+- `wpt_internal/richtext-attribute/sanitize-attacks.html`
+- `wpt_internal/richtext-attribute/typing-markdown.html`
+- `wpt_internal/richtext-attribute/edge-cases.html`
+- `wpt_internal/richtext-attribute/markdown-reading.html`
+- `wpt_internal/richtext-attribute/deletion.html`
+- `wpt_internal/richtext-attribute/browser-only.html`
+- `wpt_internal/richtext-attribute/typing-beside-blocks.html`
+- `wpt_internal/richtext-attribute/loss.html`
+- `wpt_internal/richtext-attribute/form-control.html`
+- `wpt_internal/richtext-attribute/sanitize-elements.html`
+- `wpt_internal/richtext-attribute/locked-editing.html`
 
 </details>
 

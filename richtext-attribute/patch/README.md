@@ -10,7 +10,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=richtext-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
 | Chromium revision | [`82d80ef58c5649e3c0adce480df0e1e476d55c7e`](https://chromium.googlesource.com/chromium/src/+/82d80ef58c5649e3c0adce480df0e1e476d55c7e) |
-| Status | **Built; passed 1923 of 1927 tests.** See the Checks table and the results page. |
+| Status | Verified 2027-01-01: it applied, built, and passed 1927 of 1927 tests |
 | Runtime flag | `RichTextAttribute` |
 
 ## Checks
@@ -22,7 +22,7 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Not passed: 1923/1927 proposal tests; web_tests: All 40 tests ran as expected. | [Details](RESULTS.md#works) |
+| Works: the proposal's tests and the patch's own tests pass | Passed: 1927/1927 proposal tests; web_tests: All 40 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Passed: All 927 tests ran as expected. No memory error and no leak. As the browser closed, two of Chromium's own tests logged a failed debug check in Chromium's font code (`last_resort_fallback`), which runs of other patches show too. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: All 54 tests ran as expected. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |

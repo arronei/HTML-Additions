@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/scrollsync-attribute`.
 
-Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 32 tests: 31 passed, 1 skipped.
 
@@ -33,22 +33,22 @@ Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `scrollsync-attribute/tests/viewport-joining.html` (1/1 subtests)
 - `scrollsync-attribute/tests/viewport-writing-mode.html` (1/1 subtests)
 - `scrollsync-attribute/tests/viewport.html` (5/5 subtests)
-- `wpt_internal/scrollsync-attribute/triggers.html`
-- `wpt_internal/scrollsync-attribute/mode.html`
-- `wpt_internal/scrollsync-attribute/viewport-writing-mode.html`
-- `wpt_internal/scrollsync-attribute/sync.html`
 - `wpt_internal/scrollsync-attribute/accessibility.html`
-- `wpt_internal/scrollsync-attribute/groups.html`
-- `wpt_internal/scrollsync-attribute/iframe.html`
-- `wpt_internal/scrollsync-attribute/viewport.html`
-- `wpt_internal/scrollsync-attribute/viewport-body.html`
-- `wpt_internal/scrollsync-attribute/axis.html`
-- `wpt_internal/scrollsync-attribute/joining.html`
-- `wpt_internal/scrollsync-attribute/example-minimap.html`
-- `wpt_internal/scrollsync-attribute/viewport-joining.html`
 - `wpt_internal/scrollsync-attribute/examples.html`
-- `wpt_internal/scrollsync-attribute/idl.html`
+- `wpt_internal/scrollsync-attribute/axis.html`
 - `wpt_internal/scrollsync-attribute/edge-cases.html`
+- `wpt_internal/scrollsync-attribute/iframe.html`
+- `wpt_internal/scrollsync-attribute/groups.html`
+- `wpt_internal/scrollsync-attribute/viewport.html`
+- `wpt_internal/scrollsync-attribute/sync.html`
+- `wpt_internal/scrollsync-attribute/viewport-joining.html`
+- `wpt_internal/scrollsync-attribute/idl.html`
+- `wpt_internal/scrollsync-attribute/viewport-writing-mode.html`
+- `wpt_internal/scrollsync-attribute/triggers.html`
+- `wpt_internal/scrollsync-attribute/example-minimap.html`
+- `wpt_internal/scrollsync-attribute/joining.html`
+- `wpt_internal/scrollsync-attribute/viewport-body.html`
+- `wpt_internal/scrollsync-attribute/mode.html`
 
 </details>
 
@@ -1087,7 +1087,7 @@ Ran 2026-12-30 18:37 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.layout 0% overall (slowest story latin_ebook_resize_html_1 4.4%); blink_perf.dom -0.2% overall (slowest story deep_tree_clonenode_html_1 0.6%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 Ran 2026-12-31 08:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 158.5 minutes.
 

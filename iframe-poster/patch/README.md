@@ -24,7 +24,7 @@ them cover yet.
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 213/213 proposal tests; web_tests: All 26 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Passed: 521 tests ran as expected (512 passed, 9 didn't), 45 didn't: 45 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Not passed: 494 tests ran as expected, 46 didn't: 45 of them also fail without the feature. New failures: external/wpt/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-reload-navigation-reload.html | [Details](RESULTS.md#regressions) |
+| No regressions in existing Chromium tests | Passed: 495 tests ran as expected (486 passed, 9 didn't), 45 didn't: 45 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 

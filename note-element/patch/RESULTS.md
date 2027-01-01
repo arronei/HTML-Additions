@@ -8,16 +8,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/note-element`.
 
-Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 29 tests: 25 passed, 4 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/note-element/manual/focus-ring-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/note-element/manual/copying-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/note-element/manual/print-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/note-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/note-element/manual/print-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/note-element/manual/copying-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/note-element/manual/focus-ring-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>25 passed</summary>
 
@@ -33,19 +33,19 @@ Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `note-element/tests/numbering.html` (47/47 subtests)
 - `note-element/tests/parsing.html` (7/7 subtests)
 - `note-element/tests/rendering.html` (37/37 subtests)
-- `wpt_internal/note-element/parsing.html`
-- `wpt_internal/note-element/copying.https.html`
-- `wpt_internal/note-element/numbering.html`
-- `wpt_internal/note-element/rendering.html`
-- `wpt_internal/note-element/interface.html`
-- `wpt_internal/note-element/edge-cases.html`
-- `wpt_internal/note-element/focus.html`
 - `wpt_internal/note-element/dom.html`
+- `wpt_internal/note-element/dynamic.html`
 - `wpt_internal/note-element/keyboard.html`
-- `wpt_internal/note-element/calls.html`
+- `wpt_internal/note-element/edge-cases.html`
 - `wpt_internal/note-element/accessibility.html`
 - `wpt_internal/note-element/nested.html`
-- `wpt_internal/note-element/dynamic.html`
+- `wpt_internal/note-element/copying.https.html`
+- `wpt_internal/note-element/calls.html`
+- `wpt_internal/note-element/interface.html`
+- `wpt_internal/note-element/numbering.html`
+- `wpt_internal/note-element/parsing.html`
+- `wpt_internal/note-element/focus.html`
+- `wpt_internal/note-element/rendering.html`
 
 </details>
 

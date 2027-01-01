@@ -8,16 +8,16 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/image-placeholder-attribute`.
 
-Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 52 tests: 47 passed, 5 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/image-placeholder-attribute/manual/reduced-motion-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/image-placeholder-attribute/manual/forced-colors-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/image-placeholder-attribute/manual/assistive-technology-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/image-placeholder-attribute/manual/indicators-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/reduced-motion-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/image-placeholder-attribute/manual/assistive-technology-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/image-placeholder-attribute/manual/fade-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>47 passed</summary>
@@ -45,30 +45,30 @@ Ran 2026-12-31 02:55 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `image-placeholder-attribute/tests/reftests/spinner-centered.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/spinner-painted.https.html` (1/1 subtests)
 - `image-placeholder-attribute/tests/reftests/spinner-pseudo-color.https.html` (1/1 subtests)
-- `wpt_internal/image-placeholder-attribute/fetching.html`
-- `wpt_internal/image-placeholder-attribute/idl.html`
-- `wpt_internal/image-placeholder-attribute/reftests/background-placeholder.https.html`
-- `wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html`
-- `wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `wpt_internal/image-placeholder-attribute/property.html`
+- `wpt_internal/image-placeholder-attribute/accessibility.html`
 - `wpt_internal/image-placeholder-attribute/reftests/above-content.https.html`
-- `wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box.html`
+- `wpt_internal/image-placeholder-attribute/reftests/gone-when-loaded-or-failed.html`
+- `wpt_internal/image-placeholder-attribute/reftests/spinner-pseudo-color.https.html`
 - `wpt_internal/image-placeholder-attribute/reftests/shimmer-painted.https.html`
-- `wpt_internal/image-placeholder-attribute/reftests/image-object-fit.html`
 - `wpt_internal/image-placeholder-attribute/reftests/image-not-loaded.https.html`
 - `wpt_internal/image-placeholder-attribute/reftests/spinner-painted.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/color-fills-content-box.html`
+- `wpt_internal/image-placeholder-attribute/reftests/background-placeholder.https.html`
+- `wpt_internal/image-placeholder-attribute/reftests/image-object-fit.html`
 - `wpt_internal/image-placeholder-attribute/reftests/spinner-centered.https.html`
-- `wpt_internal/image-placeholder-attribute/csp.html`
-- `wpt_internal/image-placeholder-attribute/loading-held.https.html`
+- `wpt_internal/image-placeholder-attribute/placeholder-shown.https.html`
+- `wpt_internal/image-placeholder-attribute/idl.html`
+- `wpt_internal/image-placeholder-attribute/security.html`
 - `wpt_internal/image-placeholder-attribute/pseudo-element.html`
 - `wpt_internal/image-placeholder-attribute/edge-cases.html`
-- `wpt_internal/image-placeholder-attribute/showing-held.https.html`
-- `wpt_internal/image-placeholder-attribute/property.html`
+- `wpt_internal/image-placeholder-attribute/fetching.html`
 - `wpt_internal/image-placeholder-attribute/loading-state.html`
-- `wpt_internal/image-placeholder-attribute/placeholder-shown.https.html`
-- `wpt_internal/image-placeholder-attribute/presentational-hint.html`
-- `wpt_internal/image-placeholder-attribute/security.html`
-- `wpt_internal/image-placeholder-attribute/accessibility.html`
+- `wpt_internal/image-placeholder-attribute/loading-held.https.html`
 - `wpt_internal/image-placeholder-attribute/fetching-held.https.html`
+- `wpt_internal/image-placeholder-attribute/showing-held.https.html`
+- `wpt_internal/image-placeholder-attribute/presentational-hint.html`
+- `wpt_internal/image-placeholder-attribute/csp.html`
 
 </details>
 

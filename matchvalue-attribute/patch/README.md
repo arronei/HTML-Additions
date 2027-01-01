@@ -182,7 +182,7 @@ There is also a patch for Firefox. It's updated by hand, not every day.
 | Check | Result |
 | --- | --- |
 | Works: the tests in the patch pass | Passed: 141/141: the proposal's tests, and more for trees outside a document. |
-| Memory safety: no errors under AddressSanitizer | Not run yet |
+| Memory safety: no errors under AddressSanitizer | Passed: The patch's 141 tests and Firefox's constraint validation, input element and form submission tests (264 files), with the preference on: nothing unexpected, no memory errors, and no leaks reported. The debug build's own count of leaked objects wasn't available. |
 | No regressions in existing Firefox tests | Passed: Firefox's own form tests, with the preference off: 4 tests fail, and the same 4 fail without the patch. The constraint validation tests, with it on: nothing unexpected. |
 | Performance | Not run yet |
 

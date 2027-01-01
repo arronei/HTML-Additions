@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
-Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 70 tests: 67 passed, 3 skipped.
 
@@ -53,40 +53,40 @@ Ran 2026-12-31 03:08 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `chart-element/tests/reftests/painting-lines.html` (1/1 subtests)
 - `chart-element/tests/reftests/painting-marks.html` (1/1 subtests)
 - `chart-element/tests/reftests/value-labels.html` (1/1 subtests)
-- `wpt_internal/chart-element/interface.html`
-- `wpt_internal/chart-element/reftests/implied-series.html`
-- `wpt_internal/chart-element/reftests/legend-pie-swatches.html`
-- `wpt_internal/chart-element/reftests/labels-color.html`
-- `wpt_internal/chart-element/reftests/painting-line-joins.html`
-- `wpt_internal/chart-element/reftests/painting-areas.html`
-- `wpt_internal/chart-element/reftests/value-labels.html`
 - `wpt_internal/chart-element/reftests/painting-lines.html`
-- `wpt_internal/chart-element/reftests/legend-names.html`
-- `wpt_internal/chart-element/reftests/ignored-content.html`
-- `wpt_internal/chart-element/reftests/category-labels.html`
-- `wpt_internal/chart-element/reftests/painting-marks.html`
-- `wpt_internal/chart-element/reftests/legend-pie.html`
-- `wpt_internal/chart-element/reftests/dynamic.html`
-- `wpt_internal/chart-element/reftests/ignored-attributes.html`
-- `wpt_internal/chart-element/reftests/fallback-styles.html`
 - `wpt_internal/chart-element/reftests/painting-gridlines.html`
 - `wpt_internal/chart-element/reftests/legend-order.html`
-- `wpt_internal/chart-element/reftests/legend-swatches.html`
 - `wpt_internal/chart-element/reftests/hidden.html`
-- `wpt_internal/chart-element/data-model.html`
-- `wpt_internal/chart-element/chart-areas.html`
-- `wpt_internal/chart-element/hit-testing.html`
-- `wpt_internal/chart-element/edge-cases.html`
-- `wpt_internal/chart-element/dynamic.html`
-- `wpt_internal/chart-element/pointer.html`
-- `wpt_internal/chart-element/accessibility.html`
-- `wpt_internal/chart-element/legend.html`
-- `wpt_internal/chart-element/point-text.html`
-- `wpt_internal/chart-element/layout.html`
-- `wpt_internal/chart-element/marks.html`
-- `wpt_internal/chart-element/ua-styles.html`
+- `wpt_internal/chart-element/reftests/dynamic.html`
+- `wpt_internal/chart-element/reftests/labels-color.html`
+- `wpt_internal/chart-element/reftests/painting-line-joins.html`
+- `wpt_internal/chart-element/reftests/fallback-styles.html`
+- `wpt_internal/chart-element/reftests/category-labels.html`
+- `wpt_internal/chart-element/reftests/legend-swatches.html`
+- `wpt_internal/chart-element/reftests/painting-marks.html`
+- `wpt_internal/chart-element/reftests/painting-areas.html`
+- `wpt_internal/chart-element/reftests/ignored-attributes.html`
+- `wpt_internal/chart-element/reftests/value-labels.html`
+- `wpt_internal/chart-element/reftests/ignored-content.html`
+- `wpt_internal/chart-element/reftests/legend-pie-swatches.html`
+- `wpt_internal/chart-element/reftests/legend-names.html`
+- `wpt_internal/chart-element/reftests/legend-pie.html`
+- `wpt_internal/chart-element/reftests/implied-series.html`
 - `wpt_internal/chart-element/hidden.html`
+- `wpt_internal/chart-element/ua-styles.html`
+- `wpt_internal/chart-element/hit-testing.html`
+- `wpt_internal/chart-element/interface.html`
+- `wpt_internal/chart-element/pointer.html`
+- `wpt_internal/chart-element/layout.html`
+- `wpt_internal/chart-element/dynamic.html`
+- `wpt_internal/chart-element/marks.html`
+- `wpt_internal/chart-element/accessibility.html`
+- `wpt_internal/chart-element/point-text.html`
+- `wpt_internal/chart-element/chart-areas.html`
+- `wpt_internal/chart-element/legend.html`
+- `wpt_internal/chart-element/data-model.html`
 - `wpt_internal/chart-element/keyboard.html`
+- `wpt_internal/chart-element/edge-cases.html`
 
 </details>
 

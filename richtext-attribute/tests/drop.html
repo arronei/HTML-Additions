@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="timeout" content="long">
+<title>richtext attribute: dropping</title>
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#clipboard">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#sanitizing">
+<link rel="help" href="https://arronei.github.io/HTML-Additions/richtext-attribute/spec/#lost-content">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/testdriver.js"></script>
+<script src="/resources/testdriver-actions.js"></script>
+<script src="/resources/testdriver-vendor.js"></script>
+<script src="resources/fixture.js"></script>
+<script src="resources/shell-input.js"></script>
+<style>
+  textarea { font: 30px/1.5 monospace; width: 400px; height: 150px; }
+  #source { width: 100px; height: 30px; background: silver; }
+</style>
+<body>
+<div id="source" draggable="true">drag me</div>
+<script src="resources/drag.js"></script>
+<script>
+  'use strict';
+
+  window.pwned = 0;
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abcd</p>');
+    const other = await field(t);
+    const seen = record(ta);
+    await drop(t, ta, 2, { 'text/html': '<div style="color: red">x<b onclick="pwned++">y</b><del>z</del></div>', 'text/plain': 'no' });
+    assert_equals(ta.value, '<p>abx<strong>y</strong><del>z</del>cd</p>', 'dropped content is sanitized (#clipboard)');
+    assert_equals(names(seen), 'beforeinput insertFromDrop, input insertFromDrop', 'with insertFromDrop, from Input Events (#editing)');
+    ta.focus();
+    await undo();
+    assert_equals(ta.value, '<p>abcd</p>', 'and a drop is an undo step (#undo)');
+    assert_equals(other.value, '', 'and no other field changed');
+  }, 'dropping formatted text');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abcd</p>', 0, 0, 'richtext="html" richtext-allow="bold"');
+    const seen = losses(ta);
+    await drop(t, ta, 2, { 'text/html': '<b>x</b><i>y</i><del>z</del>', 'text/plain': 'no' });
+    assert_equals(ta.value, '<p>ab<strong>x</strong>yzcd</p>', 'richtext-allow covers a drop (#restricting-formats)');
+    assert_array_equals(seen, ['drop'], 'and what it removes is lost content (#lost-content)');
+  }, 'dropping formats that aren\'t allowed');
+
+  promise_test(async (t) => {
+    window.pwned = 0;
+    const ta = await editing(t, '<p>abcd</p>');
+    const seen = losses(ta);
+    await drop(t, ta, 2, { 'text/html': '<b style="font-weight: normal">x<span style="font-weight: 700; background: url(resources/box.png?style-drop); width: expression(pwned++)">y</span><span style="font-style: italic">z</span></b>', 'text/plain': 'no' });
+    assert_equals(ta.value, '<p>abx<strong>y</strong><em>z</em>cd</p>', 'bold and italic come from the style attributes (#style-formats)');
+    assert_array_equals(seen, [], 'and losing the other styles is not lost content (#lost-content)');
+    assert_equals(window.pwned, 0, 'nothing ran (#security-privacy)');
+    assert_equals(performance.getEntriesByType('resource').filter((entry) => entry.name.includes('style-drop')).length, 0, 'and nothing was fetched (#style-formats)');
+  }, 'dropping bold and italic that are styles');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abcd</p>');
+    await drop(t, ta, 2, { 'text/plain': '<b>x</b>' });
+    assert_equals(ta.value, '<p>ab&lt;b&gt;x&lt;/b&gt;cd</p>', 'dropped plain text is text');
+  }, 'dropping plain text');
+
+  promise_test(async (t) => {
+    const ta = await editing(t, '<p>abcd</p>');
+    const seen = losses(ta);
+    await drop(t, ta, 2, { 'text/html': 'x<hr>y', 'text/plain': 'no' });
+    assert_true(ta.value.includes('<hr>'), `precondition: the drop: ${ta.value}`);
+    assert_array_equals(seen, [], 'nothing was lost (#lost-content)');
+    for (const piece of ['<img alt="a" src="resources/none.png">', '<video src="resources/none.mp4"></video>', '<audio src="resources/none.mp3"></audio>']) {
+      ta.value = '<p>abcd</p>';
+      seen.length = 0;
+      await drop(t, ta, 2, { 'text/html': `x${piece}`, 'text/plain': 'no' });
+      assert_equals(ta.value, '<p>abxcd</p>', `${piece} from elsewhere is removed (#clipboard)`);
+      assert_array_equals(seen, ['drop'], 'contentloss with the source "drop" (#lost-content)');
+    }
+  }, 'contentloss for a drop');
+</script>

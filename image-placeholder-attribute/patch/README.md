@@ -25,7 +25,7 @@ them cover yet.
 | Works: the proposal's tests and the patch's own tests pass | Passed: 171/171 proposal tests; web_tests: All 24 tests ran as expected. | [Details](RESULTS.md#works) |
 | Memory safety: no errors under AddressSanitizer | Passed: 385 tests ran as expected (379 passed, 6 didn't), 4 didn't: 3 of them also fail without the feature. invisible-image.html, which kept this check red before, passed here. In 300 repeats each it failed 274 times with the feature on, 286 with it off, and 261 in plain Chromium. | [Details](RESULTS.md#memory-safety) |
 | No regressions in existing Chromium tests | Passed: 361 tests ran as expected, 4 didn't: 3 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
-| Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
+| Performance: no more than 10% slower (coarse screen) | Passed: blink_perf.css -0.4% overall (slowest story LoadBootstrapBlog_html_1 12.7%); blink_perf.dom -0.3% overall (slowest story select_open_picker_html_1 1.9%). Medians of 3 rounds on a shared PC; fails above 10%. | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
 ## What the patch implements

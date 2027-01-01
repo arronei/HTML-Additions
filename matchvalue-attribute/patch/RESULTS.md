@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/matchvalue-attribute`.
 
-Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 17 tests: 15 passed, 2 skipped.
 
@@ -26,13 +26,13 @@ Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `matchvalue-attribute/tests/trees.html` (10/10 subtests)
 - `matchvalue-attribute/tests/validation-message.optional.html` (3/3 subtests)
 - `matchvalue-attribute/tests/validity.html` (52/52 subtests)
-- `wpt_internal/matchvalue-attribute/no-filling.html`
-- `wpt_internal/matchvalue-attribute/idl.html`
-- `wpt_internal/matchvalue-attribute/live-updates.html`
-- `wpt_internal/matchvalue-attribute/trees.html`
-- `wpt_internal/matchvalue-attribute/edge-cases.html`
 - `wpt_internal/matchvalue-attribute/validity.html`
 - `wpt_internal/matchvalue-attribute/form-submission.html`
+- `wpt_internal/matchvalue-attribute/no-filling.html`
+- `wpt_internal/matchvalue-attribute/live-updates.html`
+- `wpt_internal/matchvalue-attribute/idl.html`
+- `wpt_internal/matchvalue-attribute/edge-cases.html`
+- `wpt_internal/matchvalue-attribute/trees.html`
 - `wpt_internal/matchvalue-attribute/validation-message.optional.html`
 
 </details>
@@ -729,7 +729,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.dom -0.7% overall (slowest story clone_node_containing_form_elements_inserted_into_collection_html_1 1.6%); blink_perf.parser -0.2% overall (slowest story query_selector_all_id_deep_html_1 8.8%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 Ran 2026-12-16 22:36 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 82.4 minutes.
 

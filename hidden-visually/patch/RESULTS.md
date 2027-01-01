@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/hidden-visually`.
 
-Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 21 tests: 19 passed, 2 skipped.
 
@@ -28,16 +28,16 @@ Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `hidden-visually/tests/revealed.html` (11/11 subtests)
 - `hidden-visually/tests/text.html` (3/3 subtests)
 - `hidden-visually/tests/reftests/not-painted.html` (1/1 subtests)
-- `wpt_internal/hidden-visually/idl.html`
+- `wpt_internal/hidden-visually/text.html`
 - `wpt_internal/hidden-visually/focus.html`
 - `wpt_internal/hidden-visually/reftests/not-painted.html`
-- `wpt_internal/hidden-visually/find-in-page.tentative.html`
-- `wpt_internal/hidden-visually/copy.https.html`
-- `wpt_internal/hidden-visually/edge-cases.html`
-- `wpt_internal/hidden-visually/accessibility.html`
-- `wpt_internal/hidden-visually/text.html`
-- `wpt_internal/hidden-visually/revealed.html`
 - `wpt_internal/hidden-visually/rendering.html`
+- `wpt_internal/hidden-visually/accessibility.html`
+- `wpt_internal/hidden-visually/revealed.html`
+- `wpt_internal/hidden-visually/edge-cases.html`
+- `wpt_internal/hidden-visually/find-in-page.tentative.html`
+- `wpt_internal/hidden-visually/idl.html`
+- `wpt_internal/hidden-visually/copy.https.html`
 
 </details>
 
@@ -477,7 +477,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.css -0.3% overall (slowest story MixinInvalidationOneShadow_html_1 8.3%); blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 2%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 Ran 2026-12-16 09:02 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 128.8 minutes.
 

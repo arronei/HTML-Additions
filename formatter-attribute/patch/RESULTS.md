@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/formatter-attribute`.
 
-Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:36 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 14 tests: 11 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/formatter-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/formatter-attribute/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/formatter-attribute/manual/autofill-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/formatter-attribute/manual/console-warning-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/formatter-attribute/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>11 passed</summary>
 
@@ -25,12 +25,12 @@ Ran 2026-12-31 02:46 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `formatter-attribute/tests/idl.html` (30/30 subtests)
 - `formatter-attribute/tests/other-features.html` (9/9 subtests)
 - `formatter-attribute/tests/template-parsing.html` (131/131 subtests)
-- `wpt_internal/formatter-attribute/other-features.html`
-- `wpt_internal/formatter-attribute/edge-cases.html`
-- `wpt_internal/formatter-attribute/template-parsing.html`
-- `wpt_internal/formatter-attribute/form-submission.html`
 - `wpt_internal/formatter-attribute/form-submission.https.html`
+- `wpt_internal/formatter-attribute/form-submission.html`
+- `wpt_internal/formatter-attribute/template-parsing.html`
+- `wpt_internal/formatter-attribute/other-features.html`
 - `wpt_internal/formatter-attribute/idl.html`
+- `wpt_internal/formatter-attribute/edge-cases.html`
 
 </details>
 
@@ -1211,7 +1211,7 @@ Ran 2026-12-29 16:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.dom 0.1% overall (slowest story deep_tree_clonenode_html_1 6.8%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 Ran 2026-12-17 23:19 UTC on Chromium [`1e0e8cc03e`](https://chromium.googlesource.com/chromium/src/+/1e0e8cc03e61c0029281d3878fa1d25c2400d044), in 51.3 minutes.
 

@@ -8,7 +8,7 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/filterable-select`.
 
-Ran 2026-12-31 03:01 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:52 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 19 tests: 18 passed, 1 skipped.
 
@@ -27,15 +27,15 @@ Ran 2026-12-31 03:01 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `filterable-select/tests/message-and-clear.html` (7/7 subtests)
 - `filterable-select/tests/multiple.html` (3/3 subtests)
 - `filterable-select/tests/rendering.html` (4/4 subtests)
-- `wpt_internal/filterable-select/accessibility.html`
 - `wpt_internal/filterable-select/multiple.html`
-- `wpt_internal/filterable-select/classic.html`
-- `wpt_internal/filterable-select/message-and-clear.html`
 - `wpt_internal/filterable-select/filtering.html`
 - `wpt_internal/filterable-select/rendering.html`
+- `wpt_internal/filterable-select/keyboard.html`
+- `wpt_internal/filterable-select/message-and-clear.html`
+- `wpt_internal/filterable-select/accessibility.html`
 - `wpt_internal/filterable-select/events.html`
 - `wpt_internal/filterable-select/element.html`
-- `wpt_internal/filterable-select/keyboard.html`
+- `wpt_internal/filterable-select/classic.html`
 
 </details>
 
@@ -4311,7 +4311,7 @@ Ran 2026-12-30 15:28 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Pending**
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

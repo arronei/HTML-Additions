@@ -8,14 +8,14 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/line-numbers`.
 
-Ran 2026-12-31 02:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
 
 97 tests: 94 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/line-numbers/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/line-numbers/manual/numbers-and-marks-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/line-numbers/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/line-numbers/manual/links-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>94 passed</summary>
@@ -66,54 +66,54 @@ Ran 2026-12-31 02:43 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `line-numbers/tests/reftests/target-inline.html` (1/1 subtests)
 - `line-numbers/tests/reftests/target-kinds.html` (1/1 subtests)
 - `line-numbers/tests/reftests/target.html` (1/1 subtests)
-- `wpt_internal/line-numbers/reftests/numbers.html`
-- `wpt_internal/line-numbers/reftests/marks-border.html`
-- `wpt_internal/line-numbers/reftests/marks-dynamic.html`
+- `wpt_internal/line-numbers/css.html`
+- `wpt_internal/line-numbers/reftests/target-kinds.html`
+- `wpt_internal/line-numbers/reftests/marks-image.html`
+- `wpt_internal/line-numbers/reftests/target-history.html`
+- `wpt_internal/line-numbers/reftests/marks-text-style.html`
+- `wpt_internal/line-numbers/reftests/marks-tokens.html`
+- `wpt_internal/line-numbers/reftests/target-follows.html`
+- `wpt_internal/line-numbers/reftests/marks-inline.html`
+- `wpt_internal/line-numbers/reftests/marks-outline.html`
+- `wpt_internal/line-numbers/reftests/numbers-style.html`
+- `wpt_internal/line-numbers/reftests/target-inline.html`
 - `wpt_internal/line-numbers/reftests/target-cleared.html`
+- `wpt_internal/line-numbers/reftests/numbers-scroll.html`
+- `wpt_internal/line-numbers/reftests/marks-content-box.html`
+- `wpt_internal/line-numbers/reftests/marks.html`
+- `wpt_internal/line-numbers/reftests/marks-cascade.html`
+- `wpt_internal/line-numbers/reftests/marks-scroll.html`
+- `wpt_internal/line-numbers/reftests/marks-kinds.html`
+- `wpt_internal/line-numbers/reftests/numbers-rtl.html`
 - `wpt_internal/line-numbers/reftests/numbers-nested.html`
 - `wpt_internal/line-numbers/reftests/numbers-content.html`
-- `wpt_internal/line-numbers/reftests/marks-outline.html`
-- `wpt_internal/line-numbers/reftests/target-inline.html`
-- `wpt_internal/line-numbers/reftests/marks-scroll.html`
-- `wpt_internal/line-numbers/reftests/target.html`
-- `wpt_internal/line-numbers/reftests/target-kinds.html`
-- `wpt_internal/line-numbers/reftests/numbers-linestart.html`
 - `wpt_internal/line-numbers/reftests/numbers-vertical.html`
-- `wpt_internal/line-numbers/reftests/marks-inline.html`
-- `wpt_internal/line-numbers/reftests/numbers-scroll.html`
-- `wpt_internal/line-numbers/reftests/marks.html`
-- `wpt_internal/line-numbers/reftests/target-history.html`
-- `wpt_internal/line-numbers/reftests/numbers-style.html`
-- `wpt_internal/line-numbers/reftests/marks-tokens.html`
-- `wpt_internal/line-numbers/reftests/marks-content-box.html`
-- `wpt_internal/line-numbers/reftests/marks-text-style.html`
-- `wpt_internal/line-numbers/reftests/marks-opacity.html`
-- `wpt_internal/line-numbers/reftests/numbers-lines.html`
-- `wpt_internal/line-numbers/reftests/marks-once.html`
-- `wpt_internal/line-numbers/reftests/numbers-rtl.html`
-- `wpt_internal/line-numbers/reftests/marks-shadow.html`
-- `wpt_internal/line-numbers/reftests/numbers-baseline.html`
-- `wpt_internal/line-numbers/reftests/marks-image.html`
+- `wpt_internal/line-numbers/reftests/marks-dynamic.html`
 - `wpt_internal/line-numbers/reftests/marks-lines.html`
-- `wpt_internal/line-numbers/reftests/marks-cascade.html`
-- `wpt_internal/line-numbers/reftests/target-follows.html`
-- `wpt_internal/line-numbers/reftests/marks-kinds.html`
-- `wpt_internal/line-numbers/reftests/numbers-and-marks.html`
+- `wpt_internal/line-numbers/reftests/target.html`
+- `wpt_internal/line-numbers/reftests/marks-border.html`
+- `wpt_internal/line-numbers/reftests/marks-shadow.html`
+- `wpt_internal/line-numbers/reftests/numbers.html`
+- `wpt_internal/line-numbers/reftests/marks-once.html`
+- `wpt_internal/line-numbers/reftests/numbers-lines.html`
 - `wpt_internal/line-numbers/reftests/marks-line-boxes.html`
+- `wpt_internal/line-numbers/reftests/numbers-and-marks.html`
+- `wpt_internal/line-numbers/reftests/numbers-baseline.html`
+- `wpt_internal/line-numbers/reftests/numbers-linestart.html`
 - `wpt_internal/line-numbers/reftests/marks-default-kind.html`
-- `wpt_internal/line-numbers/links.html`
-- `wpt_internal/line-numbers/copy.https.html`
-- `wpt_internal/line-numbers/gutter.html`
-- `wpt_internal/line-numbers/edge-cases.html`
+- `wpt_internal/line-numbers/reftests/marks-opacity.html`
 - `wpt_internal/line-numbers/marked-text.html`
 - `wpt_internal/line-numbers/idl.html`
-- `wpt_internal/line-numbers/css.html`
-- `wpt_internal/line-numbers/contrast.html`
 - `wpt_internal/line-numbers/accessibility.html`
-- `wpt_internal/line-numbers/lines.html`
+- `wpt_internal/line-numbers/links.html`
+- `wpt_internal/line-numbers/contrast.html`
 - `wpt_internal/line-numbers/dom.html`
-- `wpt_internal/line-numbers/interaction.html`
+- `wpt_internal/line-numbers/edge-cases.html`
+- `wpt_internal/line-numbers/copy.https.html`
 - `wpt_internal/line-numbers/find-in-page.tentative.html`
+- `wpt_internal/line-numbers/interaction.html`
+- `wpt_internal/line-numbers/lines.html`
+- `wpt_internal/line-numbers/gutter.html`
 
 </details>
 

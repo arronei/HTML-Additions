@@ -9,7 +9,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`rating-input.patch`](rating-input.patch) · <a href="rating-input.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=rating-input), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Chromium revision | [`9db35b6677e3782f366bd848bf5de8bfd7819d28`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28) |
 | Status | Verified 2027-01-01: it applied, built, and passed 242 of 242 tests |
 | Runtime flag | `RatingInput,ClearableAttribute` |
 
@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 242/242 proposal tests; web_tests: All 34 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 337 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 303 tests ran as expected, 6 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Passed: 337 tests ran as expected (336 passed, 1 didn't), 7 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 303 tests ran as expected (302 passed, 1 didn't), 7 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -107,8 +107,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/rating-input 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 9db35b6677e3782f366bd848bf5de8bfd7819d28
+git checkout -b incubator/rating-input 9db35b6677e3782f366bd848bf5de8bfd7819d28
 gclient sync
 python3 path/to/apply-patches.py path/to/rating-input.patch
 ```

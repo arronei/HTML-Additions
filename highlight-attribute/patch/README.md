@@ -9,7 +9,7 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`highlight-attribute.patch`](highlight-attribute.patch) · <a href="highlight-attribute.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=highlight-attribute), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
+| Chromium revision | [`9db35b6677e3782f366bd848bf5de8bfd7819d28`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28) |
 | Status | Verified 2027-01-01: it applied, built, and passed 133 of 133 tests |
 | Runtime flag | `HighlightAttribute` |
 
@@ -23,8 +23,8 @@ them cover yet.
 | Check | Result | |
 | --- | --- | --- |
 | Works: the proposal's tests and the patch's own tests pass | Passed: 133/133 proposal tests; web_tests: All 69 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 1203 tests ran as expected (1174 passed, 29 didn't), 49 didn't: 47 of them also fail without the feature. 2 are flaky in Chromium with or without the patch. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 1135 tests ran as expected (1106 passed, 29 didn't), 48 didn't: 47 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#regressions) |
+| Memory safety: no errors under AddressSanitizer | Passed: 1205 tests ran as expected (1176 passed, 29 didn't), 49 didn't: 48 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 1136 tests ran as expected (1107 passed, 29 didn't), 49 didn't: 48 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -83,8 +83,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/highlight-attribute 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 9db35b6677e3782f366bd848bf5de8bfd7819d28
+git checkout -b incubator/highlight-attribute 9db35b6677e3782f366bd848bf5de8bfd7819d28
 gclient sync
 python3 path/to/apply-patches.py path/to/highlight-attribute.patch
 ```

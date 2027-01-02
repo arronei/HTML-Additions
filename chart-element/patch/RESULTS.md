@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/chart-element`.
 
-Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 23:17 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 0.9 minutes.
 
 70 tests: 67 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
-- `wpt_internal/chart-element/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/chart-element/manual/tooltip-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/chart-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/chart-element/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>67 passed</summary>
 
@@ -53,56 +53,56 @@ Ran 2027-01-01 05:57 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `chart-element/tests/reftests/painting-lines.html` (1/1 subtests)
 - `chart-element/tests/reftests/painting-marks.html` (1/1 subtests)
 - `chart-element/tests/reftests/value-labels.html` (1/1 subtests)
-- `wpt_internal/chart-element/reftests/painting-lines.html`
+- `wpt_internal/chart-element/point-text.html`
+- `wpt_internal/chart-element/reftests/legend-pie.html`
 - `wpt_internal/chart-element/reftests/painting-gridlines.html`
-- `wpt_internal/chart-element/reftests/legend-order.html`
-- `wpt_internal/chart-element/reftests/hidden.html`
+- `wpt_internal/chart-element/reftests/legend-pie-swatches.html`
+- `wpt_internal/chart-element/reftests/value-labels.html`
+- `wpt_internal/chart-element/reftests/legend-swatches.html`
 - `wpt_internal/chart-element/reftests/dynamic.html`
+- `wpt_internal/chart-element/reftests/painting-areas.html`
+- `wpt_internal/chart-element/reftests/painting-lines.html`
 - `wpt_internal/chart-element/reftests/labels-color.html`
+- `wpt_internal/chart-element/reftests/ignored-attributes.html`
+- `wpt_internal/chart-element/reftests/legend-order.html`
+- `wpt_internal/chart-element/reftests/legend-names.html`
+- `wpt_internal/chart-element/reftests/hidden.html`
+- `wpt_internal/chart-element/reftests/implied-series.html`
+- `wpt_internal/chart-element/reftests/ignored-content.html`
+- `wpt_internal/chart-element/reftests/painting-marks.html`
+- `wpt_internal/chart-element/reftests/category-labels.html`
 - `wpt_internal/chart-element/reftests/painting-line-joins.html`
 - `wpt_internal/chart-element/reftests/fallback-styles.html`
-- `wpt_internal/chart-element/reftests/category-labels.html`
-- `wpt_internal/chart-element/reftests/legend-swatches.html`
-- `wpt_internal/chart-element/reftests/painting-marks.html`
-- `wpt_internal/chart-element/reftests/painting-areas.html`
-- `wpt_internal/chart-element/reftests/ignored-attributes.html`
-- `wpt_internal/chart-element/reftests/value-labels.html`
-- `wpt_internal/chart-element/reftests/ignored-content.html`
-- `wpt_internal/chart-element/reftests/legend-pie-swatches.html`
-- `wpt_internal/chart-element/reftests/legend-names.html`
-- `wpt_internal/chart-element/reftests/legend-pie.html`
-- `wpt_internal/chart-element/reftests/implied-series.html`
-- `wpt_internal/chart-element/hidden.html`
-- `wpt_internal/chart-element/ua-styles.html`
-- `wpt_internal/chart-element/hit-testing.html`
-- `wpt_internal/chart-element/interface.html`
-- `wpt_internal/chart-element/pointer.html`
-- `wpt_internal/chart-element/layout.html`
-- `wpt_internal/chart-element/dynamic.html`
-- `wpt_internal/chart-element/marks.html`
-- `wpt_internal/chart-element/accessibility.html`
-- `wpt_internal/chart-element/point-text.html`
-- `wpt_internal/chart-element/chart-areas.html`
-- `wpt_internal/chart-element/legend.html`
 - `wpt_internal/chart-element/data-model.html`
+- `wpt_internal/chart-element/legend.html`
+- `wpt_internal/chart-element/hit-testing.html`
+- `wpt_internal/chart-element/hidden.html`
 - `wpt_internal/chart-element/keyboard.html`
+- `wpt_internal/chart-element/accessibility.html`
+- `wpt_internal/chart-element/chart-areas.html`
+- `wpt_internal/chart-element/ua-styles.html`
+- `wpt_internal/chart-element/dynamic.html`
+- `wpt_internal/chart-element/layout.html`
+- `wpt_internal/chart-element/interface.html`
+- `wpt_internal/chart-element/marks.html`
 - `wpt_internal/chart-element/edge-cases.html`
+- `wpt_internal/chart-element/pointer.html`
 
 </details>
 
 ## Memory safety
 
-**Passed**: All 324 tests ran as expected.
+**Passed**: All 324 tests ran as expected (317 passed, 7 didn't).
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 23:17 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 1.9 minutes.
 
 328 tests: 317 passed, 4 skipped, 7 expected failures.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH FAIL.
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: FAIL CRASH.
   <details><summary>Log excerpt</summary>
 
   <pre>Crash log:
@@ -111,56 +111,16 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [41464:54840:1229/124608.186:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
-  STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff79ed06f3a+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:428)
-  STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff79ed2c0db+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
-  STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff79ef39803+2c3] (D:\src\chromium\src\base\logging.cc:688)
-  STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff79ef392f6+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7ff79ef9a65c+9c] (D:\src\chromium\src\base\check.cc:187)
-  STDERR: 	content_shell!logging::CheckError::~CheckError [0x7ff79ef994e8+78] (D:\src\chromium\src\base\check.cc:352)
-  STDERR: 	content_shell!blink::TextDiffRange::CheckValid [0x7ff7b06babd0+6e0]
-  STDERR: 	content_shell!blink::CharacterData::SetDataAndUpdate [0x7ff7a9515800+270]
-  STDERR: 	content_shell!blink::CharacterData::setData [0x7ff7a951549a+1fa]</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 00007E8C0210CA90 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 00007E8C02114BE8 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-resize.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 00007E8C021142C8 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 00007E8C02107110 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 00007E8C0210ECF0 URL: about:blank?reset-web-test</pre>
+  STDERR: [21258:21258:0101/231633.514631:FATAL:third_party/blink/renderer/core/dom/text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
+  STDERR: #0 0x5b2d8e09aeda (~/chromium/src/out/Asan/content_shell+0x81fed9)
+  STDERR: #1 0x7ae236983882 (~/chromium/src/out/Asan/libbase.so+0x8e7881)
+  STDERR: #2 0x7ae23690d5d8 (~/chromium/src/out/Asan/libbase.so+0x8715d7)
+  STDERR: #3 0x7ae2364bb151 (~/chromium/src/out/Asan/libbase.so+0x41f150)
+  STDERR: #4 0x7ae2364bac8e (~/chromium/src/out/Asan/libbase.so+0x41ec8d)
+  STDERR: #5 0x7ae236440a6f (~/chromium/src/out/Asan/libbase.so+0x3a4a6e)
+  STDERR: #6 0x7ae23643f750 (~/chromium/src/out/Asan/libbase.so+0x3a374f)
+  STDERR: #7 0x7ae21112f1c2 (~/chromium/src/out/Asan/libblink_core.so+0x5ea71c1)
+  STDERR: #8 0x7ae210c50449 (~/chromium/src/out/Asan/libblink_core.so+0x59c8448)</pre>
 
   </details>
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -168,331 +128,371 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 00007E8C021074B8 URL: about:blank?reset-web-test</pre>
+  - Document 0x7efc0212b4e8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x7efc02125210 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-resize.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x7efc02127110 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x7efc0212b020 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x7efc0212c4a8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x7efc021235f0 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `wpt_internal/chart-element/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/chart-element/manual/tooltip-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/chart-element/manual/drawing-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/chart-element/manual/tooltip-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/dom/elements/global-attributes/title-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>317 passed</summary>
 
-- `wpt_internal/chart-element/accessibility.html`
-- `wpt_internal/chart-element/hidden.html`
-- `wpt_internal/chart-element/marks.html`
-- `wpt_internal/chart-element/edge-cases.html`
-- `wpt_internal/chart-element/point-text.html`
-- `wpt_internal/chart-element/data-model.html`
-- `wpt_internal/chart-element/reftests/legend-names.html`
-- `wpt_internal/chart-element/reftests/legend-pie-swatches.html`
-- `wpt_internal/chart-element/reftests/hidden.html`
-- `wpt_internal/chart-element/reftests/legend-pie.html`
-- `wpt_internal/chart-element/reftests/painting-lines.html`
-- `wpt_internal/chart-element/reftests/painting-marks.html`
-- `wpt_internal/chart-element/reftests/value-labels.html`
+- `wpt_internal/chart-element/hit-testing.html`
+- `wpt_internal/chart-element/legend.html`
 - `wpt_internal/chart-element/reftests/labels-color.html`
-- `wpt_internal/chart-element/reftests/implied-series.html`
-- `wpt_internal/chart-element/reftests/dynamic.html`
-- `wpt_internal/chart-element/reftests/fallback-styles.html`
-- `wpt_internal/chart-element/reftests/category-labels.html`
+- `wpt_internal/chart-element/reftests/legend-pie-swatches.html`
 - `wpt_internal/chart-element/reftests/legend-swatches.html`
-- `wpt_internal/chart-element/reftests/legend-order.html`
-- `wpt_internal/chart-element/reftests/painting-gridlines.html`
+- `wpt_internal/chart-element/reftests/implied-series.html`
+- `wpt_internal/chart-element/reftests/painting-line-joins.html`
+- `wpt_internal/chart-element/reftests/legend-names.html`
+- `wpt_internal/chart-element/reftests/fallback-styles.html`
+- `wpt_internal/chart-element/reftests/painting-lines.html`
+- `wpt_internal/chart-element/reftests/ignored-content.html`
+- `wpt_internal/chart-element/reftests/dynamic.html`
 - `wpt_internal/chart-element/reftests/painting-areas.html`
 - `wpt_internal/chart-element/reftests/ignored-attributes.html`
-- `wpt_internal/chart-element/reftests/painting-line-joins.html`
-- `wpt_internal/chart-element/reftests/ignored-content.html`
+- `wpt_internal/chart-element/reftests/painting-marks.html`
+- `wpt_internal/chart-element/reftests/legend-order.html`
+- `wpt_internal/chart-element/reftests/painting-gridlines.html`
+- `wpt_internal/chart-element/reftests/value-labels.html`
+- `wpt_internal/chart-element/reftests/category-labels.html`
+- `wpt_internal/chart-element/reftests/legend-pie.html`
+- `wpt_internal/chart-element/reftests/hidden.html`
+- `wpt_internal/chart-element/hidden.html`
 - `wpt_internal/chart-element/interface.html`
-- `wpt_internal/chart-element/dynamic.html`
-- `wpt_internal/chart-element/legend.html`
-- `wpt_internal/chart-element/pointer.html`
-- `wpt_internal/chart-element/keyboard.html`
-- `wpt_internal/chart-element/layout.html`
+- `wpt_internal/chart-element/edge-cases.html`
 - `wpt_internal/chart-element/chart-areas.html`
+- `wpt_internal/chart-element/dynamic.html`
+- `wpt_internal/chart-element/pointer.html`
+- `wpt_internal/chart-element/marks.html`
+- `wpt_internal/chart-element/accessibility.html`
+- `wpt_internal/chart-element/point-text.html`
+- `wpt_internal/chart-element/layout.html`
+- `wpt_internal/chart-element/keyboard.html`
+- `wpt_internal/chart-element/data-model.html`
 - `wpt_internal/chart-element/ua-styles.html`
-- `wpt_internal/chart-element/hit-testing.html`
-- `external/wpt/html/dom/elements/global-attributes/cdata-dir_auto.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-xmllang-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html`
-- `external/wpt/html/dom/elements/global-attributes/id-name.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-isolate.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-33.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-42.html`
-- `external/wpt/html/dom/elements/global-attributes/custom-attrs.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-prototype.html`
-- `external/wpt/html/dom/elements/global-attributes/data_unicode_attr.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-get.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-23.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-29.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-009.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-09.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-02.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-enumeration.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-assorted.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-26.html`
-- `external/wpt/html/dom/elements/global-attributes/classlist-nonstring.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-14.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-04.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-11.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-19.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-012.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-15.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-34.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-16.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-41.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-007.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-delete.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-08.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-39.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-001.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-28.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-17.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-37.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-009.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-32.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-R.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-008.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-get-invalid-names.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-06.html`
-- `external/wpt/html/dom/elements/global-attributes/style-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-004.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-20.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-05.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-31.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-38.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-011.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`
 - `external/wpt/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-07.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-008.html`
-- `external/wpt/html/dom/elements/global-attributes/id-attribute.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-slots-directionality.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-set.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-40.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-21.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-12.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-36.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-binding.window.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-non-html-translation-mode.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-24.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-22.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-03.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-007.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-005.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-011.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-18.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-div-append-child.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-R.html`
-- `external/wpt/html/dom/elements/global-attributes/document-dir.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-010.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-13.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-25.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-05.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-23.html`
+- `external/wpt/html/dom/elements/global-attributes/style-01.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-get-invalid-names.html`
+- `external/wpt/html/dom/elements/global-attributes/classlist-nonstring.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-35.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-002.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-42.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-get.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html`
+- `external/wpt/html/dom/elements/global-attributes/data_unicode_attr.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-22.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-27.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-12.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-011.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-04.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-33.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-001.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-004.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-005.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-non-html-translation-mode.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html`
+- `external/wpt/html/dom/elements/global-attributes/id-attribute.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-02.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-div-append-child.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-002.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-09.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-008.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-21.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-16.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-006.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-enumeration.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-38.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-37.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-18.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-17.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-13.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-binding.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-19.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-R.html`
+- `external/wpt/html/dom/elements/global-attributes/custom-attrs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-prototype.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-41.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-25.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-003.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-20.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-03.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-xyzzy.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-14.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-010.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-delete.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-11.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-set.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-011.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-01.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/dom/elements/global-attributes/cdata-dir_auto.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-30.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-15.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-L.html`
+- `external/wpt/html/dom/elements/global-attributes/document-dir.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-009.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-009.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-012.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-28.html`
+- `external/wpt/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-29.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-08.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-26.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/id-name.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-008.html`
+- `external/wpt/html/dom/elements/global-attributes/id-name-specialcase.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-bdi-script.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-xyzzy.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-30.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-003.html`
-- `external/wpt/html/dom/elements/global-attributes/id-name-specialcase.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-006.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-34.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-07.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-32.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-slots-directionality.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-assorted.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-06.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-40.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-isolate.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-39.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-xmllang-01.html`
 - `external/wpt/html/dom/elements/name-content-attribute-and-property.html`
-- `external/wpt/html/dom/elements/elements-in-the-dom/click-in-progress-flag.html`
 - `external/wpt/html/dom/elements/elements-in-the-dom/historical.html`
-- `external/wpt/html/dom/elements/images/bypass-cache-revalidation.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre`
+- `external/wpt/html/dom/elements/elements-in-the-dom/click-in-progress-flag.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`
+- `external/wpt/html/dom/elements/images/bypass-cache-revalidation.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-inset.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-cssomview.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/min-inline-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-hidden.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-before-legend.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-break.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/second-legend-becomes-rendered-legend-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-pseudo.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-flexbox.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-in-scrollable-legend-and-fieldset-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none-rendering.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-painting-order.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative-2.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/crashtests/fieldset-middleclick.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-padding.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-column-height.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-hover.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/insert-legend-in-multicol-fieldset-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-margin-inline.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/absolute-fixed-in-legend.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-generated-content.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-in-slot.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display-ruby.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-negative-margin.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-list-item.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-rtl.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sticky-crash.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-oof-container-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-width.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-transform-translatez.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-count.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-grid-flex-multicol.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-visibility-items.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-overlap.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/crashtests/fieldset-middleclick.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-pseudo.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-with-alpha.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-percentage-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-max-block-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-baseline.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-auto-margins.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/grid-template-propagation.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-position-relative.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-grid.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display-ruby.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-text-align.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/multicol-legend-becomes-floated-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-gap.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/flex-legend-float-abspos.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-default-style.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-column-rule.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-formatting-context.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-hittest.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-formatting-context.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-before-legend.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sticky-crash.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-baseline.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-ruby.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-in-slot.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-inline-position-with-fieldset-padding.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-with-overhanging-legend-on-a-line.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-calculating-min-max-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-max-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-hover.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-ruby.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-hittest.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-count.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-auto-margins.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-rtl.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-gap.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-list-item.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/second-legend-becomes-rendered-legend-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-hidden.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-justify-self.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none-rendering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-overlap.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-negative-margin.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/flex-legend-float-abspos.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-width.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-grid.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/insert-legend-in-multicol-fieldset-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/grid-template-propagation.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-margin-inline.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-formatting-context.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-calculating-min-max-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-percentage-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-generated-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-text-align.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-flexbox.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-default-style.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-column-height.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-baseline.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-column-rule.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative-2.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/min-inline-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-formatting-context.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-cssomview.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-painting-order.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-baseline.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/multicol-legend-becomes-floated-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/absolute-fixed-in-legend.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-visibility-items.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-padding.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-position-relative.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-in-scrollable-legend-and-fieldset-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-inset.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-break.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-with-overhanging-legend-on-a-line.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-transform-translatez.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display-ruby.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display-ruby.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-grid-flex-multicol.html`
 - `external/wpt/custom-elements/htmlconstructor/newtarget.html`
 - `external/wpt/custom-elements/htmlconstructor/newtarget-customized-builtins.html`
 
@@ -500,11 +500,11 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Regressions
 
-**Passed**: All 290 tests ran as expected.
+**Passed**: All 290 tests ran as expected (283 passed, 7 didn't).
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 23:17 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 0.7 minutes.
 
 291 tests: 283 passed, 1 skipped, 7 expected failures.
 
@@ -516,51 +516,19 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   <pre>Crash log:
   crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [44016:42152:1229/122626.012:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fff34426195+15] (o:\base\debug\stack_trace_win.cc:428)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fff34400e62+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fff3425eb7e+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fff3425ea59+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7fff3422956a+5a] (o:\base\check.cc:187)
-  STDERR: 	base!logging::CheckError::~CheckError [0x7fff34228bcc+2c] (o:\base\check.cc:352)
-  STDERR: 	blink_core!blink::TextDiffRange::CheckValid [0x7ffea39ce51f+19f]
-  STDERR: 	blink_core!blink::CharacterData::SetDataAndUpdate [0x7ffea37710b7+f7]
-  STDERR: 	blink_core!blink::CharacterData::setData [0x7ffea3770f6f+9f]
-  STDERR: 	blink_core!blink::BaseButtonInputType::ValueAttributeChanged [0x7ffea431c69d+6d]
-  STDERR: 	blink_core!blink::HTMLInputElement::ParseAttribute [0x7ffea642f4c4+994]
-  STDERR: 	blink_core!blink::Element::AttributeChanged [0x7ffea639b27b+3b]</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-resize.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0000047402108E98 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 000004740210ECA8 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0000047402104CB8 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0000047402107140 URL: about:blank?reset-web-test</pre>
+  STDOUT: Content-Type: text/plain
+  STDOUT: #EOF
+  STDOUT: #EOF
+  STDERR: [39747:39747:0101/223310.425419:FATAL:third_party/blink/renderer/core/dom/text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
+  STDERR: #0 0x763d3938fdc2 base::debug::CollectStackTrace()
+  STDERR: #1 0x763d393685a9 base::debug::StackTrace::StackTrace()
+  STDERR: #2 0x763d391fafac logging::LogMessage::Flush()
+  STDERR: #3 0x763d391fae80 logging::LogMessage::~LogMessage()
+  STDERR: #4 0x763d391d080f logging::(anonymous namespace)::DCheckLogMessage::~DCheckLogMessage()
+  STDERR: #5 0x763d391cffb3 logging::CheckError::~CheckError()
+  STDERR: #6 0x763d2f8167d7 blink::TextDiffRange::CheckValid()
+  STDERR: #7 0x763d2f685c5f blink::CharacterData::SetDataAndUpdate()
+  STDERR: #8 0x763d2f685b8d blink::CharacterData::setData()</pre>
 
   </details>
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -568,7 +536,7 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 000004740210B740 URL: about:blank?reset-web-test</pre>
+  - Document 0x178c021053d8 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -576,296 +544,328 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0000047402114778 URL: about:blank?reset-web-test</pre>
+  - Document 0x178c02110d48 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-tall.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x178c0210c3e8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-resize.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x178c02103518 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-margins-2.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x178c02110640 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-painting-order.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0x178c0210bc08 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/html/dom/elements/global-attributes/title-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>283 passed</summary>
 
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-009.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-22.html`
-- `external/wpt/html/dom/elements/global-attributes/document-dir.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-19.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-02.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-006.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-008.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-get.html`
-- `external/wpt/html/dom/elements/global-attributes/id-attribute.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-07.html`
 - `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-002.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-R.html`
-- `external/wpt/html/dom/elements/global-attributes/id-name-specialcase.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-011.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-26.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-03.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-005.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-12.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-38.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-non-html-translation-mode.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-isolate.html`
+- `external/wpt/html/dom/elements/global-attributes/cdata-dir_auto.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-15.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-01.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-18.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-03.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-36.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-004.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-010.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-05.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-04.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-006.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-17.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-enumeration.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-R.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-41.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-non-html-translation-mode.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-slots-directionality.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-38.html`
+- `external/wpt/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-12.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-001.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-02.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-42.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html`
 - `external/wpt/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-L.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-13.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-009.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-04.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-xmllang-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-008.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-24.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-33.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-37.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-06.html`
-- `external/wpt/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-011.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/classlist-nonstring.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-001.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-39.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-41.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-07.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-42.html`
-- `external/wpt/html/dom/elements/global-attributes/style-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-assorted.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-18.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-28.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-005.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-21.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-31.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-19.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-binding.window.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-008.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-xmllang-01.html`
+- `external/wpt/html/dom/elements/global-attributes/id-name-specialcase.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-delete.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-assorted.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-27.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-09.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-xyzzy.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/style-01.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-35.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/id-attribute.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-get.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-13.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-39.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-37.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-14.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/data_unicode_attr.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-binding.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-delete.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-09.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-15.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-bdi-script.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
 - `external/wpt/html/dom/elements/global-attributes/id-name.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-xyzzy.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-36.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-31.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-05.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-set.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-16.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-get-invalid-names.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-29.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-21.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-40.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-003.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-20.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-enumeration.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-23.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-27.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-div-append-child.html`
 - `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-012.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-010.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-007.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-34.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-prototype.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-004.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-30.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-25.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-17.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-35.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-slots-directionality.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-29.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-34.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-40.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-16.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-011.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-32.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html`
-- `external/wpt/html/dom/elements/global-attributes/custom-attrs.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-prototype.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-08.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-isolate.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-33.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-24.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-26.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-get-invalid-names.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-30.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-bdi-script.html`
+- `external/wpt/html/dom/elements/global-attributes/document-dir.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-20.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/classlist-nonstring.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-11.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-R.html`
-- `external/wpt/html/dom/elements/global-attributes/cdata-dir_auto.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-22.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-28.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-003.html`
+- `external/wpt/html/dom/elements/global-attributes/data_unicode_attr.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-009.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-div-append-child.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-L.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-008.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-set.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-009.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/custom-attrs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-23.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-011.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-06.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-R.html`
 - `external/wpt/html/dom/elements/elements-in-the-dom/historical.html`
 - `external/wpt/html/dom/elements/elements-in-the-dom/click-in-progress-flag.html`
 - `external/wpt/html/dom/elements/name-content-attribute-and-property.html`
-- `external/wpt/html/dom/elements/images/bypass-cache-revalidation.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=true`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`
 - `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`
+- `external/wpt/html/dom/elements/images/bypass-cache-revalidation.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/crashtests/fieldset-middleclick.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-calculating-min-max-content.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-formatting-context.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-break.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-hidden.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-formatting-context.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-column-height.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-with-alpha.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-baseline.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-inset.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-pseudo.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-painting-order.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/multicol-legend-becomes-floated-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-justify-self.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sticky-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-block-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-flexbox.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-ruby.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-overlap.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-position-relative.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-margin-inline.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/absolute-fixed-in-legend.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-before-legend.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none-rendering.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-baseline.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/grid-template-propagation.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-auto-margins.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-oof-container-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/insert-legend-in-multicol-fieldset-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-negative-margin.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-generated-content.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-hittest.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display-ruby.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display-ruby.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-in-scrollable-legend-and-fieldset-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-before-legend.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-hittest.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-percentage-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/insert-legend-in-multicol-fieldset-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-column-height.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-cssomview.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-transform-translatez.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-width.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-inline-position-with-fieldset-padding.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-painting-order.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-generated-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-padding.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-list-item.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-grid-flex-multicol.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-in-slot.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/second-legend-becomes-rendered-legend-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-max-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative-2.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-cssomview.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content-crash.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-inline-position-with-fieldset-padding.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-formatting-context.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/absolute-fixed-in-legend.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/empty-scrollable.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sticky-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-negative-margin.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-flexbox.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-with-overhanging-legend-on-a-line.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-grid.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-gap.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-list-item.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/flex-legend-float-abspos.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-padding.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-text-align.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-rtl.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-percentage-size.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/min-inline-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-position-relative-2.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-containing-block.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-auto-margins.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none-rendering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-overflow-hidden.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-default-style.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-display-ruby.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-break.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-gap.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-abspos-containing-block.tentative.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-grid.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/min-inline-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-align-justify-self.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-pseudo.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-visibility-items.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-max-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/flex-legend-float-abspos.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-percentage-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-rtl.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display-ruby.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/second-legend-becomes-rendered-legend-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-inset.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/multicol-legend-becomes-floated-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-transform-translatez.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-vertical.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-ruby.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-baseline.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-radius-with-alpha.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-formatting-context.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-column-rule.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-border-gap-position-relative.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-margin-inline.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-baseline.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/grid-template-propagation.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-block-size.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/sticky-content-crash.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-hover.html`
 - `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-count.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-default-style.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-column-rule.html`
-- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-visibility-items.html`
-- `external/wpt/custom-elements/htmlconstructor/newtarget-customized-builtins.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule-overlap.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-oof-container-crash.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-calculating-min-max-content.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-content-box-rule.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-list-item-numbering.html`
+- `external/wpt/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-multicol-only-column-width.html`
 - `external/wpt/custom-elements/htmlconstructor/newtarget.html`
+- `external/wpt/custom-elements/htmlconstructor/newtarget-customized-builtins.html`
 
 </details>
 
@@ -873,7 +873,7 @@ Ran 2026-12-29 21:42 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Passed**: blink_perf.css 0.2% overall (slowest story ImplicitAtScopeMatching_html_1 21.3%); blink_perf.dom 0% overall (slowest story remove_text_nodes_under_subtree_observer_html_1 1.5%). Medians of 3 rounds on a shared PC; fails above 10%.
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy. A story that gives a number only with the feature off fails its suite.
 
 Ran 2026-12-31 20:20 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), in 122.6 minutes.
 

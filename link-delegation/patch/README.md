@@ -9,8 +9,8 @@ Web Platform Incubator (WPI) updates the patch every day so that it still applie
 | Patch | [`link-delegation.patch`](link-delegation.patch) · <a href="link-delegation.patch" download>Download</a> |
 | View the changes | [Side-by-side diff](https://arronei.github.io/HTML-Additions/diff/?patch=link-delegation), with the changed files listed on the left |
 | Native demo | [Demo](../demo/): checks the browser's own implementation, with no polyfill, and shows pass, fail, or not supported for each behavior |
-| Chromium revision | [`37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259) |
-| Status | Verified 2027-01-01: it applied, built, and passed 159 of 159 tests |
+| Chromium revision | [`9db35b6677e3782f366bd848bf5de8bfd7819d28`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28) |
+| Status | **Built; passed 157 of 159 tests.** See the Checks table and the results page. |
 | Runtime flag | `LinkDelegation` |
 
 ## Checks
@@ -22,9 +22,9 @@ them cover yet.
 
 | Check | Result | |
 | --- | --- | --- |
-| Works: the proposal's tests and the patch's own tests pass | Passed: 159/159 proposal tests; web_tests: All 8 tests ran as expected. | [Details](RESULTS.md#works) |
-| Memory safety: no errors under AddressSanitizer | Passed: 1422 tests ran as expected (1398 passed, 24 didn't), 6 didn't: 4 of them also fail without the feature. platform-wheelevent-paging-y-in-scrolling-div.html, which kept this check red before, is flaky in Chromium: in 1,000 runs each it failed 993 times with the feature on, 990 with it off, and 990 in plain Chromium. | [Details](RESULTS.md#memory-safety) |
-| No regressions in existing Chromium tests | Passed: 1411 tests ran as expected, 8 didn't: 6 of them also fail without the feature. 1 is flaky in Chromium with or without the patch. | [Details](RESULTS.md#regressions) |
+| Works: the proposal's tests and the patch's own tests pass | Not passed: 157/159 proposal tests; web_tests: 8 tests ran as expected, 1 didn't: | [Details](RESULTS.md#works) |
+| Memory safety: no errors under AddressSanitizer | Passed: 1423 tests ran as expected (1401 passed, 22 didn't), 7 didn't: 5 of them also fail without the feature. | [Details](RESULTS.md#memory-safety) |
+| No regressions in existing Chromium tests | Passed: 1414 tests ran as expected (1391 passed, 23 didn't), 7 didn't: 6 of them also fail without the feature. | [Details](RESULTS.md#regressions) |
 | Performance: no more than 10% slower (coarse screen) | Pending: not run yet | [Details](RESULTS.md#performance) |
 | Security review | Passed: the notes are in Details | [Details](RESULTS.md#security-review) |
 
@@ -98,8 +98,8 @@ In your Chromium `src` folder, start a branch at the revision the patch was made
 which keeps the patch's commit message and author:
 
 ```sh
-git fetch origin 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
-git checkout -b incubator/link-delegation 37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259
+git fetch origin 9db35b6677e3782f366bd848bf5de8bfd7819d28
+git checkout -b incubator/link-delegation 9db35b6677e3782f366bd848bf5de8bfd7819d28
 gclient sync
 python3 path/to/apply-patches.py path/to/link-delegation.patch
 ```

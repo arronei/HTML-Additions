@@ -8,15 +8,15 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/pending-forms`.
 
-Ran 2027-01-01 06:03 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 23:06 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 1.2 minutes.
 
 40 tests: 37 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
 - `wpt_internal/pending-forms/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `wpt_internal/pending-forms/manual/over-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/pending-forms/manual/message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/pending-forms/manual/over-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>37 passed</summary>
 
@@ -38,119 +38,97 @@ Ran 2027-01-01 06:03 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 - `pending-forms/tests/time-limit-start.html` (6/6 subtests)
 - `pending-forms/tests/time-limit.html` (40/40 subtests)
 - `pending-forms/tests/wait-until.html` (9/9 subtests)
-- `wpt_internal/pending-forms/navigation-over.https.html`
-- `wpt_internal/pending-forms/wait-until.html`
-- `wpt_internal/pending-forms/replaced.https.html`
-- `wpt_internal/pending-forms/targets.https.html`
 - `wpt_internal/pending-forms/singlesubmit.html`
-- `wpt_internal/pending-forms/blocking.html`
 - `wpt_internal/pending-forms/edge-cases.html`
-- `wpt_internal/pending-forms/refused.https.html`
+- `wpt_internal/pending-forms/submitting.html`
+- `wpt_internal/pending-forms/blocking.html`
 - `wpt_internal/pending-forms/fully-active.html`
 - `wpt_internal/pending-forms/selector.html`
-- `wpt_internal/pending-forms/time-limit.html`
-- `wpt_internal/pending-forms/real-navigations.https.html`
-- `wpt_internal/pending-forms/idl.html`
-- `wpt_internal/pending-forms/intercept.html`
-- `wpt_internal/pending-forms/submitting.html`
-- `wpt_internal/pending-forms/message.html`
-- `wpt_internal/pending-forms/algorithm.html`
 - `wpt_internal/pending-forms/targets-tab.https.html`
+- `wpt_internal/pending-forms/refused.https.html`
+- `wpt_internal/pending-forms/real-navigations.https.html`
+- `wpt_internal/pending-forms/targets.https.html`
+- `wpt_internal/pending-forms/message.html`
+- `wpt_internal/pending-forms/replaced.https.html`
+- `wpt_internal/pending-forms/time-limit.html`
+- `wpt_internal/pending-forms/idl.html`
+- `wpt_internal/pending-forms/algorithm.html`
+- `wpt_internal/pending-forms/wait-until.html`
+- `wpt_internal/pending-forms/navigation-over.https.html`
+- `wpt_internal/pending-forms/intercept.html`
 - `wpt_internal/pending-forms/time-limit-start.html`
 
 </details>
 
 ## Memory safety
 
-**Passed**: 385 tests ran as expected, 4 didn't: 4 of them also fail without the feature.
+**Passed**: 386 tests ran as expected (380 passed, 6 didn't), 4 didn't: 4 of them also fail without the feature.
 
 The patch's web_tests and the regression folders below, in an AddressSanitizer build with leak detection. A crash, memory error or leak fails a test, even if it passes when run again. A leak doesn't count only if it's as common with the feature off and Chromium's own leak tests show it too.
 
-Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 23:06 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 4.6 minutes.
 
-400 tests: 378 passed, 11 skipped, 7 expected failures, 4 known failures.
+401 tests: 380 passed, 11 skipped, 6 expected failures, 4 known failures.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when submitting a &lt;form&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when submitting a &lt;form&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when submitting a &lt;form&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when submitting a &lt;form&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation-multi-globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
-- `external/wpt/css/selectors/invalidation/has-complexity.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: FAIL PASS CRASH TIMEOUT.
-- `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler-infinite.optional.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation-multi-globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler-infinite.optional.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
   CONSOLE ERROR: Uncaught RangeError: Maximum call stack size exceeded.</pre>
 
   </details>
-- `external/wpt/navigation-api/navigate-event/intercept-stops-ongoing-cross-document-navigation.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
-- `external/wpt/navigation-api/navigate-event/signal-abort-reentry-navigate-api-tracker.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH TIMEOUT.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Crash log:
-  crash log for renderer (pid &lt;unknown&gt;):
-  STDOUT: #CRASHED - renderer
-  STDERR: [42336:28240:1229/222128.435:FATAL:third_party\blink\renderer\bindings\core\v8\script_promise_resolver.cc:61] DCHECK failed: false. ScriptPromiseResolverBase was not properly detached; created at
-  STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6b79a8d1a+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:428)
-  STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6b79cdebb+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
-  STDERR: 	content_shell!blink::ScriptPromiseResolverBase::ScriptPromiseResolverBase [0x7ff6bb3d69c8+368]
-  STDERR: 	content_shell!cppgc::MakeGarbageCollectedTrait&lt;blink::ScriptPromiseResolver&lt;blink::NavigationHistoryEntry&gt; &gt;::Call&lt;blink::ScriptState * __ptr64 &amp; __ptr64&gt; [0x7ff6c7f0b10d+13d]
-  STDERR: 	content_shell!blink::NavigationApiMethodTracker::NavigationApiMethodTracker [0x7ff6c7f05d69+5a9]
-  STDERR: 	content_shell!cppgc::MakeGarbageCollectedTrait&lt;blink::NavigationApiMethodTracker&gt;::Call&lt;blink::ScriptState * __ptr64 &amp; __ptr64,blink::NavigationOptions * __ptr64 &amp; __ptr64,blink::String,scoped_refptr&lt;blink::SerializedScriptValue&gt; &gt; [0x7ff6c03c7dd4+174]
-  STDERR: 	content_shell!blink::NavigationApi::PerformNonTraverseNavigation [0x7ff6c039b6eb+27b]
-  STDERR: 	content_shell!blink::NavigationApi::navigate [0x7ff6c039a6f9+1439]
-  STDERR: 	content_shell!blink::V8Navigation::InstallInterfaceTemplate [0x7ff6c7f58767+45b7]
-  STDERR: 	content_shell!Builtins_CallApiCallbackGeneric [0x7ff6d4d44720+a0]
-  STDERR: 	content_shell!Builtins_InterpreterEntryTrampoline [0x7ff6d4d42069+169]
-  STDERR: </pre>
-
-  </details>
+- `external/wpt/navigation-api/navigate-event/intercept-stops-ongoing-cross-document-navigation.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/navigation-api/navigate-event/traverseTo-detach.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] event is canceled when an iframe is detached
-    assert_true: expected true got false
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] event is canceled when an iframe is detached
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/navigation-api/navigate-event/reentry-from-focus-reset-navigate-api-tracker.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH.
@@ -162,408 +140,431 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   STDOUT: Content-Type: text/plain
   STDOUT: #EOF
   STDOUT: #EOF
-  STDERR: [21244:36880:1229/222045.306:FATAL:third_party\blink\renderer\core\navigation_api\navigation_api.cc:798] Check failed: !ongoing_api_method_tracker_. 
-  STDERR: 	content_shell!base::debug::CollectStackTrace [0x7ff6b79a8d1a+3a] (D:\src\chromium\src\base\debug\stack_trace_win.cc:428)
-  STDERR: 	content_shell!base::debug::StackTrace::StackTrace [0x7ff6b79cdebb+24b] (D:\src\chromium\src\base\debug\stack_trace.cc:281)
-  STDERR: 	content_shell!logging::LogMessage::Flush [0x7ff6b7bdb5e3+2c3] (D:\src\chromium\src\base\logging.cc:688)
-  STDERR: 	content_shell!logging::LogMessage::~LogMessage [0x7ff6b7bdb0d6+36] (D:\src\chromium\src\base\logging.cc:678)
-  STDERR: 	content_shell!logging::`anonymous namespace&#39;::CheckLogMessage::~CheckLogMessage [0x7ff6b7c3bb10+b0] (D:\src\chromium\src\base\check.cc:205)
-  STDERR: 	content_shell!logging::NotReachedNoreturnError::~NotReachedNoreturnError [0x7ff6b7c3b3eb+b] (D:\src\chromium\src\base\check.cc:378)
-  STDERR: 	content_shell!blink::NavigationApi::DispatchNavigateEvent [0x7ff6c03a8385+6e55]
-  STDERR: 	content_shell!blink::History::StateObjectAdded [0x7ff6c1f2f138+5d8]
-  STDERR: 	content_shell!blink::History::pushState [0x7ff6c1f2e93c+50c]</pre>
+  STDERR: [2812:2812:0101/230240.376220:FATAL:third_party/blink/renderer/core/navigation_api/navigation_api.cc:798] Check failed: !ongoing_api_method_tracker_. 
+  STDERR: #0 0x6527333b9eda (~/chromium/src/out/Asan/content_shell+0x81fed9)
+  STDERR: #1 0x70b02eb4f882 (~/chromium/src/out/Asan/libbase.so+0x8e7881)
+  STDERR: #2 0x70b02ead95d8 (~/chromium/src/out/Asan/libbase.so+0x8715d7)
+  STDERR: #3 0x70b02e687151 (~/chromium/src/out/Asan/libbase.so+0x41f150)
+  STDERR: #4 0x70b02e686c8e (~/chromium/src/out/Asan/libbase.so+0x41ec8d)
+  STDERR: #5 0x70b02e60c3dd (~/chromium/src/out/Asan/libbase.so+0x3a43dc)
+  STDERR: #6 0x70b02e60b87b (~/chromium/src/out/Asan/libbase.so+0x3a387a)
+  STDERR: #7 0x70b00d03cfca (~/chromium/src/out/Asan/libblink_core.so+0x9be8fc9)
+  STDERR: #8 0x70b009ddd4ad (~/chromium/src/out/Asan/libblink_core.so+0x69894ac)</pre>
 
   </details>
-- `wpt_internal/pending-forms/manual/over-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `wpt_internal/pending-forms/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/navigation-api/navigate-event/signal-abort-reentry-navigate-api-tracker.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH TIMEOUT.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
+  STDOUT: #CRASHED - renderer
+  STDOUT: Content-Type: text/plain
+  STDOUT: #EOF
+  STDOUT: #EOF
+  STDERR: [1142:1142:0101/230216.617778:FATAL:third_party/blink/renderer/bindings/core/v8/script_promise_resolver.cc:61] DCHECK failed: false. ScriptPromiseResolverBase was not properly detached; created at
+  STDERR: #0 0x60694de27eda (~/chromium/src/out/Asan/content_shell+0x81fed9)
+  STDERR: #1 0x72e2cb9c6882 (~/chromium/src/out/Asan/libbase.so+0x8e7881)
+  STDERR: #2 0x72e2cb9505d8 (~/chromium/src/out/Asan/libbase.so+0x8715d7)
+  STDERR: #3 0x72e2a411843a (~/chromium/src/out/Asan/libblink_core.so+0x3e4d439)
+  STDERR: #4 0x72e2a9e8f979 (~/chromium/src/out/Asan/libblink_core.so+0x9bc4978)
+  STDERR: #5 0x72e2a9e8adaa (~/chromium/src/out/Asan/libblink_core.so+0x9bbfda9)
+  STDERR: #6 0x72e2a9ed08cd (~/chromium/src/out/Asan/libblink_core.so+0x9c058cc)
+  STDERR: #7 0x72e2a9ea835f (~/chromium/src/out/Asan/libblink_core.so+0x9bdd35e)
+  STDERR: #8 0x72e2a9ea7630 (~/chromium/src/out/Asan/libblink_core.so+0x9bdc62f)</pre>
+
+  </details>
 - `wpt_internal/pending-forms/manual/message-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `wpt_internal/pending-forms/manual/over-manual.https.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/pending-forms/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>378 passed</summary>
+<details markdown="1"><summary>380 passed</summary>
 
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-sameorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-sameorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-sameorigin-crossorigindomain.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-sameorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-fragment.html`
-- `external/wpt/navigation-api/navigate-event/intercept-multiple-times-reject.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-url.html`
-- `external/wpt/navigation-api/navigate-event/dangling-navigate-event-after-bfcache-restore.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-cross-site-iframe-same-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-pushState.html`
-- `external/wpt/navigation-api/navigate-event/intercept-canceled-event.html`
-- `external/wpt/navigation-api/navigate-event/navigate-window-open-self.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-navigate.html`
-- `external/wpt/navigation-api/navigate-event/document-open-after-replaceState.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate-should-reject.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-bfcache.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-go-0.html`
-- `external/wpt/navigation-api/navigate-event/intercept-navigation-back.html`
-- `external/wpt/navigation-api/navigate-event/intercept-same-document-history-back.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/intercept-handler-detached-iframe.tentative.html`
-- `external/wpt/navigation-api/navigate-event/same-url-replace-same-document.html`
-- `external/wpt/navigation-api/navigate-event/intercept-handler-null-or-undefined.html`
-- `external/wpt/navigation-api/navigate-event/intercept-detach-multiple.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-after-intercept.html`
-- `external/wpt/navigation-api/navigate-event/same-url-replace-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-noop.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-navigation-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document-in-iframe.html`
-- `external/wpt/navigation-api/navigate-event/navigate-iframe-location.html`
-- `external/wpt/navigation-api/navigate-event/event-constructor.html`
-- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-cross-port.html`
-- `external/wpt/navigation-api/navigate-event/intercept-reject.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-requestSubmit.html`
-- `external/wpt/navigation-api/navigate-event/defaultPrevented-navigation-preempted.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-get.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-back-forward.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-dynamic-index.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate.html`
-- `external/wpt/navigation-api/navigate-event/intercept-multiple-times.html`
-- `external/wpt/navigation-api/navigate-event/sourceElement-cross-origin.sub.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-traverse.html`
-- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html`
-- `external/wpt/navigation-api/navigate-event/intercept-cross-origin-focus-without-user-activation.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers-and-single-reject.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-restore-callback-abort.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crosssite.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/defer-cross-origin.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler-reject.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-after-dispatch.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/restore-after-bfcache.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/defer-same-document.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-after-dispatch.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers-and-single-reject.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-restore-callback-abort.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler-reject.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/defer-back.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/intercept-after-dispatch.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-intercept.html`
-- `external/wpt/navigation-api/navigate-event/intercept-on-synthetic-event.html`
-- `external/wpt/navigation-api/navigate-event/intercepted-navigation-after-bfcache-restore.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/intercept-popstate-no-handler.html`
-- `external/wpt/navigation-api/navigate-event/intercept-cross-document-same-origin.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-replaceState-crash.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-with-target.html`
 - `external/wpt/navigation-api/navigate-event/navigate-to-javascript.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target.html`
-- `external/wpt/navigation-api/navigate-event/navigate-to-srcdoc.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-nested-navigateerror.html`
-- `external/wpt/navigation-api/navigate-event/potentially-reset-focus-no-document-element-crash.html`
-- `external/wpt/navigation-api/navigate-event/intercept-cross-origin.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-reload.html`
-- `external/wpt/navigation-api/navigate-event/intercept-history-replaceState.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate-cross-site-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-pushState.html`
-- `external/wpt/navigation-api/navigate-event/intercept-history-pushState.html`
-- `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault-then-traverseTo.html`
-- `external/wpt/navigation-api/navigate-event/intercept-detach.html`
-- `external/wpt/navigation-api/navigate-event/navigate-location.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-in-onnavigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-reload.html`
-- `external/wpt/navigation-api/navigate-event/navigate-window-open.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault-then-retry.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-detach-in-onnavigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-download-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigation-back-cross-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/intercept-handler-throws.html`
-- `external/wpt/navigation-api/navigate-event/navigatesuccess-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/intercept-handler-returns-non-promise.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-location.html`
-- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-redirect.html`
-- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-fragment.html`
-- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-does-not-fire-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-fragment.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-navigates-top-and-same-doc-child-and-cross-doc-child.html`
-- `external/wpt/navigation-api/navigate-event/navigate-meta-refresh.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-history-pushState.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-after-detach.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-top-cancels-cross-document-child.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-get-sourceElement.html`
-- `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/intercept-no-beforeunload.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/intercept-popstate.html`
-- `external/wpt/navigation-api/navigate-event/defaultPrevented-window-stop-after-dispatch.html`
-- `external/wpt/navigation-api/navigate-event/intercept-resolve.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-href.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/sourceElement-opaque-origin.html`
-- `external/wpt/navigation-api/navigate-event/intercept-and-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-same-document-preventDefault-multiple-windows.html`
-- `external/wpt/navigation-api/navigate-event/sourceElement-shadow-tree.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document.html`
 - `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-replaceState.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target-userInitiated.html`
 - `external/wpt/navigation-api/navigate-event/navigate-anchor-download.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form.html`
+- `external/wpt/navigation-api/navigate-event/intercept-canceled-event.html`
+- `external/wpt/navigation-api/navigate-event/intercepted-navigation-after-bfcache-restore.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-top-cancels-cross-document-child.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-reload.html`
+- `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault-then-traverseTo.html`
+- `external/wpt/navigation-api/navigate-event/intercept-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-get.html`
+- `external/wpt/navigation-api/navigate-event/intercept-resolve.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-detach-in-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-navigates-top-and-same-doc-child-and-cross-doc-child.html`
+- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-fragment.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-back-forward.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/intercept-navigation-back.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-pushState.html`
+- `external/wpt/navigation-api/navigate-event/sourceElement-opaque-origin.html`
+- `external/wpt/navigation-api/navigate-event/potentially-reset-focus-no-document-element-crash.html`
+- `external/wpt/navigation-api/navigate-event/intercept-multiple-times.html`
+- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-does-not-fire-navigate.html`
 - `external/wpt/navigation-api/navigate-event/navigatesuccess-same-document.html`
+- `external/wpt/navigation-api/navigate-event/intercept-and-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-replaceState.html`
+- `external/wpt/navigation-api/navigate-event/intercept-popstate-no-handler.html`
+- `external/wpt/navigation-api/navigate-event/navigatesuccess-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigate-to-srcdoc.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-dynamic-index.html`
+- `external/wpt/navigation-api/navigate-event/intercept-reject.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-fragment.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-same-document-preventDefault-multiple-windows.html`
+- `external/wpt/navigation-api/navigate-event/navigate-meta-refresh.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-in-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-redirect.html`
+- `external/wpt/navigation-api/navigate-event/intercept-after-dispatch.html`
+- `external/wpt/navigation-api/navigate-event/intercept-cross-origin.html`
+- `external/wpt/navigation-api/navigate-event/intercept-same-document-history-back.html`
+- `external/wpt/navigation-api/navigate-event/intercept-handler-null-or-undefined.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-bfcache.html`
+- `external/wpt/navigation-api/navigate-event/navigate-iframe-location.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-get-sourceElement.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-navigation-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-traverse.html`
+- `external/wpt/navigation-api/navigate-event/navigation-back-cross-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-noop.html`
+- `external/wpt/navigation-api/navigate-event/intercept-handler-detached-iframe.tentative.html`
+- `external/wpt/navigation-api/navigate-event/event-constructor.html`
+- `external/wpt/navigation-api/navigate-event/intercept-cross-document-same-origin.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate-should-reject.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate-cross-site-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/intercept-detach.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-download-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/defaultPrevented-navigation-preempted.html`
+- `external/wpt/navigation-api/navigate-event/intercept-on-synthetic-event.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-href.html`
+- `external/wpt/navigation-api/navigate-event/intercept-detach-multiple.html`
+- `external/wpt/navigation-api/navigate-event/sourceElement-cross-origin.sub.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-intercept.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault-then-retry.html`
+- `external/wpt/navigation-api/navigate-event/intercept-handler-returns-non-promise.html`
+- `external/wpt/navigation-api/navigate-event/intercept-handler-throws.html`
+- `external/wpt/navigation-api/navigate-event/intercept-cross-origin-focus-without-user-activation.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-replaceState-crash.html`
+- `external/wpt/navigation-api/navigate-event/same-url-replace-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigate-window-open-self.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-requestSubmit.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/navigate-location.html`
+- `external/wpt/navigation-api/navigate-event/sourceElement-shadow-tree.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-fragment.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-with-target.html`
+- `external/wpt/navigation-api/navigate-event/navigate-window-open.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-location.html`
+- `external/wpt/navigation-api/navigate-event/dangling-navigate-event-after-bfcache-restore.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-url.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/intercept-multiple-times-reject.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-cross-site-iframe-same-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-go-0.html`
+- `external/wpt/navigation-api/navigate-event/document-open-after-replaceState.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document-in-iframe.html`
+- `external/wpt/navigation-api/navigate-event/intercept-history-replaceState.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-after-intercept.html`
+- `external/wpt/navigation-api/navigate-event/intercept-no-beforeunload.html`
+- `external/wpt/navigation-api/navigate-event/defaultPrevented-window-stop-after-dispatch.html`
+- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-cross-port.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault.html`
 - `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download.html`
-- `external/wpt/css/selectors/invalidation/has-in-ancestor-position.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-class.html`
-- `external/wpt/css/selectors/invalidation/negated-nth-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/has-in-parent-position.html`
-- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-hover.html`
-- `external/wpt/css/selectors/invalidation/where.html`
-- `external/wpt/css/selectors/invalidation/negated-has-in-nonsubject-position.html`
-- `external/wpt/css/selectors/invalidation/media-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/part-pseudo.html`
-- `external/wpt/css/selectors/invalidation/open-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-containing-ancestor.html`
-- `external/wpt/css/selectors/invalidation/selectorText-dynamic-001.html`
-- `external/wpt/css/selectors/invalidation/attribute.html`
-- `external/wpt/css/selectors/invalidation/typed-child-indexed-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/not-002.html`
-- `external/wpt/css/selectors/invalidation/has-invalidation-for-wiping-an-element.html`
-- `external/wpt/css/selectors/invalidation/negated-first-of-type-in-nonsubject-position.html`
-- `external/wpt/css/selectors/invalidation/nth-child-when-sibling-changes.html`
-- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-complex.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-document-element.html`
-- `external/wpt/css/selectors/invalidation/sheet-attribute-selector.html`
-- `external/wpt/css/selectors/invalidation/empty-pseudo-child-changes.html`
-- `external/wpt/css/selectors/invalidation/input-in-range-with-disabled.html`
-- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-when-sibling-changes.html`
-- `external/wpt/css/selectors/invalidation/modal-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-invalidation-after-removing-non-first-element.html`
-- `external/wpt/css/selectors/invalidation/media-loading-pseudo-classes-in-has.sub.html`
-- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-subject-position.html`
-- `external/wpt/css/selectors/invalidation/child-indexed-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-is.html`
-- `external/wpt/css/selectors/invalidation/sheet-going-away-002.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-has.html`
-- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-in-sibling-position.html`
-- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has-display-none.html`
-- `external/wpt/css/selectors/invalidation/crashtests/nth-child-of-attribute-crash.html`
-- `external/wpt/css/selectors/invalidation/crashtests/has-pseudoclass-only-crash.html`
-- `external/wpt/css/selectors/invalidation/has-with-nth-child-sibling-remove.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-003.html`
-- `external/wpt/css/selectors/invalidation/attribute-or-elemental-selectors-in-has.html`
-- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-id-prefix.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-in-is.html`
-- `external/wpt/css/selectors/invalidation/negated-nth-last-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/has-shared-argument-multiple-rules.html`
-- `external/wpt/css/selectors/invalidation/negated-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/input-in-range-in-has-with-readonly.html`
-- `external/wpt/css/selectors/invalidation/has-unstyled.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-xhtml.xhtml`
-- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree.html`
-- `external/wpt/css/selectors/invalidation/subject-has-invalidation-with-display-none-anchor-element.html`
-- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree-002.html`
-- `external/wpt/css/selectors/invalidation/attribute-added-and-removed.html`
-- `external/wpt/css/selectors/invalidation/has-nested-pseudo-001-crash.html`
-- `external/wpt/css/selectors/invalidation/focus-pseudo-classes-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/is-pseudo-containing-complex-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-append-first-node.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-pseudo-class.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-has.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-attr-largedom.html`
-- `external/wpt/css/selectors/invalidation/has-side-effect.html`
-- `external/wpt/css/selectors/invalidation/has-sibling-insertion-removal.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-002.html`
-- `external/wpt/css/selectors/invalidation/input-children-changed.html`
-- `external/wpt/css/selectors/invalidation/input-in-range-disabled-crash.html`
-- `external/wpt/css/selectors/invalidation/nth-child-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/user-action-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/host-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-ids.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-is.html`
-- `external/wpt/css/selectors/invalidation/has-sibling-propagation.html`
-- `external/wpt/css/selectors/invalidation/negated-last-of-type-invalidation.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-pseudo-class.html`
-- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo.html`
-- `external/wpt/css/selectors/invalidation/has-pseudoclass-only.html`
-- `external/wpt/css/selectors/invalidation/option-disabled-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/target-pseudo-in-has.html`
-- `external/wpt/css/selectors/invalidation/link-pseudo-in-has.html`
-- `external/wpt/css/selectors/invalidation/not-pseudo-containing-sibling-relationship-in-has.html`
-- `external/wpt/css/selectors/invalidation/quirks-mode-stylesheet-dynamic-add-001.html`
-- `external/wpt/css/selectors/invalidation/has-invalidation-first-in-sibling-chain.html`
-- `external/wpt/css/selectors/invalidation/has-maybe-featureless.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-ids.html`
-- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute.html`
-- `external/wpt/css/selectors/invalidation/location-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-attr.html`
-- `external/wpt/css/selectors/invalidation/placeholder-shown.html`
-- `external/wpt/css/selectors/invalidation/any-link-attribute-removal.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-ancestor.html`
-- `external/wpt/css/selectors/invalidation/state-in-has.html`
-- `external/wpt/css/selectors/invalidation/id-added-and-removed.html`
-- `external/wpt/css/selectors/invalidation/input-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-in-adjacent-position.html`
-- `external/wpt/css/selectors/invalidation/has-with-pseudo-class.html`
-- `external/wpt/css/selectors/invalidation/is-pseudo-containing-sibling-relationship-in-has.html`
-- `external/wpt/css/selectors/invalidation/dir-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-with-is-child-combinator.html`
-- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-in-ancestor.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/defined-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-css-nesting-shared.html`
-- `external/wpt/css/selectors/invalidation/negated-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/has-with-nth-child.html`
-- `external/wpt/css/selectors/invalidation/is.html`
-- `external/wpt/css/selectors/invalidation/has-sibling.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-sibling.html`
-- `external/wpt/css/selectors/invalidation/class-id-attr.html`
-- `external/wpt/css/selectors/invalidation/has-pseudo-element.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-sibling.html`
-- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/host-context-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute-xml.xhtml`
-- `external/wpt/css/selectors/invalidation/part-lang.html`
-- `external/wpt/css/selectors/invalidation/any-link-pseudo.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/enabled-disabled.html`
-- `external/wpt/css/selectors/invalidation/link-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-class-prefix.html`
-- `external/wpt/css/selectors/invalidation/has-nested-pseudo-003-crash.html`
-- `external/wpt/css/selectors/invalidation/has-pseudo-element-subject-child-mutation.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-class-prefix.html`
-- `external/wpt/css/selectors/invalidation/sibling.html`
-- `external/wpt/css/selectors/invalidation/not-001.html`
-- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-slot-reassignment.html`
-- `external/wpt/css/selectors/invalidation/has-custom-state-crash.html`
-- `external/wpt/css/selectors/invalidation/nth-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo-and-never-matching.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-multiple-document-elements.html`
-- `external/wpt/css/selectors/invalidation/nth-of-namespace-class-invalidation-crash.html`
-- `external/wpt/css/selectors/invalidation/has-nested-pseudo-002-crash.html`
-- `external/wpt/css/selectors/invalidation/nth-child-containing-ancestor.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-class.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-id-prefix.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-004.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-attr.html`
-- `external/wpt/css/selectors/invalidation/user-valid-user-invalid.html`
-- `external/wpt/css/selectors/invalidation/part-dir.html`
-- `external/wpt/css/selectors/invalidation/has-in-is-non-subject-compound.html`
-- `external/wpt/css/selectors/invalidation/first-child-last-child.html`
-- `external/wpt/css/selectors/invalidation/not-pseudo-containing-complex-in-has.html`
-- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-headingoffset.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-checked.html`
-- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has.html`
-- `external/wpt/css/selectors/invalidation/sheet-going-away-001.html`
-- `external/wpt/css/selectors/invalidation/has-non-identifying-compound-insertion.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-with-not.html`
-- `external/wpt/css/selectors/invalidation/hover-active-pseudo-classes-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-nonsubject-position.html`
-- `external/wpt/css/selectors/invalidation/defined.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-is.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-001.html`
-- `external/wpt/css/selectors/invalidation/fullscreen-pseudo-class-in-has.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-reload.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-after-detach.html`
+- `external/wpt/navigation-api/navigate-event/intercept-popstate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html`
+- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-nested-navigateerror.html`
+- `external/wpt/navigation-api/navigate-event/same-url-replace-same-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
 - `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
 - `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
 - `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
 - `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
 - `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
 - `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-target/rel-base-target.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
 - `external/wpt/html/semantics/forms/form-submission-target/form-target-iframe.html`
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation.html`
 - `external/wpt/html/semantics/forms/form-submission-target/rel-input-target.html`
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-request-header.html`
 - `external/wpt/html/semantics/forms/form-submission-target/rel-form-target.html`
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation.html`
+- `external/wpt/html/semantics/forms/form-submission-target/rel-base-target.html`
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-request-header.html`
 - `external/wpt/html/semantics/forms/form-submission-target/rel-button-target.html`
-- `wpt_internal/pending-forms/wait-until.html`
-- `wpt_internal/pending-forms/targets.https.html`
+- `external/wpt/css/selectors/invalidation/crashtests/nth-child-of-attribute-crash.html`
+- `external/wpt/css/selectors/invalidation/crashtests/has-pseudoclass-only-crash.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-containing-ancestor.html`
+- `external/wpt/css/selectors/invalidation/has-with-is-child-combinator.html`
+- `external/wpt/css/selectors/invalidation/part-dir.html`
+- `external/wpt/css/selectors/invalidation/has-complexity.html`
+- `external/wpt/css/selectors/invalidation/not-pseudo-containing-complex-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-append-first-node.html`
+- `external/wpt/css/selectors/invalidation/not-001.html`
+- `external/wpt/css/selectors/invalidation/user-action-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-subject-position.html`
+- `external/wpt/css/selectors/invalidation/sheet-going-away-001.html`
+- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has-display-none.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-is.html`
+- `external/wpt/css/selectors/invalidation/has-shared-argument-multiple-rules.html`
+- `external/wpt/css/selectors/invalidation/not-pseudo-containing-sibling-relationship-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-custom-state-crash.html`
+- `external/wpt/css/selectors/invalidation/has-pseudo-element.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-has.html`
+- `external/wpt/css/selectors/invalidation/has-sibling-insertion-removal.html`
+- `external/wpt/css/selectors/invalidation/input-in-range-in-has-with-readonly.html`
+- `external/wpt/css/selectors/invalidation/option-disabled-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/selectorText-dynamic-001.html`
+- `external/wpt/css/selectors/invalidation/has-nested-pseudo-001-crash.html`
+- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-headingoffset.html`
+- `external/wpt/css/selectors/invalidation/negated-last-of-type-invalidation.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-in-is.html`
+- `external/wpt/css/selectors/invalidation/dir-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-with-host-ancestor.html`
+- `external/wpt/css/selectors/invalidation/media-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/typed-child-indexed-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-invalidation-first-in-sibling-chain.html`
+- `external/wpt/css/selectors/invalidation/part-pseudo.html`
+- `external/wpt/css/selectors/invalidation/host-context-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-invalidation-for-wiping-an-element.html`
+- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-slot-reassignment.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-ancestor.html`
+- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute-xml.xhtml`
+- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-sibling.html`
+- `external/wpt/css/selectors/invalidation/link-pseudo-in-has.html`
+- `external/wpt/css/selectors/invalidation/input-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-pseudo-class.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-attr.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-002.html`
+- `external/wpt/css/selectors/invalidation/has-with-pseudo-class.html`
+- `external/wpt/css/selectors/invalidation/location-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/id-added-and-removed.html`
+- `external/wpt/css/selectors/invalidation/nth-child-when-sibling-changes.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-003.html`
+- `external/wpt/css/selectors/invalidation/where.html`
+- `external/wpt/css/selectors/invalidation/nth-child-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/negated-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/enabled-disabled.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-xhtml.xhtml`
+- `external/wpt/css/selectors/invalidation/quirks-mode-stylesheet-dynamic-add-001.html`
+- `external/wpt/css/selectors/invalidation/attribute.html`
+- `external/wpt/css/selectors/invalidation/nth-of-namespace-class-invalidation-crash.html`
+- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/negated-has-in-nonsubject-position.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-sibling.html`
+- `external/wpt/css/selectors/invalidation/hover-active-pseudo-classes-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/input-children-changed.html`
+- `external/wpt/css/selectors/invalidation/has-sibling-propagation.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-pseudo-class.html`
+- `external/wpt/css/selectors/invalidation/target-pseudo-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-in-adjacent-position.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-004.html`
+- `external/wpt/css/selectors/invalidation/placeholder-shown.html`
+- `external/wpt/css/selectors/invalidation/child-indexed-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-id-prefix.html`
+- `external/wpt/css/selectors/invalidation/has-with-nth-child.html`
+- `external/wpt/css/selectors/invalidation/is-pseudo-containing-complex-in-has.html`
+- `external/wpt/css/selectors/invalidation/negated-first-of-type-in-nonsubject-position.html`
+- `external/wpt/css/selectors/invalidation/class-id-attr.html`
+- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree-002.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-class-prefix.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-id-prefix.html`
+- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/fullscreen-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/focus-pseudo-classes-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-in-sibling-position.html`
+- `external/wpt/css/selectors/invalidation/part-lang.html`
+- `external/wpt/css/selectors/invalidation/has-non-identifying-compound-insertion.html`
+- `external/wpt/css/selectors/invalidation/has-nested-pseudo-002-crash.html`
+- `external/wpt/css/selectors/invalidation/state-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/user-valid-user-invalid.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/has-nested-pseudo-003-crash.html`
+- `external/wpt/css/selectors/invalidation/has-in-ancestor-position.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-in-ancestor.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-document-element.html`
+- `external/wpt/css/selectors/invalidation/sheet-going-away-002.html`
+- `external/wpt/css/selectors/invalidation/has-in-parent-position.html`
+- `external/wpt/css/selectors/invalidation/sibling.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-sibling.html`
+- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-hover.html`
+- `external/wpt/css/selectors/invalidation/not-002.html`
+- `external/wpt/css/selectors/invalidation/link-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/any-link-attribute-removal.html`
+- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree.html`
+- `external/wpt/css/selectors/invalidation/has-invalidation-after-removing-non-first-element.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-multiple-document-elements.html`
+- `external/wpt/css/selectors/invalidation/has-with-not.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-class.html`
+- `external/wpt/css/selectors/invalidation/nth-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-when-sibling-changes.html`
+- `external/wpt/css/selectors/invalidation/negated-nth-last-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/input-in-range-with-disabled.html`
+- `external/wpt/css/selectors/invalidation/has-with-nth-child-sibling-remove.html`
+- `external/wpt/css/selectors/invalidation/has-pseudoclass-only.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-has.html`
+- `external/wpt/css/selectors/invalidation/has-css-nesting-shared.html`
+- `external/wpt/css/selectors/invalidation/has-unstyled.html`
+- `external/wpt/css/selectors/invalidation/defined-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-pseudo-element-subject-child-mutation.html`
+- `external/wpt/css/selectors/invalidation/any-link-pseudo.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-checked.html`
+- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-001.html`
+- `external/wpt/css/selectors/invalidation/is-pseudo-containing-sibling-relationship-in-has.html`
+- `external/wpt/css/selectors/invalidation/host-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/open-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/defined.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-is.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-attr-largedom.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/attribute-added-and-removed.html`
+- `external/wpt/css/selectors/invalidation/empty-pseudo-child-changes.html`
+- `external/wpt/css/selectors/invalidation/subject-has-invalidation-with-display-none-anchor-element.html`
+- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-complex.html`
+- `external/wpt/css/selectors/invalidation/media-loading-pseudo-classes-in-has.sub.html`
+- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-is.html`
+- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo.html`
+- `external/wpt/css/selectors/invalidation/negated-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-side-effect.html`
+- `external/wpt/css/selectors/invalidation/is.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-attr.html`
+- `external/wpt/css/selectors/invalidation/first-child-last-child.html`
+- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo-and-never-matching.html`
+- `external/wpt/css/selectors/invalidation/attribute-or-elemental-selectors-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-ids.html`
+- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-child-containing-ancestor.html`
+- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-ids.html`
+- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute.html`
+- `external/wpt/css/selectors/invalidation/sheet-attribute-selector.html`
+- `external/wpt/css/selectors/invalidation/negated-nth-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-maybe-featureless.html`
+- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-nonsubject-position.html`
+- `external/wpt/css/selectors/invalidation/modal-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-class.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-class-prefix.html`
+- `external/wpt/css/selectors/invalidation/input-in-range-disabled-crash.html`
+- `external/wpt/css/selectors/invalidation/has-in-is-non-subject-compound.html`
 - `wpt_internal/pending-forms/real-navigations.https.html`
-- `wpt_internal/pending-forms/replaced.https.html`
-- `wpt_internal/pending-forms/targets-tab.https.html`
-- `wpt_internal/pending-forms/selector.html`
 - `wpt_internal/pending-forms/submitting.html`
-- `wpt_internal/pending-forms/refused.https.html`
-- `wpt_internal/pending-forms/navigation-over.https.html`
-- `wpt_internal/pending-forms/edge-cases.html`
+- `wpt_internal/pending-forms/wait-until.html`
 - `wpt_internal/pending-forms/time-limit-start.html`
-- `wpt_internal/pending-forms/singlesubmit.html`
-- `wpt_internal/pending-forms/algorithm.html`
-- `wpt_internal/pending-forms/blocking.html`
-- `wpt_internal/pending-forms/intercept.html`
-- `wpt_internal/pending-forms/time-limit.html`
-- `wpt_internal/pending-forms/idl.html`
 - `wpt_internal/pending-forms/message.html`
+- `wpt_internal/pending-forms/targets-tab.https.html`
+- `wpt_internal/pending-forms/navigation-over.https.html`
+- `wpt_internal/pending-forms/targets.https.html`
+- `wpt_internal/pending-forms/singlesubmit.html`
 - `wpt_internal/pending-forms/fully-active.html`
+- `wpt_internal/pending-forms/algorithm.html`
+- `wpt_internal/pending-forms/replaced.https.html`
+- `wpt_internal/pending-forms/refused.https.html`
+- `wpt_internal/pending-forms/selector.html`
+- `wpt_internal/pending-forms/time-limit.html`
+- `wpt_internal/pending-forms/blocking.html`
+- `wpt_internal/pending-forms/idl.html`
+- `wpt_internal/pending-forms/edge-cases.html`
+- `wpt_internal/pending-forms/intercept.html`
 - `fast/forms/submit/submit-appearance-basic.html`
 - `fast/forms/submit/submit-focus-by-mouse.html`
 
@@ -571,54 +572,61 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 ## Regressions
 
-**Passed**: 366 tests ran as expected, 4 didn't: 4 of them also fail without the feature.
+**Passed**: 367 tests ran as expected (361 passed, 6 didn't), 4 didn't: 4 of them also fail without the feature.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259).
+Ran 2027-01-01 23:06 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 1.8 minutes.
 
-378 tests: 360 passed, 8 skipped, 6 expected failures, 4 known failures.
+379 tests: 361 passed, 8 skipped, 6 expected failures, 4 known failures.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when submitting a &lt;form&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when submitting a &lt;form&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when submitting a &lt;form&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when submitting a &lt;form&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
-    Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates same-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-crossdocument-crossorigin-sameorigindomain.sub.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] sourceElement when clicking on an &lt;a&gt; element that navigates cross-document targeting a same-origin-domain (but cross-origin) window
+  +  Failed to read a named property &#39;navigation&#39; from &#39;Window&#39;: Blocked a frame with origin &quot;http://web-platform.test:8001&quot; from accessing a cross-origin frame.
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler-infinite.optional.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  CONSOLE ERROR: Uncaught RangeError: Maximum call stack size exceeded.</pre>
 
   </details>
 - `external/wpt/navigation-api/navigate-event/reentry-from-focus-reset-navigate-api-tracker.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH.
@@ -627,412 +635,406 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
   <pre>Crash log:
   crash log for renderer (pid &lt;unknown&gt;):
   STDOUT: #CRASHED - renderer
-  STDERR: [53836:11364:1229/220154.888:FATAL:third_party\blink\renderer\core\navigation_api\navigation_api.cc:798] Check failed: !ongoing_api_method_tracker_. 
-  STDERR: 	base!base::debug::CollectStackTrace [0x7fff305f6195+15] (o:\base\debug\stack_trace_win.cc:428)
-  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fff305d0e62+112] (o:\base\debug\stack_trace.cc:282)
-  STDERR: 	base!logging::LogMessage::Flush [0x7fff3042eb7e+be] (o:\base\logging.cc:689)
-  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fff3042ea59+19] (o:\base\logging.cc:678)
-  STDERR: 	base!logging::`anonymous namespace&#39;::CheckLogMessage::~CheckLogMessage [0x7fff303f91db+5b] (o:\base\check.cc:205)
-  STDERR: 	base!logging::CheckNoreturnError::~CheckNoreturnError [0x7fff303f8c4b+b] (o:\base\check.cc:373)
-  STDERR: 	blink_core!blink::NavigationApi::DispatchNavigateEvent [0x7ffedc5f89d7+3cb7]
-  STDERR: 	blink_core!blink::History::StateObjectAdded [0x7ffedaea8b18+438]
-  STDERR: 	blink_core!blink::History::pushState [0x7ffedaea863c+1cc]
-  STDERR: 	blink_core!blink::V8History::InstallUnconditionalProperties [0x7ffedd94ec74+1374]
-  STDERR: 	v8!Builtins_CallApiCallbackGeneric [0x7ffed129d3a0+a0]
-  STDERR: 	v8!Builtins_InterpreterEntryTrampoline [0x7ffed129ace9+169]</pre>
+  STDOUT: Content-Type: text/plain
+  STDOUT: #EOF
+  STDOUT: #EOF
+  STDERR: [109300:109300:0101/222833.464153:FATAL:third_party/blink/renderer/core/navigation_api/navigation_api.cc:798] Check failed: !ongoing_api_method_tracker_. 
+  STDERR: #0 0x71cd5bdf0dc2 base::debug::CollectStackTrace()
+  STDERR: #1 0x71cd5bdc95a9 base::debug::StackTrace::StackTrace()
+  STDERR: #2 0x71cd5bc5bfac logging::LogMessage::Flush()
+  STDERR: #3 0x71cd5bc5be80 logging::LogMessage::~LogMessage()
+  STDERR: #4 0x71cd5bc31490 logging::(anonymous namespace)::CheckLogMessage::~CheckLogMessage()
+  STDERR: #5 0x71cd5bc3100b logging::CheckNoreturnError::~CheckNoreturnError()
+  STDERR: #6 0x71cd53729495 blink::NavigationApi::DispatchNavigateEvent()
+  STDERR: #7 0x71cd5264163f blink::History::StateObjectAdded()
+  STDERR: #8 0x71cd5264130b blink::History::pushState()</pre>
 
   </details>
-- `external/wpt/navigation-api/navigate-event/intercept-stops-ongoing-cross-document-navigation.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/navigation-api/navigate-event/signal-abort-reentry-navigate-api-tracker.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: CRASH TIMEOUT.
+- `external/wpt/navigation-api/navigate-event/intercept-stops-ongoing-cross-document-navigation.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation-multi-globals.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
 - `external/wpt/navigation-api/navigate-event/traverseTo-detach.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  <pre>Test output:
-  This is a testharness.js-based test.
-  [FAIL] event is canceled when an iframe is detached
-    assert_true: expected true got false
-  Harness: the test ran to completion.</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] event is canceled when an iframe is detached
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/navigation-api/navigate-event/signal-abort-reentry-navigate-api-tracker.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT CRASH.
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation-multi-globals.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
-- `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler-infinite.optional.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  CONSOLE ERROR: Uncaught RangeError: Maximum call stack size exceeded.</pre>
-
-  </details>
-- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-sameorigindomain.sub.html`: **skipped**. Chromium's test expectations skip it on this platform.
 
-<details markdown="1"><summary>360 passed</summary>
+<details markdown="1"><summary>361 passed</summary>
 
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-sameorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-sameorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-sameorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crosssite.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-sameorigin-crossorigindomain.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-submit-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-crossorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin.html`
 - `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form.html`
-- `external/wpt/navigation-api/navigate-event/document-open-after-replaceState.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-get.html`
-- `external/wpt/navigation-api/navigate-event/event-constructor.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crossorigin-detached-handler.tentative.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-crossdocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/sourceElement-click-samedocument-sameorigin-crossorigindomain.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/open-samedocument-sameorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/click-samedocument-crosssite.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/submit-samedocument-crossorigin.html`
+- `external/wpt/navigation-api/navigate-event/cross-window/location-crossdocument-crossorigin.html`
 - `external/wpt/navigation-api/navigate-event/navigatesuccess-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-fragment.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-redirect.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-pushState.html`
+- `external/wpt/navigation-api/navigate-event/intercept-popstate.html`
 - `external/wpt/navigation-api/navigate-event/intercept-handler-returns-non-promise.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-download.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-download-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-back.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-cross-origin.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/restore-after-bfcache.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler-reject.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-same-document.html`
-- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers-and-single-reject.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-cross-origin.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-back.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-single-handler.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/defer-restore-callback-abort.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-same-document.html`
 - `external/wpt/navigation-api/navigate-event/defer/tentative/defer-after-dispatch.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate-cross-site-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/dangling-navigate-event-after-bfcache-restore.html`
-- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/defaultPrevented-window-stop-after-dispatch.html`
-- `external/wpt/navigation-api/navigate-event/sourceElement-opaque-origin.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/same-url-replace-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/sourceElement-cross-origin.sub.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-url.html`
-- `external/wpt/navigation-api/navigate-event/intercept-canceled-event.html`
-- `external/wpt/navigation-api/navigate-event/navigate-window-open.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-reload.html`
-- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-location.html`
-- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html`
-- `external/wpt/navigation-api/navigate-event/intercept-multiple-times-reject.html`
-- `external/wpt/navigation-api/navigate-event/intercept-popstate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-location.html`
-- `external/wpt/navigation-api/navigate-event/intercept-cross-document-same-origin.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers.html`
+- `external/wpt/navigation-api/navigate-event/defer/tentative/defer-with-multiple-handlers-and-single-reject.html`
 - `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-fragment.html`
-- `external/wpt/navigation-api/navigate-event/navigate-to-javascript.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-navigate.html`
-- `external/wpt/navigation-api/navigate-event/intercept-history-pushState.html`
-- `external/wpt/navigation-api/navigate-event/intercept-after-dispatch.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-traverse.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-back-forward.html`
-- `external/wpt/navigation-api/navigate-event/intercept-multiple-times.html`
-- `external/wpt/navigation-api/navigate-event/intercept-popstate-no-handler.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault-then-retry.html`
-- `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler.html`
-- `external/wpt/navigation-api/navigate-event/navigate-iframe-location.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-after-detach.html`
-- `external/wpt/navigation-api/navigate-event/navigatesuccess-same-document.html`
-- `external/wpt/navigation-api/navigate-event/intercept-cross-origin.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-dynamic-index.html`
 - `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault-then-traverseTo.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-nested-navigateerror.html`
-- `external/wpt/navigation-api/navigate-event/navigation-back-cross-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-href.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-in-onnavigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-meta-refresh.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-noop.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-after-intercept.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-replaceState-crash.html`
-- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-cross-port.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-detach-in-onnavigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html`
-- `external/wpt/navigation-api/navigate-event/same-url-replace-same-document.html`
-- `external/wpt/navigation-api/navigate-event/potentially-reset-focus-no-document-element-crash.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-pushState.html`
-- `external/wpt/navigation-api/navigate-event/defaultPrevented-navigation-preempted.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-top-cancels-cross-document-child.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-pushState.html`
-- `external/wpt/navigation-api/navigate-event/intercept-navigation-back.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-navigates-top-and-same-doc-child-and-cross-doc-child.html`
-- `external/wpt/navigation-api/navigate-event/intercepted-navigation-after-bfcache-restore.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate-should-reject.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-requestSubmit.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-reload.html`
-- `external/wpt/navigation-api/navigate-event/intercept-on-synthetic-event.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-fragment.html`
-- `external/wpt/navigation-api/navigate-event/intercept-same-document-history-back.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-intercept.html`
-- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-does-not-fire-navigate.html`
-- `external/wpt/navigation-api/navigate-event/intercept-handler-throws.html`
-- `external/wpt/navigation-api/navigate-event/navigate-multiple-navigation-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-back-cross-document.html`
-- `external/wpt/navigation-api/navigate-event/intercept-detach.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-go-0.html`
-- `external/wpt/navigation-api/navigate-event/intercept-handler-null-or-undefined.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-cross-site-iframe-same-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/navigate-window-open-self.html`
-- `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/intercept-reject.html`
-- `external/wpt/navigation-api/navigate-event/sourceElement-shadow-tree.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-preventDefault.html`
-- `external/wpt/navigation-api/navigate-event/intercept-no-beforeunload.html`
-- `external/wpt/navigation-api/navigate-event/navigate-form-get-sourceElement.html`
-- `external/wpt/navigation-api/navigate-event/intercept-detach-multiple.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-replaceState.html`
-- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop.html`
-- `external/wpt/navigation-api/navigate-event/intercept-resolve.html`
-- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document-in-iframe.html`
-- `external/wpt/navigation-api/navigate-event/intercept-and-navigate.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target-userInitiated.html`
-- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-navigate.html`
-- `external/wpt/navigation-api/navigate-event/intercept-cross-origin-focus-without-user-activation.html`
-- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target.html`
+- `external/wpt/navigation-api/navigate-event/intercept-popstate-no-handler.html`
 - `external/wpt/navigation-api/navigate-event/navigate-to-srcdoc.html`
-- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/intercept-cross-document-same-origin.html`
 - `external/wpt/navigation-api/navigate-event/navigate-form-with-target.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-same-document-preventDefault-multiple-windows.html`
+- `external/wpt/navigation-api/navigate-event/document-open-after-replaceState.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-href.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-traverse.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document-in-iframe.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-after-detach.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-fragment.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate-should-reject.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-navigates-top-and-same-doc-child-and-cross-doc-child.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-get-sourceElement.html`
 - `external/wpt/navigation-api/navigate-event/intercept-history-replaceState.html`
+- `external/wpt/navigation-api/navigate-event/navigatesuccess-same-document.html`
+- `external/wpt/navigation-api/navigate-event/intercept-after-dispatch.html`
+- `external/wpt/navigation-api/navigate-event/intercept-and-navigate.html`
+- `external/wpt/navigation-api/navigate-event/intercept-multiple-times.html`
+- `external/wpt/navigation-api/navigate-event/sourceElement-cross-origin.sub.html`
+- `external/wpt/navigation-api/navigate-event/intercept-handler-null-or-undefined.html`
+- `external/wpt/navigation-api/navigate-event/intercept-navigation-back.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-same-document-preventDefault-multiple-windows.html`
+- `external/wpt/navigation-api/navigate-event/intercept-resolve.html`
+- `external/wpt/navigation-api/navigate-event/navigate-window-open-self.html`
 - `external/wpt/navigation-api/navigate-event/intercept-handler-detached-iframe.tentative.html`
-- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-onformdata-navigate-crash.html`
+- `external/wpt/navigation-api/navigate-event/intercept-on-synthetic-event.html`
+- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download.html`
+- `external/wpt/navigation-api/navigate-event/event-constructor.html`
+- `external/wpt/navigation-api/navigate-event/intercept-handler-throws.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-top-cancels-cross-document-child.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-after-fragment.html`
 - `external/wpt/navigation-api/navigate-event/navigate-history-back-bfcache.html`
-- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute.html`
-- `external/wpt/css/selectors/invalidation/has-in-adjacent-position.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-multiple-document-elements.html`
-- `external/wpt/css/selectors/invalidation/enabled-disabled.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-in-ancestor.html`
-- `external/wpt/css/selectors/invalidation/has-pseudoclass-only.html`
-- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo-and-never-matching.html`
-- `external/wpt/css/selectors/invalidation/sheet-attribute-selector.html`
-- `external/wpt/css/selectors/invalidation/has-sibling.html`
-- `external/wpt/css/selectors/invalidation/child-indexed-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-invalidation-first-in-sibling-chain.html`
-- `external/wpt/css/selectors/invalidation/has-nested-pseudo-003-crash.html`
-- `external/wpt/css/selectors/invalidation/quirks-mode-stylesheet-dynamic-add-001.html`
-- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-complex.html`
-- `external/wpt/css/selectors/invalidation/crashtests/nth-child-of-attribute-crash.html`
-- `external/wpt/css/selectors/invalidation/crashtests/has-pseudoclass-only-crash.html`
-- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-slot-reassignment.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-in-is.html`
-- `external/wpt/css/selectors/invalidation/input-in-range-disabled-crash.html`
-- `external/wpt/css/selectors/invalidation/has-in-sibling-position.html`
-- `external/wpt/css/selectors/invalidation/nth-child-when-sibling-changes.html`
-- `external/wpt/css/selectors/invalidation/sheet-going-away-001.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-has.html`
-- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo.html`
-- `external/wpt/css/selectors/invalidation/has-in-ancestor-position.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-xhtml.xhtml`
-- `external/wpt/css/selectors/invalidation/defined.html`
-- `external/wpt/css/selectors/invalidation/has-with-nth-child.html`
-- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/input-children-changed.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-class-prefix.html`
-- `external/wpt/css/selectors/invalidation/has-nested-pseudo-001-crash.html`
-- `external/wpt/css/selectors/invalidation/has-pseudo-element-subject-child-mutation.html`
-- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute-xml.xhtml`
-- `external/wpt/css/selectors/invalidation/nth-child-of-has.html`
-- `external/wpt/css/selectors/invalidation/state-in-has.html`
-- `external/wpt/css/selectors/invalidation/open-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/user-valid-user-invalid.html`
-- `external/wpt/css/selectors/invalidation/media-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-pseudo-element.html`
-- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/option-disabled-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-attr.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-id-prefix.html`
-- `external/wpt/css/selectors/invalidation/negated-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/host-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/input-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/attribute-added-and-removed.html`
-- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree-002.html`
-- `external/wpt/css/selectors/invalidation/hover-active-pseudo-classes-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-ancestor.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-id-prefix.html`
-- `external/wpt/css/selectors/invalidation/has-unstyled.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-001.html`
-- `external/wpt/css/selectors/invalidation/negated-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/has-side-effect.html`
-- `external/wpt/css/selectors/invalidation/has-with-pseudo-class.html`
-- `external/wpt/css/selectors/invalidation/class-id-attr.html`
-- `external/wpt/css/selectors/invalidation/nth-child-containing-ancestor.html`
-- `external/wpt/css/selectors/invalidation/subject-has-invalidation-with-display-none-anchor-element.html`
-- `external/wpt/css/selectors/invalidation/has-in-is-non-subject-compound.html`
-- `external/wpt/css/selectors/invalidation/has-invalidation-after-removing-non-first-element.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-004.html`
-- `external/wpt/css/selectors/invalidation/has-shared-argument-multiple-rules.html`
-- `external/wpt/css/selectors/invalidation/has-invalidation-for-wiping-an-element.html`
-- `external/wpt/css/selectors/invalidation/sibling.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-sibling.html`
-- `external/wpt/css/selectors/invalidation/negated-has-in-nonsubject-position.html`
-- `external/wpt/css/selectors/invalidation/part-dir.html`
-- `external/wpt/css/selectors/invalidation/input-in-range-with-disabled.html`
-- `external/wpt/css/selectors/invalidation/focus-pseudo-classes-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/not-pseudo-containing-complex-in-has.html`
-- `external/wpt/css/selectors/invalidation/selectorText-dynamic-001.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-class.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-003.html`
-- `external/wpt/css/selectors/invalidation/is-pseudo-containing-sibling-relationship-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-is.html`
-- `external/wpt/css/selectors/invalidation/link-pseudo-in-has.html`
-- `external/wpt/css/selectors/invalidation/host-context-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/negated-nth-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-headingoffset.html`
-- `external/wpt/css/selectors/invalidation/dir-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/placeholder-shown.html`
-- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree.html`
-- `external/wpt/css/selectors/invalidation/defined-in-has.html`
-- `external/wpt/css/selectors/invalidation/modal-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/part-pseudo.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-is.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-ids.html`
-- `external/wpt/css/selectors/invalidation/has-complexity.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-checked.html`
-- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-hover.html`
-- `external/wpt/css/selectors/invalidation/has-non-identifying-compound-insertion.html`
-- `external/wpt/css/selectors/invalidation/first-child-last-child.html`
-- `external/wpt/css/selectors/invalidation/target-pseudo-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-child-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/has-maybe-featureless.html`
-- `external/wpt/css/selectors/invalidation/negated-nth-last-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-subject-position.html`
-- `external/wpt/css/selectors/invalidation/fullscreen-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/nth-of-namespace-class-invalidation-crash.html`
-- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-last-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-in-parent-position.html`
-- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-nonsubject-position.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-pseudo-class.html`
-- `external/wpt/css/selectors/invalidation/is.html`
-- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/not-001.html`
-- `external/wpt/css/selectors/invalidation/has-with-nth-child-sibling-remove.html`
-- `external/wpt/css/selectors/invalidation/has-css-nesting-shared.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-attr-largedom.html`
-- `external/wpt/css/selectors/invalidation/any-link-attribute-removal.html`
-- `external/wpt/css/selectors/invalidation/has-sibling-insertion-removal.html`
-- `external/wpt/css/selectors/invalidation/has-custom-state-crash.html`
-- `external/wpt/css/selectors/invalidation/empty-pseudo-child-changes.html`
-- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/has-with-not.html`
-- `external/wpt/css/selectors/invalidation/sheet-going-away-002.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-when-sibling-changes.html`
-- `external/wpt/css/selectors/invalidation/attribute-or-elemental-selectors-in-has.html`
-- `external/wpt/css/selectors/invalidation/media-loading-pseudo-classes-in-has.sub.html`
-- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has-display-none.html`
-- `external/wpt/css/selectors/invalidation/not-002.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-pseudo-class.html`
-- `external/wpt/css/selectors/invalidation/input-in-range-in-has-with-readonly.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-containing-ancestor.html`
-- `external/wpt/css/selectors/invalidation/typed-child-indexed-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/has-append-first-node.html`
-- `external/wpt/css/selectors/invalidation/not-pseudo-containing-sibling-relationship-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-is.html`
-- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/user-action-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/negated-last-of-type-invalidation.html`
-- `external/wpt/css/selectors/invalidation/link-pseudo-class-in-has.html`
-- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-document-element.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-class.html`
-- `external/wpt/css/selectors/invalidation/insert-sibling-002.html`
-- `external/wpt/css/selectors/invalidation/has-nested-pseudo-002-crash.html`
-- `external/wpt/css/selectors/invalidation/any-link-pseudo.html`
-- `external/wpt/css/selectors/invalidation/attribute.html`
-- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-first-of-type-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-class-prefix.html`
-- `external/wpt/css/selectors/invalidation/part-lang.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-in-shadow-root.html`
-- `external/wpt/css/selectors/invalidation/where.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-sibling.html`
-- `external/wpt/css/selectors/invalidation/is-pseudo-containing-complex-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-child-of-ids.html`
-- `external/wpt/css/selectors/invalidation/has-sibling-propagation.html`
-- `external/wpt/css/selectors/invalidation/negated-first-of-type-in-nonsubject-position.html`
-- `external/wpt/css/selectors/invalidation/location-pseudo-classes-in-has.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-when-ancestor-changes.html`
-- `external/wpt/css/selectors/invalidation/id-added-and-removed.html`
-- `external/wpt/css/selectors/invalidation/nth-last-child-of-attr.html`
-- `external/wpt/css/selectors/invalidation/has-with-is-child-combinator.html`
-- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
-- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
-- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
-- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
-- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
-- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
-- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
-- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
-- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
-- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
-- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
-- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
-- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-request-header.html`
-- `external/wpt/html/semantics/forms/form-submission-target/rel-button-target.html`
-- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-noop.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin.html`
+- `external/wpt/navigation-api/navigate-event/intercept-same-document-history-back.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-requestSubmit.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-back-forward.html`
+- `external/wpt/navigation-api/navigate-event/navigate-iframe-location.html`
+- `external/wpt/navigation-api/navigate-event/same-url-replace-same-document.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-cross-site-iframe-same-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/intercept-multiple-times-reject.html`
+- `external/wpt/navigation-api/navigate-event/intercept-cross-origin.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-nested-navigateerror.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-reload.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-download.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-get.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate-cross-site-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/replaceState-inside-back-handler.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-in-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-back-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigate-to-javascript.html`
+- `external/wpt/navigation-api/navigate-event/sourceElement-shadow-tree.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault-then-retry.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/navigation-back-same-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/intercept-canceled-event.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-cross-origin-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/same-url-replace-cross-document.html`
+- `external/wpt/navigation-api/navigate-event/dangling-navigate-event-after-bfcache-restore.html`
+- `external/wpt/navigation-api/navigate-event/intercept-no-beforeunload.html`
+- `external/wpt/navigation-api/navigate-event/navigate-location.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-fragment-via-navigate.html`
+- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-redirect.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-download-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-replaceState-crash.html`
+- `external/wpt/navigation-api/navigate-event/navigate-form-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/intercepted-navigation-after-bfcache-restore.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop.html`
+- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-should-compare-percent-encoded-username-and-password.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-back-same-document.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-url.html`
+- `external/wpt/navigation-api/navigate-event/cross-origin-traversal-does-not-fire-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-navigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-navigation-navigate.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-window-stop-after-intercept.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-intercept.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/intercept-history-pushState.html`
+- `external/wpt/navigation-api/navigate-event/signal-abort-detach-in-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/defaultPrevented-navigation-preempted.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-replaceState.html`
+- `external/wpt/navigation-api/navigate-event/intercept-detach.html`
+- `external/wpt/navigation-api/navigate-event/intercept-detach-multiple.html`
+- `external/wpt/navigation-api/navigate-event/navigation-traverseTo-in-iframe-same-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-traversal-during-onnavigate.html`
+- `external/wpt/navigation-api/navigate-event/navigate-meta-refresh.html`
+- `external/wpt/navigation-api/navigate-event/intercept-cross-origin-focus-without-user-activation.html`
+- `external/wpt/navigation-api/navigate-event/navigate-history-go-0.html`
+- `external/wpt/navigation-api/navigate-event/intercept-reject.html`
+- `external/wpt/navigation-api/navigate-event/navigation-back-cross-document-preventDefault.html`
+- `external/wpt/navigation-api/navigate-event/defaultPrevented-window-stop-after-dispatch.html`
+- `external/wpt/navigation-api/navigate-event/navigate-navigation-navigate.html`
+- `external/wpt/navigation-api/navigate-event/sourceElement-opaque-origin.html`
+- `external/wpt/navigation-api/navigate-event/navigate-multiple-location.html`
+- `external/wpt/navigation-api/navigate-event/navigate-window-open.html`
+- `external/wpt/navigation-api/navigate-event/navigate-event-canintercept-cross-port.html`
+- `external/wpt/navigation-api/navigate-event/navigate-svg-anchor-download-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-same-origin-cross-document-userInitiated.html`
+- `external/wpt/navigation-api/navigate-event/potentially-reset-focus-no-document-element-crash.html`
+- `external/wpt/navigation-api/navigate-event/navigate-anchor-with-target.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-getState-reload.html`
+- `external/wpt/navigation-api/navigate-event/navigate-destination-dynamic-index.html`
 - `external/wpt/html/semantics/forms/form-submission-target/form-target-iframe.html`
 - `external/wpt/html/semantics/forms/form-submission-target/rel-input-target.html`
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-request-header.html`
+- `external/wpt/html/semantics/forms/form-submission-target/form-target-blank-useractivation.html`
+- `external/wpt/html/semantics/forms/form-submission-target/rel-button-target.html`
 - `external/wpt/html/semantics/forms/form-submission-target/rel-base-target.html`
 - `external/wpt/html/semantics/forms/form-submission-target/rel-form-target.html`
-- `fast/forms/submit/submit-appearance-basic.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault-click.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-file.sub.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-2.html`
+- `external/wpt/html/semantics/forms/form-submission-0/implicit-submission.optional.html`
+- `external/wpt/html/semantics/forms/form-submission-0/urlencoded2.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/action-encoding.html`
+- `external/wpt/html/semantics/forms/form-submission-0/construct-entry-list-disassociate-crash.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-entity-body.html`
+- `external/wpt/html/semantics/forms/form-submission-0/request-submit-activation.html`
+- `external/wpt/html/semantics/forms/form-submission-0/url-encoded.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-multiple-targets.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-usv.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html`
+- `external/wpt/html/semantics/forms/form-submission-0/text-plain.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/multipart-formdata.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/reparent-form-during-planned-navigation-task.html`
+- `external/wpt/html/semantics/forms/form-submission-0/constructing-form-data-set.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-button-clicked-in-data-document.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-iframe-then-location-navigate.html`
+- `external/wpt/html/semantics/forms/form-submission-0/SubmitEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-default-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submitters.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-to-different-origin-frame.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-invalid.html`
+- `external/wpt/html/semantics/forms/form-submission-0/historical.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event-shadow-host.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submit-event.html`
+- `external/wpt/html/semantics/forms/form-submission-0/newline-normalization.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-data-set-empty-file.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html`
+- `external/wpt/html/semantics/forms/form-submission-0/submission-checks.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-submit-action.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit-3.html`
+- `external/wpt/html/semantics/forms/form-submission-0/getactionurl.html`
+- `external/wpt/html/semantics/forms/form-submission-0/form-double-submit.html`
+- `external/wpt/html/semantics/forms/form-submission-0/FormDataEvent.window.html`
+- `external/wpt/html/semantics/forms/form-submission-0/jsurl-navigation-then-form-submit.html`
+- `external/wpt/css/selectors/invalidation/crashtests/nth-child-of-attribute-crash.html`
+- `external/wpt/css/selectors/invalidation/crashtests/has-pseudoclass-only-crash.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/sheet-going-away-001.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-id-prefix.html`
+- `external/wpt/css/selectors/invalidation/user-action-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/host-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/negated-has-in-nonsubject-position.html`
+- `external/wpt/css/selectors/invalidation/part-dir.html`
+- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-hover.html`
+- `external/wpt/css/selectors/invalidation/has-css-nesting-shared.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-class.html`
+- `external/wpt/css/selectors/invalidation/nth-child-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/attribute-added-and-removed.html`
+- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree-002.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-multiple-document-elements.html`
+- `external/wpt/css/selectors/invalidation/enabled-disabled.html`
+- `external/wpt/css/selectors/invalidation/negated-nth-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/negated-last-of-type-invalidation.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-001.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-checked.html`
+- `external/wpt/css/selectors/invalidation/dir-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/hover-active-pseudo-classes-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/typed-child-indexed-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/fullscreen-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/link-pseudo-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-sibling-propagation.html`
+- `external/wpt/css/selectors/invalidation/nth-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/selectorText-dynamic-001.html`
+- `external/wpt/css/selectors/invalidation/has-invalidation-first-in-sibling-chain.html`
+- `external/wpt/css/selectors/invalidation/child-indexed-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/option-disabled-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/not-002.html`
+- `external/wpt/css/selectors/invalidation/negated-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-subject-position.html`
+- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-headingoffset.html`
+- `external/wpt/css/selectors/invalidation/has-in-is-non-subject-compound.html`
+- `external/wpt/css/selectors/invalidation/is-pseudo-containing-sibling-relationship-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-ids.html`
+- `external/wpt/css/selectors/invalidation/negated-nth-last-child-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-with-nth-child-sibling-remove.html`
+- `external/wpt/css/selectors/invalidation/defined.html`
+- `external/wpt/css/selectors/invalidation/sheet-going-away-002.html`
+- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-with-pseudo-class.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-has.html`
+- `external/wpt/css/selectors/invalidation/has-custom-state-crash.html`
+- `external/wpt/css/selectors/invalidation/subject-has-invalidation-with-display-none-anchor-element.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-document-element.html`
+- `external/wpt/css/selectors/invalidation/has-pseudoclass-only.html`
+- `external/wpt/css/selectors/invalidation/has-in-adjacent-position.html`
+- `external/wpt/css/selectors/invalidation/negated-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute.html`
+- `external/wpt/css/selectors/invalidation/input-in-range-disabled-crash.html`
+- `external/wpt/css/selectors/invalidation/id-added-and-removed.html`
+- `external/wpt/css/selectors/invalidation/placeholder-shown.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-sibling.html`
+- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo-and-never-matching.html`
+- `external/wpt/css/selectors/invalidation/has-non-identifying-compound-insertion.html`
+- `external/wpt/css/selectors/invalidation/sibling.html`
+- `external/wpt/css/selectors/invalidation/link-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/input-children-changed.html`
+- `external/wpt/css/selectors/invalidation/user-valid-user-invalid.html`
+- `external/wpt/css/selectors/invalidation/has-pseudo-element.html`
+- `external/wpt/css/selectors/invalidation/is-pseudo-containing-complex-in-has.html`
+- `external/wpt/css/selectors/invalidation/has-complexity.html`
+- `external/wpt/css/selectors/invalidation/nth-child-when-sibling-changes.html`
+- `external/wpt/css/selectors/invalidation/has-side-effect.html`
+- `external/wpt/css/selectors/invalidation/has-nested-pseudo-002-crash.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-has.html`
+- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-in-ancestor-position.html`
+- `external/wpt/css/selectors/invalidation/nth-child-containing-ancestor.html`
+- `external/wpt/css/selectors/invalidation/has-with-nesting-parent-containing-complex.html`
+- `external/wpt/css/selectors/invalidation/not-001.html`
+- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-ids.html`
+- `external/wpt/css/selectors/invalidation/has-maybe-featureless.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-class-prefix.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-004.html`
+- `external/wpt/css/selectors/invalidation/part-pseudo.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-id-prefix.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-pseudo-class.html`
+- `external/wpt/css/selectors/invalidation/negated-always-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-in-sibling-position.html`
+- `external/wpt/css/selectors/invalidation/negated-is-never-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-nested-pseudo-003-crash.html`
+- `external/wpt/css/selectors/invalidation/host-has-shadow-tree-element-at-nonsubject-position.html`
+- `external/wpt/css/selectors/invalidation/negated-first-of-type-in-nonsubject-position.html`
+- `external/wpt/css/selectors/invalidation/has-nested-pseudo-001-crash.html`
+- `external/wpt/css/selectors/invalidation/has-with-host-ancestor.html`
+- `external/wpt/css/selectors/invalidation/has-in-parent-position.html`
+- `external/wpt/css/selectors/invalidation/has-invalidation-for-wiping-an-element.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-sibling.html`
+- `external/wpt/css/selectors/invalidation/focus-pseudo-classes-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/has-append-first-node.html`
+- `external/wpt/css/selectors/invalidation/attribute-or-elemental-selectors-in-has.html`
+- `external/wpt/css/selectors/invalidation/first-child-last-child.html`
+- `external/wpt/css/selectors/invalidation/any-link-pseudo.html`
+- `external/wpt/css/selectors/invalidation/nth-child-whole-subtree.html`
+- `external/wpt/css/selectors/invalidation/has-sibling-insertion-removal.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-class-prefix.html`
+- `external/wpt/css/selectors/invalidation/input-in-range-in-has-with-readonly.html`
+- `external/wpt/css/selectors/invalidation/media-loading-pseudo-classes-in-has.sub.html`
+- `external/wpt/css/selectors/invalidation/part-lang.html`
+- `external/wpt/css/selectors/invalidation/class-id-attr.html`
+- `external/wpt/css/selectors/invalidation/has-unstyled.html`
+- `external/wpt/css/selectors/invalidation/where.html`
+- `external/wpt/css/selectors/invalidation/sheet-attribute-selector.html`
+- `external/wpt/css/selectors/invalidation/is-where-pseudo-containing-hard-pseudo.html`
+- `external/wpt/css/selectors/invalidation/quirks-mode-stylesheet-dynamic-add-001.html`
+- `external/wpt/css/selectors/invalidation/has-with-not.html`
+- `external/wpt/css/selectors/invalidation/not-pseudo-containing-sibling-relationship-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-containing-ancestor.html`
+- `external/wpt/css/selectors/invalidation/input-in-range-with-disabled.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-002.html`
+- `external/wpt/css/selectors/invalidation/has-pseudo-element-subject-child-mutation.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-shadow-root.html`
+- `external/wpt/css/selectors/invalidation/negated-is-always-matches-negated-first-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-attr.html`
+- `external/wpt/css/selectors/invalidation/defined-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-attr-largedom.html`
+- `external/wpt/css/selectors/invalidation/has-with-is-child-combinator.html`
+- `external/wpt/css/selectors/invalidation/lang-pseudo-class-in-has-xhtml.xhtml`
+- `external/wpt/css/selectors/invalidation/state-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-class.html`
+- `external/wpt/css/selectors/invalidation/modal-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/media-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-in-ancestor.html`
+- `external/wpt/css/selectors/invalidation/has-invalidation-after-removing-non-first-element.html`
+- `external/wpt/css/selectors/invalidation/has-sibling.html`
+- `external/wpt/css/selectors/invalidation/not-pseudo-containing-complex-in-has.html`
+- `external/wpt/css/selectors/invalidation/empty-pseudo-in-has-display-none.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-pseudo-class.html`
+- `external/wpt/css/selectors/invalidation/insert-sibling-003.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-ancestor.html`
+- `external/wpt/css/selectors/invalidation/negated-never-matches-negated-last-of-type-when-ancestor-changes.html`
+- `external/wpt/css/selectors/invalidation/attribute.html`
+- `external/wpt/css/selectors/invalidation/open-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-in-is.html`
+- `external/wpt/css/selectors/invalidation/nth-of-namespace-class-invalidation-crash.html`
+- `external/wpt/css/selectors/invalidation/is.html`
+- `external/wpt/css/selectors/invalidation/nth-child-of-is.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-attr.html`
+- `external/wpt/css/selectors/invalidation/host-context-pseudo-class-in-has.html`
+- `external/wpt/css/selectors/invalidation/any-link-attribute-removal.html`
+- `external/wpt/css/selectors/invalidation/has-with-nth-child.html`
+- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has-with-slot-reassignment.html`
+- `external/wpt/css/selectors/invalidation/svg-mixed-case-attribute-xml.xhtml`
+- `external/wpt/css/selectors/invalidation/location-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-in-is.html`
+- `external/wpt/css/selectors/invalidation/has-shared-argument-multiple-rules.html`
+- `external/wpt/css/selectors/invalidation/input-pseudo-classes-in-has.html`
+- `external/wpt/css/selectors/invalidation/target-pseudo-in-has.html`
+- `external/wpt/css/selectors/invalidation/empty-pseudo-child-changes.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-of-is.html`
+- `external/wpt/css/selectors/invalidation/nth-last-child-when-sibling-changes.html`
+- `external/wpt/css/selectors/invalidation/heading-pseudo-class-in-has.html`
 - `fast/forms/submit/submit-focus-by-mouse.html`
+- `fast/forms/submit/submit-appearance-basic.html`
 
 </details>
 
@@ -1040,7 +1042,7 @@ Ran 2026-12-30 06:48 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesourc
 
 **Pending**
 
-Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy.
+Chromium's blink_perf suites, with the feature on and off in the same build, alternating, medians of 3 rounds. A suite fails if it's more than 10% slower overall. Each story's change is listed. A side measurement that's 0 ms in most samples is compared by the time it adds to its story; it runs on a PC that's also in use, so single stories are noisy. A story that gives a number only with the feature off fails its suite.
 
 This check is still running, or hasn't run yet for this version of the patch.
 

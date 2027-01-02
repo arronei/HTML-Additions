@@ -2042,143 +2042,26 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
 ## Regressions
 
-**Passed**: 1136 tests ran as expected (1107 passed, 29 didn't), 49 didn't: 48 of them also fail without the feature. 1 is flaky in Chromium with or without the patch.
+**Not passed**: 1132 tests ran as expected, 52 didn't: 51 of them also fail without the feature. Unsteady: external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 6.7 minutes.
+Ran 2027-01-02 10:21 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), on Windows.
 
-1200 tests: 1107 passed, 15 skipped, 29 expected failures, 48 known failures, 1 flaky in Chromium.
+Passed on Linux. Still counts until it passes on Windows.
+
+1199 tests: 1102 passed, 15 skipped, 30 expected failures, 51 known failures, 1 unsteady.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`: **flaky in Chromium** (FAIL PASS). Fails now and then with or without this patch: 8 of 100 runs with the feature on, 17 of 100 with it off, 25 of 100 in plain Chromium. Checked January 1, 2027.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x59402103830 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/link-rel-expect-document-link-shadow-target-parser.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html`: **unsteady** (FAIL FAIL PASS). Failed, then passed when run again (FAIL FAIL PASS). Not yet compared with the feature off.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] link in the document is not unblocked by a parsed target in a shadow root
-  +  assert_true: A target in a shadow tree does not unblock rendering expected true got false
+  +[FAIL] Rendering waits for the failing module stylesheet response and then unblocks
+  +  assert_equals: First rendering update waits for the 404 module response expected 1 but got 0
   +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-038.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] link rel=expect: only connected elements are eligible
-  +  assert_true: The second element should be there expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-top-of-document.html?top`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/render-blocking/script-inserted-inline-module-with-import.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Script-inserted module script elements with &quot;blocking=render&quot; are render-blocking
-  +  assert_true: Script-inserted render-blocking inline module script should execute before rAF callback expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-001.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] blocking defers frames until full parsing
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/stylesheet-link-href-change-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] The stylesheet with the new href applies in the first rendering update
-  +  assert_equals: expected &quot;rgb(255, 0, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-035.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] relative URLs that match this document are OK, regarless of &lt;base&gt;
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-034.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] relative URLs that match this document are OK
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-011.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] changing rel to expect in the head causes it to be blocking
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-032.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] blocking defers frames until full parsing
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/parser-inserted-async-inline-module-with-import.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Parser-inserted async inline module script elements with &quot;blocking=render&quot; are render-blocking
-  +  assert_true: Parser-inserted async render-blocking inline module script should execute before rAF callback expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html?uncached`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/render-blocking/element-render-blocking-027.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] unknown href causes the whole document to be blocked (with href changes!)
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-defer-script.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  -Harness Error. harness_status.status = 1 , harness_status.message = Uncaught ReferenceError: deferredScriptRan is not defined
-  +Harness Error. harness_status.status = 1 , harness_status.message = Uncaught TypeError: Cannot read properties of undefined (reading &#39;then&#39;)</pre>
 
   </details>
 - `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-shared-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
@@ -2191,106 +2074,47 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/idlharness.https.html?exclude=(Document|Window|HTML.+)`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-form-stack-removal.html?misnested`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-top-of-document.html?empty`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
 - `external/wpt/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html?cached`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-disable-enable-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/stylesheet-link-href-change-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] The re-enabled module stylesheet applies in the first rendering update
-  +  assert_equals: expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
+  +[FAIL] The stylesheet with the new href applies in the first rendering update
+  +  assert_equals: expected &quot;rgb(255, 0, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-classic-to-module-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-insert-named-anchor.html?uncached`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/link-rel-expect-document-link-shadow-target-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] Rendering is blocked before render-blocking resources are loaded
-  +  assert_true: expected true got false
-  +[FAIL] Render-blocking module stylesheet applies after transitioning from classic
-  +  assert_equals: Module stylesheet applies in the first rendering update expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
+  +[FAIL] link in the document is not unblocked by a script-inserted target in a shadow root
+  +  assert_true: A target in a shadow tree does not unblock rendering expected true got false
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-media-toggle-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] The module stylesheet applies in the first rendering update after toggling media
-  +  assert_equals: expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-041.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-top-of-document.html?top`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-030.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
   +[FAIL] blocking defers frames until full parsing
-  +  assert_equals: The target element should be present when rendering is unblocked expected 1 but got 0
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/tentative/script-inserted-module-stylesheet-link.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Rendering is blocked before render-blocking resources are loaded
   +  assert_true: expected true got false
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/tentative/parser-inserted-module-stylesheet-link.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-027.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] Render-blocking module stylesheet is applied
-  +  assert_equals: expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-form-stack-removal.html?nested`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/usvstring-reflection.https.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  [6795:7319:0101/221637.869913:ERROR:services/network/mdns_responder.cc:756] mDNS responder manager failed to start.
-  [6795:7319:0101/221637.870184:ERROR:services/network/mdns_responder.cc:773] The mDNS responder manager is not started yet.
-  [8318:9113:0101/221637.902719:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:2337] Blocking ApplyLocalDescription: total=2 (actual=2, could=0, duration=693us)
-  [8318:9113:0101/221637.903238:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:3226] Blocking DoSetLocalDescription: total=3 (actual=3, could=0, duration=1298us)
-  [8318:9113:0101/221637.903535:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:2209] Blocking SetLocalDescription: total=3 (actual=3, could=0, duration=1665us)
-  CONSOLE ERROR: Access to resource at &#39;ws://www.example.com/socketserve%EF%BF%BD/&#39; from origin &#39;https://web-platform.test:8444&#39; has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome, chrome-untrusted, data, http, https.
-  [8318:9113:0101/221637.940874:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:2749] Blocking ApplyRemoteDescription: total=3 (actual=3, could=0, duration=3917us)
-  [8318:9113:0101/221637.941151:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:3643] Blocking DoSetRemoteDescription: total=3 (actual=3, could=0, duration=4236us)
-  [8318:9113:0101/221637.947245:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:2749] Blocking ApplyRemoteDescription: total=3 (actual=3, could=0, duration=745us)
-  [8318:9113:0101/221637.948036:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:3643] Blocking DoSetRemoteDescription: total=3 (actual=3, could=0, duration=1561us)
-  [8318:9113:0101/221637.948523:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:2337] Blocking ApplyLocalDescription: total=2 (actual=2, could=0, duration=287us)
-  [8318:9113:0101/221637.950718:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:3226] Blocking DoSetLocalDescription: total=3 (actual=3, could=0, duration=2508us)
-  [8318:9113:0101/221637.950942:WARNING:third_party/webrtc/pc/sdp_offer_answer.cc:2209] Blocking SetLocalDescription: total=3 (actual=3, could=0, duration=2769us)</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-043.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] a target nested in a script-inserted subtree unblocks rendering
-  +  assert_true: The target element should be present when rendering is unblocked expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-037.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] relative URLs that match this document are OK, regarless of &lt;base&gt;
+  +[FAIL] unknown href causes the whole document to be blocked (with href changes!)
   +  assert_true: expected true got false
   +Harness: the test ran to completion.</pre>
 
@@ -2305,74 +2129,12 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-form-stack-removal.html?misnested`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/render-blocking/link-rel-expect-link-moved-into-shadow.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-003.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] link moved into a shadow root is unblocked by a script-inserted target in the document
-  +  assert_true: Rendering waits for the target expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-030.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] blocking defers frames until full parsing
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-top-of-document.html?empty`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-- `external/wpt/html/dom/render-blocking/element-render-blocking-012.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] adding href in the head makes it blocking
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/script-inserted-module-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Rendering is blocked before render-blocking resources are loaded
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/link-rel-expect-link-moved-out-of-shadow.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] link moved out of a shadow root is unblocked by a script-inserted target in the document
-  +  assert_true: Rendering waits for the target expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/parser-inserted-async-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Rendering is blocked before render-blocking resources are loaded
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-002.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] blocking defers until needed element is parsed
+  +[FAIL] adding link in the head defers frames
   +  assert_true: expected true got false
   +Harness: the test ran to completion.</pre>
 
@@ -2387,33 +2149,23 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/script-inserted-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/parser-inserted-inline-module-with-import.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] Rendering is blocked before render-blocking resources are loaded
-  +  assert_true: expected true got false
+  +[FAIL] Parser-inserted module script elements with &quot;blocking=render&quot; are render-blocking
+  +  assert_true: Parser-inserted render-blocking inline module script should execute before rAF callback expected true got false
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-040.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-041.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
   +[FAIL] blocking defers frames until full parsing
-  +  assert_true: The target element should be present when rendering is unblocked expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-008.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] changing media to matching causes link to have an effect
-  +  assert_true: expected true got false
+  +  assert_equals: The target element should be present when rendering is unblocked expected 1 but got 0
   +Harness: the test ran to completion.</pre>
 
   </details>
@@ -2427,43 +2179,13 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-003.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/script-inserted-module-stylesheet-link.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +This is a testharness.js-based test.
-  +[FAIL] adding link in the head defers frames
+  +[FAIL] Rendering is blocked before render-blocking resources are loaded
   +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/element-render-blocking-033.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] blocking defers frames until full parsing
-  +  assert_true: expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/parser-inserted-inline-module-with-import.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Parser-inserted module script elements with &quot;blocking=render&quot; are render-blocking
-  +  assert_true: Parser-inserted render-blocking inline module script should execute before rAF callback expected true got false
-  +Harness: the test ran to completion.</pre>
-
-  </details>
-- `external/wpt/html/dom/render-blocking/link-rel-expect-document-link-shadow-target-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] link in the document is not unblocked by a script-inserted target in a shadow root
-  +  assert_true: A target in a shadow tree does not unblock rendering expected true got false
   +Harness: the test ran to completion.</pre>
 
   </details>
@@ -2479,124 +2201,309 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
   +Harness: the test ran to completion.</pre>
 
   </details>
-- `editing/pasteboard/drag-files-to-editable-element.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `editing/pasteboard/5071074-2.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000023740228D018 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/parser-inserted-async-inline-module-with-import.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
-  +FAIL result should be &lt;div&gt;web_tests/editing/pasteboard/resources/drag-files-to-editable-element-fails&lt;/div&gt;&lt;div&gt;web_tests/editing/pasteboard/resources/foo&lt;/div&gt;&lt;div&gt;web_tests/editing/pasteboard/resources/bar&lt;/div&gt;. Was .</pre>
+  +This is a testharness.js-based test.
+  +[FAIL] Parser-inserted async inline module script elements with &quot;blocking=render&quot; are render-blocking
+  +  assert_true: Parser-inserted async render-blocking inline module script should execute before rAF callback expected true got false
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded-of-parsed-document.tentative.html`: **expected failure** (TIMEOUT). Chromium's test expectations already expect it to fail: TIMEOUT.
+- `external/wpt/html/dom/render-blocking/tentative/parser-inserted-module-stylesheet-link.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  CONSOLE ERROR: Uncaught TypeError: Cannot read properties of undefined (reading &#39;then&#39;)</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] Render-blocking module stylesheet is applied
+  +  assert_equals: expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/slider/slider-fill-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-037.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  [7163:7409:0101/221615.430487:ERROR:base/files/file_path_watcher_inotify.cc:338] inotify_init() failed: Too many open files (24)
-  [7163:7409:0101/221615.431033:WARNING:base/files/file_path_watcher_inotify.cc:898] Watch failed for /run/systemd/resolve: Too many open files (24)
-  There are 1 documents currently alive:
-  - Document 0x33cc02105368 URL: about:blank?reset-web-test</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] relative URLs that match this document are OK, regarless of &lt;base&gt;
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/slider/slider-track-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-032.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x33cc0210cbb0 URL: about:blank?reset-web-test</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] blocking defers frames until full parsing
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/slider/slider-thumb-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x33cc021143f8 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/slider/slider-fill-003.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x33cc02107258 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/slider/slider-fill-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `editing/pasteboard/paste-blockquote-after-blockquote.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x33cc0210eaa0 URL: about:blank?reset-web-test</pre>
+  - Document 00002374022835E0 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/slider/slider-track-003.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `editing/pasteboard/copy-standalone-oriented-image.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x33cc021036e8 URL: about:blank?reset-web-test</pre>
+  - Document 0000237402298560 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/slider/slider-track-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `external/wpt/html/dom/idlharness.https.html?exclude=(Document|Window|HTML.+)`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/link-rel-expect-link-moved-out-of-shadow.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] link moved out of a shadow root is unblocked by a script-inserted target in the document
+  +  assert_true: Rendering waits for the target expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/script-inserted-module-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] Rendering is blocked before render-blocking resources are loaded
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-034.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] relative URLs that match this document are OK
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/script-inserted-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] Rendering is blocked before render-blocking resources are loaded
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-043.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] a target nested in a script-inserted subtree unblocks rendering
+  +  assert_true: The target element should be present when rendering is unblocked expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/link-rel-expect-document-link-shadow-target-parser.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] link in the document is not unblocked by a parsed target in a shadow root
+  +  assert_true: A target in a shadow tree does not unblock rendering expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/script-inserted-inline-module-with-import.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] Script-inserted module script elements with &quot;blocking=render&quot; are render-blocking
+  +  assert_true: Script-inserted render-blocking inline module script should execute before rAF callback expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/link-rel-expect-link-moved-into-shadow.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] link moved into a shadow root is unblocked by a script-inserted target in the document
+  +  assert_true: Rendering waits for the target expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-033.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] blocking defers frames until full parsing
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-038.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] link rel=expect: only connected elements are eligible
+  +  assert_true: The second element should be there expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-040.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] blocking defers frames until full parsing
+  +  assert_true: The target element should be present when rendering is unblocked expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-012.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] adding href in the head makes it blocking
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-011.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] changing rel to expect in the head causes it to be blocking
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-035.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] relative URLs that match this document are OK, regarless of &lt;base&gt;
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-001.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] blocking defers frames until full parsing
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/element-render-blocking-form-stack-removal.html?nested`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/parser-inserted-async-script.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] Rendering is blocked before render-blocking resources are loaded
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-classic-to-module-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] Rendering is blocked before render-blocking resources are loaded
+  +  assert_true: expected true got false
+  +[FAIL] Render-blocking module stylesheet applies after transitioning from classic
+  +  assert_equals: Module stylesheet applies in the first rendering update expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `editing/pasteboard/copy-standalone-image.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x33cc0210af30 URL: about:blank?reset-web-test</pre>
+  - Document 000027FC0250BE10 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/first-letter-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-media-toggle-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x26b402113650 URL: about:blank?reset-web-test</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] The module stylesheet applies in the first rendering update after toggling media
+  +  assert_equals: expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/active-selection-027.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-008.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x26b4021038c0 URL: about:blank?reset-web-test</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] changing media to matching causes link to have an effect
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
 
   </details>
-- `external/wpt/css/css-pseudo/active-selection-057.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+- `external/wpt/html/dom/render-blocking/element-render-blocking-002.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
   <details><summary>Log excerpt</summary>
 
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x26b40210b4a8 URL: about:blank?reset-web-test</pre>
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] blocking defers until needed element is parsed
+  +  assert_true: expected true got false
+  +Harness: the test ran to completion.</pre>
+
+  </details>
+- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-defer-script.tentative.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  -Harness Error. harness_status.status = 1 , harness_status.message = Uncaught ReferenceError: deferredScriptRan is not defined
+  +Harness Error. harness_status.status = 1 , harness_status.message = Uncaught TypeError: Cannot read properties of undefined (reading &#39;then&#39;)</pre>
+
+  </details>
+- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded.tentative.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-disable-enable-keeps-blocking.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +This is a testharness.js-based test.
+  +[FAIL] The re-enabled module stylesheet applies in the first rendering update
+  +  assert_equals: expected &quot;rgb(0, 128, 0)&quot; but got &quot;rgb(0, 0, 0)&quot;
+  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/first-letter-c0.tentative.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
   <pre>Error output:
+  [58588:53620:0101/234027.358:ERROR:third_party\skia\src\utils\win\SkHRESULT.cpp:17] ..\..\third_party\skia\src\ports\SkTypeface_win_dw.cpp(325) : error 0x80004002: 
+  [58588:53620:0101/234027.358:ERROR:third_party\skia\src\utils\win\SkHRESULT.cpp:34] No such interface supported
   There are 1 documents currently alive:
-  - Document 0x59402112ba0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/grammar-spelling-errors-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x5940210eea0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/first-letter-digraph.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x59402113728 URL: about:blank?reset-web-test</pre>
+  - Document 00007BE402113260 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/first-line-opacity-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -2604,55 +2511,7 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x26b402112d80 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/selection-overlay-and-grammar-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x5940210b9c8 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/active-selection-045.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x59402112ba0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-grammar.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x37640210ecf0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/active-selection-063.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x37ec02107608 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/spelling-error-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x37ec0210b1e0 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/first-letter-digraph-dynamic.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x37ec02105930 URL: about:blank?reset-web-test</pre>
+  - Document 00007BE40210EF78 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/active-selection-043.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -2660,28 +2519,39 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x3294021037e8 URL: about:blank?reset-web-test</pre>
+  - Document 00007BE402105468 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: CRASH FAIL.
+- `external/wpt/css/css-pseudo/active-selection-027.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
   <details><summary>Log excerpt</summary>
 
-  <pre>Crash log:
-  crash log for renderer (pid &lt;unknown&gt;):
-  STDOUT: #CRASHED - renderer
-  STDOUT: Content-Type: text/plain
-  STDOUT: #EOF
-  STDOUT: #EOF
-  STDERR: [7296:7296:0101/221653.575374:FATAL:third_party/blink/renderer/core/dom/text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
-  STDERR: #0 0x715d4e940dc2 base::debug::CollectStackTrace()
-  STDERR: #1 0x715d4e9195a9 base::debug::StackTrace::StackTrace()
-  STDERR: #2 0x715d4e7abfac logging::LogMessage::Flush()
-  STDERR: #3 0x715d4e7abe80 logging::LogMessage::~LogMessage()
-  STDERR: #4 0x715d4e78180f logging::(anonymous namespace)::DCheckLogMessage::~DCheckLogMessage()
-  STDERR: #5 0x715d4e780fb3 logging::CheckError::~CheckError()
-  STDERR: #6 0x715d44dc77d7 blink::TextDiffRange::CheckValid()
-  STDERR: #7 0x715d44c36c5f blink::CharacterData::SetDataAndUpdate()
-  STDERR: #8 0x715d44c36b8d blink::CharacterData::setData()</pre>
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000055D40210C1F0 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-track-003.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C021036E8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-thumb-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C02112778 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-track-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C02107258 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/svg-text-selection-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -2689,7 +2559,138 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x32940210f200 URL: about:blank?reset-web-test</pre>
+  - Document 00007BE40210B4B8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-fill-003.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C0210AF30 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-track-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C021036E8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-fill-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C0210EDE8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `editing/pasteboard/drag-files-to-editable-element.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Differences from the expected output (- expected, + actual):
+  +FAIL result should be &lt;div&gt;web_tests/editing/pasteboard/resources/drag-files-to-editable-element-fails&lt;/div&gt;&lt;div&gt;web_tests/editing/pasteboard/resources/foo&lt;/div&gt;&lt;div&gt;web_tests/editing/pasteboard/resources/bar&lt;/div&gt;. Was .</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/slider/slider-fill-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000000C0210EAA0 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/marker-text-combine-upright-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL PASS.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00007BE40210BCE0 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/first-letter-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00007BE4021039E0 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/first-letter-digraph-dynamic.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00002074021098A0 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open-inside-domcontentloaded-of-parsed-document.tentative.html`: **expected failure** (TIMEOUT (alone: TIMEOUT)). Chromium's test expectations already expect it to fail: TIMEOUT.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  CONSOLE ERROR: Uncaught TypeError: Cannot read properties of undefined (reading &#39;then&#39;)</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/active-selection-045.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000020740210EE50 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-form-associated.window.html`: **expected failure** (CRASH). Chromium's test expectations already expect it to fail: FAIL CRASH.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Crash log:
+  crash log for renderer (pid &lt;unknown&gt;):
+  STDOUT: #CRASHED - renderer
+  STDERR: [16872:57492:0101/234117.632:FATAL:third_party\blink\renderer\core\dom\text_diff_range.cc:18] DCHECK failed: StringView(old_text, 0, offset) == StringView(new_text, 0, offset) (&quot;&quot; vs. &lt;null&gt;). &quot;\u05D0&quot; =&gt; &lt;null&gt;
+  STDERR: 	base!base::debug::CollectStackTrace [0x7fff350c6195+15] (o:\base\debug\stack_trace_win.cc:428)
+  STDERR: 	base!base::debug::StackTrace::StackTrace [0x7fff350a0e62+112] (o:\base\debug\stack_trace.cc:282)
+  STDERR: 	base!logging::LogMessage::Flush [0x7fff34efeb7e+be] (o:\base\logging.cc:689)
+  STDERR: 	base!logging::LogMessage::~LogMessage [0x7fff34efea59+19] (o:\base\logging.cc:678)
+  STDERR: 	base!logging::`anonymous namespace&#39;::DCheckLogMessage::~DCheckLogMessage [0x7fff34ec956a+5a] (o:\base\check.cc:187)
+  STDERR: 	base!logging::CheckError::~CheckError [0x7fff34ec8bcc+2c] (o:\base\check.cc:352)
+  STDERR: 	blink_core!blink::TextDiffRange::CheckValid [0x7ffed1ec5c7f+19f]
+  STDERR: 	blink_core!blink::CharacterData::SetDataAndUpdate [0x7ffed1c68ac7+f7]
+  STDERR: 	blink_core!blink::CharacterData::setData [0x7ffed1c6897f+9f]
+  STDERR: 	blink_core!blink::BaseButtonInputType::ValueAttributeChanged [0x7ffed281dd7d+6d]
+  STDERR: 	blink_core!blink::HTMLInputElement::ParseAttribute [0x7ffed496c81e+9be]
+  STDERR: 	blink_core!blink::Element::AttributeChanged [0x7ffed48d947b+3b]</pre>
+
+  </details>
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-grammar.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000041340210F248 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/first-letter-digraph.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00004C7402113AD0 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/spelling-error-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00004C740210B740 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/active-selection-063.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00004C7402105540 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/grammar-error-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -2697,15 +2698,7 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x329402112d38 URL: about:blank?reset-web-test</pre>
-
-  </details>
-- `external/wpt/css/css-pseudo/grammar-spelling-errors-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Error output:
-  There are 1 documents currently alive:
-  - Document 0x32940210b260 URL: about:blank?reset-web-test</pre>
+  - Document 00004C7402112888 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/first-letter-digraph-document-lang-dynamic.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -2713,7 +2706,15 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x329402113ba8 URL: about:blank?reset-web-test</pre>
+  - Document 00004C740210B470 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/active-selection-057.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000020740210F998 URL: about:blank?reset-web-test</pre>
 
   </details>
 - `external/wpt/css/css-pseudo/selection-overlay-and-spelling-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
@@ -2721,1134 +2722,1153 @@ Ran 2027-01-01 22:57 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x329402107650 URL: about:blank?reset-web-test</pre>
+  - Document 000020740210B9E0 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `editing/pasteboard/emacs-cntl-y-001.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. ('[ Win ] editing/pasteboard/emacs-cntl-y-001.html [ Skip ]')
-- `editing/pasteboard/emacs-ctrl-k-y-001.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. ('[ Win ] editing/pasteboard/emacs-ctrl-k-y-001.html [ Skip ]')
-- `editing/pasteboard/emacs-ctrl-a-k-y.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. ('[ Win ] editing/pasteboard/emacs-ctrl-a-k-y.html [ Skip ]')
-- `external/wpt/css/css-pseudo/spelling-error-003-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/css/css-pseudo/CSSPseudoElement-view-transitions.tentative.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/css/css-pseudo/active-selection-001-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/css/css-pseudo/active-selection-004-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/css/css-pseudo/grammar-error-003-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `editing/pasteboard/emacs-ctrl-k-with-move.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. ('[ Win ] editing/pasteboard/emacs-ctrl-k-with-move.html [ Skip ]')
-- `external/wpt/css/css-pseudo/grammar-error-002-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/grammar-spelling-errors-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 000020740210EEE8 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/grammar-spelling-errors-002.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 0000207402107578 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `external/wpt/css/css-pseudo/selection-overlay-and-grammar-001.html`: **expected failure** (FAIL). Chromium's test expectations already expect it to fail: FAIL.
+  <details><summary>Log excerpt</summary>
+
+  <pre>Error output:
+  There are 1 documents currently alive:
+  - Document 00004C7402103A70 URL: about:blank?reset-web-test</pre>
+
+  </details>
+- `editing/pasteboard/emacs-ctrl-k-y-001.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. (`[ Win ] editing/pasteboard/emacs-ctrl-k-y-001.html [ Skip ]`)
 - `external/wpt/css/css-pseudo/events-on-view-transition-pseudos.tentative.html`: **skipped**. Chromium's test expectations skip it on this platform.
-- `external/wpt/css/css-pseudo/spelling-error-002-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/html/dom/elements/global-attributes/title-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
-- `external/wpt/css/css-pseudo/CSSPseudoElement-view-transitions-scoped.tentative.html`: **skipped**. Chromium's test expectations skip it on this platform.
 - `external/wpt/css/css-pseudo/active-selection-002-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `editing/pasteboard/emacs-ctrl-k-with-move.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. (`[ Win ] editing/pasteboard/emacs-ctrl-k-with-move.html [ Skip ]`)
+- `editing/pasteboard/emacs-cntl-y-001.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. (`[ Win ] editing/pasteboard/emacs-cntl-y-001.html [ Skip ]`)
+- `editing/pasteboard/emacs-ctrl-a-k-y.html`: **skipped**. Chromium's NeverFixTests skips it: Chrome Win/Linux/iOS doesn't support emacs key-bindings. (`[ Win ] editing/pasteboard/emacs-ctrl-a-k-y.html [ Skip ]`)
+- `external/wpt/css/css-pseudo/active-selection-004-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/CSSPseudoElement-view-transitions.tentative.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/css/css-pseudo/spelling-error-003-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/grammar-error-002-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/grammar-error-003-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/CSSPseudoElement-view-transitions-scoped.tentative.html`: **skipped**. Chromium's test expectations skip it on this platform.
+- `external/wpt/html/dom/elements/global-attributes/title-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/spelling-error-002-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/css/css-pseudo/active-selection-001-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
-<details markdown="1"><summary>1107 passed</summary>
+<details markdown="1"><summary>1102 passed</summary>
 
-- `external/wpt/css/css-pseudo/crashtests/first-line-marquee-crash.html`
-- `external/wpt/css/css-pseudo/crashtests/first-letter-inherit-position.html`
 - `external/wpt/css/css-pseudo/crashtests/pseudoelement-removal-with-scroll-timeline-crash.html`
-- `external/wpt/css/css-pseudo/crashtests/first-letter-pseudo-content-change.html`
 - `external/wpt/css/css-pseudo/crashtests/chrome-536997542-crash.html`
+- `external/wpt/css/css-pseudo/crashtests/first-letter-pseudo-content-change.html`
 - `external/wpt/css/css-pseudo/crashtests/placeholder-style-sharing-crash.html`
-- `external/wpt/css/css-pseudo/parsing/marker-supported-properties-in-animation.html`
-- `external/wpt/css/css-pseudo/parsing/highlight-pseudos-search-text.tentative.html`
-- `external/wpt/css/css-pseudo/parsing/highlight-pseudos.html`
-- `external/wpt/css/css-pseudo/parsing/tree-abiding-pseudo-elements.html`
-- `external/wpt/css/css-pseudo/parsing/marker-supported-properties.html`
-- `external/wpt/css/css-pseudo/selection-originating-underline-order.html`
+- `external/wpt/css/css-pseudo/crashtests/first-letter-inherit-position.html`
+- `external/wpt/css/css-pseudo/crashtests/first-line-marquee-crash.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-005.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-inheritance.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-parent-style-change.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-004.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-inheritance-computed-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-currentcolor-color-mix.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-originating-color.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-visited.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-shadow-boundary.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-007.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-002.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-003.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-computed.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-002.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-computed-search-text.tentative.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-002.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-009.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-011.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-visited-computed-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-004.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-004.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-006.xhtml`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-011.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-originating-color.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-002.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-002.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-004.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-005.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-visited-computed-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-visited.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-003.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-004.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-008.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-003.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-computed-inheritance.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-shadow-boundary.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-text-shadow-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-inheritance-computed-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-005.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-008.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-006.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-001.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-010.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-currentcolor-color-mix.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-computed.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-002.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-009.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-implicit-default-001.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-002.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-001.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-007.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-006.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-008.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-004.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-pseudos-computed-search-text.tentative.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-001.html`
 - `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-painting-properties-002.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-005.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-010.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-005.html`
-- `external/wpt/css/css-pseudo/highlight-cascade/cascade-highlight-002.html`
-- `external/wpt/css/css-pseudo/first-line-opacity-001-ref.html`
-- `external/wpt/css/css-pseudo/marker-content-003.html`
-- `external/wpt/css/css-pseudo/focus-visible-originating-element.html`
-- `external/wpt/css/css-pseudo/marker-computed-size.html`
-- `external/wpt/css/css-pseudo/marker-display-computed.html`
-- `external/wpt/css/css-pseudo/first-letter-skip-empty-span-nested.html`
-- `external/wpt/css/css-pseudo/marker-font-variant-numeric-default.html`
-- `external/wpt/css/css-pseudo/selection-originating-strikethrough-order.html`
-- `external/wpt/css/css-pseudo/relative-box-order-of-pseudo-elements.html`
-- `external/wpt/css/css-pseudo/chrome-first-letter-container-query-crash.html`
-- `external/wpt/css/css-pseudo/selection-intercharacter-011.html`
-- `external/wpt/css/css-pseudo/first-letter-with-preceding-new-line.html`
-- `external/wpt/css/css-pseudo/first-letter-004.html`
-- `external/wpt/css/css-pseudo/first-line-with-out-of-flow-and-nested-div.html`
-- `external/wpt/css/css-pseudo/first-line-inherited-with-transition.html`
-- `external/wpt/css/css-pseudo/selection-background-color-revert.html`
-- `external/wpt/css/css-pseudo/marker-animate.html`
-- `external/wpt/css/css-pseudo/first-line-input-textarea.tentative.html`
-- `external/wpt/css/css-pseudo/first-letter-punctuation-dynamic.html`
-- `external/wpt/css/css-pseudo/marker-text-emphasis.html`
-- `external/wpt/css/css-pseudo/marker-content-001b.html`
-- `external/wpt/css/css-pseudo/target-text-007.html`
-- `external/wpt/css/css-pseudo/active-selection-011.html`
-- `external/wpt/css/css-pseudo/first-line-line-height-001.html`
-- `external/wpt/css/css-pseudo/placeholder-input-dynamic-crash.html`
-- `external/wpt/css/css-pseudo/marker-tab-size.html`
-- `external/wpt/css/css-pseudo/CSSPseudoElement-geometry-edge-cases.tentative.html`
-- `external/wpt/css/css-pseudo/first-line-inherited.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-004b.html`
-- `external/wpt/css/css-pseudo/before-preceding-whitespace-dynamic.html`
-- `external/wpt/css/css-pseudo/first-letter-opacity-float-001.html`
-- `external/wpt/css/css-pseudo/selection-originating-decoration-color.html`
-- `external/wpt/css/css-pseudo/selection-background-painting-order.html`
-- `external/wpt/css/css-pseudo/marker-text-align-003.html`
-- `external/wpt/css/css-pseudo/file-selector-button-display-none-overflow-crash.html`
-- `external/wpt/css/css-pseudo/marker-text-combine-upright-002.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-002.html`
-- `external/wpt/css/css-pseudo/first-letter-punctuation-and-space.html`
-- `external/wpt/css/css-pseudo/highlight-painting-001.html`
-- `external/wpt/css/css-pseudo/pseudo-replaced-elements.html`
-- `external/wpt/css/css-pseudo/marker-content-023.html`
-- `external/wpt/css/css-pseudo/marker-text-shadow.html`
-- `external/wpt/css/css-pseudo/first-line-below-float.html`
-- `external/wpt/css/css-pseudo/first-letter-float-insert-text-before.html`
-- `external/wpt/css/css-pseudo/first-letter-opacity-001-ref.html`
-- `external/wpt/css/css-pseudo/marker-text-combine-upright.html`
-- `external/wpt/css/css-pseudo/target-text-shadow-vertical.html`
-- `external/wpt/css/css-pseudo/target-text-009.html`
-- `external/wpt/css/css-pseudo/first-line-with-out-of-flow.html`
-- `external/wpt/css/css-pseudo/marker-font-properties.html`
-- `external/wpt/css/css-pseudo/scroll-button-pseudo-element-click.html`
-- `external/wpt/css/css-pseudo/highlight-z-index-001.html`
-- `external/wpt/css/css-pseudo/marker-content-004.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-paired-cascade-007.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-parent-style-change.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-cascade-007.html`
+- `external/wpt/css/css-pseudo/highlight-cascade/highlight-currentcolor-root-explicit-default-002.html`
+- `external/wpt/css/css-pseudo/parsing/highlight-pseudos-search-text.tentative.html`
+- `external/wpt/css/css-pseudo/parsing/marker-supported-properties-in-animation.html`
+- `external/wpt/css/css-pseudo/parsing/marker-supported-properties.html`
+- `external/wpt/css/css-pseudo/parsing/highlight-pseudos.html`
+- `external/wpt/css/css-pseudo/parsing/tree-abiding-pseudo-elements.html`
+- `external/wpt/css/css-pseudo/placeholder-inherit.html`
 - `external/wpt/css/css-pseudo/first-letter-opacity-001.html`
-- `external/wpt/css/css-pseudo/marker-inherit-values.html`
-- `external/wpt/css/css-pseudo/svg-text-selection-shadow.html`
-- `external/wpt/css/css-pseudo/first-line-with-quote.html`
-- `external/wpt/css/css-pseudo/first-line-inherited-no-transition.html`
-- `external/wpt/css/css-pseudo/first-letter-before-dynamic-punctuation.html`
-- `external/wpt/css/css-pseudo/marker-content-022.html`
-- `external/wpt/css/css-pseudo/marker-intrinsic-contribution-002.html`
-- `external/wpt/css/css-pseudo/first-line-and-marker.html`
-- `external/wpt/css/css-pseudo/first-letter-exclude-inline-child-marker.html`
-- `external/wpt/css/css-pseudo/marker-text-transform-uppercase.html`
-- `external/wpt/css/css-pseudo/target-text-002.html`
-- `external/wpt/css/css-pseudo/marker-variable.html`
-- `external/wpt/css/css-pseudo/selection-transparent-text-author-background.html`
-- `external/wpt/css/css-pseudo/outside-marker-paint-order.html`
-- `external/wpt/css/css-pseudo/first-letter-insert-text-node-dynamic.html`
-- `external/wpt/css/css-pseudo/CSSPseudoElement-selectorText.html`
-- `external/wpt/css/css-pseudo/marker-unicode-bidi-default.html`
-- `external/wpt/css/css-pseudo/marker-content-001.html`
-- `external/wpt/css/css-pseudo/marker-text-align-002.html`
-- `external/wpt/css/css-pseudo/selection-textarea-011.html`
-- `external/wpt/css/css-pseudo/first-line-font-relative-units-001.html`
-- `external/wpt/css/css-pseudo/selection-paint-image.html`
-- `external/wpt/css/css-pseudo/first-letter-width-2.html`
-- `external/wpt/css/css-pseudo/first-line-allowed-properties.html`
-- `external/wpt/css/css-pseudo/first-letter-first-line-dynamic-001-crash.html`
-- `external/wpt/css/css-pseudo/marker-color.html`
-- `external/wpt/css/css-pseudo/spelling-error-004-crash.html`
-- `external/wpt/css/css-pseudo/file-selector-button-display-toggle-crash.html`
-- `external/wpt/css/css-pseudo/CSSPseudoElement-scroll-button.html`
-- `external/wpt/css/css-pseudo/highlight-styling-002.html`
-- `external/wpt/css/css-pseudo/first-letter-before-dynamic-multi.html`
-- `external/wpt/css/css-pseudo/highlight-styling-004.html`
-- `external/wpt/css/css-pseudo/first-letter-with-quote.html`
-- `external/wpt/css/css-pseudo/highlight-painting-shadows-vertical.html`
-- `external/wpt/css/css-pseudo/highlight-styling-005.html`
+- `external/wpt/css/css-pseudo/marker-computed-size.html`
 - `external/wpt/css/css-pseudo/active-selection-052.html`
-- `external/wpt/css/css-pseudo/file-selector-button-float.html`
-- `external/wpt/css/css-pseudo/placeholder-excluded-properties.html`
-- `external/wpt/css/css-pseudo/before-after-dynamic-custom-property-001.html`
-- `external/wpt/css/css-pseudo/first-line-on-ancestor-block.html`
-- `external/wpt/css/css-pseudo/marker-content-021.html`
-- `external/wpt/css/css-pseudo/highlight-painting-soft-hyphens-002-crash.html`
-- `external/wpt/css/css-pseudo/first-letter-hi-001.html`
-- `external/wpt/css/css-pseudo/marker-reverted-styles.html`
-- `external/wpt/css/css-pseudo/marker-text-transform-default.html`
-- `external/wpt/css/css-pseudo/marker-animate-002.html`
-- `external/wpt/css/css-pseudo/target-text-001.html`
-- `external/wpt/css/css-pseudo/marker-intrinsic-contribution-001.html`
-- `external/wpt/css/css-pseudo/first-letter-exclude-block-child-marker.html`
-- `external/wpt/css/css-pseudo/first-line-input-image-crash.html`
-- `external/wpt/css/css-pseudo/marker-word-spacing.html`
-- `external/wpt/css/css-pseudo/marker-content-010.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-003.html`
-- `external/wpt/css/css-pseudo/events-on-after-before-marker.tentative.html`
-- `external/wpt/css/css-pseudo/placeholder-input-number.html`
-- `external/wpt/css/css-pseudo/marker-text-transform-dynamic.html`
-- `external/wpt/css/css-pseudo/first-letter-background-image-dynamic.html`
-- `external/wpt/css/css-pseudo/first-letter-background-image.html`
-- `external/wpt/css/css-pseudo/target-text-shadow-horizontal.html`
-- `external/wpt/css/css-pseudo/target-text-010.html`
-- `external/wpt/css/css-pseudo/CSSPseudoElement-identity.html`
-- `external/wpt/css/css-pseudo/get-computed-style-crash.html`
-- `external/wpt/css/css-pseudo/backdrop-animate.html`
-- `external/wpt/css/css-pseudo/events-on-pseudo-element-shadow-dom.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-003a.html`
-- `external/wpt/css/css-pseudo/highlight-styling-001.html`
-- `external/wpt/css/css-pseudo/target-text-006.html`
-- `external/wpt/css/css-pseudo/marker-overflow-wrap.html`
-- `external/wpt/css/css-pseudo/input-element-pseudo-open-click.optional.html`
-- `external/wpt/css/css-pseudo/first-letter-before-dynamic-on-block.html`
-- `external/wpt/css/css-pseudo/first-line-insert-text-node-dynamic.html`
-- `external/wpt/css/css-pseudo/marker-font-variant-numeric-normal.html`
-- `external/wpt/css/css-pseudo/events-on-pseudo-element.tentative.html`
-- `external/wpt/css/css-pseudo/first-line-with-before-after.html`
-- `external/wpt/css/css-pseudo/first-letter-capitalize-supplementary-char.html`
-- `external/wpt/css/css-pseudo/marker-unicode-bidi-normal-ref.html`
-- `external/wpt/css/css-pseudo/chrome-486467574.html`
-- `external/wpt/css/css-pseudo/marker-list-style-position.html`
-- `external/wpt/css/css-pseudo/first-letter-with-span.html`
-- `external/wpt/css/css-pseudo/marker-letter-spacing.html`
-- `external/wpt/css/css-pseudo/first-letter-input-textarea.tentative.html`
-- `external/wpt/css/css-pseudo/input-element-pseudo-open.optional.html`
-- `external/wpt/css/css-pseudo/marker-content-024.html`
-- `external/wpt/css/css-pseudo/first-line-select-crash.html`
-- `external/wpt/css/css-pseudo/selection-over-highlight-001.html`
-- `external/wpt/css/css-pseudo/first-line-with-out-of-flow-and-nested-span.html`
-- `external/wpt/css/css-pseudo/first-letter-skip-empty-span.html`
-- `external/wpt/css/css-pseudo/active-selection-014.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-003b.html`
-- `external/wpt/css/css-pseudo/first-letter-trailing-punctuation.html`
-- `external/wpt/css/css-pseudo/highlight-painting-shadows-horizontal.html`
-- `external/wpt/css/css-pseudo/target-text-dynamic-004.html`
-- `external/wpt/css/css-pseudo/highlight-painting-soft-hyphens-001.html`
-- `external/wpt/css/css-pseudo/marker-inherit-line-height.html`
-- `external/wpt/css/css-pseudo/active-selection-018.html`
-- `external/wpt/css/css-pseudo/marker-text-align-001.html`
-- `external/wpt/css/css-pseudo/target-text-text-decoration-001.html`
-- `external/wpt/css/css-pseudo/first-letter-with-before-after.html`
-- `external/wpt/css/css-pseudo/first-letter-crash.html`
-- `external/wpt/css/css-pseudo/highlight-custom-properties-dynamic-001.html`
-- `external/wpt/css/css-pseudo/first-letter-text-and-display-change.html`
-- `external/wpt/css/css-pseudo/first-letter-insert-before-001.html`
-- `external/wpt/css/css-pseudo/highlight-painting-002.html`
-- `external/wpt/css/css-pseudo/marker-variable-computed-style.html`
-- `external/wpt/css/css-pseudo/selection-link-002.html`
-- `external/wpt/css/css-pseudo/first-letter-002.html`
-- `external/wpt/css/css-pseudo/highlight-painting-005-crash.html`
-- `external/wpt/css/css-pseudo/first-line-append-to-empty-001.html`
-- `external/wpt/css/css-pseudo/marker-hyphens.html`
-- `external/wpt/css/css-pseudo/chrome-bug-1299142-crash.html`
 - `external/wpt/css/css-pseudo/active-selection-021.html`
-- `external/wpt/css/css-pseudo/first-letter-bidi-pre-crash.html`
-- `external/wpt/css/css-pseudo/file-selector-button-after-part.html`
-- `external/wpt/css/css-pseudo/selection-link-001.html`
-- `external/wpt/css/css-pseudo/highlight-fill-color-ignores-stroke-color.html`
-- `external/wpt/css/css-pseudo/first-line-first-letter-insert-crash.html`
-- `external/wpt/css/css-pseudo/hit-testing-active-pseudo-layout-on-mouseup.html`
-- `external/wpt/css/css-pseudo/first-letter-hi-002.html`
-- `external/wpt/css/css-pseudo/file-selector-button-inherit.html`
-- `external/wpt/css/css-pseudo/marker-content-005.html`
-- `external/wpt/css/css-pseudo/first-letter-and-whitespace.html`
-- `external/wpt/css/css-pseudo/marker-content-015.html`
-- `external/wpt/css/css-pseudo/first-letter-before-dynamic.html`
-- `external/wpt/css/css-pseudo/first-letter-require-first-formatted-line.html`
-- `external/wpt/css/css-pseudo/active-selection-056.html`
-- `external/wpt/css/css-pseudo/first-line-with-inline-block-before.html`
-- `external/wpt/css/css-pseudo/marker-computed-content.html`
-- `external/wpt/css/css-pseudo/selection-background-color-001.html`
-- `external/wpt/css/css-pseudo/marker-content-003b.html`
-- `external/wpt/css/css-pseudo/placeholder-as-multicol-crash.html`
-- `external/wpt/css/css-pseudo/spelling-error-006.html`
-- `external/wpt/css/css-pseudo/selection-input-011.html`
-- `external/wpt/css/css-pseudo/marker-unicode-bidi-default-ref.html`
-- `external/wpt/css/css-pseudo/first-line-remove-focused-input-crash.html`
-- `external/wpt/css/css-pseudo/firefox-bug-1907238-crash.html`
-- `external/wpt/css/css-pseudo/first-line-change-inline-color.html`
-- `external/wpt/css/css-pseudo/marker-content-013.html`
 - `external/wpt/css/css-pseudo/first-line-line-height-002.html`
-- `external/wpt/css/css-pseudo/idlharness.html`
-- `external/wpt/css/css-pseudo/first-letter-allowed-properties.html`
-- `external/wpt/css/css-pseudo/selection-intercharacter-012.html`
-- `external/wpt/css/css-pseudo/events-on-pseudo-element-mutation.tentative.html`
-- `external/wpt/css/css-pseudo/before-as-flex-container.html`
-- `external/wpt/css/css-pseudo/CSSPseudoElement-convertPoint.tentative.html`
-- `external/wpt/css/css-pseudo/first-line-and-placeholder.html`
-- `external/wpt/css/css-pseudo/marker-content-017.html`
-- `external/wpt/css/css-pseudo/textpath-selection-011.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-005.html`
-- `external/wpt/css/css-pseudo/first-letter-block-to-inline.html`
-- `external/wpt/css/css-pseudo/selection-link-003.html`
-- `external/wpt/css/css-pseudo/selection-text-decoration-currentcolor.html`
-- `external/wpt/css/css-pseudo/selection-background-color-transparent.html`
-- `external/wpt/css/css-pseudo/first-line-change-inline-color-nested.html`
-- `external/wpt/css/css-pseudo/marker-content-016.html`
-- `external/wpt/css/css-pseudo/first-letter-003.html`
-- `external/wpt/css/css-pseudo/active-selection-031.html`
-- `external/wpt/css/css-pseudo/active-selection-041.html`
-- `external/wpt/css/css-pseudo/first-line-inherited-transition-crash.html`
-- `external/wpt/css/css-pseudo/marker-content-006.html`
-- `external/wpt/css/css-pseudo/target-text-text-decoration-currentcolor.html`
-- `external/wpt/css/css-pseudo/marker-default-styles.html`
-- `external/wpt/css/css-pseudo/before-after-marker-sheet-dynamic.html`
-- `external/wpt/css/css-pseudo/marker-text-decoration-skip-ink.html`
-- `external/wpt/css/css-pseudo/selection-background-color-non-applicable-properties.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-001a.html`
-- `external/wpt/css/css-pseudo/active-selection-053.html`
-- `external/wpt/css/css-pseudo/selection-contenteditable-011.html`
-- `external/wpt/css/css-pseudo/active-selection-025.html`
-- `external/wpt/css/css-pseudo/first-letter-exclude-inline-marker.html`
-- `external/wpt/css/css-pseudo/highlight-painting-004.html`
-- `external/wpt/css/css-pseudo/marker-hit-testing.html`
-- `external/wpt/css/css-pseudo/backdrop-animate-002.html`
-- `external/wpt/css/css-pseudo/marker-content-012.html`
-- `external/wpt/css/css-pseudo/marker-and-other-pseudo-elements.html`
-- `external/wpt/css/css-pseudo/first-line-on-list-item-with-block-children.html`
-- `external/wpt/css/css-pseudo/first-line-float-mapped-attribute-crash.html`
-- `external/wpt/css/css-pseudo/selection-universal-shadow-dom.html`
-- `external/wpt/css/css-pseudo/marker-not-matched-by-other-pseudo-selectors.html`
-- `external/wpt/css/css-pseudo/marker-display-dynamic-001.html`
-- `external/wpt/css/css-pseudo/marker-content-019.html`
-- `external/wpt/css/css-pseudo/spelling-error-005-crash.html`
-- `external/wpt/css/css-pseudo/target-text-008.html`
-- `external/wpt/css/css-pseudo/active-selection-016.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-001.html`
-- `external/wpt/css/css-pseudo/highlight-painting-003.html`
-- `external/wpt/css/css-pseudo/target-text-dynamic-003.html`
-- `external/wpt/css/css-pseudo/marker-content-018.html`
-- `external/wpt/css/css-pseudo/file-selector-button-001.html`
-- `external/wpt/css/css-pseudo/first-letter-width.html`
-- `external/wpt/css/css-pseudo/target-text-011.html`
-- `external/wpt/css/css-pseudo/marker-content-020.html`
-- `external/wpt/css/css-pseudo/before-in-display-none-thcrash.html`
-- `external/wpt/css/css-pseudo/chrome-first-letter-inside-replaced-crash.html`
-- `external/wpt/css/css-pseudo/first-line-with-inline-block.html`
-- `external/wpt/css/css-pseudo/selection-underline-position.html`
-- `external/wpt/css/css-pseudo/first-letter-skip-marker.html`
-- `external/wpt/css/css-pseudo/marker-content-014.html`
-- `external/wpt/css/css-pseudo/first-line-animate.html`
-- `external/wpt/css/css-pseudo/active-selection-051.html`
-- `external/wpt/css/css-pseudo/target-text-dynamic-001.html`
-- `external/wpt/css/css-pseudo/active-selection-054.html`
-- `external/wpt/css/css-pseudo/marker-font-variant-numeric-normal-ref.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-002a.html`
-- `external/wpt/css/css-pseudo/backdrop-pseudo-element-click.html`
-- `external/wpt/css/css-pseudo/text-selection.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-004.html`
-- `external/wpt/css/css-pseudo/pseudo-element-removal.html`
-- `external/wpt/css/css-pseudo/first-letter-and-sibling-display-change.html`
+- `external/wpt/css/css-pseudo/marker-computed-content.html`
 - `external/wpt/css/css-pseudo/placeholder-vertical-align.html`
-- `external/wpt/css/css-pseudo/first-letter-of-html-root-refcrash.html`
-- `external/wpt/css/css-pseudo/highlight-styling-003.html`
-- `external/wpt/css/css-pseudo/first-line-replaced-001.html`
-- `external/wpt/css/css-pseudo/active-selection-012.html`
-- `external/wpt/css/css-pseudo/marker-font-variant-numeric-default-ref.html`
-- `external/wpt/css/css-pseudo/marker-unicode-bidi-normal.html`
+- `external/wpt/css/css-pseudo/first-line-with-before-after.html`
+- `external/wpt/css/css-pseudo/marker-inherit-line-height.html`
+- `external/wpt/css/css-pseudo/marker-text-align-003.html`
+- `external/wpt/css/css-pseudo/highlight-styling-001.html`
 - `external/wpt/css/css-pseudo/svg-text-selection-stroke-only.html`
-- `external/wpt/css/css-pseudo/target-text-005.html`
-- `external/wpt/css/css-pseudo/svg-text-selection-fill-only.html`
-- `external/wpt/css/css-pseudo/marker-word-break.html`
-- `external/wpt/css/css-pseudo/first-line-nested-gcs.html`
-- `external/wpt/css/css-pseudo/marker-line-break.html`
-- `external/wpt/css/css-pseudo/target-text-004.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-002b.html`
-- `external/wpt/css/css-pseudo/selection-transparent-text-ua-background.html`
-- `external/wpt/css/css-pseudo/target-text-003.html`
-- `external/wpt/css/css-pseudo/marker-content-002.html`
-- `external/wpt/css/css-pseudo/hover-on-pseudo-elements.tentative.html`
+- `external/wpt/css/css-pseudo/first-line-line-height-001.html`
+- `external/wpt/css/css-pseudo/marker-content-018.html`
+- `external/wpt/css/css-pseudo/placeholder-input-dynamic-crash.html`
+- `external/wpt/css/css-pseudo/selection-underline-position.html`
+- `external/wpt/css/css-pseudo/selection-universal-shadow-dom.html`
+- `external/wpt/css/css-pseudo/marker-intrinsic-contribution-002.html`
 - `external/wpt/css/css-pseudo/marker-line-height.html`
+- `external/wpt/css/css-pseudo/marker-list-style-position.html`
+- `external/wpt/css/css-pseudo/before-after-marker-sheet-dynamic.html`
+- `external/wpt/css/css-pseudo/target-text-001.html`
+- `external/wpt/css/css-pseudo/selection-originating-decoration-color.html`
+- `external/wpt/css/css-pseudo/marker-content-002.html`
+- `external/wpt/css/css-pseudo/target-text-003.html`
+- `external/wpt/css/css-pseudo/first-line-inherited-transition-crash.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-003.html`
+- `external/wpt/css/css-pseudo/marker-unicode-bidi-default-ref.html`
+- `external/wpt/css/css-pseudo/marker-content-015.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-002a.html`
+- `external/wpt/css/css-pseudo/marker-content-014.html`
 - `external/wpt/css/css-pseudo/marker-content-008.tentative.html`
+- `external/wpt/css/css-pseudo/selection-background-painting-order.html`
+- `external/wpt/css/css-pseudo/first-letter-with-span.html`
+- `external/wpt/css/css-pseudo/marker-font-variant-numeric-normal-ref.html`
+- `external/wpt/css/css-pseudo/CSSPseudoElement-identity.html`
+- `external/wpt/css/css-pseudo/first-letter-background-image.html`
+- `external/wpt/css/css-pseudo/first-letter-opacity-001-ref.html`
+- `external/wpt/css/css-pseudo/first-letter-005.html`
+- `external/wpt/css/css-pseudo/first-line-first-letter-insert-crash.html`
+- `external/wpt/css/css-pseudo/highlight-painting-soft-hyphens-002-crash.html`
+- `external/wpt/css/css-pseudo/marker-content-020.html`
+- `external/wpt/css/css-pseudo/target-text-005.html`
+- `external/wpt/css/css-pseudo/first-line-on-ancestor-block.html`
+- `external/wpt/css/css-pseudo/first-line-with-inline-block.html`
+- `external/wpt/css/css-pseudo/textpath-selection-011.html`
+- `external/wpt/css/css-pseudo/first-letter-with-preceding-new-line.html`
+- `external/wpt/css/css-pseudo/outside-marker-paint-order.html`
+- `external/wpt/css/css-pseudo/highlight-painting-002.html`
+- `external/wpt/css/css-pseudo/first-letter-skip-marker.html`
+- `external/wpt/css/css-pseudo/marker-content-003b.html`
+- `external/wpt/css/css-pseudo/first-letter-skip-empty-span.html`
+- `external/wpt/css/css-pseudo/marker-text-emphasis.html`
+- `external/wpt/css/css-pseudo/active-selection-025.html`
+- `external/wpt/css/css-pseudo/selection-transparent-text-ua-background.html`
+- `external/wpt/css/css-pseudo/first-letter-punctuation-dynamic.html`
+- `external/wpt/css/css-pseudo/marker-content-017.html`
+- `external/wpt/css/css-pseudo/marker-font-variant-numeric-default.html`
+- `external/wpt/css/css-pseudo/marker-hit-testing.html`
+- `external/wpt/css/css-pseudo/selection-over-highlight-001.html`
+- `external/wpt/css/css-pseudo/selection-background-color-transparent.html`
+- `external/wpt/css/css-pseudo/marker-display-dynamic-001.html`
+- `external/wpt/css/css-pseudo/marker-content-023.html`
+- `external/wpt/css/css-pseudo/first-line-input-image-crash.html`
+- `external/wpt/css/css-pseudo/selection-background-color-001.html`
+- `external/wpt/css/css-pseudo/highlight-painting-005-crash.html`
+- `external/wpt/css/css-pseudo/selection-link-003.html`
+- `external/wpt/css/css-pseudo/highlight-painting-shadows-horizontal.html`
+- `external/wpt/css/css-pseudo/idlharness.html`
+- `external/wpt/css/css-pseudo/CSSPseudoElement-convertPoint.tentative.html`
+- `external/wpt/css/css-pseudo/highlight-fill-color-ignores-stroke-color.html`
+- `external/wpt/css/css-pseudo/selection-textarea-011.html`
+- `external/wpt/css/css-pseudo/selection-background-color-revert.html`
+- `external/wpt/css/css-pseudo/selection-originating-strikethrough-order.html`
+- `external/wpt/css/css-pseudo/first-letter-with-quote.html`
+- `external/wpt/css/css-pseudo/first-line-and-marker.html`
+- `external/wpt/css/css-pseudo/target-text-dynamic-002.html`
+- `external/wpt/css/css-pseudo/CSSPseudoElement-selectorText.html`
+- `external/wpt/css/css-pseudo/target-text-010.html`
+- `external/wpt/css/css-pseudo/first-letter-before-dynamic.html`
+- `external/wpt/css/css-pseudo/marker-animate-002.html`
+- `external/wpt/css/css-pseudo/get-computed-style-crash.html`
+- `external/wpt/css/css-pseudo/svg-text-selection-shadow.html`
+- `external/wpt/css/css-pseudo/marker-default-styles.html`
+- `external/wpt/css/css-pseudo/first-letter-003.html`
+- `external/wpt/css/css-pseudo/marker-content-001b.html`
+- `external/wpt/css/css-pseudo/marker-content-021.html`
+- `external/wpt/css/css-pseudo/CSSPseudoElement-geometry-edge-cases.tentative.html`
+- `external/wpt/css/css-pseudo/target-text-dynamic-004.html`
+- `external/wpt/css/css-pseudo/first-line-insert-text-node-dynamic.html`
+- `external/wpt/css/css-pseudo/marker-font-variant-numeric-default-ref.html`
+- `external/wpt/css/css-pseudo/marker-content-012.html`
+- `external/wpt/css/css-pseudo/marker-word-break.html`
+- `external/wpt/css/css-pseudo/spelling-error-005-crash.html`
+- `external/wpt/css/css-pseudo/marker-reverted-styles.html`
+- `external/wpt/css/css-pseudo/target-text-shadow-horizontal.html`
+- `external/wpt/css/css-pseudo/target-text-text-decoration-001.html`
+- `external/wpt/css/css-pseudo/marker-font-variant-numeric-normal.html`
+- `external/wpt/css/css-pseudo/active-selection-051.html`
+- `external/wpt/css/css-pseudo/active-selection-056.html`
+- `external/wpt/css/css-pseudo/first-line-change-inline-color.html`
+- `external/wpt/css/css-pseudo/target-text-004.html`
+- `external/wpt/css/css-pseudo/selection-intercharacter-012.html`
+- `external/wpt/css/css-pseudo/marker-content-003.html`
+- `external/wpt/css/css-pseudo/first-letter-first-line-dynamic-001-crash.html`
+- `external/wpt/css/css-pseudo/marker-text-align-002.html`
+- `external/wpt/css/css-pseudo/first-letter-and-whitespace.html`
+- `external/wpt/css/css-pseudo/first-line-allowed-properties.html`
+- `external/wpt/css/css-pseudo/focus-visible-originating-element.html`
+- `external/wpt/css/css-pseudo/events-on-pseudo-element-mutation.tentative.html`
+- `external/wpt/css/css-pseudo/first-letter-width-2.html`
+- `external/wpt/css/css-pseudo/active-selection-011.html`
+- `external/wpt/css/css-pseudo/marker-content-013.html`
+- `external/wpt/css/css-pseudo/selection-text-decoration-currentcolor.html`
+- `external/wpt/css/css-pseudo/marker-variable.html`
+- `external/wpt/css/css-pseudo/backdrop-pseudo-element-click.html`
+- `external/wpt/css/css-pseudo/placeholder-as-multicol-crash.html`
+- `external/wpt/css/css-pseudo/highlight-painting-soft-hyphens-001.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-004.html`
+- `external/wpt/css/css-pseudo/marker-font-properties.html`
+- `external/wpt/css/css-pseudo/first-letter-before-dynamic-multi.html`
+- `external/wpt/css/css-pseudo/first-line-with-quote.html`
+- `external/wpt/css/css-pseudo/first-letter-exclude-block-child-marker.html`
+- `external/wpt/css/css-pseudo/first-line-with-inline-block-before.html`
+- `external/wpt/css/css-pseudo/first-line-with-out-of-flow.html`
+- `external/wpt/css/css-pseudo/text-selection.html`
+- `external/wpt/css/css-pseudo/first-line-input-textarea.tentative.html`
+- `external/wpt/css/css-pseudo/input-element-pseudo-open-click.optional.html`
+- `external/wpt/css/css-pseudo/first-letter-002.html`
+- `external/wpt/css/css-pseudo/file-selector-button-display-toggle-crash.html`
+- `external/wpt/css/css-pseudo/events-on-after-before-marker.tentative.html`
+- `external/wpt/css/css-pseudo/relative-box-order-of-pseudo-elements.html`
+- `external/wpt/css/css-pseudo/target-text-shadow-vertical.html`
+- `external/wpt/css/css-pseudo/input-element-pseudo-open.optional.html`
+- `external/wpt/css/css-pseudo/highlight-styling-005.html`
+- `external/wpt/css/css-pseudo/target-text-011.html`
+- `external/wpt/css/css-pseudo/pseudo-element-removal.html`
+- `external/wpt/css/css-pseudo/first-line-float-mapped-attribute-crash.html`
+- `external/wpt/css/css-pseudo/target-text-006.html`
+- `external/wpt/css/css-pseudo/selection-link-001.html`
+- `external/wpt/css/css-pseudo/selection-intercharacter-011.html`
+- `external/wpt/css/css-pseudo/marker-variable-computed-style.html`
+- `external/wpt/css/css-pseudo/marker-text-transform-uppercase.html`
+- `external/wpt/css/css-pseudo/active-selection-018.html`
+- `external/wpt/css/css-pseudo/spelling-error-004-crash.html`
+- `external/wpt/css/css-pseudo/first-letter-bidi-pre-crash.html`
+- `external/wpt/css/css-pseudo/target-text-008.html`
+- `external/wpt/css/css-pseudo/svg-text-selection-transparent-background.html`
+- `external/wpt/css/css-pseudo/target-text-002.html`
+- `external/wpt/css/css-pseudo/file-selector-button-inherit.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-004a.html`
+- `external/wpt/css/css-pseudo/active-selection-031.html`
+- `external/wpt/css/css-pseudo/marker-unicode-bidi-default.html`
+- `external/wpt/css/css-pseudo/placeholder-excluded-properties.html`
+- `external/wpt/css/css-pseudo/active-selection-016.html`
+- `external/wpt/css/css-pseudo/marker-inherit-values.html`
+- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic-font-first.html`
+- `external/wpt/css/css-pseudo/target-text-009.html`
+- `external/wpt/css/css-pseudo/marker-content-005.html`
+- `external/wpt/css/css-pseudo/marker-content-010.html`
+- `external/wpt/css/css-pseudo/chrome-bug-1299142-crash.html`
+- `external/wpt/css/css-pseudo/chrome-486467574.html`
+- `external/wpt/css/css-pseudo/marker-color.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-001a.html`
+- `external/wpt/css/css-pseudo/highlight-styling-004.html`
+- `external/wpt/css/css-pseudo/highlight-styling-002.html`
+- `external/wpt/css/css-pseudo/first-line-inherited-with-transition.html`
+- `external/wpt/css/css-pseudo/first-line-opacity-001-ref.html`
+- `external/wpt/css/css-pseudo/marker-text-align-001.html`
+- `external/wpt/css/css-pseudo/highlight-custom-properties-dynamic-001.html`
+- `external/wpt/css/css-pseudo/first-letter-skip-empty-span-nested.html`
+- `external/wpt/css/css-pseudo/first-letter-crash.html`
+- `external/wpt/css/css-pseudo/first-letter-input-textarea.tentative.html`
+- `external/wpt/css/css-pseudo/active-selection-054.html`
+- `external/wpt/css/css-pseudo/chrome-first-letter-container-query-crash.html`
+- `external/wpt/css/css-pseudo/first-letter-list-item-dynamic-001.html`
+- `external/wpt/css/css-pseudo/backdrop-animate.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-004b.html`
+- `external/wpt/css/css-pseudo/first-letter-punctuation-and-space.html`
+- `external/wpt/css/css-pseudo/highlight-z-index-001.html`
+- `external/wpt/css/css-pseudo/first-line-font-relative-units-001.html`
+- `external/wpt/css/css-pseudo/highlight-painting-shadows-vertical.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-001.html`
+- `external/wpt/css/css-pseudo/marker-tab-size.html`
+- `external/wpt/css/css-pseudo/selection-transparent-text-author-background.html`
+- `external/wpt/css/css-pseudo/file-selector-button-after-part.html`
+- `external/wpt/css/css-pseudo/marker-not-matched-by-other-pseudo-selectors.html`
+- `external/wpt/css/css-pseudo/first-line-with-out-of-flow-and-nested-span.html`
+- `external/wpt/css/css-pseudo/events-on-pseudo-element.tentative.html`
+- `external/wpt/css/css-pseudo/first-letter-allowed-properties.html`
+- `external/wpt/css/css-pseudo/first-line-and-placeholder.html`
+- `external/wpt/css/css-pseudo/first-letter-insert-text-node-dynamic.html`
+- `external/wpt/css/css-pseudo/first-letter-opacity-float-001.html`
+- `external/wpt/css/css-pseudo/marker-text-combine-upright.html`
+- `external/wpt/css/css-pseudo/marker-unicode-bidi-normal-ref.html`
+- `external/wpt/css/css-pseudo/marker-and-other-pseudo-elements.html`
+- `external/wpt/css/css-pseudo/marker-content-019.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-002b.html`
+- `external/wpt/css/css-pseudo/file-selector-button-display-none-overflow-crash.html`
+- `external/wpt/css/css-pseudo/first-letter-hi-001.html`
+- `external/wpt/css/css-pseudo/first-letter-before-dynamic-punctuation.html`
+- `external/wpt/css/css-pseudo/marker-content-006.html`
+- `external/wpt/css/css-pseudo/selection-link-002.html`
+- `external/wpt/css/css-pseudo/marker-content-016.html`
+- `external/wpt/css/css-pseudo/scroll-button-pseudo-element-click.html`
+- `external/wpt/css/css-pseudo/first-line-change-inline-color-nested.html`
+- `external/wpt/css/css-pseudo/first-letter-before-dynamic-on-block.html`
+- `external/wpt/css/css-pseudo/highlight-styling-003.html`
+- `external/wpt/css/css-pseudo/first-line-on-list-item-with-block-children.html`
+- `external/wpt/css/css-pseudo/marker-text-transform-default.html`
+- `external/wpt/css/css-pseudo/marker-animate.html`
+- `external/wpt/css/css-pseudo/active-selection-041.html`
+- `external/wpt/css/css-pseudo/selection-originating-underline-order.html`
+- `external/wpt/css/css-pseudo/first-letter-hi-002.html`
+- `external/wpt/css/css-pseudo/first-line-remove-focused-input-crash.html`
+- `external/wpt/css/css-pseudo/file-selector-button-float.html`
+- `external/wpt/css/css-pseudo/chrome-first-letter-inside-replaced-crash.html`
+- `external/wpt/css/css-pseudo/first-line-below-float.html`
+- `external/wpt/css/css-pseudo/first-letter-background-image-dynamic.html`
+- `external/wpt/css/css-pseudo/before-preceding-whitespace-dynamic.html`
+- `external/wpt/css/css-pseudo/active-selection-014.html`
+- `external/wpt/css/css-pseudo/marker-text-transform-dynamic.html`
 - `external/wpt/css/css-pseudo/highlight-z-index-002.html`
-- `external/wpt/css/css-pseudo/first-line-single-character-font-size.html`
+- `external/wpt/css/css-pseudo/target-text-dynamic-003.html`
+- `external/wpt/css/css-pseudo/first-line-inherited-no-transition.html`
+- `external/wpt/css/css-pseudo/marker-unicode-bidi-normal.html`
+- `external/wpt/css/css-pseudo/hit-testing-active-pseudo-layout-on-mouseup.html`
+- `external/wpt/css/css-pseudo/firefox-bug-1907238-crash.html`
+- `external/wpt/css/css-pseudo/before-dynamic-display-none.html`
+- `external/wpt/css/css-pseudo/first-letter-trailing-punctuation.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-005.html`
+- `external/wpt/css/css-pseudo/hover-on-pseudo-elements.tentative.html`
+- `external/wpt/css/css-pseudo/marker-overflow-wrap.html`
+- `external/wpt/css/css-pseudo/first-line-inherited.html`
+- `external/wpt/css/css-pseudo/marker-text-combine-upright-dynamic.html`
+- `external/wpt/css/css-pseudo/first-letter-text-and-display-change.html`
+- `external/wpt/css/css-pseudo/selection-background-color-non-applicable-properties.html`
+- `external/wpt/css/css-pseudo/highlight-painting-003.html`
+- `external/wpt/css/css-pseudo/first-letter-with-before-after.html`
+- `external/wpt/css/css-pseudo/first-letter-exclude-inline-marker.html`
+- `external/wpt/css/css-pseudo/spelling-error-006.html`
+- `external/wpt/css/css-pseudo/first-line-select-crash.html`
 - `external/wpt/css/css-pseudo/marker-content-001c.html`
 - `external/wpt/css/css-pseudo/first-letter-animate.html`
+- `external/wpt/css/css-pseudo/selection-input-011.html`
+- `external/wpt/css/css-pseudo/first-letter-block-to-inline.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-003b.html`
+- `external/wpt/css/css-pseudo/CSSPseudoElement-scroll-button.html`
+- `external/wpt/css/css-pseudo/placeholder-input-number.html`
+- `external/wpt/css/css-pseudo/first-letter-exclude-inline-child-marker.html`
+- `external/wpt/css/css-pseudo/first-letter-capitalize-supplementary-char.html`
+- `external/wpt/css/css-pseudo/first-letter-width.html`
+- `external/wpt/css/css-pseudo/first-line-single-character-font-size.html`
+- `external/wpt/css/css-pseudo/marker-text-decoration-skip-ink.html`
 - `external/wpt/css/css-pseudo/CSSPseudoElement-getBoxQuads.tentative.html`
-- `external/wpt/css/css-pseudo/first-letter-list-item-dynamic-001.html`
-- `external/wpt/css/css-pseudo/first-letter-005.html`
-- `external/wpt/css/css-pseudo/before-dynamic-display-none.html`
-- `external/wpt/css/css-pseudo/target-text-dynamic-002.html`
-- `external/wpt/css/css-pseudo/svg-text-selection-transparent-background.html`
-- `external/wpt/css/css-pseudo/placeholder-inherit.html`
-- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-004a.html`
-- `external/wpt/css/css-highlight-api/crashtests/highlight-first-letter-float-crash.html`
-- `external/wpt/css/css-highlight-api/crashtests/highlight-overlap-with-aria-invalid-crash.html`
-- `external/wpt/css/css-highlight-api/crashtests/firefox-bug-2088486.html`
-- `external/wpt/css/css-highlight-api/crashtests/highlight-image-multiple-crash.html`
-- `external/wpt/css/css-highlight-api/painting/invalidation/css-highlight-invalidation-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-021.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-017.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-013.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-fractional-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-logical-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-vertical-writing-mode-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-target-text.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-dynamic-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-inheritance-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-anonymous-block-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-insert-node-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-006.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-first-line-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-007.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-inheritance-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-006.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-011.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-018.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-priority-text-decoration-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-line-wrap-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-user-select-none.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-inheritance-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-004-2.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-002.html`
-- `external/wpt/css/css-highlight-api/painting/css-target-text-decoration-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-012.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-019.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-010.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-014.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-font-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-006.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-006.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-display-types.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-logical-metrics-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-007.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-fractional-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-006.html`
-- `external/wpt/css/css-highlight-api/painting/css-highlight-painting-underline-offset-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-selection.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-shadow.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-insert-node-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-020.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-logical-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-008.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-glyph-overhang-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-selection-text-decoration-currentcolor.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-016.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-015.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-004.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-selection-transparency.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-009.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-001.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-005.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-002.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-003.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-shadow-invalidation.html`
-- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-004.html`
+- `external/wpt/css/css-pseudo/svg-text-selection-fill-only.html`
+- `external/wpt/css/css-pseudo/marker-line-break.html`
+- `external/wpt/css/css-pseudo/active-selection-012.html`
+- `external/wpt/css/css-pseudo/selection-paint-image.html`
+- `external/wpt/css/css-pseudo/before-in-display-none-thcrash.html`
+- `external/wpt/css/css-pseudo/file-selector-button-001.html`
+- `external/wpt/css/css-pseudo/marker-intrinsic-contribution-001.html`
+- `external/wpt/css/css-pseudo/marker-text-shadow.html`
+- `external/wpt/css/css-pseudo/first-line-with-out-of-flow-and-nested-div.html`
+- `external/wpt/css/css-pseudo/marker-content-024.html`
+- `external/wpt/css/css-pseudo/marker-display-computed.html`
+- `external/wpt/css/css-pseudo/marker-content-001.html`
+- `external/wpt/css/css-pseudo/first-letter-of-html-root-refcrash.html`
+- `external/wpt/css/css-pseudo/before-as-flex-container.html`
+- `external/wpt/css/css-pseudo/before-after-dynamic-custom-property-001.html`
+- `external/wpt/css/css-pseudo/marker-content-004.html`
+- `external/wpt/css/css-pseudo/first-letter-and-sibling-display-change.html`
+- `external/wpt/css/css-pseudo/first-letter-require-first-formatted-line.html`
+- `external/wpt/css/css-pseudo/marker-word-spacing.html`
+- `external/wpt/css/css-pseudo/marker-letter-spacing.html`
+- `external/wpt/css/css-pseudo/backdrop-animate-002.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-003a.html`
+- `external/wpt/css/css-pseudo/first-line-animate.html`
+- `external/wpt/css/css-pseudo/first-line-nested-gcs.html`
+- `external/wpt/css/css-pseudo/first-letter-004.html`
+- `external/wpt/css/css-pseudo/target-text-007.html`
+- `external/wpt/css/css-pseudo/active-selection-053.html`
+- `external/wpt/css/css-pseudo/highlight-painting-004.html`
+- `external/wpt/css/css-pseudo/highlight-painting-001.html`
+- `external/wpt/css/css-pseudo/target-text-dynamic-001.html`
+- `external/wpt/css/css-pseudo/marker-content-022.html`
+- `external/wpt/css/css-pseudo/target-text-text-decoration-currentcolor.html`
+- `external/wpt/css/css-pseudo/first-line-replaced-001.html`
+- `external/wpt/css/css-pseudo/first-letter-float-insert-text-before.html`
+- `external/wpt/css/css-pseudo/marker-hyphens.html`
+- `external/wpt/css/css-pseudo/selection-contenteditable-011.html`
+- `external/wpt/css/css-pseudo/events-on-pseudo-element-shadow-dom.html`
+- `external/wpt/css/css-pseudo/pseudo-replaced-elements.html`
+- `external/wpt/css/css-pseudo/highlight-painting-currentcolor-002.html`
 - `external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-001.html`
-- `external/wpt/css/css-highlight-api/highlight-pseudo-computed.html`
-- `external/wpt/css/css-highlight-api/HighlightRegistry-maplike-tampered-Map-prototype.html`
-- `external/wpt/css/css-highlight-api/highlight-text-decorations.html`
-- `external/wpt/css/css-highlight-api/Highlight-multiple-type-attribute.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html`
-- `external/wpt/css/css-highlight-api/range-index-parsing.tentative.html`
-- `external/wpt/css/css-highlight-api/Highlight-setlike-tampered-Set-prototype.html`
-- `external/wpt/css/css-highlight-api/highlight-priority.html`
-- `external/wpt/css/css-highlight-api/Highlight-iteration-with-modifications.html`
-- `external/wpt/css/css-highlight-api/highlight-fallback-not-tinted.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.html`
-- `external/wpt/css/css-highlight-api/highlight-pseudo-parsing.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html`
-- `external/wpt/css/css-highlight-api/highlight-opacity-computed.tentative.html`
-- `external/wpt/css/css-highlight-api/HighlightRegistry-iteration.html`
-- `external/wpt/css/css-highlight-api/HighlightRegistry-highlightsFromPoint.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html`
-- `external/wpt/css/css-highlight-api/Highlight-iteration.html`
-- `external/wpt/css/css-highlight-api/HighlightRegistry-maplike.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-computed.html`
-- `external/wpt/css/css-highlight-api/range-index-typed-om.tentative.html`
-- `external/wpt/css/css-highlight-api/highlight-text-replace.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-animation-properties.tentative.html`
-- `external/wpt/css/css-highlight-api/Highlight-invalid-static-range-crash.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.html`
-- `external/wpt/css/css-highlight-api/HighlightRegistry-iteration-with-modifications.html`
-- `external/wpt/css/css-highlight-api/highlight-image.html`
-- `external/wpt/css/css-highlight-api/highlight-text.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-escaped-star-001.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.html`
-- `external/wpt/css/css-highlight-api/highlight-pseudo-from-font-computed.html`
-- `external/wpt/css/css-highlight-api/Highlight-type-attribute.tentative.html`
-- `external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.html`
 - `external/wpt/css/css-highlight-api/custom-highlight-universal-deep-chain-001.html`
-- `external/wpt/css/css-highlight-api/highlight-text-dynamic.html`
-- `external/wpt/css/css-highlight-api/highlight-text-across-elements.html`
-- `external/wpt/css/css-highlight-api/idlharness.window.html`
-- `external/wpt/css/css-highlight-api/historical.window.html`
 - `external/wpt/css/css-highlight-api/highlight-image-currentcolor.html`
-- `external/wpt/css/css-highlight-api/highlight-priority-painting.html`
-- `external/wpt/css/css-highlight-api/highlight-image-stacked.html`
-- `external/wpt/css/css-highlight-api/Highlight-setlike.html`
-- `external/wpt/css/css-highlight-api/HighlightRegistry-highlightsFromPoint-ranges.html`
+- `external/wpt/css/css-highlight-api/highlight-fallback-not-tinted.html`
+- `external/wpt/css/css-highlight-api/highlight-opacity-computed.tentative.html`
+- `external/wpt/css/css-highlight-api/crashtests/highlight-overlap-with-aria-invalid-crash.html`
+- `external/wpt/css/css-highlight-api/crashtests/highlight-first-letter-float-crash.html`
+- `external/wpt/css/css-highlight-api/crashtests/highlight-image-multiple-crash.html`
+- `external/wpt/css/css-highlight-api/crashtests/firefox-bug-2088486.html`
+- `external/wpt/css/css-highlight-api/highlight-pseudo-from-font-computed.html`
+- `external/wpt/css/css-highlight-api/HighlightRegistry-iteration.html`
 - `external/wpt/css/css-highlight-api/highlight-text-cascade.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-006.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-enumeration.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-32.html`
-- `external/wpt/html/dom/elements/global-attributes/custom-attrs.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-xyzzy.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-19.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-02.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-35.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-15.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-27.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-isolate.html`
-- `external/wpt/html/dom/elements/global-attributes/data_unicode_attr.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-38.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/id-attribute.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-bdi-script.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-008.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-R.html`
+- `external/wpt/css/css-highlight-api/Highlight-iteration.html`
+- `external/wpt/css/css-highlight-api/highlight-pseudo-computed.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-inheritance-computed.html`
+- `external/wpt/css/css-highlight-api/HighlightRegistry-highlightsFromPoint-ranges.html`
+- `external/wpt/css/css-highlight-api/highlight-text.html`
+- `external/wpt/css/css-highlight-api/highlight-priority.html`
+- `external/wpt/css/css-highlight-api/highlight-text-replace.html`
+- `external/wpt/css/css-highlight-api/Highlight-iteration-with-modifications.html`
+- `external/wpt/css/css-highlight-api/painting/invalidation/css-highlight-invalidation-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-007.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-006.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-014.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-021.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-target-text.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-display-types.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-font-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-016.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-viewport-metrics-first-line-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-fractional-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-018.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-020.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-glyph-overhang-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-logical-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-006.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-selection-transparency.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-010.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-inheritance-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-007.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-inheritance-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-006.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-two-highlights-same-range-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-selection-text-decoration-currentcolor.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-006.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-anonymous-block-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-priority-text-decoration-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-insert-node-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-015.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-019.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-017.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-insert-node-002.html`
+- `external/wpt/css/css-highlight-api/painting/css-highlight-painting-underline-offset-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-below-selection.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-006.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-shadow-invalidation.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-user-select-none.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-008.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-004-2.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-shadow.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-vertical-writing-mode-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-011.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-fractional-001.html`
+- `external/wpt/css/css-highlight-api/painting/css-target-text-decoration-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-inheritance-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-013.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-container-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-009.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-dynamic-logical-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-font-metrics-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-logical-metrics-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-overlapping-highlights-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-002.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-prioritization-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-005.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-invalidation-003.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-012.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-staticrange-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-line-wrap-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-text-decoration-dynamic-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-painting-iframe-004.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-001.html`
+- `external/wpt/css/css-highlight-api/painting/custom-highlight-container-metrics-003.html`
+- `external/wpt/css/css-highlight-api/highlight-priority-painting.html`
+- `external/wpt/css/css-highlight-api/historical.window.html`
+- `external/wpt/css/css-highlight-api/Highlight-invalid-static-range-crash.html`
+- `external/wpt/css/css-highlight-api/Highlight-setlike.html`
+- `external/wpt/css/css-highlight-api/idlharness.window.html`
+- `external/wpt/css/css-highlight-api/Highlight-multiple-type-attribute.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-animation-properties.tentative.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-painting-002.html`
+- `external/wpt/css/css-highlight-api/highlight-image.html`
+- `external/wpt/css/css-highlight-api/Highlight-setlike-tampered-Set-prototype.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-painting-001.html`
+- `external/wpt/css/css-highlight-api/highlight-text-dynamic.html`
+- `external/wpt/css/css-highlight-api/highlight-pseudo-parsing.html`
+- `external/wpt/css/css-highlight-api/highlight-image-stacked.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-002.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-escaped-star-001.html`
+- `external/wpt/css/css-highlight-api/HighlightRegistry-iteration-with-modifications.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-no-named-rule-001.html`
+- `external/wpt/css/css-highlight-api/Highlight-type-attribute.tentative.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-escaped-star.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-parsing-and-computed-style.html`
+- `external/wpt/css/css-highlight-api/highlight-text-across-elements.html`
+- `external/wpt/css/css-highlight-api/HighlightRegistry-highlightsFromPoint.html`
+- `external/wpt/css/css-highlight-api/range-index-parsing.tentative.html`
+- `external/wpt/css/css-highlight-api/highlight-text-decorations.html`
+- `external/wpt/css/css-highlight-api/custom-highlight-universal-painting-003.html`
+- `external/wpt/css/css-highlight-api/HighlightRegistry-maplike.html`
+- `external/wpt/css/css-highlight-api/HighlightRegistry-maplike-tampered-Map-prototype.html`
+- `external/wpt/css/css-highlight-api/range-index-typed-om.tentative.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-12.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-R.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-22.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-R.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-004.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-div-append-child.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-16.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-37.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-21.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-17.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-39.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-25.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-07.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-06.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-01.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-prototype.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-05.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-R.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-001.html`
-- `external/wpt/html/dom/elements/global-attributes/lang-xmllang-01.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-012.html`
 - `external/wpt/html/dom/elements/global-attributes/cdata-dir_auto.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-36.html`
+- `external/wpt/html/dom/elements/global-attributes/id-attribute.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-25.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-L.html`
+- `external/wpt/html/dom/elements/global-attributes/document-dir.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-isolate.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-dataChange.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-009.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-09.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-prototype.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-21.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-slots-directionality.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-delete.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-02.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-41.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-L.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-001.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-19.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-30.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute-shadow.window.html`
+- `external/wpt/html/dom/elements/global-attributes/data_unicode_attr.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-16.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-009.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-enumeration.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-26.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-007.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-17.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-42.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-40.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-enumerated-ascii-case-insensitive.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-set.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-35.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-31.html`
 - `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-002.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-40.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-textContent.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-assorted.window.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-008.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-04.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-slots-directionality.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-12.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-29.html`
-- `external/wpt/html/dom/elements/global-attributes/id-name-specialcase.html`
-- `external/wpt/html/dom/elements/global-attributes/translate-non-html-translation-mode.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-007.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-between-Rs.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-012.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-26.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-010.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-24.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-14.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-09.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-009.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-binding.window.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-11.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-08.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-33.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-007.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-R.html`
-- `external/wpt/html/dom/elements/global-attributes/style-01.html`
+- `external/wpt/html/dom/elements/global-attributes/custom-attrs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-L.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-03.html`
-- `external/wpt/html/dom/elements/global-attributes/classlist-nonstring.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-30.html`
-- `external/wpt/html/dom/elements/global-attributes/id-name.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-delete.html`
-- `external/wpt/html/dom/elements/global-attributes/document-dir.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-28.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-20.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-23.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-41.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-005.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-set.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-34.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-mixed.html`
-- `external/wpt/html/dom/elements/global-attributes/dataset-get-invalid-names.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-36.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-13.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.html`
 - `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-003.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-009.html`
-- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-011.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-27.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-006.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-06.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-32.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-08.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-28.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-style-L.html`
 - `external/wpt/html/dom/elements/global-attributes/dir-shadow-18.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-L.html`
-- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-011.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-bdi-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir-shadow-42.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir_auto-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-05.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-37.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-14.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-03.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-script-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-24.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-33.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-xyzzy.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-23.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-get-invalid-names.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-non-html-translation-mode.html`
+- `external/wpt/html/dom/elements/global-attributes/translate-inherit-no-parent-element.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-div-append-child.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-not-changed-text-input-typing.html`
+- `external/wpt/html/dom/elements/global-attributes/style-01.html`
+- `external/wpt/html/dom/elements/global-attributes/mapped-attribute-adopt-001.html`
+- `external/wpt/html/dom/elements/global-attributes/id-name-specialcase.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-011.html`
+- `external/wpt/html/dom/elements/global-attributes/dataset-binding.window.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-008.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-13.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-15.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-04.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-004.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-20.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN-R.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-between-Rs.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-xmllang-01.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-01.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-10.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-34.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-11.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-bdi-script.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-011.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-EN-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-N-EN-R.html`
 - `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-EN-L.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-R.html`
-- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-textarea-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-assorted.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-textarea-script-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-R.html`
 - `external/wpt/html/dom/elements/global-attributes/dataset-get.html`
-- `external/wpt/html/dom/elements/name-content-attribute-and-property.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-script-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-005.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-29.html`
+- `external/wpt/html/dom/elements/global-attributes/id-name.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-contained-dir-L.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-39.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-simple-replace.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-010.html`
+- `external/wpt/html/dom/elements/global-attributes/the-translate-attribute-008.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-auto-dynamic-changes.window.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-input-N-L.html`
+- `external/wpt/html/dom/elements/global-attributes/the-lang-attribute-010.html`
+- `external/wpt/html/dom/elements/global-attributes/dir_auto-pre-N-EN.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-07.html`
+- `external/wpt/html/dom/elements/global-attributes/lang-attribute-document-element-replacement.html`
+- `external/wpt/html/dom/elements/global-attributes/classlist-nonstring.html`
+- `external/wpt/html/dom/elements/global-attributes/dir-shadow-38.html`
 - `external/wpt/html/dom/elements/elements-in-the-dom/historical.html`
 - `external/wpt/html/dom/elements/elements-in-the-dom/click-in-progress-flag.html`
-- `external/wpt/html/dom/elements/images/bypass-cache-revalidation.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`
-- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=plaintext-only`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-domnoderemoved-crash.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=true`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=plaintext-only`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=plaintext-only`
 - `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-svg-never-rendered.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-optgroup-document-child-crash.html`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre&contenteditable=true`
-- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-zero-size-svg.html`
-- `external/wpt/html/dom/self-origin.any.worker.html`
-- `external/wpt/html/dom/aria-element-reflection-disconnected.html`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=plaintext-only`
+- `external/wpt/html/dom/elements/name-content-attribute-and-property.html`
+- `external/wpt/html/dom/elements/images/bypass-cache-revalidation.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-001a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-006b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-005c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-009c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007c.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-007a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-003b.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-008a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-004a.html`
+- `external/wpt/html/dom/elements/requirements-relating-to-bidirectional-algorithm-formatting-characters/dir-isolation-002a.html`
+- `external/wpt/html/dom/usvstring-reflection.https.html`
+- `external/wpt/html/dom/reflection-tabular.html`
+- `external/wpt/html/dom/reflection-sections.html`
+- `external/wpt/html/dom/reflection-forms-weekmonth.html`
 - `external/wpt/html/dom/directionality/bdi-element-invalid-dir.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-01.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-removed.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param-xhtml.xhtml`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef-xhtml.xhtml`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace-xhtml.xhtml`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html`
+- `external/wpt/html/dom/reflection-forms.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case-xhtml.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements-xhtml.xhtml`
 - `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace-xhtml.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case-xhtml.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id-xhtml.xhtml`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-supported-property-names-order.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-08.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-06.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-07.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-tree-transitions.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-not-in-html-svg.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-05.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.links.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-02.xhtml`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-04.xhtml`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-added-cached-list.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-03.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.scripts.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-05.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.embeds-document.plugins-01.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-04.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-names.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-insertion-attr-mutation.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-adoption.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-09.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/Document.body.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-dynamic.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-08.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-07.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-added.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-sandboxed-iframe.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-setattribute-attr-mutation.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-03.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-06.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-02.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-tree-order.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByClassName-same.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/Document.currentScript.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.head-02.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.images.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/Document.getElementsByClassName-null-undef.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.head-01.html`
-- `external/wpt/html/dom/documents/dom-tree-accessors/document.forms.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef-xhtml.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param-xhtml.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-01.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/Document.currentScript.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-05.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-08.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-insertion-attr-mutation.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-06.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/Element.getElementsByClassName-null-undef.html`
 - `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-no-shadowing.tentative.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-02.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.head-01.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-07.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-setattribute-attr-mutation.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-empty-name-dynamic-crash.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/Document.getElementsByClassName-null-undef.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-dynamic.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-06.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-09.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-added-cached-list.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-names.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.embeds-document.plugins-01.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/Document.body.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-not-in-html-svg.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-08.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-01.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-removed.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-tree-transitions.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-03.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-adoption.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-tree-order.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-03.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.images.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.head-02.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-04.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-02.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-sandboxed-iframe.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-05.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-supported-property-names-order.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.forms.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/nameditem-img-name-added.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.scripts.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-04.xhtml`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.links.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.title-07.html`
+- `external/wpt/html/dom/documents/dom-tree-accessors/document.getElementsByClassName-same.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-05.xhtml`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open.tentative.html`
 - `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-04.xhtml`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-cookie.html`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-readyState.html`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-01.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-02.html`
 - `external/wpt/html/dom/documents/resource-metadata-management/document-lastModified.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-01.html`
 - `external/wpt/html/dom/documents/resource-metadata-management/document-promises.tentative.html`
 - `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-06.xhtml`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-05.xhtml`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-02.html`
-- `external/wpt/html/dom/documents/resource-metadata-management/load-event-after-readystatechange-starts-load.html`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-lastModified-01.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-readyState.html`
 - `external/wpt/html/dom/documents/resource-metadata-management/document-compatmode-03.html`
-- `external/wpt/html/dom/documents/resource-metadata-management/document-promises-with-document-open.tentative.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-cookie.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/document-lastModified-01.html`
+- `external/wpt/html/dom/documents/resource-metadata-management/load-event-after-readystatechange-starts-load.html`
 - `external/wpt/html/dom/self-origin.sub.html`
-- `external/wpt/html/dom/reflection-forms.html`
-- `external/wpt/html/dom/reflection-text.html`
-- `external/wpt/html/dom/idlharness.https.html?include=HTML.+`
-- `external/wpt/html/dom/aria-attribute-reflection.tentative.html`
-- `external/wpt/html/dom/idlharness.https.html?include=(Document|Window)`
-- `external/wpt/html/dom/aria-element-reflection-labelledby.html`
-- `external/wpt/html/dom/idlharness.any.worker.html`
-- `external/wpt/html/dom/aria-attribute-reflection.html`
-- `external/wpt/html/dom/historical.html`
-- `external/wpt/html/dom/reflection-forms-weekmonth.html`
-- `external/wpt/html/dom/reflection-grouping.html`
-- `external/wpt/html/dom/reflection-embedded.html`
-- `external/wpt/html/dom/reflection-tabular.html`
-- `external/wpt/html/dom/reflection-overridden-methods.html`
-- `external/wpt/html/dom/aria-attribute-reflection-enumerated.tentative.html`
-- `external/wpt/html/dom/reflection-metadata.html`
-- `external/wpt/html/dom/reflection-sections.html`
 - `external/wpt/html/dom/aria-element-reflection.html`
-- `external/wpt/html/dom/partial-updates/tentative/template-for-mutation-observer.html`
-- `external/wpt/html/dom/partial-updates/tentative/template-for-case-sensitive-dom-inserted.html`
-- `external/wpt/html/dom/partial-updates/tentative/template-for-case-sensitive.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-regular.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-non-html-target.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-parser-blocking.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-nonce.sub.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-cancel.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/streaming-target-marker-removed.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-streaming.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-referrerpolicy.sub.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-mime-type.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-sri.sub.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-nested.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/src-csp.sub.html`
-- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-default.html`
-- `external/wpt/html/dom/reflection-obsolete.html`
 - `external/wpt/html/dom/reflection-misc.html`
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-unblocks-rendering.optional.html`
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-error-blocks-until-response.html`
-- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-parser-ordering.html`
-- `external/wpt/html/dom/render-blocking/non-render-blocking-scripts.optional.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-018.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-044.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-042.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-016.html`
-- `external/wpt/html/dom/render-blocking/remove-attr-script-keeps-blocking.html`
-- `external/wpt/html/dom/render-blocking/link-rel-expect-shadow-link-document-target-parser.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-029.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-036.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-019.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-026.html`
-- `external/wpt/html/dom/render-blocking/link-rel-expect-shadow-link-document-target-script.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-025.html`
-- `external/wpt/html/dom/render-blocking/remove-attr-style-keeps-blocking.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-005.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-022.html`
-- `external/wpt/html/dom/render-blocking/parser-blocking-script.html`
-- `external/wpt/html/dom/render-blocking/link-rel-expect-shadow-link-shadow-target-script.html`
-- `external/wpt/html/dom/render-blocking/remove-attr-unblocks-rendering.optional.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-009.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-007.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-031.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-017.html`
-- `external/wpt/html/dom/render-blocking/expect-parser-associated-form.html`
-- `external/wpt/html/dom/render-blocking/blocking-idl-attr.html`
-- `external/wpt/html/dom/render-blocking/parser-inserted-stylesheet-link.html`
-- `external/wpt/html/dom/render-blocking/remove-element-unblocks-rendering.optional.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-020.html`
-- `external/wpt/html/dom/render-blocking/script-inserted-stylesheet-link.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-021.html`
-- `external/wpt/html/dom/render-blocking/parser-inserted-defer-script.html`
-- `external/wpt/html/dom/render-blocking/parser-inserted-style-element.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-010.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-039.html`
-- `external/wpt/html/dom/render-blocking/script-inserted-style-element.html`
-- `external/wpt/html/dom/render-blocking/parser-inserted-module-script.html`
-- `external/wpt/html/dom/render-blocking/remove-pending-async-render-blocking-script.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-014.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-004.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-023.html`
-- `external/wpt/html/dom/render-blocking/render-blocking-during-update-the-rendering-crash.html`
-- `external/wpt/html/dom/render-blocking/remove-attr-stylesheet-link-keeps-blocking.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-015.html`
-- `external/wpt/html/dom/render-blocking/element-render-blocking-013.html`
-- `external/wpt/html/dom/render-blocking/link-rel-expect-supported.html`
-- `external/wpt/html/dom/access-key-label.html`
+- `external/wpt/html/dom/reflection-obsolete.html`
+- `external/wpt/html/dom/partial-updates/tentative/template-for-mutation-observer.html`
+- `external/wpt/html/dom/partial-updates/tentative/template-for-case-sensitive.html`
+- `external/wpt/html/dom/partial-updates/tentative/template-for-case-sensitive-dom-inserted.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/streaming-target-marker-removed.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-sri.sub.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-parser-blocking.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-referrerpolicy.sub.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-cancel.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-mime-type.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-streaming.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-csp.sub.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-non-html-target.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-nonce.sub.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-default.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-nested.html`
+- `external/wpt/html/dom/partial-updates/tentative/fragment/sanitize-regular.html`
+- `external/wpt/html/dom/reflection-embedded.html`
+- `external/wpt/html/dom/idlharness.https.html?include=HTML.+`
 - `external/wpt/html/dom/self-origin.any.html`
-- `editing/pasteboard/drag-selected-image-to-contenteditable.html`
-- `editing/pasteboard/merge-start-blockquote.html`
-- `editing/pasteboard/paste-text-with-style-2.html`
-- `editing/pasteboard/paste-unstyled-link.html`
-- `editing/pasteboard/copy-cut-paste-keyevent.html`
-- `editing/pasteboard/paste-text-010.html`
-- `editing/pasteboard/copy-without-common-block-crash.html`
-- `editing/pasteboard/paste-head-contents.html`
-- `editing/pasteboard/4840662.html`
-- `editing/pasteboard/innerText-inline-table.html`
-- `editing/pasteboard/pasting-into-p-should-not-nest-p.html`
-- `editing/pasteboard/paste-newline-in-all-selected-textarea.html`
-- `editing/pasteboard/drag-image-in-about-blank-frame.html`
-- `editing/pasteboard/paste-into-table-cell.html`
-- `editing/pasteboard/do-not-copy-unnecessary-styles.html`
-- `editing/pasteboard/drag-drop-url-text.html`
-- `editing/pasteboard/copy_and_paste_unselectable_elements.html`
+- `external/wpt/html/dom/historical.html`
+- `external/wpt/html/dom/aria-attribute-reflection.html`
+- `external/wpt/html/dom/access-key-label.html`
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-link-unblocks-rendering.optional.html`
+- `external/wpt/html/dom/render-blocking/tentative/module-stylesheet-parser-ordering.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-005.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-010.html`
+- `external/wpt/html/dom/render-blocking/parser-inserted-style-element.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-039.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-018.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-019.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-022.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-044.html`
+- `external/wpt/html/dom/render-blocking/non-render-blocking-scripts.optional.html`
+- `external/wpt/html/dom/render-blocking/remove-attr-script-keeps-blocking.html`
+- `external/wpt/html/dom/render-blocking/remove-attr-stylesheet-link-keeps-blocking.html`
+- `external/wpt/html/dom/render-blocking/link-rel-expect-supported.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-007.html`
+- `external/wpt/html/dom/render-blocking/link-rel-expect-shadow-link-shadow-target-script.html`
+- `external/wpt/html/dom/render-blocking/remove-attr-style-keeps-blocking.html`
+- `external/wpt/html/dom/render-blocking/remove-attr-unblocks-rendering.optional.html`
+- `external/wpt/html/dom/render-blocking/blocking-idl-attr.html`
+- `external/wpt/html/dom/render-blocking/parser-inserted-defer-script.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-020.html`
+- `external/wpt/html/dom/render-blocking/expect-parser-associated-form.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-025.html`
+- `external/wpt/html/dom/render-blocking/script-inserted-stylesheet-link.html`
+- `external/wpt/html/dom/render-blocking/link-rel-expect-shadow-link-document-target-parser.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-013.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-042.html`
+- `external/wpt/html/dom/render-blocking/parser-inserted-module-script.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-023.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-021.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-004.html`
+- `external/wpt/html/dom/render-blocking/parser-blocking-script.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-015.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-016.html`
+- `external/wpt/html/dom/render-blocking/render-blocking-during-update-the-rendering-crash.html`
+- `external/wpt/html/dom/render-blocking/remove-pending-async-render-blocking-script.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-029.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-017.html`
+- `external/wpt/html/dom/render-blocking/remove-element-unblocks-rendering.optional.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-026.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-036.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-031.html`
+- `external/wpt/html/dom/render-blocking/script-inserted-style-element.html`
+- `external/wpt/html/dom/render-blocking/parser-inserted-stylesheet-link.html`
+- `external/wpt/html/dom/render-blocking/link-rel-expect-shadow-link-document-target-script.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-014.html`
+- `external/wpt/html/dom/render-blocking/element-render-blocking-009.html`
+- `external/wpt/html/dom/reflection-grouping.html`
+- `external/wpt/html/dom/idlharness.https.html?include=(Document|Window)`
+- `external/wpt/html/dom/reflection-text.html`
+- `external/wpt/html/dom/reflection-overridden-methods.html`
+- `external/wpt/html/dom/self-origin.any.worker.html`
+- `external/wpt/html/dom/aria-attribute-reflection-enumerated.tentative.html`
+- `external/wpt/html/dom/idlharness.any.worker.html`
+- `external/wpt/html/dom/aria-element-reflection-disconnected.html`
+- `external/wpt/html/dom/reflection-metadata.html`
+- `external/wpt/html/dom/aria-element-reflection-labelledby.html`
+- `external/wpt/html/dom/aria-attribute-reflection.tentative.html`
+- `editing/pasteboard/4242293.html`
 - `editing/pasteboard/preserve-line-break-at-end-of-pasted-content.html`
-- `editing/pasteboard/drag-drop-to-data-url.html`
+- `editing/pasteboard/paste-text-with-style-4.html`
+- `editing/pasteboard/input-with-display-none-div.html`
+- `editing/pasteboard/drag-drop-dead-frame.html`
+- `editing/pasteboard/paste-blockquote-before-blockquote.html`
+- `editing/pasteboard/drag-and-drop-inputimage-contenteditable.html`
+- `editing/pasteboard/paste-text-014.html`
+- `editing/pasteboard/paste-removing-iframe.html`
+- `editing/pasteboard/paste-text-at-tabspan-001.html`
+- `editing/pasteboard/selectall-copy-list-with-block.html`
+- `editing/pasteboard/6018653.html`
+- `editing/pasteboard/pasting-into-p-should-not-nest-p.html`
+- `editing/pasteboard/paste_select_element.html`
+- `editing/pasteboard/paste-text-with-style-6.html`
+- `editing/pasteboard/no-clipboard-event-to-hidden-selection.html`
+- `editing/pasteboard/paste-multiline-plain-text-into-table-cell.html`
 - `editing/pasteboard/paste-text-013.html`
-- `editing/pasteboard/paste-event-only-once.html`
-- `editing/pasteboard/copy-crash.html`
-- `editing/pasteboard/4947130.html`
-- `editing/pasteboard/avoid-copying-body-with-background.html`
-- `editing/pasteboard/paste-table-with-empty-last-cell.html`
-- `editing/pasteboard/paste-text-at-tabspan-003.html`
-- `editing/pasteboard/text-selection.html`
+- `editing/pasteboard/5761530-2.html`
+- `editing/pasteboard/pasting-object.html`
+- `editing/pasteboard/style-from-rules.html`
+- `editing/pasteboard/paste-into-table-cell-2.html`
+- `editing/pasteboard/onpaste-text-html-types.html`
+- `editing/pasteboard/5006779.html`
 - `editing/pasteboard/drag-and-drop-image-contenteditable.html`
-- `editing/pasteboard/can-read-in-copy-and-cut-events.html`
+- `editing/pasteboard/drag-drop-iframe-refresh-crash.html`
+- `editing/pasteboard/paste-blockquote-2.html`
+- `editing/pasteboard/data-transfer-items-drag-drop-file.html`
+- `editing/pasteboard/drop-inputtext-acquires-style.html`
+- `editing/pasteboard/copy-null-characters.html`
+- `editing/pasteboard/paste-as-plaintext-only-has-text.html`
+- `editing/pasteboard/avoid-copying-body-with-background.html`
+- `editing/pasteboard/paste-with-display-inline-style.html`
+- `editing/pasteboard/paste-sanitize-crash-2.html`
+- `editing/pasteboard/data-transfer-items-image-png-details.html`
+- `editing/pasteboard/paste-drop-linebreak-into-text-input.html`
+- `editing/pasteboard/copy-two-pasteboard-types-both-work.html`
+- `editing/pasteboard/4840662.html`
+- `editing/pasteboard/paste-table-002.html`
+- `editing/pasteboard/merge-start-blockquote.html`
+- `editing/pasteboard/cut-text-001.html`
+- `editing/pasteboard/paste-text-017.html`
+- `editing/pasteboard/dataTransfer-setData-getData.html`
+- `editing/pasteboard/contenteditable-pre-2.html`
+- `editing/pasteboard/drag-image-to-contenteditable-in-iframe.html`
+- `editing/pasteboard/paste-list-002.html`
+- `editing/pasteboard/file-input-files-access.html`
+- `editing/pasteboard/copy-paste-ruby-text.html`
+- `editing/pasteboard/drop-text-events.html`
+- `editing/pasteboard/paste-text-at-tabspan-003.html`
+- `editing/pasteboard/drag-and-drop-svg-use-sanitize.html`
+- `editing/pasteboard/paste_before_placeholder.html`
+- `editing/pasteboard/paste-unrendered-select.html`
+- `editing/pasteboard/paste-event-only-once.html`
+- `editing/pasteboard/pasting-tabs.html`
+- `editing/pasteboard/copy_and_paste_with_colored_text.html`
+- `editing/pasteboard/paste_text_with_text_transform.html`
+- `editing/pasteboard/mixed_editability.html`
+- `editing/pasteboard/paste-text-012.html`
+- `editing/pasteboard/get-data-text-plain-drop.html`
+- `editing/pasteboard/paste-list-001.html`
+- `editing/pasteboard/copy-paste-float.html`
+- `editing/pasteboard/insert-u-with-text-decoration-none.html`
+- `editing/pasteboard/paste-visible-script.html`
+- `editing/pasteboard/paste-blockquote-into-blockquote.html`
+- `editing/pasteboard/paste-text-011.html`
+- `editing/pasteboard/restore-collapsed-space-for-copy.html`
+- `editing/pasteboard/5780697-1.html`
+- `editing/pasteboard/paste-blockquote-3.html`
+- `editing/pasteboard/paste-and-sanitize.html`
+- `editing/pasteboard/drop-text-events-sideeffect-crash.html`
+- `editing/pasteboard/paste-blockquote-into-blockquote-4.html`
+- `editing/pasteboard/drag-drop-url-with-style.html`
+- `editing/pasteboard/paste-text-with-style-3.html`
+- `editing/pasteboard/copy-image-with-alt-text.html`
+- `editing/pasteboard/copy_ending_at_end_of_block.html`
+- `editing/pasteboard/page-zoom.html`
+- `editing/pasteboard/paste-into-blockquote-with-document-font-color.html`
+- `editing/pasteboard/paste-pre-001.html`
+- `editing/pasteboard/copy-backslash-with-euc.html`
+- `editing/pasteboard/styled-element-markup.html`
+- `editing/pasteboard/smart-paste-003-trailing-whitespace.html`
+- `editing/pasteboard/paste-head-contents.html`
+- `editing/pasteboard/copy-crash.html`
+- `editing/pasteboard/paste-when-over-link.html`
+- `editing/pasteboard/paste_plain_text_in_list.html`
+- `editing/pasteboard/files-during-page-drags.html`
+- `editing/pasteboard/onpaste-text-html.html`
+- `editing/pasteboard/5665299.html`
+- `editing/pasteboard/paste-text-with-style-5.html`
+- `editing/pasteboard/copy-paste-first-line-in-textarea.html`
+- `editing/pasteboard/merge-start-list.html`
+- `editing/pasteboard/paste-at-end-of-node-followed-by-inline-element.html`
+- `editing/pasteboard/line-feed-between-br-and-b-should-not-reorder-pasted-content.html`
+- `editing/pasteboard/smart-paste-in-text-control.html`
+- `editing/pasteboard/copy-summary-crash.html`
+- `editing/pasteboard/copy-without-common-block-crash.html`
+- `editing/pasteboard/bad-placeholder.html`
 - `editing/pasteboard/replacement-fragment-remove-unrendered-node-crash.html`
 - `editing/pasteboard/extend_table_selection_crash_test.html`
-- `editing/pasteboard/paste-plaintext-nowrap.html`
-- `editing/pasteboard/smart-paste-008.html`
-- `editing/pasteboard/paste-table-002.html`
-- `editing/pasteboard/insert-font-with-size-and-css.html`
-- `editing/pasteboard/paste-image-twice.html`
-- `editing/pasteboard/drag-drop-input-in-svg.svg`
-- `editing/pasteboard/6018653.html`
-- `editing/pasteboard/paste-text-012.html`
-- `editing/pasteboard/copy-summary-crash.html`
-- `editing/pasteboard/copy-resolves-urls.html`
-- `editing/pasteboard/data-transfer-items-drag-drop-file.html`
-- `editing/pasteboard/paste-after-inline-style-element.html`
-- `editing/pasteboard/paste-pre-001.html`
-- `editing/pasteboard/paste-table-003.html`
-- `editing/pasteboard/copy-crash-with-extraneous-attribute.html`
-- `editing/pasteboard/get-data-text-plain-paste.html`
-- `editing/pasteboard/copy-image-with-alt-text.html`
-- `editing/pasteboard/paste-list-003.html`
-- `editing/pasteboard/copy-standalone-oriented-image.html`
-- `editing/pasteboard/paste-svg-use.html`
-- `editing/pasteboard/extended_table_selection.html`
-- `editing/pasteboard/copy-paste-ruby-text-with-block.html`
-- `editing/pasteboard/input-with-visibility-hidden.html`
-- `editing/pasteboard/contenteditable-pre-2.html`
-- `editing/pasteboard/restore-collapsed-space-for-copy.html`
-- `editing/pasteboard/mixed_editability.html`
-- `editing/pasteboard/paste-blockquote-and-paragraph-break.html`
-- `editing/pasteboard/5665299.html`
-- `editing/pasteboard/data-transfer-items-drag-drop-entry.html`
-- `editing/pasteboard/merge-end-blockquote.html`
-- `editing/pasteboard/5071074-2.html`
-- `editing/pasteboard/drag-drop-copy-text.html`
-- `editing/pasteboard/copy_crossing_editing_boundary.html`
-- `editing/pasteboard/paste-text-015.html`
-- `editing/pasteboard/copy-element-with-conflicting-background-color-from-rule.html`
-- `editing/pasteboard/paste-into-blockquote-with-document-font-color.html`
-- `editing/pasteboard/paste-text-014.html`
-- `editing/pasteboard/drop-text-events.html`
-- `editing/pasteboard/drag-drop-url-to-textonly-editable-div.html`
-- `editing/pasteboard/clipboard-customData.html`
-- `editing/pasteboard/paste-noscript.html`
-- `editing/pasteboard/paste-removing-iframe.html`
-- `editing/pasteboard/paste-blockquote-into-blockquote-3.html`
-- `editing/pasteboard/style-from-rules.html`
-- `editing/pasteboard/paste-list-002.html`
-- `editing/pasteboard/block-stylesheet-import-rules.html`
-- `editing/pasteboard/crash-accessing-clipboardData-types.html`
-- `editing/pasteboard/5761530-1.html`
-- `editing/pasteboard/paste-placeholder-input.html`
-- `editing/pasteboard/normalize-nbsp-paste-and-match-style-crash.html`
-- `editing/pasteboard/smart-paste-003-trailing-whitespace.html`
-- `editing/pasteboard/drag-prioritizes-draggable-container-over-image.html`
-- `editing/pasteboard/5480736.html`
-- `editing/pasteboard/4922709.html`
-- `editing/pasteboard/insert-font-weight2.html`
-- `editing/pasteboard/copy_ending_at_end_of_block.html`
-- `editing/pasteboard/set_data_typeof_return.html`
-- `editing/pasteboard/drag-drop-list.html`
-- `editing/pasteboard/block-wrappers-necessary.html`
-- `editing/pasteboard/paste_before_placeholder.html`
-- `editing/pasteboard/paste-as-plaintext-only-has-text.html`
-- `editing/pasteboard/data-transfer-items-image-png-details.html`
-- `editing/pasteboard/file-input-files-access.html`
-- `editing/pasteboard/paste-from-excel.html`
-- `editing/pasteboard/drop-text-events-sideeffect.html`
-- `editing/pasteboard/quirks-mode-br-1.html`
-- `editing/pasteboard/paste-text-at-tabspan-001.html`
-- `editing/pasteboard/paste_plain_text_to_newlines.html`
-- `editing/pasteboard/copy-paste-ruby-text.html`
-- `editing/pasteboard/paste-text-011.html`
-- `editing/pasteboard/copy-paste-underlined.html`
-- `editing/pasteboard/line-feed-between-br-and-b-should-not-reorder-pasted-content.html`
-- `editing/pasteboard/cut-paste-entire-li-content.html`
-- `editing/pasteboard/copy-paste-first-line-in-textarea.html`
-- `editing/pasteboard/paste-and-sanitize.html`
-- `editing/pasteboard/drag-drop-input-textarea.html`
-- `editing/pasteboard/drop-link.html`
-- `editing/pasteboard/paste-link-stylesheet.html`
-- `editing/pasteboard/copy-text-with-backgroundcolor.html`
-- `editing/pasteboard/insert-font-weight.html`
-- `editing/pasteboard/paste_line_endings.html`
-- `editing/pasteboard/page-zoom.html`
-- `editing/pasteboard/onpaste-text-html-types.html`
-- `editing/pasteboard/undoable-fragment-removes.html`
-- `editing/pasteboard/display-block-on-spans.html`
-- `editing/pasteboard/paste_plain_text_in_list.html`
-- `editing/pasteboard/paste-without-nesting.html`
-- `editing/pasteboard/paste-blockquote-3.html`
-- `editing/pasteboard/paste-text-with-style-5.html`
-- `editing/pasteboard/pasting-object.html`
-- `editing/pasteboard/5521237.html`
-- `editing/pasteboard/5078739.html`
-- `editing/pasteboard/merge-start-list.html`
-- `editing/pasteboard/paste-when-over-link.html`
-- `editing/pasteboard/4744008.html`
-- `editing/pasteboard/copy_and_paste_with_link.html`
-- `editing/pasteboard/paste-blockquote-after-blockquote.html`
-- `editing/pasteboard/copy-in-password-field.html`
-- `editing/pasteboard/paste-multiline-plain-text-into-table-cell.html`
-- `editing/pasteboard/subframe-dragndrop-1.html`
-- `editing/pasteboard/copy-standalone-image-escaping.html`
-- `editing/pasteboard/pasting-word-in-div-extra-line.html`
-- `editing/pasteboard/copy-paste-white-space.html`
-- `editing/pasteboard/paste-blockquote-into-blockquote-2.html`
-- `editing/pasteboard/no-clipboard-event-to-hidden-selection.html`
-- `editing/pasteboard/clipboard-event-targets-visible-unfocused-selection.html`
-- `editing/pasteboard/contenteditable-pre.html`
-- `editing/pasteboard/drag-image-to-contenteditable-in-iframe.html`
-- `editing/pasteboard/5780697-2.html`
-- `editing/pasteboard/paste-noplugin.html`
-- `editing/pasteboard/drop-text-without-selection.html`
-- `editing/pasteboard/files-during-page-drags.html`
-- `editing/pasteboard/paste-text-with-style-4.html`
-- `editing/pasteboard/19644-2.html`
-- `editing/pasteboard/bad-placeholder.html`
-- `editing/pasteboard/paste-text-events.html`
-- `editing/pasteboard/clipboard-event-targets-noneditable-focused-elements.html`
-- `editing/pasteboard/paste-noscript-svg.html`
-- `editing/pasteboard/pasting-tabs.html`
-- `editing/pasteboard/paste-plaintext-user-select-none.html`
-- `editing/pasteboard/drag-drop-iframe-refresh-crash.html`
-- `editing/pasteboard/copy-two-pasteboard-types-both-work.html`
-- `editing/pasteboard/paste-visible-script.html`
-- `editing/pasteboard/paste-before-tab-span.html`
-- `editing/pasteboard/5006779.html`
-- `editing/pasteboard/paste-drop-linebreak-into-text-input.html`
-- `editing/pasteboard/do-not-copy-unnecessary-styles-2.html`
-- `editing/pasteboard/copy-null-characters.html`
-- `editing/pasteboard/smart-drag-drop.html`
-- `editing/pasteboard/paste-text-017.html`
-- `editing/pasteboard/drag-drop-dead-frame.html`
-- `editing/pasteboard/preserve-underline-color.html`
-- `editing/pasteboard/paste-into-table-cell-2.html`
-- `editing/pasteboard/drag-and-drop-svg-use-sanitize.html`
-- `editing/pasteboard/drag-drop-url-with-style.html`
-- `editing/pasteboard/styled-element-markup.html`
-- `editing/pasteboard/drag-list-item.html`
-- `editing/pasteboard/data-transfer-items-drag-drop-string.html`
-- `editing/pasteboard/data-transfer-items.html`
-- `editing/pasteboard/paste-text-at-tabspan-002.html`
-- `editing/pasteboard/file-drag-to-editable.html`
-- `editing/pasteboard/paste-pre-002.html`
-- `editing/pasteboard/copy-backslash-with-euc.html`
-- `editing/pasteboard/4242293.html`
-- `editing/pasteboard/copy-standalone-image.html`
-- `editing/pasteboard/pasting-empty-html-falls-back-to-text.html`
-- `editing/pasteboard/selection-paste-crash.html`
-- `editing/pasteboard/7955.html`
-- `editing/pasteboard/onpaste-text-html.html`
-- `editing/pasteboard/paste-text-with-style.html`
-- `editing/pasteboard/selectall-copy-list-with-block.html`
-- `editing/pasteboard/smart_paste.html`
-- `editing/pasteboard/input-field-1.html`
-- `editing/pasteboard/paste_div_with_style.html`
-- `editing/pasteboard/paste_select_element.html`
-- `editing/pasteboard/pasteboard_with_unfocused_selection.html`
-- `editing/pasteboard/paste-blockquote-into-blockquote.html`
-- `editing/pasteboard/paste-4039777-fix.html`
-- `editing/pasteboard/drag-drop-modifies-page.html`
-- `editing/pasteboard/copy-paste-pre-line-content.html`
-- `editing/pasteboard/19644-1.html`
-- `editing/pasteboard/paste-blockquote-2.html`
-- `editing/pasteboard/5761530-2.html`
-- `editing/pasteboard/input-with-display-none-div.html`
-- `editing/pasteboard/paste-wrapped-blockquote-into-nonblockquote.html`
-- `editing/pasteboard/insert-u-with-text-decoration-none.html`
-- `editing/pasteboard/paste-list-004.html`
-- `editing/pasteboard/copy-paste-bidi.html`
-- `editing/pasteboard/get-data-text-plain-drop.html`
-- `editing/pasteboard/mathml-sanitizer-bypass.html`
-- `editing/pasteboard/paste-event-target-outside-textarea.html`
-- `editing/pasteboard/paste-text-016.html`
-- `editing/pasteboard/paste-sanitize-crash-1.html`
-- `editing/pasteboard/paste_with_spaces.html`
-- `editing/pasteboard/paste-blockquote-1.html`
-- `editing/pasteboard/paste_text_with_text_transform.html`
-- `editing/pasteboard/copy_and_paste_with_colored_text.html`
-- `editing/pasteboard/paste-delete-insertion-position-skip-paragraph.html`
-- `editing/pasteboard/paste_match_style.html`
-- `editing/pasteboard/copy_and_paste_with_anchor_text.html`
-- `editing/pasteboard/clipboardData-empty-types-is-not-null.html`
-- `editing/pasteboard/paste_line_endings_2.html`
-- `editing/pasteboard/paste-xml.xhtml`
-- `editing/pasteboard/paste-table-001.html`
-- `editing/pasteboard/paste_text.html`
-- `editing/pasteboard/dataTransfer-setData-getData.html`
-- `editing/pasteboard/paste-table-cells.html`
-- `editing/pasteboard/5780697-1.html`
-- `editing/pasteboard/paste-list-001.html`
-- `editing/pasteboard/copy_and_paste_with_block_style.html`
-- `editing/pasteboard/clipboard-image-paste-types.html`
-- `editing/pasteboard/cut-paste-formatting-tag.html`
-- `editing/pasteboard/paste-blockquote-before-blockquote.html`
-- `editing/pasteboard/newlines-around-floating-or-positioned.html`
-- `editing/pasteboard/paste-text-with-style-3.html`
-- `editing/pasteboard/copy_image_and_select.html`
-- `editing/pasteboard/smart-paste-in-text-control.html`
 - `editing/pasteboard/copy-cut-paste-supported.html`
-- `editing/pasteboard/can-read-in-dragstart-event.html`
-- `editing/pasteboard/cut-copy-contenteditable-false-boundary.html`
-- `editing/pasteboard/paste-code-in-pre.html`
+- `editing/pasteboard/insert-font-weight2.html`
+- `editing/pasteboard/paste_match_style.html`
+- `editing/pasteboard/paste-link-stylesheet.html`
+- `editing/pasteboard/set_data_typeof_return.html`
+- `editing/pasteboard/paste-table-with-empty-last-cell.html`
+- `editing/pasteboard/copy_and_paste_with_link.html`
+- `editing/pasteboard/7955.html`
 - `editing/pasteboard/drag-and-drop-objectimage-contenteditable.html`
-- `editing/pasteboard/paste-unrendered-select.html`
-- `editing/pasteboard/paste-blockquote-into-blockquote-4.html`
-- `editing/pasteboard/paste-sanitize-crash-2.html`
-- `editing/pasteboard/paste-at-end-of-node-followed-by-inline-element.html`
-- `editing/pasteboard/paste-text-with-style-6.html`
-- `editing/pasteboard/copy-paste-float.html`
-- `editing/pasteboard/copy-display-none.html`
-- `editing/pasteboard/data-transfer-items-image-png.html`
-- `editing/pasteboard/dragstart-contains-default-content.html`
-- `editing/pasteboard/paste-double-nested-blockquote-before-blockquote.html`
-- `editing/pasteboard/select-element-1.html`
-- `editing/pasteboard/paste-with-display-inline-style.html`
-- `editing/pasteboard/drag-and-drop-inputimage-contenteditable.html`
-- `editing/pasteboard/drop-inputtext-acquires-style.html`
-- `editing/pasteboard/cut-text-001.html`
+- `editing/pasteboard/copy-cut-paste-keyevent.html`
+- `editing/pasteboard/paste-table-cells.html`
+- `editing/pasteboard/drag-drop-list.html`
+- `editing/pasteboard/drag-prioritizes-draggable-container-over-image.html`
+- `editing/pasteboard/paste-table-001.html`
+- `editing/pasteboard/paste-text-010.html`
+- `editing/pasteboard/clipboard-image-paste-types.html`
+- `editing/pasteboard/data-transfer-items.html`
+- `editing/pasteboard/drag-drop-to-data-url.html`
+- `editing/pasteboard/5078739.html`
+- `editing/pasteboard/cut-paste-formatting-tag.html`
 - `editing/pasteboard/drop-file-svg.html`
-- `editing/pasteboard/drop-text-events-sideeffect-crash.html`
+- `editing/pasteboard/crash-accessing-clipboardData-types.html`
+- `editing/pasteboard/19644-1.html`
+- `editing/pasteboard/block-wrappers-necessary.html`
+- `editing/pasteboard/19644-2.html`
+- `editing/pasteboard/normalize-nbsp-paste-and-match-style-crash.html`
+- `editing/pasteboard/paste-text-015.html`
+- `editing/pasteboard/copy_and_paste_unselectable_elements.html`
+- `editing/pasteboard/select-element-1.html`
+- `editing/pasteboard/paste-sanitize-crash-1.html`
+- `editing/pasteboard/contenteditable-pre.html`
+- `editing/pasteboard/copy-display-none.html`
+- `editing/pasteboard/paste-svg-use.html`
+- `editing/pasteboard/do-not-copy-unnecessary-styles-2.html`
+- `editing/pasteboard/paste-text-with-style.html`
+- `editing/pasteboard/paste-delete-insertion-position-skip-paragraph.html`
+- `editing/pasteboard/paste-plaintext-user-select-none.html`
+- `editing/pasteboard/drag-drop-input-textarea.html`
+- `editing/pasteboard/drag-drop-url-text.html`
+- `editing/pasteboard/paste-blockquote-1.html`
+- `editing/pasteboard/paste-blockquote-into-blockquote-2.html`
+- `editing/pasteboard/copy-paste-pre-line-content.html`
+- `editing/pasteboard/mathml-sanitizer-bypass.html`
+- `editing/pasteboard/clipboard-customData.html`
+- `editing/pasteboard/paste-text-016.html`
+- `editing/pasteboard/paste_line_endings.html`
+- `editing/pasteboard/drop-link.html`
+- `editing/pasteboard/4744008.html`
+- `editing/pasteboard/text-selection.html`
+- `editing/pasteboard/paste-wrapped-blockquote-into-nonblockquote.html`
+- `editing/pasteboard/drag-drop-copy-text.html`
+- `editing/pasteboard/insert-font-weight.html`
+- `editing/pasteboard/extended_table_selection.html`
+- `editing/pasteboard/paste-from-excel.html`
+- `editing/pasteboard/paste-unstyled-link.html`
+- `editing/pasteboard/copy-paste-white-space.html`
+- `editing/pasteboard/copy_image_and_select.html`
+- `editing/pasteboard/dragstart-contains-default-content.html`
+- `editing/pasteboard/drag-selected-image-to-contenteditable.html`
+- `editing/pasteboard/paste_with_spaces.html`
+- `editing/pasteboard/paste_line_endings_2.html`
+- `editing/pasteboard/paste-text-at-tabspan-002.html`
+- `editing/pasteboard/copy-resolves-urls.html`
+- `editing/pasteboard/paste-without-nesting.html`
+- `editing/pasteboard/paste-plaintext-nowrap.html`
+- `editing/pasteboard/paste-table-003.html`
+- `editing/pasteboard/data-transfer-items-drag-drop-entry.html`
+- `editing/pasteboard/insert-font-with-size-and-css.html`
+- `editing/pasteboard/paste-noplugin.html`
+- `editing/pasteboard/preserve-underline-color.html`
+- `editing/pasteboard/pasting-word-in-div-extra-line.html`
+- `editing/pasteboard/merge-end-blockquote.html`
+- `editing/pasteboard/input-with-visibility-hidden.html`
+- `editing/pasteboard/paste-after-inline-style-element.html`
+- `editing/pasteboard/5521237.html`
+- `editing/pasteboard/paste-event-target-outside-textarea.html`
+- `editing/pasteboard/paste-4039777-fix.html`
+- `editing/pasteboard/paste-before-tab-span.html`
+- `editing/pasteboard/selection-paste-crash.html`
+- `editing/pasteboard/drop-text-events-sideeffect.html`
+- `editing/pasteboard/paste_plain_text_to_newlines.html`
+- `editing/pasteboard/paste-code-in-pre.html`
+- `editing/pasteboard/paste-into-table-cell.html`
+- `editing/pasteboard/paste-blockquote-and-paragraph-break.html`
+- `editing/pasteboard/can-read-in-copy-and-cut-events.html`
+- `editing/pasteboard/quirks-mode-br-1.html`
+- `editing/pasteboard/clipboard-event-targets-noneditable-focused-elements.html`
+- `editing/pasteboard/paste-pre-002.html`
+- `editing/pasteboard/copy-paste-ruby-text-with-block.html`
+- `editing/pasteboard/paste-text-events.html`
+- `editing/pasteboard/innerText-inline-table.html`
+- `editing/pasteboard/paste_div_with_style.html`
+- `editing/pasteboard/file-drag-to-editable.html`
+- `editing/pasteboard/undoable-fragment-removes.html`
+- `editing/pasteboard/cut-copy-contenteditable-false-boundary.html`
+- `editing/pasteboard/copy_crossing_editing_boundary.html`
+- `editing/pasteboard/drag-drop-modifies-page.html`
+- `editing/pasteboard/copy-text-with-backgroundcolor.html`
+- `editing/pasteboard/paste-text-with-style-2.html`
+- `editing/pasteboard/copy-in-password-field.html`
+- `editing/pasteboard/clipboardData-empty-types-is-not-null.html`
+- `editing/pasteboard/block-stylesheet-import-rules.html`
+- `editing/pasteboard/paste-placeholder-input.html`
+- `editing/pasteboard/drag-drop-url-to-textonly-editable-div.html`
+- `editing/pasteboard/smart-drag-drop.html`
+- `editing/pasteboard/copy-paste-bidi.html`
+- `editing/pasteboard/copy_and_paste_with_anchor_text.html`
+- `editing/pasteboard/paste-blockquote-into-blockquote-3.html`
+- `editing/pasteboard/paste-xml.xhtml`
+- `editing/pasteboard/copy_and_paste_with_block_style.html`
+- `editing/pasteboard/paste-noscript.html`
+- `editing/pasteboard/drag-list-item.html`
+- `editing/pasteboard/paste-list-003.html`
+- `editing/pasteboard/newlines-around-floating-or-positioned.html`
+- `editing/pasteboard/pasteboard_with_unfocused_selection.html`
+- `editing/pasteboard/input-field-1.html`
+- `editing/pasteboard/clipboard-event-targets-visible-unfocused-selection.html`
+- `editing/pasteboard/smart-paste-008.html`
+- `editing/pasteboard/paste_text.html`
+- `editing/pasteboard/get-data-text-plain-paste.html`
+- `editing/pasteboard/cut-paste-entire-li-content.html`
+- `editing/pasteboard/5780697-2.html`
+- `editing/pasteboard/pasting-empty-html-falls-back-to-text.html`
+- `editing/pasteboard/data-transfer-items-image-png.html`
+- `editing/pasteboard/display-block-on-spans.html`
+- `editing/pasteboard/4947130.html`
+- `editing/pasteboard/paste-image-twice.html`
+- `editing/pasteboard/data-transfer-items-drag-drop-string.html`
+- `editing/pasteboard/do-not-copy-unnecessary-styles.html`
+- `editing/pasteboard/drop-text-without-selection.html`
+- `editing/pasteboard/5761530-1.html`
+- `editing/pasteboard/copy-element-with-conflicting-background-color-from-rule.html`
+- `editing/pasteboard/paste-noscript-svg.html`
+- `editing/pasteboard/paste-double-nested-blockquote-before-blockquote.html`
+- `editing/pasteboard/copy-paste-underlined.html`
+- `editing/pasteboard/drag-drop-input-in-svg.svg`
+- `editing/pasteboard/can-read-in-dragstart-event.html`
+- `editing/pasteboard/smart_paste.html`
+- `editing/pasteboard/copy-standalone-image-escaping.html`
+- `editing/pasteboard/5480736.html`
+- `editing/pasteboard/paste-newline-in-all-selected-textarea.html`
+- `editing/pasteboard/paste-list-004.html`
+- `editing/pasteboard/copy-crash-with-extraneous-attribute.html`
+- `editing/pasteboard/subframe-dragndrop-1.html`
+- `editing/pasteboard/4922709.html`
+- `editing/pasteboard/drag-image-in-about-blank-frame.html`
 
 </details>
 

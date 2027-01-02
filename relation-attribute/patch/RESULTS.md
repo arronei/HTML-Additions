@@ -395,32 +395,24 @@ Ran 2027-01-01 23:52 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
 ## Regressions
 
-**Passed**: 254 tests ran as expected (253 passed, 1 didn't), 4 didn't: 4 of them also fail without the feature.
+**Not passed**: 254 tests ran as expected, 3 didn't: 2 of them also fail without the feature. Unsteady: external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html.
 
 Chromium's existing web_tests in the folders patch.json lists, with the feature on. A test counts if it fails with the patch and not without it, or if it only passes some of the time and that isn't shown to happen without the patch too.
 
-Ran 2027-01-01 23:52 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 9.6 minutes.
+Ran 2027-01-02 05:01 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), on Windows.
 
-261 tests: 253 passed, 3 skipped, 1 expected failure, 4 known failures.
+Passed on Linux. Still counts until it passes on Windows.
+
+261 tests: 253 passed, 4 skipped, 1 expected failure, 2 known failures, 1 unsteady.
 
 ### Didn't pass or didn't run
 
-- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
+- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.html`: **unsteady** (FAIL FAIL PASS). Failed, then passed when run again (FAIL FAIL PASS). Not yet compared with the feature off.
   <details><summary>Log excerpt</summary>
 
   <pre>Differences from the expected output (- expected, + actual):
   +[FAIL] Setting checked during a drag stops the drag
   +  assert_true: expected true got false</pre>
-
-  </details>
-- `external/wpt/html/semantics/forms/the-input-element/selection-pointer.html`: **known failure** (FAIL FAIL FAIL FAIL). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
-  <details><summary>Log excerpt</summary>
-
-  <pre>Differences from the expected output (- expected, + actual):
-  +This is a testharness.js-based test.
-  +[FAIL] Selecting texts across &lt;input type=image&gt; should not cancel selection
-  +  promise_test: Unhandled rejection with value: object &quot;Error: element event-dispatch intercepted error&quot;
-  +Harness: the test ran to completion.</pre>
 
   </details>
 - `external/wpt/html/semantics/forms/the-input-element/click-user-gesture.html`: **known failure** (TIMEOUT TIMEOUT TIMEOUT TIMEOUT). Also fails with every proposal feature turned off in this build, four times out of four, so no proposal caused it.
@@ -449,268 +441,269 @@ Ran 2027-01-01 23:52 UTC on Chromium [`9db35b6677`](https://chromium.googlesourc
 
   <pre>Error output:
   There are 1 documents currently alive:
-  - Document 0x330c0210fa38 URL: about:blank?reset-web-test</pre>
+  - Document 0000409C0240D930 URL: about:blank?reset-web-test</pre>
 
   </details>
-- `external/wpt/html/semantics/forms/the-input-element/event-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-input-element/selection-pointer.html`: **skipped**. Chromium's TestExpectations skips it: Disable top flakes trigger step failure on builders (`crbug.com/1386214 [ Win ] external/wpt/html/semantics/forms/the-input-element/selection-pointer.html [ Skip Timeout ]`)
 - `external/wpt/html/semantics/forms/the-input-element/disabled-click-picker-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `external/wpt/html/semantics/forms/the-input-element/event-select-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `external/wpt/html/semantics/forms/the-input-element/file-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 
 <details markdown="1"><summary>253 passed</summary>
 
-- `external/wpt/html/semantics/forms/the-input-element/input-validationmessage.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-state-weekmonth.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-submit-remove-jssubmit.html`
-- `external/wpt/html/semantics/forms/the-input-element/invalid-datalist-options-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-groupname-case.html`
-- `external/wpt/html/semantics/forms/the-input-element/checked.xhtml`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-3`
-- `external/wpt/html/semantics/forms/the-input-element/show-picker-disabled-readonly.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-2`
-- `external/wpt/html/semantics/forms/the-input-element/number-invalid-scientific-key-events.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-stepdown-weekmonth.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-importNode-to-detached-document-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/range.html`
-- `external/wpt/html/semantics/forms/the-input-element/week.html`
-- `external/wpt/html/semantics/forms/the-input-element/image-width-height.html`
-- `external/wpt/html/semantics/forms/the-input-element/telephone.html`
-- `external/wpt/html/semantics/forms/the-input-element/number.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-null.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-form-owner.html`
-- `external/wpt/html/semantics/forms/the-input-element/valueMode-weekmonth.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-invalidstateerr.html`
-- `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-setcustomvalidity.html`
-- `external/wpt/html/semantics/forms/the-input-element/password-delete-space.html`
-- `external/wpt/html/semantics/forms/the-input-element/selection.html`
-- `external/wpt/html/semantics/forms/the-input-element/color.window.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-group-first-focus.html`
-- `external/wpt/html/semantics/forms/the-input-element/pattern_attribute.html`
-- `external/wpt/html/semantics/forms/the-input-element/pattern_attribute_v_flag.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-1`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-nan.html`
-- `external/wpt/html/semantics/forms/the-input-element/defaultValue-clobbering.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-option-value-change-repaint.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-file-to-text-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-typeerror.html`
-- `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder-crlf.html`
-- `external/wpt/html/semantics/forms/the-input-element/placeholder-update-no-value.html`
-- `external/wpt/html/semantics/forms/the-input-element/number-lang-change.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-03.html`
-- `external/wpt/html/semantics/forms/the-input-element/text.html`
-- `external/wpt/html/semantics/forms/the-input-element/disabled-attempt-focus-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/datetime-local-valueasdate.html`
-- `external/wpt/html/semantics/forms/the-input-element/files.html`
-- `external/wpt/html/semantics/forms/the-input-element/placeholder-update.html`
-- `external/wpt/html/semantics/forms/the-input-element/email-set-value.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-stepdown-02.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-multiple-selected.html`
-- `external/wpt/html/semantics/forms/the-input-element/datetime-weekmonth.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-0`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-stepping.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-to-password-when-parent-has-spellcheck-attr-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur.html`
-- `external/wpt/html/semantics/forms/the-input-element/image01.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-morphed.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-4`
-- `external/wpt/html/semantics/forms/the-input-element/hidden-charset-case-sensitive.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-step-realignment.html`
-- `external/wpt/html/semantics/forms/the-input-element/button.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-stepup.html`
-- `external/wpt/html/semantics/forms/the-input-element/required_attribute.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-value-invalidstateerr.html`
-- `external/wpt/html/semantics/forms/the-input-element/checkbox.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-2`
-- `external/wpt/html/semantics/forms/the-input-element/url.html`
-- `external/wpt/html/semantics/forms/the-input-element/date-time-with-trusted-types.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-group-focusable-focus.html`
-- `external/wpt/html/semantics/forms/the-input-element/reset.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-double-activate-pseudo.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch.window.html`
-- `external/wpt/html/semantics/forms/the-input-element/time-focus-dynamic-value-change.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-activation.window.html`
-- `external/wpt/html/semantics/forms/the-input-element/cloning-steps.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change.html`
-- `external/wpt/html/semantics/forms/the-input-element/checkbox-defaultIndeterminate.tentative.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-to-password.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-3`
-- `external/wpt/html/semantics/forms/the-input-element/range-drag-after-selection.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-height.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-touch-events-without-touches-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/password.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-disabled-fieldset-dynamic.html`
-- `external/wpt/html/semantics/forms/the-input-element/clone.html`
-- `external/wpt/html/semantics/forms/the-input-element/image-click-form-data.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-change-submit.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-validity.html`
-- `external/wpt/html/semantics/forms/the-input-element/checkable-active-space-key-being-disabled.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-number-rtl-invalid-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/large-step-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-list-change-repaint.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-width.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-disconnected-group-owner.html`
 - `external/wpt/html/semantics/forms/the-input-element/maxlength.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-change-value.html`
-- `external/wpt/html/semantics/forms/the-input-element/valueMode.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-1`
-- `external/wpt/html/semantics/forms/the-input-element/radio-focused-and-scrolled-into-view.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-05.html`
-- `external/wpt/html/semantics/forms/the-input-element/number-constraint-validation.html`
-- `external/wpt/html/semantics/forms/the-input-element/selection-weekmonth.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-01.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-to-same-type.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-text-to-file-to-text.html`
-- `external/wpt/html/semantics/forms/the-input-element/time-2.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-state.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-4`
-- `external/wpt/html/semantics/forms/the-input-element/input-untrusted-key-event.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber.html`
-- `external/wpt/html/semantics/forms/the-input-element/show-picker-cross-origin-iframe.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-2`
-- `external/wpt/html/semantics/forms/the-input-element/radio-input-cancel.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-keyboard-navigation-order.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-option-add-repaint.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-form-owner-reset.html`
-- `external/wpt/html/semantics/forms/the-input-element/color-attributes.window.html`
-- `external/wpt/html/semantics/forms/the-input-element/date-readonly-keyboard.html`
-- `external/wpt/html/semantics/forms/the-input-element/color.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-typeerror.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-seconds-leading-zeroes.html`
-- `external/wpt/html/semantics/forms/the-input-element/search_input.html`
-- `external/wpt/html/semantics/forms/the-input-element/file-input-reset-shared-file-list.html`
-- `external/wpt/html/semantics/forms/the-input-element/change-set-value.html`
-- `external/wpt/html/semantics/forms/the-input-element/datetime-local-trailing-zeros.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-04.html`
-- `external/wpt/html/semantics/forms/the-input-element/disabled-file-input-click-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-stepping.html`
-- `external/wpt/html/semantics/forms/the-input-element/time-datalist-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-value-dirty-flag.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-change-during-activation-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-change-empty-crash.html`
-- `external/wpt/html/semantics/forms/the-input-element/email-value-idn.html`
-- `external/wpt/html/semantics/forms/the-input-element/datetime-local.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-intrinsic-size.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-text-overflow-ellipsis-scroll.html`
-- `external/wpt/html/semantics/forms/the-input-element/datetime.html`
-- `external/wpt/html/semantics/forms/the-input-element/minlength.html`
-- `external/wpt/html/semantics/forms/the-input-element/number-renders-even-if-invalid-typed.html`
 - `external/wpt/html/semantics/forms/the-input-element/date.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-disabled.html`
-- `external/wpt/html/semantics/forms/the-input-element/auto-direction-dynamic.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-checked.html`
-- `external/wpt/html/semantics/forms/the-input-element/month.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-list-nonexistent.html`
-- `external/wpt/html/semantics/forms/the-input-element/dynamic-value-update.html`
-- `external/wpt/html/semantics/forms/the-input-element/time.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-whitespace.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-3`
-- `external/wpt/html/semantics/forms/the-input-element/show-picker-user-gesture.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-willvalidate.html`
-- `external/wpt/html/semantics/forms/the-input-element/radio-click-events.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-2.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-step-float.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-1`
-- `external/wpt/html/semantics/forms/the-input-element/range-option-remove-repaint.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-3`
-- `external/wpt/html/semantics/forms/the-input-element/default-type.html`
 - `external/wpt/html/semantics/forms/the-input-element/input-valueasdate.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-list-added-repaint.html`
-- `external/wpt/html/semantics/forms/the-input-element/number-does-not-render-if-invalid-value.html`
-- `external/wpt/html/semantics/forms/the-input-element/email.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-restore-oninput-onchange-event.https.html`
-- `external/wpt/html/semantics/forms/the-input-element/maxlength-number.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-2`
-- `external/wpt/html/semantics/forms/the-input-element/checkbox-click-events.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-0`
-- `external/wpt/html/semantics/forms/the-input-element/change-to-empty-value.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-list-duplicate-id-repaint.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-remove-on-mousedown.html`
-- `external/wpt/html/semantics/forms/the-input-element/checkable-active-space-key-untrusted-event.html`
-- `external/wpt/html/semantics/forms/the-input-element/number-disabled.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-checkvalidity.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-list.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-stepdown.html`
-- `external/wpt/html/semantics/forms/the-input-element/checkable-active-space-key-prevented-default.html`
-- `external/wpt/html/semantics/forms/the-input-element/hidden.html`
-- `external/wpt/html/semantics/forms/the-input-element/show-picker-does-not-focus.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-reentrant-blur.tentative.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-0`
+- `external/wpt/html/semantics/forms/the-input-element/invalid-datalist-options-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-submit-remove-jssubmit.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-3`
+- `external/wpt/html/semantics/forms/the-input-element/email-value-idn.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-text-to-file-to-text.html`
 - `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-4`
+- `external/wpt/html/semantics/forms/the-input-element/radio-click-events.html`
+- `external/wpt/html/semantics/forms/the-input-element/selection.html`
+- `external/wpt/html/semantics/forms/the-input-element/valueMode.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-intrinsic-size.html`
+- `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder-crlf.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkbox.html`
+- `external/wpt/html/semantics/forms/the-input-element/file-input-reset-shared-file-list.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-value-invalidstateerr.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-state.html`
+- `external/wpt/html/semantics/forms/the-input-element/show-picker-disabled-readonly.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-form-owner.html`
+- `external/wpt/html/semantics/forms/the-input-element/reset.html`
+- `external/wpt/html/semantics/forms/the-input-element/minlength.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-2`
 - `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-1`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-4`
-- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-invalidstateerr.html`
-- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-0`
-- `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder-cr.html`
-- `external/wpt/html/semantics/forms/the-input-element/type-change-in-keypress-listener.html`
-- `external/wpt/html/semantics/forms/the-input-element/range-setattribute-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-change-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-group-focusable-focus.html`
+- `external/wpt/html/semantics/forms/the-input-element/color.window.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-option-remove-repaint.html`
+- `external/wpt/html/semantics/forms/the-input-element/color-attributes.window.html`
 - `external/wpt/html/semantics/forms/the-input-element/input-labels.html`
-- `external/wpt/html/semantics/forms/the-input-element/input-type-button.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkable-active-space-key-untrusted-event.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-setattribute-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-invalidstateerr.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-4`
+- `external/wpt/html/semantics/forms/the-input-element/button.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-morphed.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkable-active-onblur.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch.window.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-setcustomvalidity.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-touch-events-without-touches-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-2`
+- `external/wpt/html/semantics/forms/the-input-element/input-validationmessage.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-nan.html`
+- `external/wpt/html/semantics/forms/the-input-element/change-set-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-list.html`
+- `external/wpt/html/semantics/forms/the-input-element/required_attribute.html`
+- `external/wpt/html/semantics/forms/the-input-element/time-focus-dynamic-value-change.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-change-empty-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-change-during-activation-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-in-keypress-listener.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-to-password-when-parent-has-spellcheck-attr-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/week.html`
+- `external/wpt/html/semantics/forms/the-input-element/show-picker-user-gesture.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-invalidstateerr.html`
+- `external/wpt/html/semantics/forms/the-input-element/files.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkbox-defaultIndeterminate.tentative.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-step-realignment.html`
+- `external/wpt/html/semantics/forms/the-input-element/selection-weekmonth.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-group-first-focus.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkbox-click-events.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-focused-and-scrolled-into-view.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-change-submit.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-list-duplicate-id-repaint.html`
+- `external/wpt/html/semantics/forms/the-input-element/pattern_attribute.html`
+- `external/wpt/html/semantics/forms/the-input-element/number-lang-change.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-stepdown-02.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-width.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-disabled.html`
+- `external/wpt/html/semantics/forms/the-input-element/change-to-empty-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-step-float.html`
+- `external/wpt/html/semantics/forms/the-input-element/defaultValue-clobbering.html`
 - `external/wpt/html/semantics/forms/the-input-element/input-form-detach-style-crash.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/association.window.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form_owner_and_table_3.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/parser-reparented-open-element.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form_attribute.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form_owner_and_table.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form_owner_and_table_2.html`
-- `external/wpt/html/semantics/forms/form-control-infrastructure/form.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-event.html`
+- `external/wpt/html/semantics/forms/the-input-element/default-type.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-text-overflow-ellipsis-scroll.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-3`
+- `external/wpt/html/semantics/forms/the-input-element/input-stepdown-weekmonth.html`
+- `external/wpt/html/semantics/forms/the-input-element/search_input.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-0`
+- `external/wpt/html/semantics/forms/the-input-element/show-picker-cross-origin-iframe.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-typeerror.html`
+- `external/wpt/html/semantics/forms/the-input-element/email-set-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-willvalidate.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-restore-oninput-onchange-event.https.html`
+- `external/wpt/html/semantics/forms/the-input-element/cloning-steps.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-focus-navigation-checked.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-button.html`
+- `external/wpt/html/semantics/forms/the-input-element/number-renders-even-if-invalid-typed.html`
+- `external/wpt/html/semantics/forms/the-input-element/clone.html`
+- `external/wpt/html/semantics/forms/the-input-element/text.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasnumber-stepping.html`
+- `external/wpt/html/semantics/forms/the-input-element/image01.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-drag-after-selection.html`
+- `external/wpt/html/semantics/forms/the-input-element/disabled-attempt-focus-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/datetime-weekmonth.html`
+- `external/wpt/html/semantics/forms/the-input-element/url.html`
+- `external/wpt/html/semantics/forms/the-input-element/disabled-file-input-click-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-keyboard-navigation-order.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-double-activate-pseudo.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-3`
+- `external/wpt/html/semantics/forms/the-input-element/auto-direction-dynamic.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-value-dirty-flag.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-state-weekmonth.html`
+- `external/wpt/html/semantics/forms/the-input-element/datetime-local-trailing-zeros.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-2.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-stepdown.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkable-active-space-key-being-disabled.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-01.html`
+- `external/wpt/html/semantics/forms/the-input-element/valueMode-weekmonth.html`
+- `external/wpt/html/semantics/forms/the-input-element/hidden-charset-case-sensitive.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-seconds-leading-zeroes.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-null.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-2`
+- `external/wpt/html/semantics/forms/the-input-element/maxlength-number.html`
+- `external/wpt/html/semantics/forms/the-input-element/time-datalist-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/placeholder-update.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox.html`
+- `external/wpt/html/semantics/forms/the-input-element/range.html`
+- `external/wpt/html/semantics/forms/the-input-element/dynamic-value-update.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-typeerror.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-whitespace.html`
+- `external/wpt/html/semantics/forms/the-input-element/number.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-list-change-repaint.html`
+- `external/wpt/html/semantics/forms/the-input-element/date-time-with-trusted-types.html`
+- `external/wpt/html/semantics/forms/the-input-element/show-picker-does-not-focus.html`
+- `external/wpt/html/semantics/forms/the-input-element/month.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-0`
+- `external/wpt/html/semantics/forms/the-input-element/image-click-form-data.html`
+- `external/wpt/html/semantics/forms/the-input-element/hidden.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-option-value-change-repaint.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-number-rtl-invalid-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-0`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-1`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-2`
+- `external/wpt/html/semantics/forms/the-input-element/checked.xhtml`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-4`
+- `external/wpt/html/semantics/forms/the-input-element/number-invalid-scientific-key-events.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-1`
+- `external/wpt/html/semantics/forms/the-input-element/number-constraint-validation.html`
+- `external/wpt/html/semantics/forms/the-input-element/email.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-importNode-to-detached-document-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-untrusted-key-event.html`
+- `external/wpt/html/semantics/forms/the-input-element/image-width-height.html`
+- `external/wpt/html/semantics/forms/the-input-element/datetime.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-05.html`
+- `external/wpt/html/semantics/forms/the-input-element/pattern_attribute_v_flag.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-true-0`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-true-4`
+- `external/wpt/html/semantics/forms/the-input-element/range-option-add-repaint.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-list-added-repaint.html`
+- `external/wpt/html/semantics/forms/the-input-element/large-step-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-checkvalidity.html`
+- `external/wpt/html/semantics/forms/the-input-element/telephone.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-height.html`
+- `external/wpt/html/semantics/forms/the-input-element/color.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-input-cancel.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio.html`
+- `external/wpt/html/semantics/forms/the-input-element/date-readonly-keyboard.html`
+- `external/wpt/html/semantics/forms/the-input-element/datetime-local-valueasdate.html`
+- `external/wpt/html/semantics/forms/the-input-element/time.html`
+- `external/wpt/html/semantics/forms/the-input-element/password-delete-space.html`
+- `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder-cr.html`
+- `external/wpt/html/semantics/forms/the-input-element/checkable-active-space-key-prevented-default.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-04.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-multiple-selected.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-disabled-fieldset-dynamic.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-remove-on-mousedown.html`
+- `external/wpt/html/semantics/forms/the-input-element/multiline-placeholder.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-to-same-type.html`
+- `external/wpt/html/semantics/forms/the-input-element/time-2.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-form-owner-reset.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-groupname-case.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-file-to-text-crash.html`
+- `external/wpt/html/semantics/forms/the-input-element/datetime-local.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-validity.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-tick-marks-03.html`
+- `external/wpt/html/semantics/forms/the-input-element/password.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-reentrant-blur.tentative.html`
+- `external/wpt/html/semantics/forms/the-input-element/range-list-nonexistent.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-valueasdate-stepping.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=to-text-false-1`
+- `external/wpt/html/semantics/forms/the-input-element/number-disabled.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-stepup.html`
+- `external/wpt/html/semantics/forms/the-input-element/number-does-not-render-if-invalid-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html?include=from-text-false-3`
+- `external/wpt/html/semantics/forms/the-input-element/placeholder-update-no-value.html`
+- `external/wpt/html/semantics/forms/the-input-element/radio-disconnected-group-owner.html`
+- `external/wpt/html/semantics/forms/the-input-element/input-type-checkbox-switch-activation.window.html`
+- `external/wpt/html/semantics/forms/the-input-element/type-change-to-password.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-event-realm.html`
 - `external/wpt/html/semantics/forms/resetting-a-form/reset-form.html`
+- `external/wpt/html/semantics/forms/resetting-a-form/reset-event.html`
 - `external/wpt/html/semantics/forms/resetting-a-form/form-attribute-detach-crash.html`
 - `external/wpt/html/semantics/forms/resetting-a-form/reset-form-2.html`
-- `external/wpt/html/semantics/forms/resetting-a-form/reset-form-event-realm.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/parser-reparented-open-element.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form-attribute-tree-mutations.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form_owner_and_table_2.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form-removal-resets-form-owner.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form_owner_and_table_3.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form_attribute.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form_owner_and_table.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form-named-items-non-descendant.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/form.html`
+- `external/wpt/html/semantics/forms/form-control-infrastructure/association.window.html`
 - `fast/forms/checkbox/checkbox-default-value.html`
 - `fast/forms/checkbox/checkbox-appearance-basic.html`
-- `fast/forms/checkbox/checkbox-click-indeterminate.html`
-- `fast/forms/checkbox/checkbox-focus-by-mouse.html`
 - `fast/forms/checkbox/checkbox-checked-state-affected-by-default-state.html`
-- `fast/forms/checkbox/checkbox-appearance-change-by-checked.html`
+- `fast/forms/checkbox/checkbox-focus-by-mouse.html`
 - `fast/forms/checkbox/checkbox-change-event-free.html`
-- `fast/forms/checkbox/checkbox-nested-click-event-on-label.html`
 - `fast/forms/checkbox/checkbox-onchange.html`
 - `fast/forms/checkbox/checkbox-child-hidden.html`
+- `fast/forms/checkbox/checkbox-appearance-change-by-checked.html`
 - `fast/forms/checkbox/checkbox-indeterminate-checked.html`
+- `fast/forms/checkbox/checkbox-nested-click-event-on-label.html`
+- `fast/forms/checkbox/checkbox-click-indeterminate.html`
 - `fast/forms/checkbox/checkbox-keyboard-event.html`
-- `fast/forms/radio/radio-restore-preventDefault.html`
-- `fast/forms/radio/radio-cloneNode-checked-jquery.html`
-- `fast/forms/radio/radio-crash-by-keyboard-event.html`
-- `fast/forms/radio/radio-button-no-change-event.html`
-- `fast/forms/radio/radio-attr-order.html`
-- `fast/forms/radio/radio-group-remove-required.html`
-- `fast/forms/radio/radio-focus-navigation-group-add-new-radio.html`
-- `fast/forms/radio/radio-cloneNode-checked.html`
-- `fast/forms/radio/input-radio-checked-tab.html`
 - `fast/forms/radio/radio-onchange.html`
-- `fast/forms/radio/radio-no-theme-padding.html`
-- `fast/forms/radio/interactive-validation-required-radio.html`
-- `fast/forms/radio/radio-focus-by-mouse.html`
-- `fast/forms/radio/ValidityState-valueMissing-radio.html`
-- `fast/forms/radio/radio-checked-pseudo-selector.html`
-- `fast/forms/radio/radio_checked_name.html`
-- `fast/forms/radio/radio-group.html`
-- `fast/forms/radio/radio-nested-labels.html`
-- `fast/forms/radio/radio-group-document-destruction.html`
-- `fast/forms/radio/radio-group-arrow-cycle-edge.html`
-- `fast/forms/radio/radio_checked_dynamic.html`
-- `fast/forms/radio/radio-arrow-with-modifier-keys.html`
-- `fast/forms/radio/state-restore-radio-group.html`
-- `fast/forms/radio/radio-keyboard-event.html`
 - `fast/forms/radio/remove-radio-button-assert.html`
-- `fast/forms/radio/radio_checked.html`
+- `fast/forms/radio/input-radio-checked-tab.html`
 - `fast/forms/radio/radio-default-value.html`
-- `fast/forms/radio/radio-border-radius.html`
-- `fast/forms/radio/radio-live-validation-style.html`
-- `fast/forms/radio/radio-appearance-basic.html`
-- `fast/forms/radio/radio-group-in-detached-form.html`
+- `fast/forms/radio/radio-crash-by-keyboard-event.html`
+- `fast/forms/radio/radio-group.html`
+- `fast/forms/radio/radio-focus-by-mouse.html`
 - `fast/forms/radio/radio-indeterminate-pseudo-class.html`
-- `fast/forms/radio/radio-remove-form-attr.html`
-- `fast/forms/radio/radio-group-keyboard-change-event.html`
+- `fast/forms/radio/radio-focus-navigation-group-add-new-radio.html`
+- `fast/forms/radio/radio-attr-order.html`
+- `fast/forms/radio/radio-restore-preventDefault.html`
 - `fast/forms/radio/radio-input-keyboard-navigation.html`
+- `fast/forms/radio/radio-appearance-basic.html`
+- `fast/forms/radio/radio-checked-pseudo-selector.html`
+- `fast/forms/radio/ValidityState-valueMissing-radio.html`
+- `fast/forms/radio/radio-arrow-with-modifier-keys.html`
+- `fast/forms/radio/radio-no-theme-padding.html`
+- `fast/forms/radio/radio-group-in-detached-form.html`
+- `fast/forms/radio/interactive-validation-required-radio.html`
+- `fast/forms/radio/radio-keyboard-event.html`
+- `fast/forms/radio/radio-live-validation-style.html`
+- `fast/forms/radio/radio-nested-labels.html`
+- `fast/forms/radio/radio-remove-form-attr.html`
+- `fast/forms/radio/radio-group-remove-required.html`
+- `fast/forms/radio/radio_checked.html`
+- `fast/forms/radio/radio_checked_name.html`
+- `fast/forms/radio/radio-button-no-change-event.html`
+- `fast/forms/radio/radio-group-document-destruction.html`
+- `fast/forms/radio/radio_checked_dynamic.html`
+- `fast/forms/radio/state-restore-radio-group.html`
+- `fast/forms/radio/radio-border-radius.html`
+- `fast/forms/radio/radio-group-arrow-cycle-edge.html`
+- `fast/forms/radio/radio-cloneNode-checked.html`
+- `fast/forms/radio/radio-group-keyboard-change-event.html`
 - `fast/forms/radio/radio-check-click-and-drag.html`
+- `fast/forms/radio/radio-cloneNode-checked-jquery.html`
 
 </details>
 

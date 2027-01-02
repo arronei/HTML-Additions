@@ -2,6 +2,137 @@
 
 Every test and check behind the [patch page](README.md)'s Checks table. For anything that didn't pass or didn't run, it says why when that's known, with an excerpt of the test's log.
 
+## Latest attempt, not published
+
+The daily run on 2027-01-02 rebuilt this patch on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), and it didn't pass every check, so the patch below stays the published one.
+
+### Works: Not passed
+
+148/148 proposal tests; web_tests: 47 tests ran as expected, 1 didn't: Unsteady: wpt_internal/line-numbers/reftests/numbers-rtl.html.
+
+Ran 2027-01-02 10:21 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), on Windows.
+
+97 tests: 93 passed, 3 skipped, 1 unsteady proposal test.
+
+#### Didn't pass or didn't run
+
+- `wpt_internal/line-numbers/reftests/numbers-rtl.html`: **unsteady proposal test** (TIMEOUT PASS). This proposal's own test doesn't pass every time (TIMEOUT PASS). The test and the patch are both checked against the spec.
+- `wpt_internal/line-numbers/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/line-numbers/manual/numbers-and-marks-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+- `wpt_internal/line-numbers/manual/links-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
+
+<details markdown="1"><summary>93 passed</summary>
+
+- `line-numbers/tests/accessibility.html` (2/2 subtests)
+- `line-numbers/tests/contrast.html` (12/12 subtests)
+- `line-numbers/tests/copy.https.html` (1/1 subtests)
+- `line-numbers/tests/css.html` (13/13 subtests)
+- `line-numbers/tests/dom.html` (12/12 subtests)
+- `line-numbers/tests/find-in-page.tentative.html` (1/1 subtests)
+- `line-numbers/tests/gutter.html` (12/12 subtests)
+- `line-numbers/tests/idl.html` (15/15 subtests)
+- `line-numbers/tests/interaction.html` (3/3 subtests)
+- `line-numbers/tests/lines.html` (17/17 subtests)
+- `line-numbers/tests/links.html` (25/25 subtests)
+- `line-numbers/tests/reftests/marks-border.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-cascade.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-content-box.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-default-kind.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-dynamic.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-image.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-inline.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-kinds.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-line-boxes.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-lines.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-once.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-opacity.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-outline.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-scroll.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-shadow.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-text-style.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks-tokens.html` (1/1 subtests)
+- `line-numbers/tests/reftests/marks.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-and-marks.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-baseline.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-content.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-lines.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-linestart.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-nested.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-rtl.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-scroll.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-style.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers-vertical.html` (1/1 subtests)
+- `line-numbers/tests/reftests/numbers.html` (1/1 subtests)
+- `line-numbers/tests/reftests/target-cleared.html` (1/1 subtests)
+- `line-numbers/tests/reftests/target-follows.html` (1/1 subtests)
+- `line-numbers/tests/reftests/target-history.html` (1/1 subtests)
+- `line-numbers/tests/reftests/target-inline.html` (1/1 subtests)
+- `line-numbers/tests/reftests/target-kinds.html` (1/1 subtests)
+- `line-numbers/tests/reftests/target.html` (1/1 subtests)
+- `wpt_internal/line-numbers/find-in-page.tentative.html`
+- `wpt_internal/line-numbers/accessibility.html`
+- `wpt_internal/line-numbers/lines.html`
+- `wpt_internal/line-numbers/dom.html`
+- `wpt_internal/line-numbers/gutter.html`
+- `wpt_internal/line-numbers/contrast.html`
+- `wpt_internal/line-numbers/reftests/numbers-scroll.html`
+- `wpt_internal/line-numbers/reftests/marks.html`
+- `wpt_internal/line-numbers/reftests/numbers-content.html`
+- `wpt_internal/line-numbers/reftests/marks-tokens.html`
+- `wpt_internal/line-numbers/reftests/marks-shadow.html`
+- `wpt_internal/line-numbers/reftests/marks-kinds.html`
+- `wpt_internal/line-numbers/reftests/numbers-linestart.html`
+- `wpt_internal/line-numbers/reftests/marks-border.html`
+- `wpt_internal/line-numbers/reftests/numbers-style.html`
+- `wpt_internal/line-numbers/reftests/marks-inline.html`
+- `wpt_internal/line-numbers/reftests/target-history.html`
+- `wpt_internal/line-numbers/reftests/marks-default-kind.html`
+- `wpt_internal/line-numbers/reftests/target-kinds.html`
+- `wpt_internal/line-numbers/reftests/numbers-vertical.html`
+- `wpt_internal/line-numbers/reftests/marks-once.html`
+- `wpt_internal/line-numbers/reftests/marks-lines.html`
+- `wpt_internal/line-numbers/reftests/target-cleared.html`
+- `wpt_internal/line-numbers/reftests/numbers-nested.html`
+- `wpt_internal/line-numbers/reftests/marks-scroll.html`
+- `wpt_internal/line-numbers/reftests/marks-opacity.html`
+- `wpt_internal/line-numbers/reftests/numbers-lines.html`
+- `wpt_internal/line-numbers/reftests/marks-text-style.html`
+- `wpt_internal/line-numbers/reftests/marks-image.html`
+- `wpt_internal/line-numbers/reftests/numbers.html`
+- `wpt_internal/line-numbers/reftests/target-inline.html`
+- `wpt_internal/line-numbers/reftests/marks-cascade.html`
+- `wpt_internal/line-numbers/reftests/target.html`
+- `wpt_internal/line-numbers/reftests/marks-line-boxes.html`
+- `wpt_internal/line-numbers/reftests/marks-dynamic.html`
+- `wpt_internal/line-numbers/reftests/numbers-baseline.html`
+- `wpt_internal/line-numbers/reftests/marks-content-box.html`
+- `wpt_internal/line-numbers/reftests/numbers-and-marks.html`
+- `wpt_internal/line-numbers/reftests/marks-outline.html`
+- `wpt_internal/line-numbers/reftests/target-follows.html`
+- `wpt_internal/line-numbers/links.html`
+- `wpt_internal/line-numbers/edge-cases.html`
+- `wpt_internal/line-numbers/marked-text.html`
+- `wpt_internal/line-numbers/copy.https.html`
+- `wpt_internal/line-numbers/css.html`
+- `wpt_internal/line-numbers/interaction.html`
+- `wpt_internal/line-numbers/idl.html`
+
+</details>
+
+### Security review: Passed
+
+- The new parsers (marklines tokens, linestart, and the line fragment) use WTF String find/rfind/substr and bounded index loops over the string's own length, with digit runs capped at 18 so int64 arithmetic can't overflow; the fragment is decoded with the existing DecodeUrlEscapeSequences.
+- The only new state is a GarbageCollected `Supplement<Document>` holding a traced `Member<Element>` and two integers.
+- Painting and layout only read the DOM and styles; style is resolved through the existing pseudo-element style cache, and nothing runs script.
+- Scrolling uses the existing ScrollRectToVisible with cross_origin_boundaries off, so a line link never scrolls ancestor frames across origins.
+- No IPC, no fetching.
+- Every hook is behind RuntimeEnabledFeatures::LineNumbersEnabled(), and the selectors don't parse with it off.
+
+Ran 2027-01-02 10:21 UTC on Chromium [`37b5b9c89f`](https://chromium.googlesource.com/chromium/src/+/37b5b9c89f40f48dfe28fd1b0fdc83cf9303f259), on Windows.
+No per-test record: this check ran before the results page existed, or has no tests.
+
+## Published patch
+
 ## Works
 
 **Passed**: 148/148 proposal tests; web_tests: All 48 tests ran as expected.

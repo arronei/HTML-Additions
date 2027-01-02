@@ -4,50 +4,38 @@ Every test and check behind the [patch page](README.md)'s Checks table. For anyt
 
 ## Works
 
-**Not passed**: 157/159 proposal tests; web_tests: 8 tests ran as expected, 1 didn't:
+**Passed**: 159/159 proposal tests; web_tests: 8 tests ran as expected, 1 didn't:
 
 The proposal's own tests in Chrome with only this feature on, then the patch's web_tests in `wpt_internal/link-delegation`.
 
-Ran 2027-01-01 23:00 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 1.1 minutes.
+Ran 2027-01-02 02:10 UTC on Chromium [`9db35b6677`](https://chromium.googlesource.com/chromium/src/+/9db35b6677e3782f366bd848bf5de8bfd7819d28), on Linux, in 1.1 minutes.
 
-19 tests: 14 passed, 3 skipped, 2 failed.
+19 tests: 16 passed, 3 skipped.
 
 ### Didn't pass or didn't run
 
-- `link-delegation/tests/buttons.html`: **failed** (15/16 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  selecting text in the area leaves the popover open
-  assert_not_equals: precondition: text is selected got disallowed value &quot;&quot;</pre>
-
-  </details>
-- `link-delegation/tests/delegation.html`: **failed** (66/67 subtests). Subtests failed in Chrome with only this feature on.
-  <details><summary>Log excerpt</summary>
-
-  <pre>FAIL  selecting text does not follow the link
-  assert_not_equals: precondition: text is selected got disallowed value &quot;&quot;</pre>
-
-  </details>
 - `wpt_internal/link-delegation/manual/other-ways-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/link-delegation/manual/assistive-technology-manual.html`: **skipped**. A manual test: it needs a person, so run_web_tests never runs it.
 - `wpt_internal/link-delegation/edge-cases.html`: **skipped**. Couldn't be checked in Chrome here: every subtest that didn't pass had a failed precondition (PRECONDITION_FAILED).
 
-<details markdown="1"><summary>14 passed</summary>
+<details markdown="1"><summary>16 passed</summary>
 
 - `link-delegation/tests/accessibility.html` (4/4 subtests)
+- `link-delegation/tests/buttons.html` (16/16 subtests)
 - `link-delegation/tests/delegates.html` (12/12 subtests)
+- `link-delegation/tests/delegation.html` (67/67 subtests)
 - `link-delegation/tests/events.html` (27/27 subtests)
 - `link-delegation/tests/idl.html` (12/12 subtests)
 - `link-delegation/tests/nesting.html` (10/10 subtests)
 - `link-delegation/tests/rendering.html` (11/11 subtests)
-- `wpt_internal/link-delegation/delegation.html`
-- `wpt_internal/link-delegation/idl.html`
 - `wpt_internal/link-delegation/nesting.html`
 - `wpt_internal/link-delegation/accessibility.html`
-- `wpt_internal/link-delegation/events.html`
-- `wpt_internal/link-delegation/delegates.html`
 - `wpt_internal/link-delegation/buttons.html`
+- `wpt_internal/link-delegation/idl.html`
+- `wpt_internal/link-delegation/delegates.html`
+- `wpt_internal/link-delegation/events.html`
 - `wpt_internal/link-delegation/rendering.html`
+- `wpt_internal/link-delegation/delegation.html`
 
 </details>
 
